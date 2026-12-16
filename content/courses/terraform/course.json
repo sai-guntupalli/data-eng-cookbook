@@ -1,0 +1,164 @@
+{
+  "slug": "terraform",
+  "order": 13,
+  "title": "Terraform & IaC",
+  "shortTitle": "Terraform",
+  "category": "Cloud, IaC & DevOps",
+  "engineType": "python",
+  "engineLabel": "Terraform Plan Lab",
+  "accentColor": "#7B42BC",
+  "summary": "Master Terraform and Infrastructure as Code from A to Z: declarative workflows, HCL essentials, 40+ CLI commands, functions and meta-arguments, remote state and locking, count vs for_each, reusable modules, multi-environment strategies, lifecycle drift recovery, and policy-as-code GitOps CI/CD.",
+  "tags": [
+    "Terraform",
+    "IaC",
+    "HCL",
+    "Remote State",
+    "Modules",
+    "AWS",
+    "Policy-as-Code",
+    "GitOps"
+  ],
+  "modules": [
+    {
+      "id": "mod-1",
+      "order": 1,
+      "title": "Why Infrastructure as Code & Terraform Workflow",
+      "lessons": [
+        {
+          "slug": "imperative-vs-declarative-iac",
+          "title": "Imperative Scripts vs Declarative IaC (init, plan, apply, destroy)",
+          "file": "1.1-imperative-vs-declarative-iac.md"
+        },
+        {
+          "slug": "providers-resources-data-sources-dag",
+          "title": "Providers, Resources, Data Sources & Dependency Graph",
+          "file": "1.2-providers-resources-data-sources-dag.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-2",
+      "order": 2,
+      "title": "HCL Language Essentials",
+      "lessons": [
+        {
+          "slug": "variables-locals-outputs-validation",
+          "title": "Variables, Locals, Outputs, Types & Input Validation",
+          "file": "2.1-variables-locals-outputs-validation.md"
+        },
+        {
+          "slug": "expressions-splat-for-dynamic-blocks",
+          "title": "Expressions, Splat/For Loops & Dynamic Blocks",
+          "file": "2.2-expressions-splat-for-dynamic-blocks.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-3",
+      "order": 3,
+      "title": "Commonly Used Terraform CLI Commands, HCL Functions & Meta-Arguments Reference",
+      "lessons": [
+        {
+          "slug": "core-cli-state-commands",
+          "title": "Core CLI & State Commands (init, fmt, validate, plan, apply, destroy, output, show, state, import, workspace, graph, providers lock, test)",
+          "file": "3.1-core-cli-state-commands.md"
+        },
+        {
+          "slug": "hcl-functions-meta-arguments",
+          "title": "Built-in HCL Functions & Meta-Arguments Reference",
+          "file": "3.2-hcl-functions-meta-arguments.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-4",
+      "order": 4,
+      "title": "Terraform State & Remote Backends",
+      "lessons": [
+        {
+          "slug": "tfstate-and-local-state-pitfalls",
+          "title": "What terraform.tfstate Tracks & Why Local State Fails Teams",
+          "file": "4.1-tfstate-and-local-state-pitfalls.md"
+        },
+        {
+          "slug": "remote-state-s3-locking-secrets",
+          "title": "Remote State (S3 + State Locking) & Sensitive Values Handling",
+          "file": "4.2-remote-state-s3-locking-secrets.md"
+        },
+        {
+          "slug": "state-surgery-mv-rm-import-moved",
+          "title": "State Surgery: state mv/rm, import & moved Blocks",
+          "file": "4.3-state-surgery-mv-rm-import-moved.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-5",
+      "order": 5,
+      "title": "Scaling Configs \u2014 count, for_each & Modules",
+      "lessons": [
+        {
+          "slug": "count-vs-for-each-index-shifts",
+          "title": "count vs for_each (Why Index Shifts Destroy Resources)",
+          "file": "5.1-count-vs-for-each-index-shifts.md"
+        },
+        {
+          "slug": "reusable-modules-versioning-composition",
+          "title": "Reusable Modules, Versioning & Composition for Data Platforms",
+          "file": "5.2-reusable-modules-versioning-composition.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-6",
+      "order": 6,
+      "title": "Multi-Environment Strategy & Workspaces",
+      "lessons": [
+        {
+          "slug": "directories-vs-workspaces-vs-terragrunt",
+          "title": "Directory-per-Environment vs Workspaces vs Terragrunt",
+          "file": "6.1-directories-vs-workspaces-vs-terragrunt.md"
+        },
+        {
+          "slug": "managing-dev-staging-prod-data-stacks",
+          "title": "Managing Dev, Staging & Prod Snowflake/AWS/Databricks Stacks",
+          "file": "6.2-managing-dev-staging-prod-data-stacks.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-7",
+      "order": 7,
+      "title": "Lifecycle Rules, Drift & Safe Refactoring",
+      "lessons": [
+        {
+          "slug": "lifecycle-rules-in-practice",
+          "title": "create_before_destroy, prevent_destroy, ignore_changes & replace_triggered_by",
+          "file": "7.1-lifecycle-rules-in-practice.md"
+        },
+        {
+          "slug": "detecting-drift-manual-changes-refactors",
+          "title": "Detecting Drift, Handling Manual Console Changes & Safe Refactors",
+          "file": "7.2-detecting-drift-manual-changes-refactors.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-8",
+      "order": 8,
+      "title": "Policy-as-Code, Testing & GitOps CI/CD",
+      "lessons": [
+        {
+          "slug": "plan-on-pr-apply-on-merge-tflint-checkov",
+          "title": "Plan-on-PR, Apply-on-Merge, tflint, Checkov & OpenTofu Ecosystem",
+          "file": "8.1-plan-on-pr-apply-on-merge-tflint-checkov.md"
+        },
+        {
+          "slug": "end-to-end-s3-glue-iam-module",
+          "title": "End-to-End Example: S3 Lake + Glue Catalog + IAM Role Module",
+          "file": "8.2-end-to-end-s3-glue-iam-module.md"
+        }
+      ]
+    }
+  ]
+}

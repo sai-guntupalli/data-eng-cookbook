@@ -1,0 +1,1041 @@
+[
+  {
+    "id": "sql-ch-24",
+    "title": "30-Minute Clickstream Sessionization",
+    "difficulty": "Medium",
+    "pattern": "Gaps & Sessions",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Group each user's events in `clickstream` into inactivity-based browsing sessions.\n\n- Order each user's events chronologically by `event_ts` ascending, breaking ties by `event_id` ascending.\n- Start a new session on a user's first event or whenever more than 30 minutes have elapsed since their previous event (an exact 30-minute gap remains in the same session).\n- Number each user's sessions sequentially from `1` (`session_num`), count `event_count` per session, and format `session_start` and `session_end` as `'YYYY-MM-DD HH:MM:SS'` (`VARCHAR`).\n\nReturn `user_id`, `session_num`, `session_start`, `session_end`, and `event_count`, ordered by `user_id ASC, session_num ASC`.",
+    "sampleInput": [
+      {
+        "name": "clickstream",
+        "columns": [
+          "event_id",
+          "user_id",
+          "event_ts"
+        ],
+        "rows": [
+          [
+            1,
+            1,
+            "2025-01-01 10:00:00"
+          ],
+          [
+            2,
+            1,
+            "2025-01-01 10:30:00"
+          ],
+          [
+            3,
+            1,
+            "2025-01-01 11:01:00"
+          ],
+          [
+            4,
+            2,
+            "2025-01-01 09:00:00"
+          ],
+          [
+            5,
+            2,
+            "2025-01-02 09:05:00"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "user_id",
+        "session_num",
+        "session_start",
+        "session_end",
+        "event_count"
+      ],
+      "rows": [
+        [
+          1,
+          1,
+          "2025-01-01 10:00:00",
+          "2025-01-01 10:30:00",
+          2
+        ],
+        [
+          1,
+          2,
+          "2025-01-01 11:01:00",
+          "2025-01-01 11:01:00",
+          1
+        ],
+        [
+          2,
+          1,
+          "2025-01-01 09:00:00",
+          "2025-01-01 09:00:00",
+          1
+        ],
+        [
+          2,
+          2,
+          "2025-01-02 09:05:00",
+          "2025-01-02 09:05:00",
+          1
+        ]
+      ]
+    },
+    "hint": "Compare full intervals (event_ts - prev_ts > INTERVAL 30 MINUTES), NOT EXTRACT(MINUTE FROM ...), because multi-day gaps like 1d 5m would otherwise look like 5 minutes!",
+    "starterCode": "SELECT user_id, 1 AS session_num, CAST(MIN(event_ts) AS VARCHAR) AS session_start, CAST(MAX(event_ts) AS VARCHAR) AS session_end, COUNT(*) AS event_count\nFROM clickstream\nGROUP BY user_id;",
+    "solutionCode": "WITH lagged AS (\n  SELECT\n    user_id,\n    event_ts,\n    event_id,\n    CASE\n      WHEN LAG(event_ts) OVER (PARTITION BY user_id ORDER BY event_ts ASC, event_id ASC) IS NULL\n        OR event_ts - LAG(event_ts) OVER (PARTITION BY user_id ORDER BY event_ts ASC, event_id ASC) > INTERVAL 30 MINUTES\n      THEN 1 ELSE 0\n    END AS is_new\n  FROM clickstream\n),\nsessionized AS (\n  SELECT\n    user_id,\n    event_ts,\n    SUM(is_new) OVER (\n      PARTITION BY user_id\n      ORDER BY event_ts ASC, event_id ASC\n      ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW\n    ) AS session_num\n  FROM lagged\n)\nSELECT\n  user_id,\n  CAST(session_num AS INT) AS session_num,\n  CAST(MIN(event_ts) AS VARCHAR) AS session_start,\n  CAST(MAX(event_ts) AS VARCHAR) AS session_end,\n  COUNT(*) AS event_count\nFROM sessionized\nGROUP BY user_id, session_num\nORDER BY user_id ASC, session_num ASC;",
+    "setupSql": "CREATE TABLE clickstream (event_id INT, user_id INT, event_ts TIMESTAMP);\nINSERT INTO clickstream VALUES (1, 1, TIMESTAMP '2025-01-01 10:00:00'), (2, 1, TIMESTAMP '2025-01-01 10:30:00'), (3, 1, TIMESTAMP '2025-01-01 11:01:00'), (4, 2, TIMESTAMP '2025-01-01 09:00:00'), (5, 2, TIMESTAMP '2025-01-02 09:05:00');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Exact 30m inclusive plus 24h05m split",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "user_id",
+            "session_num",
+            "session_start",
+            "session_end",
+            "event_count"
+          ],
+          "rows": [
+            [
+              1,
+              1,
+              "2025-01-01 10:00:00",
+              "2025-01-01 10:30:00",
+              2
+            ],
+            [
+              1,
+              2,
+              "2025-01-01 11:01:00",
+              "2025-01-01 11:01:00",
+              1
+            ],
+            [
+              2,
+              1,
+              "2025-01-01 09:00:00",
+              "2025-01-01 09:00:00",
+              1
+            ],
+            [
+              2,
+              2,
+              "2025-01-02 09:05:00",
+              "2025-01-02 09:05:00",
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Simultaneous events at same timestamp stay in one session",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE clickstream (event_id INT, user_id INT, event_ts TIMESTAMP);\nINSERT INTO clickstream VALUES (1, 7, TIMESTAMP '2025-01-01 12:00:00'), (2, 7, TIMESTAMP '2025-01-01 12:00:00'), (3, 7, TIMESTAMP '2025-01-01 13:05:00');",
+        "expected": {
+          "columns": [
+            "user_id",
+            "session_num",
+            "session_start",
+            "session_end",
+            "event_count"
+          ],
+          "rows": [
+            [
+              7,
+              1,
+              "2025-01-01 12:00:00",
+              "2025-01-01 12:00:00",
+              2
+            ],
+            [
+              7,
+              2,
+              "2025-01-01 13:05:00",
+              "2025-01-01 13:05:00",
+              1
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "Compare event_ts - LAG(event_ts) directly against INTERVAL 30 MINUTES (never EXTRACT(MINUTE ...), which ignores days/hours!).",
+      "Assign is_new = 1 when LAG is NULL or gap > INTERVAL 30 MINUTES, then take cumulative SUM(is_new) and aggregate per (user_id, session_num)."
+    ],
+    "solutionExplanation": "Full INTERVAL comparison treats an exact 30-minute gap as the same session while splitting >30-minute gaps (even multi-day gaps). Cumulative SUM(is_new) assigns sequential 1-indexed session numbers per user."
+  },
+  {
+    "id": "sql-ch-25",
+    "title": "CDC Latest-State Snapshot with Tombstones",
+    "difficulty": "Medium",
+    "pattern": "CDC & SCD",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Reconstruct the current active accounts from the change-data-capture log `cdc_accounts`.\n\n- Each row records an operation `op`: `'c'` (create), `'u'` (update), or `'d'` (delete).\n- Determine each `account_id`'s latest event by `ts_ms` descending, breaking same-millisecond ties by `lsn` descending.\n- Exclude accounts whose latest operation is `'d'` (do not fall back to earlier non-delete rows), while keeping accounts that were deleted and subsequently re-created.\n\nReturn `account_id` and `plan`, ordered by `account_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "cdc_accounts",
+        "columns": [
+          "account_id",
+          "plan",
+          "op",
+          "ts_ms",
+          "lsn"
+        ],
+        "rows": [
+          [
+            1,
+            "free",
+            "c",
+            1000,
+            1
+          ],
+          [
+            1,
+            "pro",
+            "u",
+            1000,
+            2
+          ],
+          [
+            2,
+            "free",
+            "c",
+            1000,
+            3
+          ],
+          [
+            2,
+            "free",
+            "d",
+            2000,
+            4
+          ],
+          [
+            3,
+            "enterprise",
+            "c",
+            1500,
+            5
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "account_id",
+        "plan"
+      ],
+      "rows": [
+        [
+          1,
+          "pro"
+        ],
+        [
+          3,
+          "enterprise"
+        ]
+      ]
+    },
+    "hint": "Deduplicate across ALL operations first using QUALIFY ROW_NUMBER() OVER (PARTITION BY account_id ORDER BY ts_ms DESC, lsn DESC) = 1, then filter WHERE op <> 'd' in the outer query.",
+    "starterCode": "SELECT account_id, plan\nFROM cdc_accounts;",
+    "solutionCode": "WITH latest AS (\n  SELECT account_id, plan, op\n  FROM cdc_accounts\n  QUALIFY ROW_NUMBER() OVER (\n    PARTITION BY account_id\n    ORDER BY ts_ms DESC, lsn DESC\n  ) = 1\n)\nSELECT account_id, plan\nFROM latest\nWHERE op <> 'd'\nORDER BY account_id ASC;",
+    "setupSql": "CREATE TABLE cdc_accounts (account_id INT, plan VARCHAR, op VARCHAR, ts_ms INT, lsn INT);\nINSERT INTO cdc_accounts VALUES (1, 'free', 'c', 1000, 1), (1, 'pro', 'u', 1000, 2), (2, 'free', 'c', 1000, 3), (2, 'free', 'd', 2000, 4), (3, 'enterprise', 'c', 1500, 5);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Tie-break by lsn and tombstone exclusion",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "account_id",
+            "plan"
+          ],
+          "rows": [
+            [
+              1,
+              "pro"
+            ],
+            [
+              3,
+              "enterprise"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Deleted then recreated account survives",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE cdc_accounts (account_id INT, plan VARCHAR, op VARCHAR, ts_ms INT, lsn INT);\nINSERT INTO cdc_accounts VALUES (5, 'free', 'c', 100, 1), (5, 'free', 'd', 200, 2), (5, 'pro', 'c', 300, 3), (6, 'pro', 'c', 100, 4), (6, 'pro', 'd', 100, 5);",
+        "expected": {
+          "columns": [
+            "account_id",
+            "plan"
+          ],
+          "rows": [
+            [
+              5,
+              "pro"
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "Do NOT filter WHERE op <> 'd' before deduplicating—that resurrects deleted rows!",
+      "Deduplicate across all ops with QUALIFY ROW_NUMBER() OVER (PARTITION BY account_id ORDER BY ts_ms DESC, lsn DESC) = 1, then filter WHERE op <> 'd' outside."
+    ],
+    "solutionExplanation": "Ranking across all operations (c, u, d) ordered by ts_ms DESC, lsn DESC breaks same-millisecond ties deterministically and ensures a delete tombstone wins over earlier creates/updates before the outer query filters active rows."
+  },
+  {
+    "id": "sql-ch-26",
+    "title": "SCD Type 2 Validity Window Reconstruction",
+    "difficulty": "Hard",
+    "pattern": "CDC & SCD",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Collapse daily attribute snapshots in `customer_snapshots` into Slowly Changing Dimension (SCD) Type 2 validity intervals.\n\n- Start a new version only when a customer's `tier` changes compared to the immediately preceding snapshot date (handling `NULL` transitions accurately, and preserving separate intervals if a value oscillates back to an earlier tier).\n- Set `valid_from` to the version's first `snap_date`, `valid_to` to the next version's `valid_from` (`NULL` for the latest open interval), and `is_current` (`BOOLEAN`) to `true` only for the open interval.\n- Format `valid_from` and `valid_to` as `'YYYY-MM-DD'` (`VARCHAR`).\n\nReturn `customer_id`, `tier`, `valid_from`, `valid_to`, and `is_current`, ordered by `customer_id ASC, valid_from ASC`.",
+    "sampleInput": [
+      {
+        "name": "customer_snapshots",
+        "columns": [
+          "customer_id",
+          "tier",
+          "snap_date"
+        ],
+        "rows": [
+          [
+            1,
+            "free",
+            "2025-01-01"
+          ],
+          [
+            1,
+            "free",
+            "2025-01-02"
+          ],
+          [
+            1,
+            "pro",
+            "2025-01-03"
+          ],
+          [
+            1,
+            "pro",
+            "2025-01-04"
+          ],
+          [
+            1,
+            "free",
+            "2025-01-05"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "customer_id",
+        "tier",
+        "valid_from",
+        "valid_to",
+        "is_current"
+      ],
+      "rows": [
+        [
+          1,
+          "free",
+          "2025-01-01",
+          "2025-01-03",
+          false
+        ],
+        [
+          1,
+          "pro",
+          "2025-01-03",
+          "2025-01-05",
+          false
+        ],
+        [
+          1,
+          "free",
+          "2025-01-05",
+          null,
+          true
+        ]
+      ]
+    },
+    "hint": "Check ROW_NUMBER() = 1 OR LAG(tier) OVER (PARTITION BY customer_id ORDER BY snap_date) IS DISTINCT FROM tier so a leading NULL tier still starts version 1 (do NOT use GROUP BY tier, which would merge Jan 1 free and Jan 5 free!). Then use LEAD(valid_from) for valid_to.",
+    "starterCode": "SELECT customer_id, tier, CAST(snap_date AS VARCHAR) AS valid_from, NULL AS valid_to, true AS is_current\nFROM customer_snapshots;",
+    "solutionCode": "WITH changes AS (\n  SELECT\n    customer_id,\n    tier,\n    snap_date,\n    CASE\n      WHEN ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY snap_date) = 1\n        OR LAG(tier) OVER (PARTITION BY customer_id ORDER BY snap_date) IS DISTINCT FROM tier\n      THEN 1 ELSE 0\n    END AS is_change\n  FROM customer_snapshots\n),\nversions AS (\n  SELECT\n    customer_id,\n    tier,\n    snap_date AS valid_from\n  FROM changes\n  WHERE is_change = 1\n),\nclosed AS (\n  SELECT\n    customer_id,\n    tier,\n    valid_from,\n    LEAD(valid_from) OVER (PARTITION BY customer_id ORDER BY valid_from) AS valid_to\n  FROM versions\n)\nSELECT\n  customer_id,\n  tier,\n  CAST(valid_from AS VARCHAR) AS valid_from,\n  CAST(valid_to AS VARCHAR) AS valid_to,\n  valid_to IS NULL AS is_current\nFROM closed\nORDER BY customer_id ASC, valid_from ASC;",
+    "setupSql": "CREATE TABLE customer_snapshots (customer_id INT, tier VARCHAR, snap_date DATE);\nINSERT INTO customer_snapshots VALUES (1, 'free', DATE '2025-01-01'), (1, 'free', DATE '2025-01-02'), (1, 'pro', DATE '2025-01-03'), (1, 'pro', DATE '2025-01-04'), (1, 'free', DATE '2025-01-05');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "A -> B -> A oscillation preserves separate versions",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "customer_id",
+            "tier",
+            "valid_from",
+            "valid_to",
+            "is_current"
+          ],
+          "rows": [
+            [
+              1,
+              "free",
+              "2025-01-01",
+              "2025-01-03",
+              false
+            ],
+            [
+              1,
+              "pro",
+              "2025-01-03",
+              "2025-01-05",
+              false
+            ],
+            [
+              1,
+              "free",
+              "2025-01-05",
+              null,
+              true
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Handles NULL tier attribute via IS DISTINCT FROM",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE customer_snapshots (customer_id INT, tier VARCHAR, snap_date DATE);\nINSERT INTO customer_snapshots VALUES (2, NULL, DATE '2025-02-01'), (2, NULL, DATE '2025-02-02'), (2, 'pro', DATE '2025-02-03');",
+        "expected": {
+          "columns": [
+            "customer_id",
+            "tier",
+            "valid_from",
+            "valid_to",
+            "is_current"
+          ],
+          "rows": [
+            [
+              2,
+              null,
+              "2025-02-01",
+              "2025-02-03",
+              false
+            ],
+            [
+              2,
+              "pro",
+              "2025-02-03",
+              null,
+              true
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "Do NOT GROUP BY (customer_id, tier)—that collapses A -> B -> A oscillations! Use LAG(tier) IS DISTINCT FROM tier (or ROW_NUMBER() = 1) to mark true state transitions.",
+      "Keep only change-start rows as valid_from, then compute valid_to = LEAD(valid_from) OVER (PARTITION BY customer_id ORDER BY valid_from)."
+    ],
+    "solutionExplanation": "Checking ROW_NUMBER() = 1 OR LAG(tier) IS DISTINCT FROM tier detects every transition cleanly—even when tier is NULL or returns to a previous value later—and LEAD(valid_from) closes each prior version seamlessly."
+  },
+  {
+    "id": "sql-ch-27",
+    "title": "Recursive Org Depth & Total Subtree Reports",
+    "difficulty": "Hard",
+    "pattern": "Recursive Queries",
+    "style": "leetcode",
+    "runtime": "sql",
+    "prompt": "Compute each employee's hierarchy depth and total count of direct and indirect reports from `org_employees`.\n\n- The organization forms a single tree rooted at the employee whose `manager_id` is `NULL` (`depth = 0`), with each direct report at `depth = manager.depth + 1`.\n- `total_reports` must count every direct and indirect subordinate beneath that employee (`0` for employees with no reports).\n\nReturn `emp_id`, `emp_name`, `depth`, and `total_reports`, ordered by `emp_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "org_employees",
+        "columns": [
+          "emp_id",
+          "emp_name",
+          "manager_id"
+        ],
+        "rows": [
+          [
+            1,
+            "Elena",
+            null
+          ],
+          [
+            2,
+            "Marcus",
+            1
+          ],
+          [
+            3,
+            "Priya",
+            1
+          ],
+          [
+            4,
+            "Liam",
+            2
+          ],
+          [
+            5,
+            "Maya",
+            4
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "emp_id",
+        "emp_name",
+        "depth",
+        "total_reports"
+      ],
+      "rows": [
+        [
+          1,
+          "Elena",
+          0,
+          4
+        ],
+        [
+          2,
+          "Marcus",
+          1,
+          2
+        ],
+        [
+          3,
+          "Priya",
+          1,
+          0
+        ],
+        [
+          4,
+          "Liam",
+          2,
+          1
+        ],
+        [
+          5,
+          "Maya",
+          3,
+          0
+        ]
+      ]
+    },
+    "hint": "Use two recursive CTEs (or one closure CTE): compute depth top-down from manager_id IS NULL, and compute all (ancestor_id, descendant_id) pairs so COUNT(descendant_id) grouped by ancestor_id gives total_reports.",
+    "starterCode": "SELECT emp_id, emp_name, 0 AS depth, 0 AS total_reports\nFROM org_employees\nORDER BY emp_id;",
+    "solutionCode": "WITH RECURSIVE depths AS (\n  SELECT emp_id, emp_name, 0 AS depth\n  FROM org_employees\n  WHERE manager_id IS NULL\n  UNION ALL\n  SELECT e.emp_id, e.emp_name, d.depth + 1\n  FROM org_employees e\n  JOIN depths d ON e.manager_id = d.emp_id\n),\nclosure AS (\n  SELECT manager_id AS ancestor_id, emp_id AS descendant_id\n  FROM org_employees\n  WHERE manager_id IS NOT NULL\n  UNION ALL\n  SELECT c.ancestor_id, e.emp_id AS descendant_id\n  FROM closure c\n  JOIN org_employees e ON e.manager_id = c.descendant_id\n),\nreport_counts AS (\n  SELECT ancestor_id, COUNT(*) AS total_reports\n  FROM closure\n  GROUP BY ancestor_id\n)\nSELECT\n  d.emp_id,\n  d.emp_name,\n  d.depth,\n  COALESCE(r.total_reports, 0) AS total_reports\nFROM depths d\nLEFT JOIN report_counts r ON r.ancestor_id = d.emp_id\nORDER BY d.emp_id ASC;",
+    "setupSql": "CREATE TABLE org_employees (emp_id INT, emp_name VARCHAR, manager_id INT);\nINSERT INTO org_employees VALUES (1, 'Elena', NULL), (2, 'Marcus', 1), (3, 'Priya', 1), (4, 'Liam', 2), (5, 'Maya', 4);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Multi-level org tree with leaves and intermediate managers",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "emp_id",
+            "emp_name",
+            "depth",
+            "total_reports"
+          ],
+          "rows": [
+            [
+              1,
+              "Elena",
+              0,
+              4
+            ],
+            [
+              2,
+              "Marcus",
+              1,
+              2
+            ],
+            [
+              3,
+              "Priya",
+              1,
+              0
+            ],
+            [
+              4,
+              "Liam",
+              2,
+              1
+            ],
+            [
+              5,
+              "Maya",
+              3,
+              0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Single-node org (root with zero reports)",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE org_employees (emp_id INT, emp_name VARCHAR, manager_id INT);\nINSERT INTO org_employees VALUES (10, 'SoloFounder', NULL);",
+        "expected": {
+          "columns": [
+            "emp_id",
+            "emp_name",
+            "depth",
+            "total_reports"
+          ],
+          "rows": [
+            [
+              10,
+              "SoloFounder",
+              0,
+              0
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "Compute top-down depth starting from manager_id IS NULL via WITH RECURSIVE.",
+      "Build a recursive closure CTE of all (ancestor_id, descendant_id) pairs so COUNT(*) GROUP BY ancestor_id yields total_reports for every manager and 0 for leaves."
+    ],
+    "solutionExplanation": "One recursive CTE computes depth from the root downward, while a second recursive CTE builds the transitive closure of ancestor -> descendant pairs. LEFT JOINing aggregated report counts keeps leaf employees at 0."
+  },
+  {
+    "id": "sql-ch-28",
+    "title": "Bill-of-Materials (BOM) Multi-Level Quantity Explosion",
+    "difficulty": "Hard",
+    "pattern": "Recursive Queries",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Calculate the total quantity of each leaf raw component required to assemble 1 `'Cluster'` from the bill-of-materials graph `bom`.\n\n- Traverse all sub-assembly paths starting from `parent_part = 'Cluster'`, multiplying quantities along each path.\n- Include only leaf raw components (parts that never appear as `parent_part` in `bom`) and sum quantities across all assembly paths that reference the same component.\n\nReturn `component` and `total_qty`, ordered by `component ASC`.",
+    "sampleInput": [
+      {
+        "name": "bom",
+        "columns": [
+          "parent_part",
+          "child_part",
+          "qty"
+        ],
+        "rows": [
+          [
+            "Cluster",
+            "ComputeNode",
+            4
+          ],
+          [
+            "Cluster",
+            "ControlPlane",
+            1
+          ],
+          [
+            "ComputeNode",
+            "NVMe",
+            2
+          ],
+          [
+            "ComputeNode",
+            "NIC",
+            2
+          ],
+          [
+            "ControlPlane",
+            "NIC",
+            1
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "component",
+        "total_qty"
+      ],
+      "rows": [
+        [
+          "NIC",
+          9
+        ],
+        [
+          "NVMe",
+          8
+        ]
+      ]
+    },
+    "hint": "Use WITH RECURSIVE starting from parent_part = 'Cluster', multiplying cumulative qty along each edge, then filter to leaf parts (NOT EXISTS as parent_part) and SUM(cum_qty).",
+    "starterCode": "SELECT child_part AS component, qty AS total_qty\nFROM bom;",
+    "solutionCode": "WITH RECURSIVE explode AS (\n  SELECT child_part AS part, CAST(qty AS BIGINT) AS cum_qty\n  FROM bom\n  WHERE parent_part = 'Cluster'\n  UNION ALL\n  SELECT b.child_part AS part, e.cum_qty * b.qty AS cum_qty\n  FROM explode e\n  JOIN bom b ON b.parent_part = e.part\n)\nSELECT\n  e.part AS component,\n  CAST(SUM(e.cum_qty) AS BIGINT) AS total_qty\nFROM explode e\nWHERE NOT EXISTS (\n  SELECT 1 FROM bom b WHERE b.parent_part = e.part\n)\nGROUP BY e.part\nORDER BY component ASC;",
+    "setupSql": "CREATE TABLE bom (parent_part VARCHAR, child_part VARCHAR, qty INT);\nINSERT INTO bom VALUES ('Cluster', 'ComputeNode', 4), ('Cluster', 'ControlPlane', 1), ('ComputeNode', 'NVMe', 2), ('ComputeNode', 'NIC', 2), ('ControlPlane', 'NIC', 1);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Shared NIC component summed across ComputeNode and ControlPlane paths",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "component",
+            "total_qty"
+          ],
+          "rows": [
+            [
+              "NIC",
+              9
+            ],
+            [
+              "NVMe",
+              8
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "3-level nested sub-assembly",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE bom (parent_part VARCHAR, child_part VARCHAR, qty INT);\nINSERT INTO bom VALUES ('Cluster', 'Rack', 2), ('Rack', 'Server', 3), ('Server', 'DIMM', 8), ('Cluster', 'Switch', 2);",
+        "expected": {
+          "columns": [
+            "component",
+            "total_qty"
+          ],
+          "rows": [
+            [
+              "DIMM",
+              48
+            ],
+            [
+              "Switch",
+              2
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "Start the recursive CTE at parent_part = 'Cluster' with cum_qty = qty, and multiply e.cum_qty * b.qty at each child step using UNION ALL.",
+      "Filter to leaf parts (NOT EXISTS as parent_part) and SUM(cum_qty) grouped by part."
+    ],
+    "solutionExplanation": "Using UNION ALL preserves all parallel assembly paths (e.g. NICs inside both ComputeNode and ControlPlane), multiplying quantities down each branch before summing leaf components."
+  },
+  {
+    "id": "sql-ch-29",
+    "title": "Pivot Monthly Revenue by Channel with Zero-Fill",
+    "difficulty": "Easy",
+    "pattern": "Data Transformation",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Produce a monthly revenue breakdown across the `'web'`, `'mobile'`, and `'api'` channels from `channel_orders`.\n\n- Sum `revenue` per `order_month` into `web_rev`, `mobile_rev`, `api_rev`, and overall `total_rev`.\n- Default any channel with no orders in a given month to `0.0`.\n\nReturn `order_month`, `web_rev`, `mobile_rev`, `api_rev`, and `total_rev`, ordered by `order_month ASC`.",
+    "sampleInput": [
+      {
+        "name": "channel_orders",
+        "columns": [
+          "order_month",
+          "channel",
+          "revenue"
+        ],
+        "rows": [
+          [
+            "2025-01",
+            "web",
+            100
+          ],
+          [
+            "2025-01",
+            "mobile",
+            50
+          ],
+          [
+            "2025-02",
+            "api",
+            300
+          ],
+          [
+            "2025-02",
+            "web",
+            200
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "order_month",
+        "web_rev",
+        "mobile_rev",
+        "api_rev",
+        "total_rev"
+      ],
+      "rows": [
+        [
+          "2025-01",
+          100,
+          50,
+          0,
+          150
+        ],
+        [
+          "2025-02",
+          200,
+          0,
+          300,
+          500
+        ]
+      ]
+    },
+    "hint": "Use COALESCE(SUM(revenue) FILTER (WHERE channel = 'web'), 0.0) for each channel column.",
+    "starterCode": "SELECT order_month, 0.0 AS web_rev, 0.0 AS mobile_rev, 0.0 AS api_rev, SUM(revenue) AS total_rev\nFROM channel_orders\nGROUP BY order_month;",
+    "solutionCode": "SELECT\n  order_month,\n  COALESCE(SUM(revenue) FILTER (WHERE channel = 'web'), 0.0) AS web_rev,\n  COALESCE(SUM(revenue) FILTER (WHERE channel = 'mobile'), 0.0) AS mobile_rev,\n  COALESCE(SUM(revenue) FILTER (WHERE channel = 'api'), 0.0) AS api_rev,\n  SUM(revenue) AS total_rev\nFROM channel_orders\nGROUP BY order_month\nORDER BY order_month ASC;",
+    "setupSql": "CREATE TABLE channel_orders (order_month VARCHAR, channel VARCHAR, revenue DOUBLE);\nINSERT INTO channel_orders VALUES ('2025-01', 'web', 100.0), ('2025-01', 'mobile', 50.0), ('2025-02', 'api', 300.0), ('2025-02', 'web', 200.0);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Zero-fills absent channels per month",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "order_month",
+            "web_rev",
+            "mobile_rev",
+            "api_rev",
+            "total_rev"
+          ],
+          "rows": [
+            [
+              "2025-01",
+              100,
+              50,
+              0,
+              150
+            ],
+            [
+              "2025-02",
+              200,
+              0,
+              300,
+              500
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Multiple rows for same channel in same month summed",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE channel_orders (order_month VARCHAR, channel VARCHAR, revenue DOUBLE);\nINSERT INTO channel_orders VALUES ('2025-03', 'web', 40.0), ('2025-03', 'web', 60.0);",
+        "expected": {
+          "columns": [
+            "order_month",
+            "web_rev",
+            "mobile_rev",
+            "api_rev",
+            "total_rev"
+          ],
+          "rows": [
+            [
+              "2025-03",
+              100,
+              0,
+              0,
+              100
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "Use conditional aggregation per channel: SUM(revenue) FILTER (WHERE channel = 'web') or SUM(CASE WHEN channel = 'web' THEN revenue ELSE 0.0 END).",
+      "Wrap each FILTER expression in COALESCE(..., 0.0) so missing channels return 0.0 instead of NULL."
+    ],
+    "solutionExplanation": "Conditional aggregation pivots tall channel rows into fixed wide columns in a single table scan, while COALESCE(..., 0.0) guarantees zero-fill for channels absent in a given month."
+  },
+  {
+    "id": "sql-ch-30",
+    "title": "Unpivot Quarterly KPI Table",
+    "difficulty": "Medium",
+    "pattern": "Data Transformation",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Reshape the wide `quarterly_kpis` table into one row per product and non-null quarterly revenue entry.\n\n- Map `q1_rev`, `q2_rev`, `q3_rev`, and `q4_rev` to `quarter` labels `'Q1'`, `'Q2'`, `'Q3'`, and `'Q4'` alongside `revenue`.\n- Exclude rows where `revenue` is `NULL`, while keeping rows where `revenue` is `0.0`.\n\nReturn `product_id`, `quarter`, and `revenue`, ordered by `product_id ASC, quarter ASC`.",
+    "sampleInput": [
+      {
+        "name": "quarterly_kpis",
+        "columns": [
+          "product_id",
+          "q1_rev",
+          "q2_rev",
+          "q3_rev",
+          "q4_rev"
+        ],
+        "rows": [
+          [
+            1,
+            100,
+            150,
+            null,
+            200
+          ],
+          [
+            2,
+            null,
+            80,
+            90,
+            null
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "product_id",
+        "quarter",
+        "revenue"
+      ],
+      "rows": [
+        [
+          1,
+          "Q1",
+          100
+        ],
+        [
+          1,
+          "Q2",
+          150
+        ],
+        [
+          1,
+          "Q4",
+          200
+        ],
+        [
+          2,
+          "Q2",
+          80
+        ],
+        [
+          2,
+          "Q3",
+          90
+        ]
+      ]
+    },
+    "hint": "Use CROSS JOIN LATERAL (VALUES ('Q1', q1_rev), ('Q2', q2_rev), ('Q3', q3_rev), ('Q4', q4_rev)) AS v(quarter, revenue) WHERE v.revenue IS NOT NULL (or DuckDB UNPIVOT).",
+    "starterCode": "SELECT product_id, 'Q1' AS quarter, q1_rev AS revenue\nFROM quarterly_kpis;",
+    "solutionCode": "SELECT\n  k.product_id,\n  v.quarter,\n  v.revenue\nFROM quarterly_kpis k\nCROSS JOIN LATERAL (\n  VALUES\n    ('Q1', k.q1_rev),\n    ('Q2', k.q2_rev),\n    ('Q3', k.q3_rev),\n    ('Q4', k.q4_rev)\n) AS v(quarter, revenue)\nWHERE v.revenue IS NOT NULL\nORDER BY k.product_id ASC, v.quarter ASC;",
+    "setupSql": "CREATE TABLE quarterly_kpis (product_id INT, q1_rev DOUBLE, q2_rev DOUBLE, q3_rev DOUBLE, q4_rev DOUBLE);\nINSERT INTO quarterly_kpis VALUES (1, 100.0, 150.0, NULL, 200.0), (2, NULL, 80.0, 90.0, NULL);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Excludes NULL quarters cleanly",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "product_id",
+            "quarter",
+            "revenue"
+          ],
+          "rows": [
+            [
+              1,
+              "Q1",
+              100
+            ],
+            [
+              1,
+              "Q2",
+              150
+            ],
+            [
+              1,
+              "Q4",
+              200
+            ],
+            [
+              2,
+              "Q2",
+              80
+            ],
+            [
+              2,
+              "Q3",
+              90
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Zero revenue is kept while NULL is dropped",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE quarterly_kpis (product_id INT, q1_rev DOUBLE, q2_rev DOUBLE, q3_rev DOUBLE, q4_rev DOUBLE);\nINSERT INTO quarterly_kpis VALUES (5, 0.0, NULL, NULL, NULL), (6, NULL, NULL, NULL, NULL);",
+        "expected": {
+          "columns": [
+            "product_id",
+            "quarter",
+            "revenue"
+          ],
+          "rows": [
+            [
+              5,
+              "Q1",
+              0
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "Expand each wide row into 4 candidate rows using CROSS JOIN LATERAL (VALUES ('Q1', k.q1_rev), ... ) AS v(quarter, revenue).",
+      "Filter WHERE v.revenue IS NOT NULL so NULL quarters are excluded while 0.0 revenue is preserved."
+    ],
+    "solutionExplanation": "CROSS JOIN LATERAL (VALUES ...) unpivots multiple columns in a single scan without reading the table 4 times via UNION ALL, and WHERE v.revenue IS NOT NULL cleanly drops missing quarters while keeping legitimate 0.0 entries."
+  }
+]

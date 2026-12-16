@@ -1,0 +1,909 @@
+[
+  {
+    "id": "sf-ch-5",
+    "title": "Dynamic Table Customer LTV Aggregation",
+    "difficulty": "Medium",
+    "pattern": "Pipelines & Governance",
+    "style": "scenario",
+    "runtime": "snowflake",
+    "prompt": "Build an incremental Gold customer lifetime value (LTV) query over `order_events(event_id, customer_id, status, amount_usd, updated_at)` where orders may undergo multiple status transitions over time.\n\n- Deduplicate `order_events` per `event_id` by keeping only the row with the latest `updated_at`, then retain only deduplicated events whose `status` is `'COMPLETED'` or `'REFUNDED'`.\n- Aggregate per `customer_id`: `net_ltv` (adding `amount_usd` for `'COMPLETED'` and subtracting `amount_usd` for `'REFUNDED'`, rounded to 2 decimal places; net-negative totals are valid), `completed_orders` (integer count of `'COMPLETED'`), and `refunded_orders` (integer count of `'REFUNDED'`).\n- Return `customer_id`, `net_ltv`, `completed_orders`, and `refunded_orders`, ordered by `net_ltv DESC, customer_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "order_events",
+        "columns": [
+          "event_id",
+          "customer_id",
+          "status",
+          "amount_usd",
+          "updated_at"
+        ],
+        "rows": [
+          [
+            "E-1",
+            "C-10",
+            "COMPLETED",
+            150.0,
+            "2026-03-01 09:00:00"
+          ],
+          [
+            "E-1",
+            "C-10",
+            "COMPLETED",
+            160.0,
+            "2026-03-01 09:05:00"
+          ],
+          [
+            "E-2",
+            "C-10",
+            "REFUNDED",
+            40.0,
+            "2026-03-01 10:00:00"
+          ],
+          [
+            "E-3",
+            "C-20",
+            "COMPLETED",
+            200.0,
+            "2026-03-01 11:00:00"
+          ],
+          [
+            "E-4",
+            "C-20",
+            "CANCELLED",
+            999.0,
+            "2026-03-01 11:05:00"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "customer_id",
+        "net_ltv",
+        "completed_orders",
+        "refunded_orders"
+      ],
+      "rows": [
+        [
+          "C-20",
+          200.0,
+          1,
+          0
+        ],
+        [
+          "C-10",
+          120.0,
+          1,
+          1
+        ]
+      ]
+    },
+    "hint": "Deduplicate by `event_id` in a CTE with `QUALIFY ROW_NUMBER() OVER (PARTITION BY event_id ORDER BY updated_at DESC) = 1`, then aggregate with `IFF(status = 'REFUNDED', -amount_usd, amount_usd)`.",
+    "hints": [
+      "Filter `status IN ('COMPLETED', 'REFUNDED')` AFTER deduplicating by `event_id`, so an order updated from `'COMPLETED'` to `'CANCELLED'` is excluded cleanly.",
+      "Use `IFF(status = 'REFUNDED', -amount_usd, amount_usd)` inside `SUM(...)` and `SUM(IFF(status = '...', 1, 0))` for conditional counts."
+    ],
+    "starterCode": "WITH deduped_events AS (\n  SELECT\n    event_id,\n    customer_id,\n    status,\n    amount_usd\n  FROM order_events\n  -- deduplicate per event_id\n)\nSELECT\n  customer_id\n  -- compute net_ltv, completed_orders, refunded_orders\nFROM deduped_events\nWHERE status IN ('COMPLETED', 'REFUNDED')\nGROUP BY customer_id\nORDER BY net_ltv DESC, customer_id ASC;",
+    "solutionCode": "WITH deduped_events AS (\n  SELECT\n    event_id,\n    customer_id,\n    status,\n    amount_usd\n  FROM order_events\n  QUALIFY ROW_NUMBER() OVER (\n    PARTITION BY event_id\n    ORDER BY updated_at DESC\n  ) = 1\n)\nSELECT\n  customer_id,\n  ROUND(SUM(IFF(status = 'REFUNDED', -amount_usd, amount_usd)), 2) AS net_ltv,\n  CAST(SUM(IFF(status = 'COMPLETED', 1, 0)) AS BIGINT) AS completed_orders,\n  CAST(SUM(IFF(status = 'REFUNDED', 1, 0)) AS BIGINT) AS refunded_orders\nFROM deduped_events\nWHERE status IN ('COMPLETED', 'REFUNDED')\nGROUP BY customer_id\nORDER BY net_ltv DESC, customer_id ASC;",
+    "solutionExplanation": "Deduplicating in the `deduped_events` CTE prevents double-counting updated orders and ensures events later marked `'CANCELLED'` never leak into Gold LTV aggregates.",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Sample dedup and net LTV calculation",
+        "isHidden": false,
+        "setupSql": "CREATE TABLE order_events (event_id VARCHAR, customer_id VARCHAR, status VARCHAR, amount_usd DOUBLE, updated_at TIMESTAMP);\nINSERT INTO order_events VALUES\n  ('E-1', 'C-10', 'COMPLETED', 150.0, TIMESTAMP '2026-03-01 09:00:00'),\n  ('E-1', 'C-10', 'COMPLETED', 160.0, TIMESTAMP '2026-03-01 09:05:00'),\n  ('E-2', 'C-10', 'REFUNDED', 40.0, TIMESTAMP '2026-03-01 10:00:00'),\n  ('E-3', 'C-20', 'COMPLETED', 200.0, TIMESTAMP '2026-03-01 11:00:00'),\n  ('E-4', 'C-20', 'CANCELLED', 999.0, TIMESTAMP '2026-03-01 11:05:00');",
+        "expected": {
+          "columns": [
+            "customer_id",
+            "net_ltv",
+            "completed_orders",
+            "refunded_orders"
+          ],
+          "rows": [
+            [
+              "C-20",
+              200.0,
+              1,
+              0
+            ],
+            [
+              "C-10",
+              120.0,
+              1,
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Event updated from COMPLETED to CANCELLED and net-negative LTV",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE order_events (event_id VARCHAR, customer_id VARCHAR, status VARCHAR, amount_usd DOUBLE, updated_at TIMESTAMP);\nINSERT INTO order_events VALUES\n  ('E-10', 'C-1', 'COMPLETED', 100.0, TIMESTAMP '2026-03-01 08:00:00'),\n  ('E-10', 'C-1', 'CANCELLED', 100.0, TIMESTAMP '2026-03-01 09:00:00'),\n  ('E-11', 'C-1', 'REFUNDED', 50.0, TIMESTAMP '2026-03-01 10:00:00'),\n  ('E-12', 'C-2', 'COMPLETED', 75.25, TIMESTAMP '2026-03-01 10:00:00');",
+        "expected": {
+          "columns": [
+            "customer_id",
+            "net_ltv",
+            "completed_orders",
+            "refunded_orders"
+          ],
+          "rows": [
+            [
+              "C-2",
+              75.25,
+              1,
+              0
+            ],
+            [
+              "C-1",
+              -50.0,
+              0,
+              1
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sf-ch-6",
+    "title": "Sorted Unique Tag Rollups from Semi-Structured Arrays",
+    "difficulty": "Medium",
+    "pattern": "Semi-Structured Data",
+    "style": "scenario",
+    "runtime": "snowflake",
+    "prompt": "Summarize data catalog ownership and governance tags from `asset_catalog(asset_id, metadata)`, where `metadata` is a JSON object containing `owner` and a `tags` string array.\n\n- Produce exactly one row per `asset_id`, defaulting null or missing `owner` to `'unassigned'`.\n- Compute `tag_count` as the count of distinct non-null strings in `tags` (`0` when `tags` is empty, null, or missing), and `tags_csv` as a comma-separated string of unique non-null tags sorted alphabetically ascending with no extra spaces (`''` when there are no tags).\n- Return `asset_id`, `owner`, `tag_count`, and `tags_csv`, ordered by `asset_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "asset_catalog",
+        "columns": [
+          "asset_id",
+          "metadata"
+        ],
+        "rows": [
+          [
+            "TBL-1",
+            "{\"owner\":\"data-eng\",\"tags\":[\"gold\",\"pii\",\"gold\"]}"
+          ],
+          [
+            "TBL-2",
+            "{\"owner\":null,\"tags\":[]}"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "asset_id",
+        "owner",
+        "tag_count",
+        "tags_csv"
+      ],
+      "rows": [
+        [
+          "TBL-1",
+          "data-eng",
+          2,
+          "gold,pii"
+        ],
+        [
+          "TBL-2",
+          "unassigned",
+          0,
+          ""
+        ]
+      ]
+    },
+    "hint": "Flatten `a.metadata:tags` with `OUTER => TRUE`, then aggregate `COUNT(DISTINCT f.value::STRING)` and `NVL(LISTAGG(DISTINCT f.value::STRING, ',' ORDER BY f.value::STRING), '')`.",
+    "hints": [
+      "Use `OUTER => TRUE` inside `LATERAL FLATTEN` so assets with `tags: []`, `tags: null`, or missing `tags` are not dropped.",
+      "`COUNT(DISTINCT f.value::STRING)` ignores `NULL` automatically (`0`), while `LISTAGG` returns `NULL` on empty sets so wrap it in `NVL(..., '')`."
+    ],
+    "starterCode": "SELECT\n  a.asset_id,\n  NVL(a.metadata:owner::STRING, 'unassigned') AS owner,\n  -- count distinct tags and roll up with LISTAGG\nFROM asset_catalog a,\nLATERAL FLATTEN(INPUT => a.metadata:tags, OUTER => TRUE) f\nGROUP BY a.asset_id, owner\nORDER BY a.asset_id ASC;",
+    "solutionCode": "SELECT\n  a.asset_id,\n  NVL(a.metadata:owner::STRING, 'unassigned') AS owner,\n  COUNT(DISTINCT f.value::STRING) AS tag_count,\n  NVL(LISTAGG(DISTINCT f.value::STRING, ',' ORDER BY f.value::STRING), '') AS tags_csv\nFROM asset_catalog a,\nLATERAL FLATTEN(INPUT => a.metadata:tags, OUTER => TRUE) f\nGROUP BY a.asset_id, owner\nORDER BY a.asset_id ASC;",
+    "solutionExplanation": "`LATERAL FLATTEN(..., OUTER => TRUE)` preserves tagless assets while `LISTAGG(DISTINCT ... ORDER BY ...)` sorts and deduplicates surviving tags per `asset_id`.",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Sample distinct sorted tag rollup",
+        "isHidden": false,
+        "setupSql": "CREATE TABLE asset_catalog (asset_id VARCHAR, metadata VARCHAR);\nINSERT INTO asset_catalog VALUES\n  ('TBL-1', '{\"owner\":\"data-eng\",\"tags\":[\"gold\",\"pii\",\"gold\"]}'),\n  ('TBL-2', '{\"owner\":null,\"tags\":[]}');",
+        "expected": {
+          "columns": [
+            "asset_id",
+            "owner",
+            "tag_count",
+            "tags_csv"
+          ],
+          "rows": [
+            [
+              "TBL-1",
+              "data-eng",
+              2,
+              "gold,pii"
+            ],
+            [
+              "TBL-2",
+              "unassigned",
+              0,
+              ""
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Null tags, missing tags key, and multi-tag sorting",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE asset_catalog (asset_id VARCHAR, metadata VARCHAR);\nINSERT INTO asset_catalog VALUES\n  ('TBL-10', '{\"owner\":\"ml-ops\",\"tags\":null}'),\n  ('TBL-11', '{\"owner\":\"finops\"}'),\n  ('TBL-12', '{\"tags\":[\"zeta\",\"alpha\",\"beta\",\"alpha\"]}');",
+        "expected": {
+          "columns": [
+            "asset_id",
+            "owner",
+            "tag_count",
+            "tags_csv"
+          ],
+          "rows": [
+            [
+              "TBL-10",
+              "ml-ops",
+              0,
+              ""
+            ],
+            [
+              "TBL-11",
+              "finops",
+              0,
+              ""
+            ],
+            [
+              "TBL-12",
+              "unassigned",
+              3,
+              "alpha,beta,zeta"
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sf-ch-7",
+    "title": "Multi-Level JSON Event Funnel Conversion",
+    "difficulty": "Hard",
+    "pattern": "Semi-Structured Data",
+    "style": "scenario",
+    "runtime": "snowflake",
+    "prompt": "Compute session-level e-commerce funnel conversion across product channels and A/B test variants from `clickstream_events(session_id, event_ts, payload)`, where `payload` is nested JSON `{\"step\": \"view\"|\"cart\"|\"purchase\", \"context\": {\"channel\": \"web\"|\"ios\", \"experiment\": {\"variant\": \"A\"|\"B\"}}}`.\n\n- Extract `channel` (`context.channel`) and `variant` (`context.experiment.variant`, defaulting null or missing values to `'control'`).\n- Count each `session_id` at most once per `(channel, variant)` cohort: `sessions` (distinct sessions), `cart_sessions` (sessions with at least one `'cart'` step), and `purchase_sessions` (sessions with at least one `'purchase'` step).\n- Compute `cart_to_purchase_pct` as `100.0 * purchase_sessions / cart_sessions` rounded to 2 decimal places, or `0.0` when `cart_sessions = 0`.\n- Return `channel`, `variant`, `sessions`, `cart_sessions`, `purchase_sessions`, and `cart_to_purchase_pct`, ordered by `channel ASC, variant ASC`.",
+    "sampleInput": [
+      {
+        "name": "clickstream_events",
+        "columns": [
+          "session_id",
+          "event_ts",
+          "payload"
+        ],
+        "rows": [
+          [
+            "S-1",
+            "2026-03-01 10:00:00",
+            "{\"step\":\"view\",\"context\":{\"channel\":\"web\",\"experiment\":{\"variant\":\"A\"}}}"
+          ],
+          [
+            "S-1",
+            "2026-03-01 10:01:00",
+            "{\"step\":\"cart\",\"context\":{\"channel\":\"web\",\"experiment\":{\"variant\":\"A\"}}}"
+          ],
+          [
+            "S-1",
+            "2026-03-01 10:02:00",
+            "{\"step\":\"purchase\",\"context\":{\"channel\":\"web\",\"experiment\":{\"variant\":\"A\"}}}"
+          ],
+          [
+            "S-2",
+            "2026-03-01 10:05:00",
+            "{\"step\":\"cart\",\"context\":{\"channel\":\"web\",\"experiment\":{\"variant\":\"A\"}}}"
+          ],
+          [
+            "S-2",
+            "2026-03-01 10:06:00",
+            "{\"step\":\"cart\",\"context\":{\"channel\":\"web\",\"experiment\":{\"variant\":\"A\"}}}"
+          ],
+          [
+            "S-3",
+            "2026-03-01 10:10:00",
+            "{\"step\":\"view\",\"context\":{\"channel\":\"ios\"}}"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "channel",
+        "variant",
+        "sessions",
+        "cart_sessions",
+        "purchase_sessions",
+        "cart_to_purchase_pct"
+      ],
+      "rows": [
+        [
+          "ios",
+          "control",
+          1,
+          0,
+          0,
+          0.0
+        ],
+        [
+          "web",
+          "A",
+          2,
+          2,
+          1,
+          50.0
+        ]
+      ]
+    },
+    "hint": "Aggregate first to `(session_id, channel, variant)` granularity using `MAX(IFF(payload:step::STRING = 'cart', 1, 0))`, then roll up by `(channel, variant)` and guard division with `NULLIF(SUM(has_cart), 0)`.",
+    "hints": [
+      "Step 1 (CTE): Collapse raw events to one row per `(session_id, channel, variant)` with `MAX(IFF(payload:step::STRING = 'cart', 1, 0))` so duplicate `'cart'` clicks in one session count only once.",
+      "Step 2 (Outer query): Group by `(channel, variant)`, count sessions, sum flags, and compute `ROUND(NVL(100.0 * SUM(has_purchase) / NULLIF(SUM(has_cart), 0), 0.0), 2)`."
+    ],
+    "starterCode": "WITH session_funnel AS (\n  SELECT\n    session_id,\n    payload:context.channel::STRING AS channel,\n    NVL(payload:context.experiment.variant::STRING, 'control') AS variant\n    -- compute has_cart, has_purchase\n  FROM clickstream_events\n  GROUP BY 1, 2, 3\n)\nSELECT\n  channel,\n  variant\n  -- aggregate sessions, cart_sessions, purchase_sessions, cart_to_purchase_pct\nFROM session_funnel\nGROUP BY channel, variant\nORDER BY channel ASC, variant ASC;",
+    "solutionCode": "WITH session_funnel AS (\n  SELECT\n    session_id,\n    payload:context.channel::STRING AS channel,\n    NVL(payload:context.experiment.variant::STRING, 'control') AS variant,\n    MAX(IFF(payload:step::STRING = 'cart', 1, 0)) AS has_cart,\n    MAX(IFF(payload:step::STRING = 'purchase', 1, 0)) AS has_purchase\n  FROM clickstream_events\n  GROUP BY 1, 2, 3\n)\nSELECT\n  channel,\n  variant,\n  COUNT(*) AS sessions,\n  CAST(SUM(has_cart) AS BIGINT) AS cart_sessions,\n  CAST(SUM(has_purchase) AS BIGINT) AS purchase_sessions,\n  ROUND(NVL(100.0 * SUM(has_purchase) / NULLIF(SUM(has_cart), 0), 0.0), 2) AS cart_to_purchase_pct\nFROM session_funnel\nGROUP BY channel, variant\nORDER BY channel ASC, variant ASC;",
+    "solutionExplanation": "Two-stage aggregation first normalizes each session into binary `has_cart` and `has_purchase` flags so repeated clicks cannot inflate funnel rates, then guards zero-cart cohorts with `NULLIF(..., 0)` + `NVL(..., 0.0)`.",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Sample multi-level JSON funnel",
+        "isHidden": false,
+        "setupSql": "CREATE TABLE clickstream_events (session_id VARCHAR, event_ts TIMESTAMP, payload VARCHAR);\nINSERT INTO clickstream_events VALUES\n  ('S-1', TIMESTAMP '2026-03-01 10:00:00', '{\"step\":\"view\",\"context\":{\"channel\":\"web\",\"experiment\":{\"variant\":\"A\"}}}'),\n  ('S-1', TIMESTAMP '2026-03-01 10:01:00', '{\"step\":\"cart\",\"context\":{\"channel\":\"web\",\"experiment\":{\"variant\":\"A\"}}}'),\n  ('S-1', TIMESTAMP '2026-03-01 10:02:00', '{\"step\":\"purchase\",\"context\":{\"channel\":\"web\",\"experiment\":{\"variant\":\"A\"}}}'),\n  ('S-2', TIMESTAMP '2026-03-01 10:05:00', '{\"step\":\"cart\",\"context\":{\"channel\":\"web\",\"experiment\":{\"variant\":\"A\"}}}'),\n  ('S-2', TIMESTAMP '2026-03-01 10:06:00', '{\"step\":\"cart\",\"context\":{\"channel\":\"web\",\"experiment\":{\"variant\":\"A\"}}}'),\n  ('S-3', TIMESTAMP '2026-03-01 10:10:00', '{\"step\":\"view\",\"context\":{\"channel\":\"ios\"}}');",
+        "expected": {
+          "columns": [
+            "channel",
+            "variant",
+            "sessions",
+            "cart_sessions",
+            "purchase_sessions",
+            "cart_to_purchase_pct"
+          ],
+          "rows": [
+            [
+              "ios",
+              "control",
+              1,
+              0,
+              0,
+              0.0
+            ],
+            [
+              "web",
+              "A",
+              2,
+              2,
+              1,
+              50.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Zero carts cohort and fractional conversion rounding",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE clickstream_events (session_id VARCHAR, event_ts TIMESTAMP, payload VARCHAR);\nINSERT INTO clickstream_events VALUES\n  ('S-10', TIMESTAMP '2026-03-01 12:00:00', '{\"step\":\"cart\",\"context\":{\"channel\":\"ios\",\"experiment\":{\"variant\":\"B\"}}}'),\n  ('S-10', TIMESTAMP '2026-03-01 12:01:00', '{\"step\":\"purchase\",\"context\":{\"channel\":\"ios\",\"experiment\":{\"variant\":\"B\"}}}'),\n  ('S-11', TIMESTAMP '2026-03-01 12:02:00', '{\"step\":\"cart\",\"context\":{\"channel\":\"ios\",\"experiment\":{\"variant\":\"B\"}}}'),\n  ('S-12', TIMESTAMP '2026-03-01 12:03:00', '{\"step\":\"cart\",\"context\":{\"channel\":\"ios\",\"experiment\":{\"variant\":\"B\"}}}'),\n  ('S-13', TIMESTAMP '2026-03-01 12:04:00', '{\"step\":\"view\",\"context\":{\"channel\":\"web\",\"experiment\":{\"variant\":null}}}');",
+        "expected": {
+          "columns": [
+            "channel",
+            "variant",
+            "sessions",
+            "cart_sessions",
+            "purchase_sessions",
+            "cart_to_purchase_pct"
+          ],
+          "rows": [
+            [
+              "ios",
+              "B",
+              3,
+              3,
+              1,
+              33.33
+            ],
+            [
+              "web",
+              "control",
+              1,
+              0,
+              0,
+              0.0
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sf-ch-8",
+    "title": "Warehouse Credit Spike & Cloud Services Anomaly Query",
+    "difficulty": "Hard",
+    "pattern": "Window & Analytics",
+    "style": "scenario",
+    "runtime": "snowflake",
+    "prompt": "Detect anomalous hourly compute credit spikes and excessive cloud-services overhead per Snowflake virtual warehouse in `wh_metering_hourly(warehouse_name, hour_ts, credits_compute, credits_cloud_services)`.\n\n- Define `total_credits = credits_compute + credits_cloud_services`, and define `prev_3h_avg` per `warehouse_name` (ordered by `hour_ts`) as the rolling average of `total_credits` across up to 3 immediately preceding hourly rows (`NULL` when no preceding rows exist).\n- Flag a row as a spike when `prev_3h_avg` is present and `total_credits > 2.0 * prev_3h_avg`, and as a cloud-services overage when `credits_cloud_services > 0.10 * total_credits`.\n- Keep only hours triggering at least one condition, setting `anomaly_reason` to `'BOTH'`, `'SPIKE'`, or `'CS_OVERAGE'`.\n- Return `warehouse_name`, `hour_str` (`hour_ts` as string), `total_credits` (rounded to 2 decimal places), `prev_3h_avg` (rounded to 2 decimal places, or `NULL`), and `anomaly_reason`, ordered by `warehouse_name ASC, hour_str ASC`.",
+    "sampleInput": [
+      {
+        "name": "wh_metering_hourly",
+        "columns": [
+          "warehouse_name",
+          "hour_ts",
+          "credits_compute",
+          "credits_cloud_services"
+        ],
+        "rows": [
+          [
+            "BI_WH",
+            "2026-03-01 00:00:00",
+            1.8,
+            0.45
+          ],
+          [
+            "BI_WH",
+            "2026-03-01 01:00:00",
+            2.0,
+            0.1
+          ],
+          [
+            "BI_WH",
+            "2026-03-01 02:00:00",
+            2.0,
+            0.1
+          ],
+          [
+            "BI_WH",
+            "2026-03-01 03:00:00",
+            5.0,
+            0.2
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "warehouse_name",
+        "hour_str",
+        "total_credits",
+        "prev_3h_avg",
+        "anomaly_reason"
+      ],
+      "rows": [
+        [
+          "BI_WH",
+          "2026-03-01 00:00:00",
+          2.25,
+          null,
+          "CS_OVERAGE"
+        ],
+        [
+          "BI_WH",
+          "2026-03-01 03:00:00",
+          5.2,
+          2.15,
+          "SPIKE"
+        ]
+      ]
+    },
+    "hint": "Compute `total_credits` and `prev_3h_avg` in a CTE using `ROWS BETWEEN 3 PRECEDING AND 1 PRECEDING`, then filter and classify `anomaly_reason` via nested `IFF(...)`.",
+    "hints": [
+      "Use `ROWS BETWEEN 3 PRECEDING AND 1 PRECEDING` so the current hour does not dilute its own baseline average.",
+      "Check `'BOTH'` before `'SPIKE'` and `'CS_OVERAGE'` in nested `IFF`, and remember the first row per warehouse has `prev_3h_avg IS NULL` so it can still trigger `'CS_OVERAGE'`."
+    ],
+    "starterCode": "WITH metering AS (\n  SELECT\n    warehouse_name,\n    hour_ts,\n    credits_compute + credits_cloud_services AS total_credits,\n    credits_cloud_services,\n    AVG(credits_compute + credits_cloud_services) OVER (\n      PARTITION BY warehouse_name\n      ORDER BY hour_ts\n      ROWS BETWEEN 3 PRECEDING AND 1 PRECEDING\n    ) AS prev_3h_avg\n  FROM wh_metering_hourly\n)\nSELECT\n  warehouse_name,\n  CAST(hour_ts AS VARCHAR) AS hour_str\n  -- filter and classify anomaly_reason\nFROM metering\nORDER BY warehouse_name ASC, hour_str ASC;",
+    "solutionCode": "WITH metering AS (\n  SELECT\n    warehouse_name,\n    hour_ts,\n    credits_compute + credits_cloud_services AS total_credits,\n    credits_cloud_services,\n    AVG(credits_compute + credits_cloud_services) OVER (\n      PARTITION BY warehouse_name\n      ORDER BY hour_ts\n      ROWS BETWEEN 3 PRECEDING AND 1 PRECEDING\n    ) AS prev_3h_avg\n  FROM wh_metering_hourly\n)\nSELECT\n  warehouse_name,\n  CAST(hour_ts AS VARCHAR) AS hour_str,\n  ROUND(total_credits, 2) AS total_credits,\n  ROUND(prev_3h_avg, 2) AS prev_3h_avg,\n  IFF(\n    prev_3h_avg IS NOT NULL AND total_credits > 2.0 * prev_3h_avg AND credits_cloud_services > 0.10 * total_credits,\n    'BOTH',\n    IFF(\n      prev_3h_avg IS NOT NULL AND total_credits > 2.0 * prev_3h_avg,\n      'SPIKE',\n      'CS_OVERAGE'\n    )\n  ) AS anomaly_reason\nFROM metering\nWHERE (prev_3h_avg IS NOT NULL AND total_credits > 2.0 * prev_3h_avg)\n   OR credits_cloud_services > 0.10 * total_credits\nORDER BY warehouse_name ASC, hour_str ASC;",
+    "solutionExplanation": "Using an exclusive rolling frame (`3 PRECEDING AND 1 PRECEDING`) isolates the prior baseline cleanly so sudden spikes stand out immediately, while checking Cloud Services > 10% catches excessive metadata/small-query overhead.",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Sample CS overage and spike separation",
+        "isHidden": false,
+        "setupSql": "CREATE TABLE wh_metering_hourly (warehouse_name VARCHAR, hour_ts TIMESTAMP, credits_compute DOUBLE, credits_cloud_services DOUBLE);\nINSERT INTO wh_metering_hourly VALUES\n  ('BI_WH', TIMESTAMP '2026-03-01 00:00:00', 1.80, 0.45),\n  ('BI_WH', TIMESTAMP '2026-03-01 01:00:00', 2.00, 0.10),\n  ('BI_WH', TIMESTAMP '2026-03-01 02:00:00', 2.00, 0.10),\n  ('BI_WH', TIMESTAMP '2026-03-01 03:00:00', 5.00, 0.20);",
+        "expected": {
+          "columns": [
+            "warehouse_name",
+            "hour_str",
+            "total_credits",
+            "prev_3h_avg",
+            "anomaly_reason"
+          ],
+          "rows": [
+            [
+              "BI_WH",
+              "2026-03-01 00:00:00",
+              2.25,
+              null,
+              "CS_OVERAGE"
+            ],
+            [
+              "BI_WH",
+              "2026-03-01 03:00:00",
+              5.2,
+              2.15,
+              "SPIKE"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Multi-warehouse BOTH anomaly and exact 10% CS boundary",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE wh_metering_hourly (warehouse_name VARCHAR, hour_ts TIMESTAMP, credits_compute DOUBLE, credits_cloud_services DOUBLE);\nINSERT INTO wh_metering_hourly VALUES\n  ('ETL_WH', TIMESTAMP '2026-03-01 00:00:00', 9.00, 1.00),\n  ('ETL_WH', TIMESTAMP '2026-03-01 01:00:00', 9.50, 0.50),\n  ('ETL_WH', TIMESTAMP '2026-03-01 02:00:00', 20.00, 5.00),\n  ('ML_WH', TIMESTAMP '2026-03-01 00:00:00', 4.00, 0.20);",
+        "expected": {
+          "columns": [
+            "warehouse_name",
+            "hour_str",
+            "total_credits",
+            "prev_3h_avg",
+            "anomaly_reason"
+          ],
+          "rows": [
+            [
+              "ETL_WH",
+              "2026-03-01 02:00:00",
+              25.0,
+              10.0,
+              "BOTH"
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sf-ch-9",
+    "title": "Time Travel & Zero-Copy Clone Diff Audit",
+    "difficulty": "Medium",
+    "pattern": "Pipelines & Governance",
+    "style": "scenario",
+    "runtime": "snowflake",
+    "prompt": "Audit every row-level change between a pre-release snapshot `orders_before(order_id, status, amount)` and the post-release table `orders_after(order_id, status, amount)`.\n\n- Compare both tables by `order_id` and return only rows that were inserted, deleted, or modified (where `status` or `amount` changed, treating `NULL` vs. non-`NULL` as a change), excluding unchanged rows.\n- Set `diff_type` to `'INSERTED'` (missing from `orders_before`), `'DELETED'` (missing from `orders_after`), or `'MODIFIED'` (present in both with changed `status` or `amount`).\n- Populate `old_amount` (`NULL` if inserted), `new_amount` (`NULL` if deleted), and `delta_amount` (`(new_amount or 0.0) - (old_amount or 0.0)` rounded to 2 decimal places).\n- Return `order_id`, `diff_type`, `old_amount`, `new_amount`, and `delta_amount`, ordered by `order_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "orders_before",
+        "columns": [
+          "order_id",
+          "status",
+          "amount"
+        ],
+        "rows": [
+          [
+            "O-1",
+            "PAID",
+            100.0
+          ],
+          [
+            "O-2",
+            "PENDING",
+            50.0
+          ],
+          [
+            "O-3",
+            "PAID",
+            80.0
+          ]
+        ]
+      },
+      {
+        "name": "orders_after",
+        "columns": [
+          "order_id",
+          "status",
+          "amount"
+        ],
+        "rows": [
+          [
+            "O-1",
+            "PAID",
+            100.0
+          ],
+          [
+            "O-2",
+            "PAID",
+            65.0
+          ],
+          [
+            "O-4",
+            "PAID",
+            120.0
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "order_id",
+        "diff_type",
+        "old_amount",
+        "new_amount",
+        "delta_amount"
+      ],
+      "rows": [
+        [
+          "O-2",
+          "MODIFIED",
+          50.0,
+          65.0,
+          15.0
+        ],
+        [
+          "O-3",
+          "DELETED",
+          80.0,
+          null,
+          -80.0
+        ],
+        [
+          "O-4",
+          "INSERTED",
+          null,
+          120.0,
+          120.0
+        ]
+      ]
+    },
+    "hint": "Use `FULL OUTER JOIN` on `order_id` and filter `WHERE b.order_id IS NULL OR a.order_id IS NULL OR b.status IS DISTINCT FROM a.status OR b.amount IS DISTINCT FROM a.amount`.",
+    "hints": [
+      "`FULL OUTER JOIN` keeps both deleted rows (`a.order_id IS NULL`) and inserted rows (`b.order_id IS NULL`) in one scan.",
+      "Use `IS DISTINCT FROM` when comparing `status` or `amount` so `NULL` transitions are still detected."
+    ],
+    "starterCode": "SELECT\n  COALESCE(a.order_id, b.order_id) AS order_id,\n  -- classify diff_type, old_amount, new_amount, delta_amount\nFROM orders_before b\nFULL OUTER JOIN orders_after a\n  ON b.order_id = a.order_id\n-- keep only changed rows\nORDER BY order_id ASC;",
+    "solutionCode": "SELECT\n  COALESCE(a.order_id, b.order_id) AS order_id,\n  IFF(b.order_id IS NULL, 'INSERTED', IFF(a.order_id IS NULL, 'DELETED', 'MODIFIED')) AS diff_type,\n  b.amount AS old_amount,\n  a.amount AS new_amount,\n  ROUND(NVL(a.amount, 0.0) - NVL(b.amount, 0.0), 2) AS delta_amount\nFROM orders_before b\nFULL OUTER JOIN orders_after a\n  ON b.order_id = a.order_id\nWHERE b.order_id IS NULL\n   OR a.order_id IS NULL\n   OR b.status IS DISTINCT FROM a.status\n   OR b.amount IS DISTINCT FROM a.amount\nORDER BY order_id ASC;",
+    "solutionExplanation": "A `FULL OUTER JOIN` between a Time Travel / Zero-Copy Clone snapshot and the live table isolates insertions, deletions, and modifications in one pass while `IS DISTINCT FROM` handles nullable fields safely.",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Sample snapshot diff audit",
+        "isHidden": false,
+        "setupSql": "CREATE TABLE orders_before (order_id VARCHAR, status VARCHAR, amount DOUBLE);\nINSERT INTO orders_before VALUES ('O-1', 'PAID', 100.0), ('O-2', 'PENDING', 50.0), ('O-3', 'PAID', 80.0);\nCREATE TABLE orders_after (order_id VARCHAR, status VARCHAR, amount DOUBLE);\nINSERT INTO orders_after VALUES ('O-1', 'PAID', 100.0), ('O-2', 'PAID', 65.0), ('O-4', 'PAID', 120.0);",
+        "expected": {
+          "columns": [
+            "order_id",
+            "diff_type",
+            "old_amount",
+            "new_amount",
+            "delta_amount"
+          ],
+          "rows": [
+            [
+              "O-2",
+              "MODIFIED",
+              50.0,
+              65.0,
+              15.0
+            ],
+            [
+              "O-3",
+              "DELETED",
+              80.0,
+              null,
+              -80.0
+            ],
+            [
+              "O-4",
+              "INSERTED",
+              null,
+              120.0,
+              120.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Status-only modification with zero amount delta",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE orders_before (order_id VARCHAR, status VARCHAR, amount DOUBLE);\nINSERT INTO orders_before VALUES ('O-10', 'PENDING', 200.0), ('O-11', 'PAID', 95.5);\nCREATE TABLE orders_after (order_id VARCHAR, status VARCHAR, amount DOUBLE);\nINSERT INTO orders_after VALUES ('O-10', 'REFUNDED', 200.0), ('O-11', 'PAID', 95.5);",
+        "expected": {
+          "columns": [
+            "order_id",
+            "diff_type",
+            "old_amount",
+            "new_amount",
+            "delta_amount"
+          ],
+          "rows": [
+            [
+              "O-10",
+              "MODIFIED",
+              200.0,
+              200.0,
+              0.0
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sf-ch-10",
+    "title": "RBAC Effective Role & Privilege Flattening",
+    "difficulty": "Hard",
+    "pattern": "Pipelines & Governance",
+    "style": "scenario",
+    "runtime": "snowflake",
+    "prompt": "Audit all effective table privileges inherited by a target Snowflake role across `role_grants(parent_role, child_role)`, `table_privileges(role_name, object_name, privilege)`, and the single-row `target_role(role_name)`.\n\n- Traverse the role hierarchy starting from `target_role.role_name` (at depth `0`), following all direct and transitive grants where `parent_role` inherits every privilege of `child_role`.\n- Deduplicate reachable `(object_name, privilege)` grants and compute `min_depth` as the shortest inheritance hop distance from `target_role` (handling diamond inheritance paths cleanly).\n- Return `object_name`, `privilege`, and integer `min_depth`, ordered by `object_name ASC, privilege ASC`.",
+    "sampleInput": [
+      {
+        "name": "role_grants",
+        "columns": [
+          "parent_role",
+          "child_role"
+        ],
+        "rows": [
+          [
+            "SYSADMIN",
+            "ROLE_BI_LEAD"
+          ],
+          [
+            "ROLE_BI_LEAD",
+            "ROLE_ANALYST"
+          ],
+          [
+            "ROLE_ANALYST",
+            "ROLE_PII_READER"
+          ],
+          [
+            "SYSADMIN",
+            "ROLE_ETL"
+          ]
+        ]
+      },
+      {
+        "name": "table_privileges",
+        "columns": [
+          "role_name",
+          "object_name",
+          "privilege"
+        ],
+        "rows": [
+          [
+            "ROLE_BI_LEAD",
+            "GOLD.DIM_CUSTOMERS",
+            "SELECT"
+          ],
+          [
+            "ROLE_ANALYST",
+            "SILVER.FACT_ORDERS",
+            "SELECT"
+          ],
+          [
+            "ROLE_ETL",
+            "SILVER.FACT_ORDERS",
+            "INSERT"
+          ]
+        ]
+      },
+      {
+        "name": "target_role",
+        "columns": [
+          "role_name"
+        ],
+        "rows": [
+          [
+            "ROLE_BI_LEAD"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "object_name",
+        "privilege",
+        "min_depth"
+      ],
+      "rows": [
+        [
+          "GOLD.DIM_CUSTOMERS",
+          "SELECT",
+          0
+        ],
+        [
+          "SILVER.FACT_ORDERS",
+          "SELECT",
+          1
+        ]
+      ]
+    },
+    "hint": "Seed the recursive CTE from `target_role`, join `role_grants` on `rg.parent_role = rt.role_name` with `depth + 1`, then join `table_privileges` and `GROUP BY object_name, privilege`.",
+    "hints": [
+      "Start the anchor branch with `SELECT role_name, 0 AS depth FROM target_role`.",
+      "In the recursive branch, join `role_grants rg ON rg.parent_role = rt.role_name` and take `MIN(rt.depth)` per `(object_name, privilege)`."
+    ],
+    "starterCode": "WITH RECURSIVE role_tree AS (\n  SELECT role_name, 0 AS depth\n  FROM target_role\n  UNION ALL\n  -- traverse child_role grants\n)\nSELECT\n  tp.object_name,\n  tp.privilege,\n  MIN(rt.depth) AS min_depth\nFROM role_tree rt\nJOIN table_privileges tp ON tp.role_name = rt.role_name\nGROUP BY tp.object_name, tp.privilege\nORDER BY tp.object_name ASC, tp.privilege ASC;",
+    "solutionCode": "WITH RECURSIVE role_tree AS (\n  SELECT role_name, 0 AS depth\n  FROM target_role\n  UNION ALL\n  SELECT rg.child_role AS role_name, rt.depth + 1 AS depth\n  FROM role_grants rg\n  JOIN role_tree rt ON rg.parent_role = rt.role_name\n)\nSELECT\n  tp.object_name,\n  tp.privilege,\n  CAST(MIN(rt.depth) AS BIGINT) AS min_depth\nFROM role_tree rt\nJOIN table_privileges tp ON tp.role_name = rt.role_name\nGROUP BY tp.object_name, tp.privilege\nORDER BY tp.object_name ASC, tp.privilege ASC;",
+    "solutionExplanation": "Snowflake's RBAC privilege inheritance forms a DAG (`parent_role` inherits `child_role`). A recursive CTE walks downward from `target_role` and groups by `(object_name, privilege)` with `MIN(depth)` to handle diamond inheritance cleanly.",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Sample BI lead hierarchy excluding sibling ETL role",
+        "isHidden": false,
+        "setupSql": "CREATE TABLE role_grants (parent_role VARCHAR, child_role VARCHAR);\nINSERT INTO role_grants VALUES ('SYSADMIN', 'ROLE_BI_LEAD'), ('ROLE_BI_LEAD', 'ROLE_ANALYST'), ('ROLE_ANALYST', 'ROLE_PII_READER'), ('SYSADMIN', 'ROLE_ETL');\nCREATE TABLE table_privileges (role_name VARCHAR, object_name VARCHAR, privilege VARCHAR);\nINSERT INTO table_privileges VALUES ('ROLE_BI_LEAD', 'GOLD.DIM_CUSTOMERS', 'SELECT'), ('ROLE_ANALYST', 'SILVER.FACT_ORDERS', 'SELECT'), ('ROLE_ETL', 'SILVER.FACT_ORDERS', 'INSERT');\nCREATE TABLE target_role (role_name VARCHAR);\nINSERT INTO target_role VALUES ('ROLE_BI_LEAD');",
+        "expected": {
+          "columns": [
+            "object_name",
+            "privilege",
+            "min_depth"
+          ],
+          "rows": [
+            [
+              "GOLD.DIM_CUSTOMERS",
+              "SELECT",
+              0
+            ],
+            [
+              "SILVER.FACT_ORDERS",
+              "SELECT",
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Diamond inheritance picks shortest depth per privilege",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE role_grants (parent_role VARCHAR, child_role VARCHAR);\nINSERT INTO role_grants VALUES ('ROLE_ADMIN', 'ROLE_A'), ('ROLE_ADMIN', 'ROLE_B'), ('ROLE_A', 'ROLE_LEAF'), ('ROLE_B', 'ROLE_LEAF'), ('ROLE_ADMIN', 'ROLE_LEAF');\nCREATE TABLE table_privileges (role_name VARCHAR, object_name VARCHAR, privilege VARCHAR);\nINSERT INTO table_privileges VALUES ('ROLE_LEAF', 'RAW.EVENTS', 'SELECT'), ('ROLE_A', 'RAW.EVENTS', 'SELECT'), ('ROLE_B', 'GOLD.KPI', 'SELECT');\nCREATE TABLE target_role (role_name VARCHAR);\nINSERT INTO target_role VALUES ('ROLE_ADMIN');",
+        "expected": {
+          "columns": [
+            "object_name",
+            "privilege",
+            "min_depth"
+          ],
+          "rows": [
+            [
+              "GOLD.KPI",
+              "SELECT",
+              1
+            ],
+            [
+              "RAW.EVENTS",
+              "SELECT",
+              1
+            ]
+          ]
+        }
+      }
+    ]
+  }
+]

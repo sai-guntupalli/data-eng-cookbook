@@ -1,0 +1,251 @@
+{
+  "slug": "sql",
+  "order": 1,
+  "title": "SQL",
+  "shortTitle": "SQL",
+  "category": "Foundations",
+  "engineType": "sql",
+  "engineLabel": "Interactive SQL Lab",
+  "accentColor": "#1A73E8",
+  "summary": "Master SQL from A to Z: relational tables, SELECT filtering, data types and NULL semantics, 35+ everyday functions, aggregations, joins, CTEs, window functions, DDL/DML/ACID transactions, execution plans, and production analytics patterns.",
+  "tags": [
+    "SQL",
+    "Window Functions",
+    "CTEs",
+    "Joins",
+    "Query Tuning",
+    "Analytics"
+  ],
+  "modules": [
+    {
+      "id": "mod-1",
+      "order": 1,
+      "title": "SQL Foundations & Query Basics",
+      "lessons": [
+        {
+          "slug": "relational-tables-select",
+          "title": "Relational Tables, Schemas & SELECT Basics",
+          "file": "01-relational-tables-select.md"
+        },
+        {
+          "slug": "filtering-rows-where",
+          "title": "Filtering Rows (WHERE, IN, BETWEEN, LIKE, Logical Operators)",
+          "file": "02-filtering-rows-where.md"
+        },
+        {
+          "slug": "sorting-distinct-limit",
+          "title": "Sorting, Deduplication & Pagination (ORDER BY, DISTINCT, LIMIT/OFFSET)",
+          "file": "03-sorting-distinct-limit.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-2",
+      "order": 2,
+      "title": "Data Types, Expressions, NULLs & Conditional Logic",
+      "lessons": [
+        {
+          "slug": "types-casting-nulls",
+          "title": "Data Types, Casting & NULL Semantics (IS NULL, Three-Valued Logic)",
+          "file": "04-types-casting-nulls.md"
+        },
+        {
+          "slug": "conditional-case-when",
+          "title": "Conditional Expressions (CASE WHEN, Pivoting with CASE)",
+          "file": "05-conditional-case-when.md"
+        },
+        {
+          "slug": "safe-comparisons",
+          "title": "Safe Comparisons (COALESCE, NULLIF, IS DISTINCT FROM)",
+          "file": "06-safe-comparisons.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-3",
+      "order": 3,
+      "title": "Commonly Used SQL Functions Reference — 35+ Functions",
+      "lessons": [
+        {
+          "slug": "string-regex-functions",
+          "title": "String & Regex Functions (CONCAT, SUBSTRING, TRIM, REPLACE, SPLIT_PART, LOWER/UPPER, LENGTH, LEFT/RIGHT, REGEXP)",
+          "file": "07-string-regex-functions.md"
+        },
+        {
+          "slug": "date-timestamp-functions",
+          "title": "Date & Timestamp Functions (CURRENT_DATE, DATE_TRUNC, DATE_DIFF, DATE_ADD, EXTRACT, TO_DATE, STRFTIME, INTERVAL)",
+          "file": "08-date-timestamp-functions.md"
+        },
+        {
+          "slug": "math-null-json-array-functions",
+          "title": "Math, Null, Conditional & Semi-Structured Functions (ROUND, CEIL, FLOOR, ABS, MOD, POWER, COALESCE, GREATEST, JSON_EXTRACT, UNNEST, ARRAY_AGG)",
+          "file": "09-math-null-json-array-functions.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-4",
+      "order": 4,
+      "title": "Aggregations & Grouping",
+      "lessons": [
+        {
+          "slug": "aggregate-functions",
+          "title": "Aggregate Functions (COUNT, SUM, AVG, MIN, MAX & NULL Rules)",
+          "file": "10-aggregate-functions.md"
+        },
+        {
+          "slug": "group-by-having",
+          "title": "GROUP BY & HAVING vs WHERE",
+          "file": "11-group-by-having.md"
+        },
+        {
+          "slug": "rollup-cube-grouping-sets",
+          "title": "Multi-Level Aggregations (ROLLUP, CUBE, GROUPING SETS)",
+          "file": "12-rollup-cube-grouping-sets.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-5",
+      "order": 5,
+      "title": "Joins & Set Operations",
+      "lessons": [
+        {
+          "slug": "inner-joins-grain",
+          "title": "INNER JOIN & Multi-Table Join Graphs",
+          "file": "13-inner-joins-grain.md"
+        },
+        {
+          "slug": "outer-cross-joins",
+          "title": "LEFT, RIGHT, FULL OUTER & CROSS JOIN (ON vs WHERE Rules)",
+          "file": "14-outer-cross-joins.md"
+        },
+        {
+          "slug": "self-non-equi-set-ops",
+          "title": "Self-Joins, Non-Equi Joins, UNION / INTERSECT / EXCEPT",
+          "file": "15-self-non-equi-set-ops.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-6",
+      "order": 6,
+      "title": "Subqueries, CTEs & Recursive SQL",
+      "lessons": [
+        {
+          "slug": "subqueries-exists-in",
+          "title": "Scalar, List & Correlated Subqueries (EXISTS vs IN)",
+          "file": "16-subqueries-exists-in.md"
+        },
+        {
+          "slug": "ctes-chained-pipelines",
+          "title": "Common Table Expressions (WITH) & Chained Pipelines",
+          "file": "17-ctes-chained-pipelines.md"
+        },
+        {
+          "slug": "recursive-ctes",
+          "title": "Recursive CTEs (Hierarchies, Graphs & Date Series)",
+          "file": "18-recursive-ctes.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-7",
+      "order": 7,
+      "title": "Window Functions A–Z",
+      "lessons": [
+        {
+          "slug": "over-partition-running",
+          "title": "OVER(), PARTITION BY & Running Aggregates",
+          "file": "19-over-partition-running.md"
+        },
+        {
+          "slug": "ranking-functions",
+          "title": "Ranking Functions (ROW_NUMBER, RANK, DENSE_RANK, NTILE)",
+          "file": "20-ranking-functions.md"
+        },
+        {
+          "slug": "navigation-value-functions",
+          "title": "Navigation & Value Functions (LAG, LEAD, FIRST_VALUE, LAST_VALUE)",
+          "file": "21-navigation-value-functions.md"
+        },
+        {
+          "slug": "window-frames",
+          "title": "Window Frames (ROWS vs RANGE vs GROUPS) & Rolling Windows",
+          "file": "22-window-frames.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-8",
+      "order": 8,
+      "title": "DDL, DML, Constraints & ACID Transactions",
+      "lessons": [
+        {
+          "slug": "ddl-constraints",
+          "title": "DDL: CREATE, ALTER, Primary/Foreign Keys & Check Constraints",
+          "file": "23-ddl-constraints.md"
+        },
+        {
+          "slug": "dml-insert-update-merge",
+          "title": "DML: INSERT, UPDATE, DELETE & MERGE (Upserts)",
+          "file": "24-dml-insert-update-merge.md"
+        },
+        {
+          "slug": "acid-isolation-locks",
+          "title": "ACID Transactions, Isolation Levels & Locks",
+          "file": "25-acid-isolation-locks.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-9",
+      "order": 9,
+      "title": "Execution Internals, Views, Indexing & Query Tuning",
+      "lessons": [
+        {
+          "slug": "logical-execution-order",
+          "title": "Logical Query Execution Order (FROM → WHERE → GROUP BY → HAVING → SELECT → ORDER BY)",
+          "file": "26-logical-execution-order.md"
+        },
+        {
+          "slug": "views-materialized-indexes",
+          "title": "Views, Materialized Views & Indexes (B-Tree, Hash, Covering)",
+          "file": "27-views-materialized-indexes.md"
+        },
+        {
+          "slug": "explain-joins-fanout",
+          "title": "Reading EXPLAIN Plans, Join Strategies & Avoiding Fan-Out / Chasm Traps",
+          "file": "28-explain-joins-fanout.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-10",
+      "order": 10,
+      "title": "Production DE, Semi-Structured & Interview Patterns",
+      "lessons": [
+        {
+          "slug": "dedup-latest-snapshot-qualify",
+          "title": "Deduplication, Latest-Snapshot & QUALIFY Patterns",
+          "file": "29-dedup-latest-snapshot-qualify.md"
+        },
+        {
+          "slug": "gaps-islands-sessionization",
+          "title": "Gaps, Islands, Consecutive Streaks & Sessionization",
+          "file": "30-gaps-islands-sessionization.md"
+        },
+        {
+          "slug": "funnels-cohorts-running-balances",
+          "title": "Funnel Analysis, Retention Cohorts & Running Balances",
+          "file": "31-funnels-cohorts-running-balances.md"
+        },
+        {
+          "slug": "json-arrays-pivot-style",
+          "title": "Querying JSON/Arrays, Pivot/Unpivot & Maintainable SQL Style",
+          "file": "32-json-arrays-pivot-style.md"
+        }
+      ]
+    }
+  ]
+}

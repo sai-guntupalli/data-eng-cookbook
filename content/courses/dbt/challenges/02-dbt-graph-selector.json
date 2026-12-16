@@ -1,0 +1,136 @@
+[
+  {
+    "id": "dbt-ch-6",
+    "title": "dbt Graph Selector (+model, @model, state:modified+) Resolver",
+    "difficulty": "Medium",
+    "pattern": "Testing & Orchestration",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Implement `resolve_dbt_selector(nodes, edges, selector)` to determine which dbt models should run for a given CLI selection expression over a lineage graph.\n\n- `nodes` is a list of `{\"name\": str, \"tags\": list[str], \"modified\": bool}`, `edges` is a list of `[upstream, downstream]` pairs, and `selector` uses spaces for union (`OR`) between clauses and commas `,` for intersection (`AND`) within a clause.\n- Strip optional leading `+` or `@` and trailing `+` from each term to find its base seed set: `state:modified` selects nodes with `modified == True`, `tag:<t>` selects nodes containing tag `<t>`, and a model name selects `{<base>}` if it exists in `nodes` (otherwise empty).\n- Expand non-empty seeds: leading `+` adds all transitive ancestors, trailing `+` adds all transitive descendants, `+base+` adds both, and leading `@` selects `sub = seeds | descendants(seeds)` along with all transitive ancestors of `sub`.\n- Intersect terms within each clause, union results across all clauses, and return the selected model names sorted ascending.",
+    "sampleInput": [
+      {
+        "name": "nodes",
+        "columns": [
+          "name",
+          "tags",
+          "modified"
+        ],
+        "rows": [
+          [
+            "stg_orders",
+            "[\"core\"]",
+            false
+          ],
+          [
+            "stg_customers",
+            "[\"core\"]",
+            false
+          ],
+          [
+            "int_orders",
+            "[\"core\", \"finance\"]",
+            true
+          ],
+          [
+            "fct_orders",
+            "[\"finance\"]",
+            false
+          ],
+          [
+            "mart_kpis",
+            "[\"exec\"]",
+            false
+          ]
+        ]
+      },
+      {
+        "name": "edges",
+        "columns": [
+          "upstream",
+          "downstream"
+        ],
+        "rows": [
+          [
+            "stg_orders",
+            "int_orders"
+          ],
+          [
+            "int_orders",
+            "fct_orders"
+          ],
+          [
+            "stg_customers",
+            "fct_orders"
+          ],
+          [
+            "fct_orders",
+            "mart_kpis"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "selected_models"
+      ],
+      "rows": [
+        [
+          "fct_orders"
+        ],
+        [
+          "int_orders"
+        ]
+      ]
+    },
+    "hint": "Build adjacency maps `parents[node]` and `children[node]` first, write BFS/DFS helpers `ancestors(seeds)` and `descendants(seeds)`, then evaluate comma-separated intersections before space-separated unions.",
+    "hints": [
+      "Step 1: Parse the selector by splitting on whitespace (`selector.split()`) for union clauses, and splitting each clause on `,` for intersection terms.",
+      "Step 2: For a term with leading `@`, compute `sub = seeds | descendants(seeds)` and then `sub | ancestors(sub)` so parents of downstream models (like `stg_customers` for `fct_orders`) are included."
+    ],
+    "starterCode": "def resolve_dbt_selector(nodes: list[dict], edges: list[list[str]], selector: str) -> list[str]:\n    # Parse space-separated unions, comma-separated intersections, and +, @ operators\n    pass\n",
+    "solutionCode": "from collections import defaultdict, deque\n\ndef resolve_dbt_selector(nodes: list[dict], edges: list[list[str]], selector: str) -> list[str]:\n    node_map = {n[\"name\"]: n for n in nodes}\n    parents: dict[str, list[str]] = defaultdict(list)\n    children: dict[str, list[str]] = defaultdict(list)\n    for up, down in edges:\n        if up in node_map and down in node_map:\n            children[up].append(down)\n            parents[down].append(up)\n\n    def traverse(seeds: set[str], adj: dict[str, list[str]]) -> set[str]:\n        visited: set[str] = set()\n        q = deque(seeds)\n        while q:\n            cur = q.popleft()\n            for nxt in adj.get(cur, []):\n                if nxt not in visited and nxt not in seeds:\n                    visited.add(nxt)\n                    q.append(nxt)\n        return visited\n\n    def eval_term(term: str) -> set[str]:\n        use_at = term.startswith(\"@\")\n        lead_plus = term.startswith(\"+\")\n        trail_plus = term.endswith(\"+\")\n        base = term\n        if use_at or lead_plus:\n            base = base[1:]\n        if trail_plus and base.endswith(\"+\"):\n            base = base[:-1]\n\n        if base == \"state:modified\":\n            seeds = {name for name, n in node_map.items() if n.get(\"modified\")}\n        elif base.startswith(\"tag:\"):\n            tag = base[4:]\n            seeds = {name for name, n in node_map.items() if tag in n.get(\"tags\", [])}\n        else:\n            seeds = {base} if base in node_map else set()\n\n        if not seeds:\n            return set()\n\n        if use_at:\n            sub = seeds | traverse(seeds, children)\n            return sub | traverse(sub, parents)\n\n        selected = set(seeds)\n        if lead_plus:\n            selected |= traverse(seeds, parents)\n        if trail_plus:\n            selected |= traverse(seeds, children)\n        return selected\n\n    result: set[str] = set()\n    for clause in selector.split():\n        terms = [t for t in clause.split(\",\") if t]\n        if not terms:\n            continue\n        clause_set = eval_term(terms[0])\n        for t in terms[1:]:\n            clause_set &= eval_term(t)\n        result |= clause_set\n\n    return sorted(result)\n",
+    "solutionExplanation": "Building parent and child adjacency lists turns dbt's `+`, `@`, `tag:`, and `state:modified` syntax into clean graph reachability queries. Notice why `@int_orders` pulls in `stg_customers` as well as `stg_orders`: `fct_orders` is downstream of `int_orders`, so building `fct_orders` in a fresh CI schema requires all of its upstream parents too.",
+    "entryFn": "resolve_dbt_selector",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1-state-modified-plus-tag-intersection",
+        "name": "Resolves state:modified+,tag:finance intersection",
+        "isHidden": false,
+        "argsJson": "[ [{\"name\":\"stg_orders\",\"tags\":[\"core\"],\"modified\":false},{\"name\":\"stg_customers\",\"tags\":[\"core\"],\"modified\":false},{\"name\":\"int_orders\",\"tags\":[\"core\",\"finance\"],\"modified\":true},{\"name\":\"fct_orders\",\"tags\":[\"finance\"],\"modified\":false},{\"name\":\"mart_kpis\",\"tags\":[\"exec\"],\"modified\":false}], [[\"stg_orders\",\"int_orders\"],[\"int_orders\",\"fct_orders\"],[\"stg_customers\",\"fct_orders\"],[\"fct_orders\",\"mart_kpis\"]], \"state:modified+,tag:finance\" ]",
+        "expected": [
+          "fct_orders",
+          "int_orders"
+        ]
+      },
+      {
+        "id": "t2-at-operator-pulling-sibling-parents",
+        "name": "Resolves @int_orders including ancestors of downstream children",
+        "isHidden": true,
+        "argsJson": "[ [{\"name\":\"stg_orders\",\"tags\":[\"core\"],\"modified\":false},{\"name\":\"stg_customers\",\"tags\":[\"core\"],\"modified\":false},{\"name\":\"int_orders\",\"tags\":[\"core\",\"finance\"],\"modified\":true},{\"name\":\"fct_orders\",\"tags\":[\"finance\"],\"modified\":false},{\"name\":\"mart_kpis\",\"tags\":[\"exec\"],\"modified\":false}], [[\"stg_orders\",\"int_orders\"],[\"int_orders\",\"fct_orders\"],[\"stg_customers\",\"fct_orders\"],[\"fct_orders\",\"mart_kpis\"]], \"@int_orders\" ]",
+        "expected": [
+          "fct_orders",
+          "int_orders",
+          "mart_kpis",
+          "stg_customers",
+          "stg_orders"
+        ]
+      },
+      {
+        "id": "t3-union-plus-upstream-downstream",
+        "name": "Resolves space-separated union with +model and unknown model",
+        "isHidden": true,
+        "argsJson": "[ [{\"name\":\"stg_orders\",\"tags\":[\"core\"],\"modified\":false},{\"name\":\"stg_customers\",\"tags\":[\"core\"],\"modified\":false},{\"name\":\"int_orders\",\"tags\":[\"core\",\"finance\"],\"modified\":true},{\"name\":\"fct_orders\",\"tags\":[\"finance\"],\"modified\":false},{\"name\":\"mart_kpis\",\"tags\":[\"exec\"],\"modified\":false}], [[\"stg_orders\",\"int_orders\"],[\"int_orders\",\"fct_orders\"],[\"stg_customers\",\"fct_orders\"],[\"fct_orders\",\"mart_kpis\"]], \"+int_orders tag:exec missing_model+\" ]",
+        "expected": [
+          "int_orders",
+          "mart_kpis",
+          "stg_orders"
+        ]
+      }
+    ]
+  }
+]

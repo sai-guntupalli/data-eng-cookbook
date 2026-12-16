@@ -1,0 +1,1109 @@
+[
+  {
+    "id": "dbt-ch-1",
+    "title": "Incremental Merge with merge_exclude_columns",
+    "difficulty": "Medium",
+    "pattern": "Incremental & Snapshots",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Reconcile an incremental staging batch `stg_orders` into the existing `target_orders` table while preserving each order's original creation timestamp on updates (mirroring dbt's `merge` strategy with `unique_key='order_id'` and `merge_exclude_columns=['created_at']`).\n\n- Deduplicate `stg_orders` by `order_id`, keeping the record with the latest `updated_at` (break ties by `status` descending).\n- For orders already in `target_orders` that appear in the deduplicated batch, overwrite `customer_id`, `status`, `amount_usd` (even if the incoming `amount_usd` is `NULL`), and `updated_at`, while keeping the existing `created_at` from `target_orders`.\n- For new orders in `stg_orders`, insert them with `created_at` equal to `updated_at`; keep existing orders absent from `stg_orders` unchanged.\n- Return `order_id`, `customer_id`, `status`, `amount_usd`, `created_at` (as `VARCHAR`), and `updated_at` (as `VARCHAR`), ordered by `order_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "target_orders",
+        "columns": [
+          "order_id",
+          "customer_id",
+          "status",
+          "amount_usd",
+          "created_at",
+          "updated_at"
+        ],
+        "rows": [
+          [
+            "O-1",
+            "C-1",
+            "PAID",
+            100.0,
+            "2025-05-01 09:00:00",
+            "2025-05-01 09:00:00"
+          ],
+          [
+            "O-2",
+            "C-2",
+            "PENDING",
+            250.0,
+            "2025-05-02 10:00:00",
+            "2025-05-02 10:00:00"
+          ],
+          [
+            "O-3",
+            "C-3",
+            "PAID",
+            75.0,
+            "2025-05-03 11:00:00",
+            "2025-05-03 11:00:00"
+          ]
+        ]
+      },
+      {
+        "name": "stg_orders",
+        "columns": [
+          "order_id",
+          "customer_id",
+          "status",
+          "amount_usd",
+          "updated_at"
+        ],
+        "rows": [
+          [
+            "O-2",
+            "C-2",
+            "PAID",
+            250.0,
+            "2025-05-04 08:30:00"
+          ],
+          [
+            "O-4",
+            "C-1",
+            "PENDING",
+            400.0,
+            "2025-05-04 12:00:00"
+          ],
+          [
+            "O-4",
+            "C-1",
+            "PAID",
+            420.0,
+            "2025-05-04 12:15:00"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "order_id",
+        "customer_id",
+        "status",
+        "amount_usd",
+        "created_at",
+        "updated_at"
+      ],
+      "rows": [
+        [
+          "O-1",
+          "C-1",
+          "PAID",
+          100.0,
+          "2025-05-01 09:00:00",
+          "2025-05-01 09:00:00"
+        ],
+        [
+          "O-2",
+          "C-2",
+          "PAID",
+          250.0,
+          "2025-05-02 10:00:00",
+          "2025-05-04 08:30:00"
+        ],
+        [
+          "O-3",
+          "C-3",
+          "PAID",
+          75.0,
+          "2025-05-03 11:00:00",
+          "2025-05-03 11:00:00"
+        ],
+        [
+          "O-4",
+          "C-1",
+          "PAID",
+          420.0,
+          "2025-05-04 12:15:00",
+          "2025-05-04 12:15:00"
+        ]
+      ]
+    },
+    "hint": "Deduplicate `stg_orders` first via `QUALIFY ROW_NUMBER() OVER (PARTITION BY order_id ORDER BY updated_at DESC, status DESC) = 1`, then `FULL OUTER JOIN` against `target_orders` using `COALESCE` while keeping `t.created_at` when matched.",
+    "hints": [
+      "Step 1: Deduplicate `stg_orders` per `order_id` with `QUALIFY ROW_NUMBER() OVER (PARTITION BY order_id ORDER BY updated_at DESC, status DESC) = 1` so `MERGE` never hits duplicate keys.",
+      "Step 2: Use `FULL OUTER JOIN` between `target_orders t` and `deduped_stg s`. When `s.order_id IS NOT NULL`, take incoming `customer_id`, `status`, `amount_usd`, and `updated_at`, but keep `COALESCE(t.created_at, s.updated_at)` so `created_at` is excluded from updates."
+    ],
+    "starterCode": "WITH deduped_stg AS (\n  SELECT *\n  FROM stg_orders\n  -- Deduplicate by order_id\n)\nSELECT\n  order_id,\n  customer_id,\n  status,\n  amount_usd,\n  CAST(created_at AS VARCHAR) AS created_at,\n  CAST(updated_at AS VARCHAR) AS updated_at\nFROM target_orders\nORDER BY order_id;",
+    "solutionCode": "WITH deduped_stg AS (\n  SELECT\n    order_id,\n    customer_id,\n    status,\n    amount_usd,\n    updated_at\n  FROM stg_orders\n  QUALIFY ROW_NUMBER() OVER (PARTITION BY order_id ORDER BY updated_at DESC, status DESC) = 1\n)\nSELECT\n  COALESCE(s.order_id, t.order_id) AS order_id,\n  COALESCE(s.customer_id, t.customer_id) AS customer_id,\n  COALESCE(s.status, t.status) AS status,\n  CASE WHEN s.order_id IS NOT NULL THEN s.amount_usd ELSE t.amount_usd END AS amount_usd,\n  CAST(COALESCE(t.created_at, s.updated_at) AS VARCHAR) AS created_at,\n  CAST(COALESCE(s.updated_at, t.updated_at) AS VARCHAR) AS updated_at\nFROM target_orders t\nFULL OUTER JOIN deduped_stg s\n  ON t.order_id = s.order_id\nORDER BY order_id ASC;",
+    "solutionExplanation": "Deduplicating `stg_orders` first prevents nondeterministic `MERGE` collisions when multiple updates for `O-4` land in one batch. Using `CASE WHEN s.order_id IS NOT NULL THEN s.amount_usd` ensures an intentional `NULL` update overwrites an old non-null amount, while `COALESCE(t.created_at, s.updated_at)` simulates `merge_exclude_columns=['created_at']`.",
+    "setupSql": "CREATE TABLE target_orders (order_id VARCHAR, customer_id VARCHAR, status VARCHAR, amount_usd DOUBLE, created_at TIMESTAMP, updated_at TIMESTAMP); INSERT INTO target_orders VALUES ('O-1', 'C-1', 'PAID', 100.0, TIMESTAMP '2025-05-01 09:00:00', TIMESTAMP '2025-05-01 09:00:00'), ('O-2', 'C-2', 'PENDING', 250.0, TIMESTAMP '2025-05-02 10:00:00', TIMESTAMP '2025-05-02 10:00:00'), ('O-3', 'C-3', 'PAID', 75.0, TIMESTAMP '2025-05-03 11:00:00', TIMESTAMP '2025-05-03 11:00:00'); CREATE TABLE stg_orders (order_id VARCHAR, customer_id VARCHAR, status VARCHAR, amount_usd DOUBLE, updated_at TIMESTAMP); INSERT INTO stg_orders VALUES ('O-2', 'C-2', 'PAID', 250.0, TIMESTAMP '2025-05-04 08:30:00'), ('O-4', 'C-1', 'PENDING', 400.0, TIMESTAMP '2025-05-04 12:00:00'), ('O-4', 'C-1', 'PAID', 420.0, TIMESTAMP '2025-05-04 12:15:00');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1-sample",
+        "name": "Deduplicates incoming delta, preserves created_at on update, inserts new rows",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "order_id",
+            "customer_id",
+            "status",
+            "amount_usd",
+            "created_at",
+            "updated_at"
+          ],
+          "rows": [
+            [
+              "O-1",
+              "C-1",
+              "PAID",
+              100.0,
+              "2025-05-01 09:00:00",
+              "2025-05-01 09:00:00"
+            ],
+            [
+              "O-2",
+              "C-2",
+              "PAID",
+              250.0,
+              "2025-05-02 10:00:00",
+              "2025-05-04 08:30:00"
+            ],
+            [
+              "O-3",
+              "C-3",
+              "PAID",
+              75.0,
+              "2025-05-03 11:00:00",
+              "2025-05-03 11:00:00"
+            ],
+            [
+              "O-4",
+              "C-1",
+              "PAID",
+              420.0,
+              "2025-05-04 12:15:00",
+              "2025-05-04 12:15:00"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2-null-amount-update",
+        "name": "Explicit NULL update overwrites non-null amount_usd while preserving created_at",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE target_orders (order_id VARCHAR, customer_id VARCHAR, status VARCHAR, amount_usd DOUBLE, created_at TIMESTAMP, updated_at TIMESTAMP); INSERT INTO target_orders VALUES ('O-10', 'C-5', 'PAID', 199.0, TIMESTAMP '2025-05-01 08:00:00', TIMESTAMP '2025-05-01 08:00:00'), ('O-9', 'C-4', 'PAID', 50.0, TIMESTAMP '2025-05-01 07:00:00', TIMESTAMP '2025-05-01 07:00:00'); CREATE TABLE stg_orders (order_id VARCHAR, customer_id VARCHAR, status VARCHAR, amount_usd DOUBLE, updated_at TIMESTAMP); INSERT INTO stg_orders VALUES ('O-10', 'C-5', 'VOIDED', NULL, TIMESTAMP '2025-05-05 09:00:00'), ('O-11', 'C-6', 'PAID', 300.0, TIMESTAMP '2025-05-05 10:00:00');",
+        "expected": {
+          "columns": [
+            "order_id",
+            "customer_id",
+            "status",
+            "amount_usd",
+            "created_at",
+            "updated_at"
+          ],
+          "rows": [
+            [
+              "O-10",
+              "C-5",
+              "VOIDED",
+              null,
+              "2025-05-01 08:00:00",
+              "2025-05-05 09:00:00"
+            ],
+            [
+              "O-11",
+              "C-6",
+              "PAID",
+              300.0,
+              "2025-05-05 10:00:00",
+              "2025-05-05 10:00:00"
+            ],
+            [
+              "O-9",
+              "C-4",
+              "PAID",
+              50.0,
+              "2025-05-01 07:00:00",
+              "2025-05-01 07:00:00"
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "dbt-ch-2",
+    "title": "delete+insert Partition Overwrite Simulation",
+    "difficulty": "Medium",
+    "pattern": "Incremental & Snapshots",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Rebuild the impacted daily revenue partitions in `target_daily_revenue` from an incoming `stg_orders_batch` using full date-partition replacement (mirroring dbt's `delete+insert` incremental strategy with `unique_key='event_date'`).\n\n- Identify every `event_date` present in `stg_orders_batch` regardless of order `status`, and remove all existing rows for those dates from `target_daily_revenue` while keeping untouched dates intact.\n- From `stg_orders_batch`, exclude rows where `status = 'CANCELLED'` and aggregate the remaining orders by `(event_date, region)` to compute `gross_usd` (total `amount_usd`) and `order_count` (row count).\n- If an impacted `event_date` in `stg_orders_batch` contains only `'CANCELLED'` orders, its prior rows are removed and no replacement rows are emitted for that date.\n- Return `event_date` (as `VARCHAR`), `region`, `gross_usd`, and `order_count`, ordered by `event_date ASC, region ASC`.",
+    "sampleInput": [
+      {
+        "name": "target_daily_revenue",
+        "columns": [
+          "event_date",
+          "region",
+          "gross_usd",
+          "order_count"
+        ],
+        "rows": [
+          [
+            "2025-05-01",
+            "US",
+            500.0,
+            2
+          ],
+          [
+            "2025-05-02",
+            "APAC",
+            90.0,
+            1
+          ],
+          [
+            "2025-05-02",
+            "EU",
+            120.0,
+            1
+          ]
+        ]
+      },
+      {
+        "name": "stg_orders_batch",
+        "columns": [
+          "order_id",
+          "event_date",
+          "region",
+          "amount_usd",
+          "status"
+        ],
+        "rows": [
+          [
+            "O-20",
+            "2025-05-02",
+            "EU",
+            120.0,
+            "PAID"
+          ],
+          [
+            "O-21",
+            "2025-05-02",
+            "EU",
+            180.0,
+            "PAID"
+          ],
+          [
+            "O-22",
+            "2025-05-02",
+            "US",
+            150.0,
+            "PAID"
+          ],
+          [
+            "O-23",
+            "2025-05-02",
+            "APAC",
+            90.0,
+            "CANCELLED"
+          ],
+          [
+            "O-24",
+            "2025-05-03",
+            "US",
+            200.0,
+            "PAID"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "event_date",
+        "region",
+        "gross_usd",
+        "order_count"
+      ],
+      "rows": [
+        [
+          "2025-05-01",
+          "US",
+          500.0,
+          2
+        ],
+        [
+          "2025-05-02",
+          "EU",
+          300.0,
+          2
+        ],
+        [
+          "2025-05-02",
+          "US",
+          150.0,
+          1
+        ],
+        [
+          "2025-05-03",
+          "US",
+          200.0,
+          1
+        ]
+      ]
+    },
+    "hint": "Compute `impacted_dates` from all rows of `stg_orders_batch` *before* filtering `status <> 'CANCELLED'`, then `UNION ALL` untouched target dates with the recomputed aggregates.",
+    "hints": [
+      "Step 1: Collect `SELECT DISTINCT event_date FROM stg_orders_batch` before filtering out `'CANCELLED'` rows—otherwise an all-cancelled date partition stays stale in the target.",
+      "Step 2: Keep rows from `target_daily_revenue` whose `event_date NOT IN (SELECT event_date FROM impacted_dates)`, and `UNION ALL` the recomputed `GROUP BY event_date, region` aggregates where `status <> 'CANCELLED'`."
+    ],
+    "starterCode": "WITH impacted_dates AS (\n  SELECT DISTINCT event_date FROM stg_orders_batch\n)\nSELECT\n  CAST(event_date AS VARCHAR) AS event_date,\n  region,\n  gross_usd,\n  order_count\nFROM target_daily_revenue\nORDER BY event_date, region;",
+    "solutionCode": "WITH impacted_dates AS (\n  SELECT DISTINCT event_date\n  FROM stg_orders_batch\n),\nuntouched AS (\n  SELECT event_date, region, gross_usd, order_count\n  FROM target_daily_revenue\n  WHERE event_date NOT IN (SELECT event_date FROM impacted_dates)\n),\nrecomputed AS (\n  SELECT\n    event_date,\n    region,\n    SUM(amount_usd) AS gross_usd,\n    COUNT(*) AS order_count\n  FROM stg_orders_batch\n  WHERE status <> 'CANCELLED'\n  GROUP BY event_date, region\n)\nSELECT\n  CAST(event_date AS VARCHAR) AS event_date,\n  region,\n  gross_usd,\n  order_count\nFROM (\n  SELECT * FROM untouched\n  UNION ALL\n  SELECT * FROM recomputed\n)\nORDER BY event_date ASC, region ASC;",
+    "solutionExplanation": "When `unique_key` is set to a partition column (`event_date`), dbt's `delete+insert` deletes every target row matching any `event_date` present in the staging temp table and then inserts the new rows. Computing `impacted_dates` prior to filtering `CANCELLED` rows guarantees cancelled partitions are cleanly deleted.",
+    "setupSql": "CREATE TABLE target_daily_revenue (event_date DATE, region VARCHAR, gross_usd DOUBLE, order_count BIGINT); INSERT INTO target_daily_revenue VALUES (DATE '2025-05-01', 'US', 500.0, 2), (DATE '2025-05-02', 'APAC', 90.0, 1), (DATE '2025-05-02', 'EU', 120.0, 1); CREATE TABLE stg_orders_batch (order_id VARCHAR, event_date DATE, region VARCHAR, amount_usd DOUBLE, status VARCHAR); INSERT INTO stg_orders_batch VALUES ('O-20', DATE '2025-05-02', 'EU', 120.0, 'PAID'), ('O-21', DATE '2025-05-02', 'EU', 180.0, 'PAID'), ('O-22', DATE '2025-05-02', 'US', 150.0, 'PAID'), ('O-23', DATE '2025-05-02', 'APAC', 90.0, 'CANCELLED'), ('O-24', DATE '2025-05-03', 'US', 200.0, 'PAID');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1-sample",
+        "name": "Replaces 2025-05-02 partition (drops cancelled APAC) and inserts 2025-05-03",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "event_date",
+            "region",
+            "gross_usd",
+            "order_count"
+          ],
+          "rows": [
+            [
+              "2025-05-01",
+              "US",
+              500.0,
+              2
+            ],
+            [
+              "2025-05-02",
+              "EU",
+              300.0,
+              2
+            ],
+            [
+              "2025-05-02",
+              "US",
+              150.0,
+              1
+            ],
+            [
+              "2025-05-03",
+              "US",
+              200.0,
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2-all-cancelled-partition",
+        "name": "Entirely cancelled date partition is deleted from target with no replacement rows",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE target_daily_revenue (event_date DATE, region VARCHAR, gross_usd DOUBLE, order_count BIGINT); INSERT INTO target_daily_revenue VALUES (DATE '2025-05-10', 'US', 100.0, 1), (DATE '2025-05-11', 'EU', 250.0, 2); CREATE TABLE stg_orders_batch (order_id VARCHAR, event_date DATE, region VARCHAR, amount_usd DOUBLE, status VARCHAR); INSERT INTO stg_orders_batch VALUES ('O-99', DATE '2025-05-11', 'EU', 250.0, 'CANCELLED');",
+        "expected": {
+          "columns": [
+            "event_date",
+            "region",
+            "gross_usd",
+            "order_count"
+          ],
+          "rows": [
+            [
+              "2025-05-10",
+              "US",
+              100.0,
+              1
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "dbt-ch-3",
+    "title": "3-Day Lookback & Late-Arriving Session Upsert",
+    "difficulty": "Hard",
+    "pattern": "Incremental & Snapshots",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Merge late-arriving and new web sessions from `raw_session_events` into `target_sessions` using a 3-day lookback window anchored to the target table's latest date.\n\n- Determine the watermark as the latest `event_date` in `target_sessions` (defaulting to `'1900-01-01'` if `target_sessions` is empty), and keep only raw events whose `event_date` is within 3 days before that watermark or newer (`>= watermark - 3 days`).\n- Deduplicate the qualifying raw events by `session_id`, keeping the record with the latest `ingested_at` (break ties by `event_id` descending).\n- Upsert the deduplicated sessions into `target_sessions` by `session_id` (setting `updated_at` to `ingested_at`), inserting new sessions and leaving untouched existing sessions intact.\n- Return `session_id`, `user_id`, `event_date` (as `VARCHAR`), `page_views`, and `updated_at` (as `VARCHAR`), ordered by `event_date ASC, session_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "target_sessions",
+        "columns": [
+          "session_id",
+          "user_id",
+          "event_date",
+          "page_views",
+          "updated_at"
+        ],
+        "rows": [
+          [
+            "S-1",
+            "U-1",
+            "2025-05-01",
+            4,
+            "2025-05-01 23:00:00"
+          ],
+          [
+            "S-2",
+            "U-2",
+            "2025-05-02",
+            3,
+            "2025-05-02 18:00:00"
+          ],
+          [
+            "S-3",
+            "U-3",
+            "2025-05-05",
+            5,
+            "2025-05-05 12:00:00"
+          ]
+        ]
+      },
+      {
+        "name": "raw_session_events",
+        "columns": [
+          "event_id",
+          "session_id",
+          "user_id",
+          "event_date",
+          "page_views",
+          "ingested_at"
+        ],
+        "rows": [
+          [
+            "E-1",
+            "S-1",
+            "U-1",
+            "2025-05-01",
+            9,
+            "2025-05-06 01:00:00"
+          ],
+          [
+            "E-2",
+            "S-2",
+            "U-2",
+            "2025-05-02",
+            7,
+            "2025-05-06 02:00:00"
+          ],
+          [
+            "E-3",
+            "S-4",
+            "U-4",
+            "2025-05-06",
+            2,
+            "2025-05-06 03:00:00"
+          ],
+          [
+            "E-4",
+            "S-4",
+            "U-4",
+            "2025-05-06",
+            6,
+            "2025-05-06 03:15:00"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "session_id",
+        "user_id",
+        "event_date",
+        "page_views",
+        "updated_at"
+      ],
+      "rows": [
+        [
+          "S-1",
+          "U-1",
+          "2025-05-01",
+          4,
+          "2025-05-01 23:00:00"
+        ],
+        [
+          "S-2",
+          "U-2",
+          "2025-05-02",
+          7,
+          "2025-05-06 02:00:00"
+        ],
+        [
+          "S-3",
+          "U-3",
+          "2025-05-05",
+          5,
+          "2025-05-05 12:00:00"
+        ],
+        [
+          "S-4",
+          "U-4",
+          "2025-05-06",
+          6,
+          "2025-05-06 03:15:00"
+        ]
+      ]
+    },
+    "hint": "Anchor the lookback floor with `COALESCE(MAX(event_date), DATE '1900-01-01') - INTERVAL '3 days'`, apply `QUALIFY ROW_NUMBER() OVER (PARTITION BY session_id ORDER BY ingested_at DESC, event_id DESC) = 1`, then `FULL OUTER JOIN` on `session_id`.",
+    "hints": [
+      "Step 1: Compute `COALESCE(MAX(event_date), DATE '1900-01-01')` in a `watermark` CTE so an empty target table still processes all raw events safely.",
+      "Step 2: Filter `r.event_date >= w.max_event_date - INTERVAL '3 days'`, deduplicate with `QUALIFY ROW_NUMBER() OVER (PARTITION BY r.session_id ORDER BY r.ingested_at DESC, r.event_id DESC) = 1`, and `FULL OUTER JOIN` with `target_sessions`."
+    ],
+    "starterCode": "WITH watermark AS (\n  SELECT COALESCE(MAX(event_date), DATE '1900-01-01') AS max_event_date\n  FROM target_sessions\n)\nSELECT\n  session_id,\n  user_id,\n  CAST(event_date AS VARCHAR) AS event_date,\n  page_views,\n  CAST(updated_at AS VARCHAR) AS updated_at\nFROM target_sessions\nORDER BY event_date, session_id;",
+    "solutionCode": "WITH watermark AS (\n  SELECT COALESCE(MAX(event_date), DATE '1900-01-01') AS max_event_date\n  FROM target_sessions\n),\nfiltered_deduped AS (\n  SELECT\n    r.session_id,\n    r.user_id,\n    r.event_date,\n    r.page_views,\n    r.ingested_at AS updated_at\n  FROM raw_session_events r\n  CROSS JOIN watermark w\n  WHERE r.event_date >= w.max_event_date - INTERVAL '3 days'\n  QUALIFY ROW_NUMBER() OVER (\n    PARTITION BY r.session_id\n    ORDER BY r.ingested_at DESC, r.event_id DESC\n  ) = 1\n)\nSELECT\n  COALESCE(f.session_id, t.session_id) AS session_id,\n  COALESCE(f.user_id, t.user_id) AS user_id,\n  CAST(COALESCE(f.event_date, t.event_date) AS VARCHAR) AS event_date,\n  COALESCE(f.page_views, t.page_views) AS page_views,\n  CAST(COALESCE(f.updated_at, t.updated_at) AS VARCHAR) AS updated_at\nFROM target_sessions t\nFULL OUTER JOIN filtered_deduped f\n  ON t.session_id = f.session_id\nORDER BY event_date ASC, session_id ASC;",
+    "solutionExplanation": "Anchoring the 3-day lookback to `MAX(event_date)` in `{{ this }}` (instead of `CURRENT_DATE`) makes the incremental run resilient to multi-day pipeline outages. Combining the lookback filter with `QUALIFY` deduplication and `MERGE` keeps late-arriving retries idempotent.",
+    "setupSql": "CREATE TABLE target_sessions (session_id VARCHAR, user_id VARCHAR, event_date DATE, page_views INTEGER, updated_at TIMESTAMP); INSERT INTO target_sessions VALUES ('S-1', 'U-1', DATE '2025-05-01', 4, TIMESTAMP '2025-05-01 23:00:00'), ('S-2', 'U-2', DATE '2025-05-02', 3, TIMESTAMP '2025-05-02 18:00:00'), ('S-3', 'U-3', DATE '2025-05-05', 5, TIMESTAMP '2025-05-05 12:00:00'); CREATE TABLE raw_session_events (event_id VARCHAR, session_id VARCHAR, user_id VARCHAR, event_date DATE, page_views INTEGER, ingested_at TIMESTAMP); INSERT INTO raw_session_events VALUES ('E-1', 'S-1', 'U-1', DATE '2025-05-01', 9, TIMESTAMP '2025-05-06 01:00:00'), ('E-2', 'S-2', 'U-2', DATE '2025-05-02', 7, TIMESTAMP '2025-05-06 02:00:00'), ('E-3', 'S-4', 'U-4', DATE '2025-05-06', 2, TIMESTAMP '2025-05-06 03:00:00'), ('E-4', 'S-4', 'U-4', DATE '2025-05-06', 6, TIMESTAMP '2025-05-06 03:15:00');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1-sample",
+        "name": "Includes boundary 2025-05-02 late update, skips 2025-05-01, deduplicates S-4",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "session_id",
+            "user_id",
+            "event_date",
+            "page_views",
+            "updated_at"
+          ],
+          "rows": [
+            [
+              "S-1",
+              "U-1",
+              "2025-05-01",
+              4,
+              "2025-05-01 23:00:00"
+            ],
+            [
+              "S-2",
+              "U-2",
+              "2025-05-02",
+              7,
+              "2025-05-06 02:00:00"
+            ],
+            [
+              "S-3",
+              "U-3",
+              "2025-05-05",
+              5,
+              "2025-05-05 12:00:00"
+            ],
+            [
+              "S-4",
+              "U-4",
+              "2025-05-06",
+              6,
+              "2025-05-06 03:15:00"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2-tied-ingested-at-and-empty-target",
+        "name": "Breaks tied ingested_at by event_id DESC and handles empty target table",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE target_sessions (session_id VARCHAR, user_id VARCHAR, event_date DATE, page_views INTEGER, updated_at TIMESTAMP); CREATE TABLE raw_session_events (event_id VARCHAR, session_id VARCHAR, user_id VARCHAR, event_date DATE, page_views INTEGER, ingested_at TIMESTAMP); INSERT INTO raw_session_events VALUES ('E-10', 'S-10', 'U-9', DATE '2025-05-10', 3, TIMESTAMP '2025-05-10 10:00:00'), ('E-11', 'S-10', 'U-9', DATE '2025-05-10', 8, TIMESTAMP '2025-05-10 10:00:00');",
+        "expected": {
+          "columns": [
+            "session_id",
+            "user_id",
+            "event_date",
+            "page_views",
+            "updated_at"
+          ],
+          "rows": [
+            [
+              "S-10",
+              "U-9",
+              "2025-05-10",
+              8,
+              "2025-05-10 10:00:00"
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "dbt-ch-4",
+    "title": "dbt Snapshot SCD2 Delta Detection & Hard Deletes",
+    "difficulty": "Hard",
+    "pattern": "Incremental & Snapshots",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Compute the next SCD Type 2 snapshot state of `snap_accounts_current` at timestamp `run_ts` (from `snapshot_run`) against the latest source extract `src_accounts_latest`, tracking `plan_tier` and `owner_email` with hard-delete invalidation.\n\n- Keep all already-closed historical rows (`dbt_valid_to` is not `NULL`) completely unchanged.\n- For currently open rows (`dbt_valid_to` is `NULL`), compare `plan_tier` and `owner_email` against `src_accounts_latest` by `account_id`, treating `NULL` vs. a non-`NULL` value as a change and `NULL` vs. `NULL` as unchanged.\n- Keep unchanged open rows open; for changed accounts, close the prior open row at `dbt_valid_to = run_ts` and open a new row with `dbt_valid_from = run_ts` and `dbt_valid_to = NULL`; for accounts missing from `src_accounts_latest` (hard deletes), close their open row at `dbt_valid_to = run_ts` with no new row.\n- Insert brand-new accounts from `src_accounts_latest` with `dbt_valid_from = run_ts` and `dbt_valid_to = NULL`, and return `account_id`, `plan_tier`, `owner_email`, `dbt_valid_from` (`VARCHAR`), and `dbt_valid_to` (`VARCHAR`) ordered by `account_id ASC, dbt_valid_from ASC`.",
+    "sampleInput": [
+      {
+        "name": "snap_accounts_current",
+        "columns": [
+          "account_id",
+          "plan_tier",
+          "owner_email",
+          "dbt_valid_from",
+          "dbt_valid_to"
+        ],
+        "rows": [
+          [
+            "A-1",
+            "FREE",
+            "alice@acme.io",
+            "2025-01-01 00:00:00",
+            "2025-03-01 00:00:00"
+          ],
+          [
+            "A-1",
+            "PRO",
+            "alice@acme.io",
+            "2025-03-01 00:00:00",
+            null
+          ],
+          [
+            "A-2",
+            "PRO",
+            "bob@acme.io",
+            "2025-02-01 00:00:00",
+            null
+          ],
+          [
+            "A-3",
+            "ENT",
+            "cara@acme.io",
+            "2025-02-15 00:00:00",
+            null
+          ]
+        ]
+      },
+      {
+        "name": "src_accounts_latest",
+        "columns": [
+          "account_id",
+          "plan_tier",
+          "owner_email"
+        ],
+        "rows": [
+          [
+            "A-1",
+            "PRO",
+            "alice@acme.io"
+          ],
+          [
+            "A-2",
+            "ENT",
+            "bob@acme.io"
+          ],
+          [
+            "A-4",
+            "FREE",
+            "dan@acme.io"
+          ]
+        ]
+      },
+      {
+        "name": "snapshot_run",
+        "columns": [
+          "run_ts"
+        ],
+        "rows": [
+          [
+            "2025-05-10 00:00:00"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "account_id",
+        "plan_tier",
+        "owner_email",
+        "dbt_valid_from",
+        "dbt_valid_to"
+      ],
+      "rows": [
+        [
+          "A-1",
+          "FREE",
+          "alice@acme.io",
+          "2025-01-01 00:00:00",
+          "2025-03-01 00:00:00"
+        ],
+        [
+          "A-1",
+          "PRO",
+          "alice@acme.io",
+          "2025-03-01 00:00:00",
+          null
+        ],
+        [
+          "A-2",
+          "PRO",
+          "bob@acme.io",
+          "2025-02-01 00:00:00",
+          "2025-05-10 00:00:00"
+        ],
+        [
+          "A-2",
+          "ENT",
+          "bob@acme.io",
+          "2025-05-10 00:00:00",
+          null
+        ],
+        [
+          "A-3",
+          "ENT",
+          "cara@acme.io",
+          "2025-02-15 00:00:00",
+          "2025-05-10 00:00:00"
+        ],
+        [
+          "A-4",
+          "FREE",
+          "dan@acme.io",
+          "2025-05-10 00:00:00",
+          null
+        ]
+      ]
+    },
+    "hint": "Split `snap_accounts_current` into `closed_history` (`dbt_valid_to IS NOT NULL`) and `open_rows` (`dbt_valid_to IS NULL`), then use `IS DISTINCT FROM` to decide closures vs. new inserts.",
+    "hints": [
+      "Step 1: Keep all `dbt_valid_to IS NOT NULL` rows untouched in `closed_history`. Only compare `open_rows` (`dbt_valid_to IS NULL`) against `src_accounts_latest`.",
+      "Step 2: Use `IS DISTINCT FROM` (NOT `<>`) so `NULL -> 'rep@acme.io'` registers as a change while `NULL -> NULL` stays unchanged. Close missing open rows (`s.account_id IS NULL`) for `invalidate_hard_deletes=True` without inserting a new row."
+    ],
+    "starterCode": "SELECT\n  account_id,\n  plan_tier,\n  owner_email,\n  CAST(dbt_valid_from AS VARCHAR) AS dbt_valid_from,\n  CAST(dbt_valid_to AS VARCHAR) AS dbt_valid_to\nFROM snap_accounts_current\nORDER BY account_id, dbt_valid_from;",
+    "solutionCode": "WITH closed_history AS (\n  SELECT account_id, plan_tier, owner_email, dbt_valid_from, dbt_valid_to\n  FROM snap_accounts_current\n  WHERE dbt_valid_to IS NOT NULL\n),\nopen_rows AS (\n  SELECT account_id, plan_tier, owner_email, dbt_valid_from\n  FROM snap_accounts_current\n  WHERE dbt_valid_to IS NULL\n),\nevaluated_open AS (\n  SELECT\n    o.account_id,\n    o.plan_tier,\n    o.owner_email,\n    o.dbt_valid_from,\n    CASE\n      WHEN s.account_id IS NULL THEN r.run_ts\n      WHEN o.plan_tier IS DISTINCT FROM s.plan_tier\n        OR o.owner_email IS DISTINCT FROM s.owner_email THEN r.run_ts\n      ELSE CAST(NULL AS TIMESTAMP)\n    END AS dbt_valid_to\n  FROM open_rows o\n  CROSS JOIN snapshot_run r\n  LEFT JOIN src_accounts_latest s\n    ON o.account_id = s.account_id\n),\nnew_versions AS (\n  SELECT\n    s.account_id,\n    s.plan_tier,\n    s.owner_email,\n    r.run_ts AS dbt_valid_from,\n    CAST(NULL AS TIMESTAMP) AS dbt_valid_to\n  FROM src_accounts_latest s\n  CROSS JOIN snapshot_run r\n  LEFT JOIN open_rows o\n    ON s.account_id = o.account_id\n  WHERE o.account_id IS NULL\n     OR o.plan_tier IS DISTINCT FROM s.plan_tier\n     OR o.owner_email IS DISTINCT FROM s.owner_email\n)\nSELECT\n  account_id,\n  plan_tier,\n  owner_email,\n  CAST(dbt_valid_from AS VARCHAR) AS dbt_valid_from,\n  CAST(dbt_valid_to AS VARCHAR) AS dbt_valid_to\nFROM (\n  SELECT * FROM closed_history\n  UNION ALL\n  SELECT * FROM evaluated_open\n  UNION ALL\n  SELECT * FROM new_versions\n)\nORDER BY account_id ASC, dbt_valid_from ASC;",
+    "solutionExplanation": "dbt Snapshots never touch already-closed intervals (`dbt_valid_to IS NOT NULL`). Using `IS DISTINCT FROM` handles `NULL` transitions accurately, closing changed or hard-deleted open rows at `run_ts` and opening new active rows only for brand-new or modified records.",
+    "setupSql": "CREATE TABLE snap_accounts_current (account_id VARCHAR, plan_tier VARCHAR, owner_email VARCHAR, dbt_valid_from TIMESTAMP, dbt_valid_to TIMESTAMP); INSERT INTO snap_accounts_current VALUES ('A-1', 'FREE', 'alice@acme.io', TIMESTAMP '2025-01-01 00:00:00', TIMESTAMP '2025-03-01 00:00:00'), ('A-1', 'PRO', 'alice@acme.io', TIMESTAMP '2025-03-01 00:00:00', NULL), ('A-2', 'PRO', 'bob@acme.io', TIMESTAMP '2025-02-01 00:00:00', NULL), ('A-3', 'ENT', 'cara@acme.io', TIMESTAMP '2025-02-15 00:00:00', NULL); CREATE TABLE src_accounts_latest (account_id VARCHAR, plan_tier VARCHAR, owner_email VARCHAR); INSERT INTO src_accounts_latest VALUES ('A-1', 'PRO', 'alice@acme.io'), ('A-2', 'ENT', 'bob@acme.io'), ('A-4', 'FREE', 'dan@acme.io'); CREATE TABLE snapshot_run (run_ts TIMESTAMP); INSERT INTO snapshot_run VALUES (TIMESTAMP '2025-05-10 00:00:00');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1-sample",
+        "name": "Handles unchanged, tier upgrade, hard delete invalidation, and new insert",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "account_id",
+            "plan_tier",
+            "owner_email",
+            "dbt_valid_from",
+            "dbt_valid_to"
+          ],
+          "rows": [
+            [
+              "A-1",
+              "FREE",
+              "alice@acme.io",
+              "2025-01-01 00:00:00",
+              "2025-03-01 00:00:00"
+            ],
+            [
+              "A-1",
+              "PRO",
+              "alice@acme.io",
+              "2025-03-01 00:00:00",
+              null
+            ],
+            [
+              "A-2",
+              "PRO",
+              "bob@acme.io",
+              "2025-02-01 00:00:00",
+              "2025-05-10 00:00:00"
+            ],
+            [
+              "A-2",
+              "ENT",
+              "bob@acme.io",
+              "2025-05-10 00:00:00",
+              null
+            ],
+            [
+              "A-3",
+              "ENT",
+              "cara@acme.io",
+              "2025-02-15 00:00:00",
+              "2025-05-10 00:00:00"
+            ],
+            [
+              "A-4",
+              "FREE",
+              "dan@acme.io",
+              "2025-05-10 00:00:00",
+              null
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2-null-owner-transitions",
+        "name": "NULL-to-value triggers new version while NULL-to-NULL remains unchanged",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE snap_accounts_current (account_id VARCHAR, plan_tier VARCHAR, owner_email VARCHAR, dbt_valid_from TIMESTAMP, dbt_valid_to TIMESTAMP); INSERT INTO snap_accounts_current VALUES ('A-8', 'FREE', NULL, TIMESTAMP '2025-04-01 00:00:00', NULL), ('A-9', 'PRO', NULL, TIMESTAMP '2025-04-01 00:00:00', NULL); CREATE TABLE src_accounts_latest (account_id VARCHAR, plan_tier VARCHAR, owner_email VARCHAR); INSERT INTO src_accounts_latest VALUES ('A-8', 'FREE', 'rep@acme.io'), ('A-9', 'PRO', NULL); CREATE TABLE snapshot_run (run_ts TIMESTAMP); INSERT INTO snapshot_run VALUES (TIMESTAMP '2025-05-12 00:00:00');",
+        "expected": {
+          "columns": [
+            "account_id",
+            "plan_tier",
+            "owner_email",
+            "dbt_valid_from",
+            "dbt_valid_to"
+          ],
+          "rows": [
+            [
+              "A-8",
+              "FREE",
+              null,
+              "2025-04-01 00:00:00",
+              "2025-05-12 00:00:00"
+            ],
+            [
+              "A-8",
+              "FREE",
+              "rep@acme.io",
+              "2025-05-12 00:00:00",
+              null
+            ],
+            [
+              "A-9",
+              "PRO",
+              null,
+              "2025-04-01 00:00:00",
+              null
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "dbt-ch-5",
+    "title": "Model Contract & Referential Integrity Audit",
+    "difficulty": "Easy",
+    "pattern": "Testing & Orchestration",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Audit `fct_invoices` against `dim_customers` for data contract and referential integrity violations, emitting one failure record per violated rule for every offending invoice line.\n\n- Flag `'NULL_CONTRACT_COL'` whenever any of `invoice_id`, `line_seq`, `customer_id`, or `amount_cents` is `NULL`.\n- Flag `'DUPLICATE_PK'` for every row whose non-`NULL` `(invoice_id, line_seq)` pair appears more than once in `fct_invoices`.\n- Flag `'ORPHAN_FK'` when a non-`NULL` `customer_id` has no matching entry in `dim_customers`, and flag `'NEGATIVE_AMOUNT'` when `amount_cents < 0` (a single row failing multiple rules must emit each violation).\n- Return `violation_type`, `invoice_id`, `line_seq`, and `customer_id`, ordered by `violation_type ASC, invoice_id ASC NULLS LAST, line_seq ASC NULLS LAST, customer_id ASC NULLS LAST`.",
+    "sampleInput": [
+      {
+        "name": "fct_invoices",
+        "columns": [
+          "invoice_id",
+          "line_seq",
+          "customer_id",
+          "amount_cents"
+        ],
+        "rows": [
+          [
+            "INV-1",
+            1,
+            "C-1",
+            5000
+          ],
+          [
+            "INV-1",
+            1,
+            "C-1",
+            5000
+          ],
+          [
+            "INV-2",
+            1,
+            "C-99",
+            3000
+          ],
+          [
+            "INV-3",
+            null,
+            "C-2",
+            1500
+          ],
+          [
+            "INV-4",
+            1,
+            "C-2",
+            -200
+          ]
+        ]
+      },
+      {
+        "name": "dim_customers",
+        "columns": [
+          "customer_id",
+          "status"
+        ],
+        "rows": [
+          [
+            "C-1",
+            "active"
+          ],
+          [
+            "C-2",
+            "active"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "violation_type",
+        "invoice_id",
+        "line_seq",
+        "customer_id"
+      ],
+      "rows": [
+        [
+          "DUPLICATE_PK",
+          "INV-1",
+          1,
+          "C-1"
+        ],
+        [
+          "DUPLICATE_PK",
+          "INV-1",
+          1,
+          "C-1"
+        ],
+        [
+          "NEGATIVE_AMOUNT",
+          "INV-4",
+          1,
+          "C-2"
+        ],
+        [
+          "NULL_CONTRACT_COL",
+          "INV-3",
+          null,
+          "C-2"
+        ],
+        [
+          "ORPHAN_FK",
+          "INV-2",
+          1,
+          "C-99"
+        ]
+      ]
+    },
+    "hint": "Use four independent audit CTEs (`UNION ALL`)—one per violation class—so a single row violating two rules emits both violations cleanly.",
+    "hints": [
+      "Step 1: For `DUPLICATE_PK`, filter `WHERE invoice_id IS NOT NULL AND line_seq IS NOT NULL` before computing `COUNT(*) OVER (PARTITION BY invoice_id, line_seq)` so NULL keys don't falsely group together as duplicates.",
+      "Step 2: Build separate CTEs for `NULL_CONTRACT_COL`, `ORPHAN_FK` (`LEFT JOIN dim_customers` where `f.customer_id IS NOT NULL AND d.customer_id IS NULL`), and `NEGATIVE_AMOUNT`, then `UNION ALL` all four."
+    ],
+    "starterCode": "SELECT\n  'NULL_CONTRACT_COL' AS violation_type,\n  invoice_id,\n  line_seq,\n  customer_id\nFROM fct_invoices\nWHERE invoice_id IS NULL;",
+    "solutionCode": "WITH dupes AS (\n  SELECT\n    'DUPLICATE_PK' AS violation_type,\n    invoice_id,\n    line_seq,\n    customer_id\n  FROM (\n    SELECT\n      *,\n      COUNT(*) OVER (PARTITION BY invoice_id, line_seq) AS key_cnt\n    FROM fct_invoices\n    WHERE invoice_id IS NOT NULL AND line_seq IS NOT NULL\n  )\n  WHERE key_cnt > 1\n),\nnulls AS (\n  SELECT\n    'NULL_CONTRACT_COL' AS violation_type,\n    invoice_id,\n    line_seq,\n    customer_id\n  FROM fct_invoices\n  WHERE invoice_id IS NULL\n     OR line_seq IS NULL\n     OR customer_id IS NULL\n     OR amount_cents IS NULL\n),\norphans AS (\n  SELECT\n    'ORPHAN_FK' AS violation_type,\n    f.invoice_id,\n    f.line_seq,\n    f.customer_id\n  FROM fct_invoices f\n  LEFT JOIN dim_customers d\n    ON f.customer_id = d.customer_id\n  WHERE f.customer_id IS NOT NULL\n    AND d.customer_id IS NULL\n),\nnegatives AS (\n  SELECT\n    'NEGATIVE_AMOUNT' AS violation_type,\n    invoice_id,\n    line_seq,\n    customer_id\n  FROM fct_invoices\n  WHERE amount_cents < 0\n)\nSELECT violation_type, invoice_id, line_seq, customer_id\nFROM (\n  SELECT * FROM dupes\n  UNION ALL\n  SELECT * FROM nulls\n  UNION ALL\n  SELECT * FROM orphans\n  UNION ALL\n  SELECT * FROM negatives\n)\nORDER BY\n  violation_type ASC,\n  invoice_id ASC NULLS LAST,\n  line_seq ASC NULLS LAST,\n  customer_id ASC NULLS LAST;",
+    "solutionExplanation": "Using independent `UNION ALL` CTEs mirrors how dbt executes separate `unique`, `not_null`, `relationships`, and singular business-rule tests—ensuring a single bad row triggering multiple violations reports every defect cleanly without masking downstream checks.",
+    "setupSql": "CREATE TABLE fct_invoices (invoice_id VARCHAR, line_seq INTEGER, customer_id VARCHAR, amount_cents BIGINT); INSERT INTO fct_invoices VALUES ('INV-1', 1, 'C-1', 5000), ('INV-1', 1, 'C-1', 5000), ('INV-2', 1, 'C-99', 3000), ('INV-3', NULL, 'C-2', 1500), ('INV-4', 1, 'C-2', -200); CREATE TABLE dim_customers (customer_id VARCHAR, status VARCHAR); INSERT INTO dim_customers VALUES ('C-1', 'active'), ('C-2', 'active');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1-sample",
+        "name": "Detects duplicate composite PK, null contract col, orphan FK, and negative amount",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "violation_type",
+            "invoice_id",
+            "line_seq",
+            "customer_id"
+          ],
+          "rows": [
+            [
+              "DUPLICATE_PK",
+              "INV-1",
+              1,
+              "C-1"
+            ],
+            [
+              "DUPLICATE_PK",
+              "INV-1",
+              1,
+              "C-1"
+            ],
+            [
+              "NEGATIVE_AMOUNT",
+              "INV-4",
+              1,
+              "C-2"
+            ],
+            [
+              "NULL_CONTRACT_COL",
+              "INV-3",
+              null,
+              "C-2"
+            ],
+            [
+              "ORPHAN_FK",
+              "INV-2",
+              1,
+              "C-99"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2-clean-zero-rows",
+        "name": "Clean dataset passes with zero violations",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE fct_invoices (invoice_id VARCHAR, line_seq INTEGER, customer_id VARCHAR, amount_cents BIGINT); INSERT INTO fct_invoices VALUES ('INV-10', 1, 'C-1', 1000), ('INV-10', 2, 'C-1', 2500); CREATE TABLE dim_customers (customer_id VARCHAR, status VARCHAR); INSERT INTO dim_customers VALUES ('C-1', 'active');",
+        "expected": {
+          "columns": [
+            "violation_type",
+            "invoice_id",
+            "line_seq",
+            "customer_id"
+          ],
+          "rows": []
+        }
+      },
+      {
+        "id": "t3-multi-violation-single-row",
+        "name": "Single row triggering both ORPHAN_FK and NEGATIVE_AMOUNT emits both",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE fct_invoices (invoice_id VARCHAR, line_seq INTEGER, customer_id VARCHAR, amount_cents BIGINT); INSERT INTO fct_invoices VALUES ('INV-9', 1, 'C-MISSING', -500); CREATE TABLE dim_customers (customer_id VARCHAR, status VARCHAR); INSERT INTO dim_customers VALUES ('C-1', 'active');",
+        "expected": {
+          "columns": [
+            "violation_type",
+            "invoice_id",
+            "line_seq",
+            "customer_id"
+          ],
+          "rows": [
+            [
+              "NEGATIVE_AMOUNT",
+              "INV-9",
+              1,
+              "C-MISSING"
+            ],
+            [
+              "ORPHAN_FK",
+              "INV-9",
+              1,
+              "C-MISSING"
+            ]
+          ]
+        }
+      }
+    ]
+  }
+]

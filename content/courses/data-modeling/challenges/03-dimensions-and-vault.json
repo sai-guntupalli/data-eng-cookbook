@@ -1,0 +1,416 @@
+[
+  {
+    "id": "dm-role-playing-date-sla",
+    "title": "Role-Playing Date Dimension & Cross-Quarter Fulfillment SLA",
+    "difficulty": "Easy",
+    "pattern": "Dimensional Design",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Evaluate fulfillment SLA and cross-quarter shipment spillover per order fiscal quarter using `fact_order_fulfillment(order_id, order_date_key, ship_date_key, net_usd)` and a shared calendar dimension `dim_date(date_key, full_date, fiscal_quarter)`.\n\n- Resolve both `order_date_key` and `ship_date_key` independently against `dim_date` to obtain each order's order date, ship date, order quarter, and ship quarter.\n- Group by `order_quarter` (the `fiscal_quarter` of `order_date_key`) and compute: `total_orders` (integer), `cross_quarter_orders` (integer count where order quarter differs from ship quarter), `avg_days_to_ship` (average calendar days from order date to ship date rounded to 2 decimal places, where same-day shipments are `0` days), and `total_net_usd` (sum of `net_usd` rounded to 2 decimal places).\n- Return `order_quarter`, `total_orders`, `cross_quarter_orders`, `avg_days_to_ship`, and `total_net_usd`, ordered by `order_quarter ASC`.",
+    "sampleInput": [
+      {
+        "name": "dim_date",
+        "columns": [
+          "date_key",
+          "full_date",
+          "fiscal_quarter"
+        ],
+        "rows": [
+          [
+            20250331,
+            "2025-03-31",
+            "FY25-Q1"
+          ],
+          [
+            20250401,
+            "2025-04-01",
+            "FY25-Q2"
+          ],
+          [
+            20250403,
+            "2025-04-03",
+            "FY25-Q2"
+          ]
+        ]
+      },
+      {
+        "name": "fact_order_fulfillment",
+        "columns": [
+          "order_id",
+          "order_date_key",
+          "ship_date_key",
+          "net_usd"
+        ],
+        "rows": [
+          [
+            "ORD-1",
+            20250331,
+            20250401,
+            250.0
+          ],
+          [
+            "ORD-2",
+            20250331,
+            20250331,
+            100.0
+          ],
+          [
+            "ORD-3",
+            20250401,
+            20250403,
+            400.0
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "order_quarter",
+        "total_orders",
+        "cross_quarter_orders",
+        "avg_days_to_ship",
+        "total_net_usd"
+      ],
+      "rows": [
+        [
+          "FY25-Q1",
+          2,
+          1,
+          0.5,
+          350.0
+        ],
+        [
+          "FY25-Q2",
+          1,
+          0,
+          2.0,
+          400.0
+        ]
+      ]
+    },
+    "hint": "Alias `dim_date` twice (`JOIN dim_date od ON f.order_date_key = od.date_key JOIN dim_date sd ON f.ship_date_key = sd.date_key`) and group by `od.fiscal_quarter`.",
+    "hints": [
+      "Join `dim_date` twice using distinct aliases (`od` for `order_date_key`, `sd` for `ship_date_key`).",
+      "Use `COUNT(*) FILTER (WHERE od.fiscal_quarter <> sd.fiscal_quarter)` and `DATE_DIFF('day', od.full_date, sd.full_date)` inside `GROUP BY od.fiscal_quarter`."
+    ],
+    "starterCode": "SELECT\n  od.fiscal_quarter AS order_quarter,\n  COUNT(*) AS total_orders\nFROM fact_order_fulfillment f\nJOIN dim_date od ON f.order_date_key = od.date_key\nGROUP BY od.fiscal_quarter\nORDER BY order_quarter;",
+    "solutionCode": "SELECT\n  od.fiscal_quarter AS order_quarter,\n  CAST(COUNT(*) AS INTEGER) AS total_orders,\n  CAST(COUNT(*) FILTER (WHERE od.fiscal_quarter <> sd.fiscal_quarter) AS INTEGER) AS cross_quarter_orders,\n  ROUND(AVG(DATE_DIFF('day', od.full_date, sd.full_date)), 2) AS avg_days_to_ship,\n  ROUND(SUM(f.net_usd), 2) AS total_net_usd\nFROM fact_order_fulfillment f\nJOIN dim_date od\n  ON f.order_date_key = od.date_key\nJOIN dim_date sd\n  ON f.ship_date_key = sd.date_key\nGROUP BY od.fiscal_quarter\nORDER BY order_quarter ASC;",
+    "solutionExplanation": "Joining a single conformed `dim_date` table twice under distinct aliases (`od` and `sd`) is the canonical Role-Playing Dimension pattern. It lets you compare order quarter vs. ship quarter and compute exact fulfillment lag days without duplicating calendar tables.",
+    "setupSql": "CREATE TABLE dim_date (date_key INTEGER, full_date DATE, fiscal_quarter VARCHAR); INSERT INTO dim_date VALUES (20250331, DATE '2025-03-31', 'FY25-Q1'), (20250401, DATE '2025-04-01', 'FY25-Q2'), (20250403, DATE '2025-04-03', 'FY25-Q2'); CREATE TABLE fact_order_fulfillment (order_id VARCHAR, order_date_key INTEGER, ship_date_key INTEGER, net_usd DOUBLE); INSERT INTO fact_order_fulfillment VALUES ('ORD-1', 20250331, 20250401, 250.0), ('ORD-2', 20250331, 20250331, 100.0), ('ORD-3', 20250401, 20250403, 400.0);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1-sample",
+        "name": "Computes cross-quarter spillover and ship SLA per order quarter",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "order_quarter",
+            "total_orders",
+            "cross_quarter_orders",
+            "avg_days_to_ship",
+            "total_net_usd"
+          ],
+          "rows": [
+            [
+              "FY25-Q1",
+              2,
+              1,
+              0.5,
+              350.0
+            ],
+            [
+              "FY25-Q2",
+              1,
+              0,
+              2.0,
+              400.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2-same-day-all",
+        "name": "Handles 0-day same-day shipments across multiple quarters",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE dim_date (date_key INTEGER, full_date DATE, fiscal_quarter VARCHAR); INSERT INTO dim_date VALUES (20250630, DATE '2025-06-30', 'FY25-Q2'), (20250701, DATE '2025-07-01', 'FY25-Q3'), (20250702, DATE '2025-07-02', 'FY25-Q3'); CREATE TABLE fact_order_fulfillment (order_id VARCHAR, order_date_key INTEGER, ship_date_key INTEGER, net_usd DOUBLE); INSERT INTO fact_order_fulfillment VALUES ('ORD-10', 20250630, 20250702, 500.0), ('ORD-11', 20250701, 20250701, 150.0);",
+        "expected": {
+          "columns": [
+            "order_quarter",
+            "total_orders",
+            "cross_quarter_orders",
+            "avg_days_to_ship",
+            "total_net_usd"
+          ],
+          "rows": [
+            [
+              "FY25-Q2",
+              1,
+              1,
+              2.0,
+              500.0
+            ],
+            [
+              "FY25-Q3",
+              1,
+              0,
+              0.0,
+              150.0
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "dm-data-vault-pit-assembly",
+    "title": "Data Vault 2.0 Hub, Link & Satellite Gold Assembly",
+    "difficulty": "Medium",
+    "pattern": "Data Vault",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Assemble a Gold-layer active order view from a Raw Data Vault 2.0 schema containing `hub_customer(hk_customer, customer_id)`, `hub_order(hk_order, order_id)`, `link_customer_order(hk_link, hk_customer, hk_order)`, `sat_customer_details(hk_customer, load_ts, tier, country)`, and `sat_order_financials(hk_order, load_ts, status, amount_usd)`.\n\n- For each customer hub key and each order hub key, select only the most recent satellite record by `load_ts`.\n- Connect customers and orders through `link_customer_order` and exclude any order whose latest status is `'CANCELED'`.\n- Return `order_id`, `customer_id`, `tier`, `country`, `status`, and `amount_usd`, ordered by `order_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "hub_customer",
+        "columns": [
+          "hk_customer",
+          "customer_id"
+        ],
+        "rows": [
+          [
+            "hc1",
+            "C-1"
+          ],
+          [
+            "hc2",
+            "C-2"
+          ]
+        ]
+      },
+      {
+        "name": "hub_order",
+        "columns": [
+          "hk_order",
+          "order_id"
+        ],
+        "rows": [
+          [
+            "ho1",
+            "O-10"
+          ],
+          [
+            "ho2",
+            "O-11"
+          ],
+          [
+            "ho3",
+            "O-12"
+          ]
+        ]
+      },
+      {
+        "name": "link_customer_order",
+        "columns": [
+          "hk_link",
+          "hk_customer",
+          "hk_order"
+        ],
+        "rows": [
+          [
+            "hl1",
+            "hc1",
+            "ho1"
+          ],
+          [
+            "hl2",
+            "hc2",
+            "ho2"
+          ],
+          [
+            "hl3",
+            "hc1",
+            "ho3"
+          ]
+        ]
+      },
+      {
+        "name": "sat_customer_details",
+        "columns": [
+          "hk_customer",
+          "load_ts",
+          "tier",
+          "country"
+        ],
+        "rows": [
+          [
+            "hc1",
+            "2025-01-01 00:00:00",
+            "FREE",
+            "US"
+          ],
+          [
+            "hc1",
+            "2025-04-15 09:00:00",
+            "PRO",
+            "US"
+          ],
+          [
+            "hc2",
+            "2025-01-02 00:00:00",
+            "ENT",
+            "UK"
+          ]
+        ]
+      },
+      {
+        "name": "sat_order_financials",
+        "columns": [
+          "hk_order",
+          "load_ts",
+          "status",
+          "amount_usd"
+        ],
+        "rows": [
+          [
+            "ho1",
+            "2025-05-01 10:00:00",
+            "PLACED",
+            150.0
+          ],
+          [
+            "ho1",
+            "2025-05-01 14:00:00",
+            "PAID",
+            150.0
+          ],
+          [
+            "ho2",
+            "2025-05-02 11:00:00",
+            "PAID",
+            320.0
+          ],
+          [
+            "ho3",
+            "2025-05-03 08:00:00",
+            "PLACED",
+            90.0
+          ],
+          [
+            "ho3",
+            "2025-05-03 12:00:00",
+            "CANCELED",
+            90.0
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "order_id",
+        "customer_id",
+        "tier",
+        "country",
+        "status",
+        "amount_usd"
+      ],
+      "rows": [
+        [
+          "O-10",
+          "C-1",
+          "PRO",
+          "US",
+          "PAID",
+          150.0
+        ],
+        [
+          "O-11",
+          "C-2",
+          "ENT",
+          "UK",
+          "PAID",
+          320.0
+        ]
+      ]
+    },
+    "hint": "Rank `sat_customer_details` and `sat_order_financials` separately using `ROW_NUMBER() OVER (PARTITION BY hk_... ORDER BY load_ts DESC)`, keep `rn = 1`, join via `link_customer_order`, and filter `status <> 'CANCELED'` AFTER selecting `rn = 1`.",
+    "hints": [
+      "Create two CTEs using `ROW_NUMBER() OVER (PARTITION BY hk_... ORDER BY load_ts DESC) = 1` for `sat_customer_details` and `sat_order_financials`.",
+      "Do NOT filter `status <> 'CANCELED'` before ranking `sat_order_financials`—filter it in the outer query so `O-12`'s older `'PLACED'` row cannot resurrect."
+    ],
+    "starterCode": "SELECT\n  ho.order_id,\n  hc.customer_id\nFROM link_customer_order l\nJOIN hub_customer hc ON l.hk_customer = hc.hk_customer\nJOIN hub_order ho ON l.hk_order = ho.hk_order\nORDER BY ho.order_id;",
+    "solutionCode": "WITH latest_cust AS (\n  SELECT\n    hk_customer,\n    tier,\n    country,\n    ROW_NUMBER() OVER (PARTITION BY hk_customer ORDER BY load_ts DESC) AS rn\n  FROM sat_customer_details\n),\nlatest_ord AS (\n  SELECT\n    hk_order,\n    status,\n    amount_usd,\n    ROW_NUMBER() OVER (PARTITION BY hk_order ORDER BY load_ts DESC) AS rn\n  FROM sat_order_financials\n)\nSELECT\n  ho.order_id,\n  hc.customer_id,\n  sc.tier,\n  sc.country,\n  so.status,\n  so.amount_usd\nFROM link_customer_order l\nJOIN hub_customer hc ON l.hk_customer = hc.hk_customer\nJOIN hub_order ho ON l.hk_order = ho.hk_order\nJOIN latest_cust sc ON hc.hk_customer = sc.hk_customer AND sc.rn = 1\nJOIN latest_ord so ON ho.hk_order = so.hk_order AND so.rn = 1\nWHERE so.status <> 'CANCELED'\nORDER BY ho.order_id ASC;",
+    "solutionExplanation": "Data Vault Satellites are insert-only history logs. Selecting `ROW_NUMBER() = 1` ordered by `load_ts DESC` before filtering `status <> 'CANCELED'` guarantees canceled orders do not fall back to an earlier `PLACED` Satellite row, and joins cleanly through Hubs and Links into a Gold mart view.",
+    "setupSql": "CREATE TABLE hub_customer (hk_customer VARCHAR, customer_id VARCHAR); INSERT INTO hub_customer VALUES ('hc1', 'C-1'), ('hc2', 'C-2'); CREATE TABLE hub_order (hk_order VARCHAR, order_id VARCHAR); INSERT INTO hub_order VALUES ('ho1', 'O-10'), ('ho2', 'O-11'), ('ho3', 'O-12'); CREATE TABLE link_customer_order (hk_link VARCHAR, hk_customer VARCHAR, hk_order VARCHAR); INSERT INTO link_customer_order VALUES ('hl1', 'hc1', 'ho1'), ('hl2', 'hc2', 'ho2'), ('hl3', 'hc1', 'ho3'); CREATE TABLE sat_customer_details (hk_customer VARCHAR, load_ts TIMESTAMP, tier VARCHAR, country VARCHAR); INSERT INTO sat_customer_details VALUES ('hc1', TIMESTAMP '2025-01-01 00:00:00', 'FREE', 'US'), ('hc1', TIMESTAMP '2025-04-15 09:00:00', 'PRO', 'US'), ('hc2', TIMESTAMP '2025-01-02 00:00:00', 'ENT', 'UK'); CREATE TABLE sat_order_financials (hk_order VARCHAR, load_ts TIMESTAMP, status VARCHAR, amount_usd DOUBLE); INSERT INTO sat_order_financials VALUES ('ho1', TIMESTAMP '2025-05-01 10:00:00', 'PLACED', 150.0), ('ho1', TIMESTAMP '2025-05-01 14:00:00', 'PAID', 150.0), ('ho2', TIMESTAMP '2025-05-02 11:00:00', 'PAID', 320.0), ('ho3', TIMESTAMP '2025-05-03 08:00:00', 'PLACED', 90.0), ('ho3', TIMESTAMP '2025-05-03 12:00:00', 'CANCELED', 90.0);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1-sample",
+        "name": "Selects latest satellites and excludes canceled order O-12",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "order_id",
+            "customer_id",
+            "tier",
+            "country",
+            "status",
+            "amount_usd"
+          ],
+          "rows": [
+            [
+              "O-10",
+              "C-1",
+              "PRO",
+              "US",
+              "PAID",
+              150.0
+            ],
+            [
+              "O-11",
+              "C-2",
+              "ENT",
+              "UK",
+              "PAID",
+              320.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2-multi-version-customer-and-reopened-order",
+        "name": "Handles 3-version customer satellite and order status progression",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE hub_customer (hk_customer VARCHAR, customer_id VARCHAR); INSERT INTO hub_customer VALUES ('hc9', 'C-9'); CREATE TABLE hub_order (hk_order VARCHAR, order_id VARCHAR); INSERT INTO hub_order VALUES ('ho9', 'O-99'); CREATE TABLE link_customer_order (hk_link VARCHAR, hk_customer VARCHAR, hk_order VARCHAR); INSERT INTO link_customer_order VALUES ('hl9', 'hc9', 'ho9'); CREATE TABLE sat_customer_details (hk_customer VARCHAR, load_ts TIMESTAMP, tier VARCHAR, country VARCHAR); INSERT INTO sat_customer_details VALUES ('hc9', TIMESTAMP '2025-01-01 00:00:00', 'FREE', 'CA'), ('hc9', TIMESTAMP '2025-02-01 00:00:00', 'PRO', 'CA'), ('hc9', TIMESTAMP '2025-03-01 00:00:00', 'ENT', 'CA'); CREATE TABLE sat_order_financials (hk_order VARCHAR, load_ts TIMESTAMP, status VARCHAR, amount_usd DOUBLE); INSERT INTO sat_order_financials VALUES ('ho9', TIMESTAMP '2025-05-01 09:00:00', 'CANCELED', 500.0), ('ho9', TIMESTAMP '2025-05-02 09:00:00', 'PAID', 500.0);",
+        "expected": {
+          "columns": [
+            "order_id",
+            "customer_id",
+            "tier",
+            "country",
+            "status",
+            "amount_usd"
+          ],
+          "rows": [
+            [
+              "O-99",
+              "C-9",
+              "ENT",
+              "CA",
+              "PAID",
+              500.0
+            ]
+          ]
+        }
+      }
+    ]
+  }
+]

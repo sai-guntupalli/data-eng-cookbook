@@ -1,0 +1,149 @@
+[
+  {
+    "id": "dbt-drill-9",
+    "difficulty": "Foundations",
+    "topic": "Analytics Engineering & ref() vs source()",
+    "question": "What problem does dbt solve compared to running raw SQL scripts or stored procedures, and why should models use `ref()` and `source()` instead of hardcoding `database.schema.table` names?",
+    "interviewerLooksFor": "Clear understanding that dbt is a SQL compiler/orchestrator pushing compute into the warehouse, plus how `ref()` and `source()` build the DAG, enable environment isolation, and power lineage.",
+    "modelAnswer": "### Why dbt Exists\nBefore dbt, SQL pipelines lived in ad-hoc cron scripts or stored procedures without version control, dependency ordering, unit/data tests, or dev/prod separation. **dbt applies software engineering practices to SQL**:\n- **Version-controlled modular `SELECT` statements** (dbt writes the `CREATE TABLE/VIEW` DDL/DML boilerplate for you).\n- **Automatic DAG resolution** so upstream tables always build before downstream tables.\n- **Declarative testing, documentation, and environment targets** (`dev`, `ci`, `prod`) from the same code.\n\n### Why `ref()` and `source()` Beat Hardcoded Table Names\n| Hardcoded `prod.analytics.stg_orders` | `{{ ref('stg_orders') }}` / `{{ source('app', 'orders') }}` |\n|---|---|\n| **No DAG edge** \u2014 dbt may run downstream models before upstream finishes | **Explicit DAG edge** \u2014 dbt topologically sorts execution order |\n| **Breaks dev/CI isolation** \u2014 dev runs read or overwrite prod tables | **Target-aware compilation** \u2014 dev reads `dev_alice.stg_orders`, prod reads `analytics.stg_orders` |\n| **No freshness or lineage** in docs | Powers **`dbt source freshness`**, **`dbt docs`**, and **Slim CI (`state:modified+`)** |",
+    "rubric": [
+      "Clarify that dbt compiles modular `SELECT` queries into warehouse DDL/DML and pushes 100% of compute to the warehouse.",
+      "Explain that `ref()` builds model-to-model DAG edges and compiles to environment-specific schemas (`dev` vs `prod`).",
+      "Explain that `source()` registers raw external tables for freshness checks (`dbt source freshness`) and separates raw ingestion from transformation."
+    ],
+    "relatedLesson": "dbt-why-dbt-exists"
+  },
+  {
+    "id": "dbt-drill-10",
+    "difficulty": "Foundations",
+    "topic": "Generic Tests, Singular Tests & dbt build",
+    "question": "How do dbt's four built-in generic tests differ from singular tests, and why should production pipelines run `dbt build` instead of `dbt run` followed by `dbt test`?",
+    "interviewerLooksFor": "Knowledge of `unique`, `not_null`, `accepted_values`, `relationships` vs custom `.sql` tests under `tests/`, and how `dbt build` stops bad data from propagating downstream.",
+    "modelAnswer": "### Generic vs. Singular Tests\nIn dbt, every test is a `SELECT` query that **passes when it returns 0 failing rows**.\n- **Generic tests** are reusable YAML-configured checks attached to columns:\n  1. `unique`: no duplicate values.\n  2. `not_null`: no `NULL` values.\n  3. `accepted_values`: values belong to an explicit allowlist (e.g., `['paid', 'refunded']`).\n  4. `relationships`: every foreign key exists in a parent model (referential integrity).\n- **Singular tests** are one-off `.sql` files in `tests/` expressing cross-column or multi-table business assertions (e.g., `gross_revenue - discounts != net_revenue`).\n\n### Why `dbt build` Beats `dbt run && dbt test`\n```diagram title=\"dbt run vs dbt build Failure Behavior\"\n[dbt run && dbt test]\n  stg_orders (dup!) \u2500\u25b6 fct_orders (bad data!) \u2500\u25b6 test fails late\n\n[dbt build]\n  stg_orders \u2500\u25b6 test stg_orders (FAIL) \u2500X\u2500\u25b6 fct_orders SKIPPED!\n```\n`dbt build` interleaves models, snapshots, seeds, and tests in DAG order: if `stg_orders` fails a `unique` test, `fct_orders` is immediately **skipped**, preventing corrupted rows from reaching BI dashboards.",
+    "rubric": [
+      "Explain that dbt tests pass when the underlying SQL returns zero failing rows.",
+      "Name and describe the four built-in generic tests (`unique`, `not_null`, `accepted_values`, `relationships`) vs singular SQL tests.",
+      "Explain that `dbt build` runs tests immediately after each node and halts downstream models when an upstream test fails."
+    ],
+    "relatedLesson": "dbt-generic-and-singular-tests"
+  },
+  {
+    "id": "dbt-drill-1",
+    "difficulty": "Intermediate",
+    "topic": "Staging, Intermediate & Marts Layering",
+    "question": "A growing dbt repo has `stg_orders` joining `raw_customers` and `fct_invoices` calling `ref('fct_orders')`. What architectural failures does this create, and how do you refactor the DAG?",
+    "interviewerLooksFor": "Strict adherence to 1:1 staging parity, isolating joins/grain alignment in `int_`, and eliminating mart-to-mart coupling.",
+    "modelAnswer": "### What Breaks in This DAG\n1. **Joining inside `stg_orders`:** Breaks the **1:1 source-to-staging parity** rule. When `raw_customers` has a schema change, duplicate key, or late load, every model downstream of `stg_orders` breaks or fans out even if it never needed customer columns.\n2. **Mart-to-Mart Coupling (`fct_invoices -> fct_orders`):** Creates tangled ownership across domains, inflates build latency (invoices must wait for the entire orders mart), and explodes **Slim CI** blast radius whenever `fct_orders` changes.\n\n### How to Refactor Cleanly\n| Layer | Fix Applied |\n|---|---|\n| **Staging (`stg_`)** | `stg_app__orders` reads **only** `raw_orders` (rename, cast, UTC timestamps, cents \u2192 dollars). `stg_app__customers` reads **only** `raw_customers`. |\n| **Intermediate (`int_`)** | Create `int_order_financials` to hold shared joins, payment rollups, or grain alignment logic needed by both marts. |\n| **Marts (`fct_`)** | `fct_orders` and `fct_invoices` both `ref('int_order_financials')` independently\u2014zero mart-to-mart edges (or expose an explicit versioned dbt Mesh `public` contract if cross-domain). |",
+    "rubric": [
+      "Enforce 1:1 source-to-staging parity: move the customer join out of `stg_orders` so staging only renames, casts, and normalizes `raw_orders`.",
+      "Isolate multi-table joins and grain-changing pre-aggregations inside `int_` models rather than staging or mart-to-mart dependencies.",
+      "Eliminate mart-to-mart coupling (`fct_invoices -> fct_orders`) by factoring shared business logic into a shared `int_` model or explicit dbt Mesh `public` contracts.",
+      "Explain how strict layering shrinks Slim CI blast radius and simplifies incident root-cause triage."
+    ],
+    "relatedLesson": "dbt-staging-layer-naming-freshness"
+  },
+  {
+    "id": "dbt-drill-5",
+    "difficulty": "Intermediate",
+    "topic": "dbt Snapshots & SCD Type 2",
+    "question": "A `check_cols='all'` snapshot over a Fivetran-synced CRM table generates a new SCD2 version for every customer on every hourly run even when no business fields changed. What went wrong and how do you harden it?",
+    "interviewerLooksFor": "Root cause of volatile ingestion timestamps in `check_cols='all'`, switching to `timestamp` or explicit `check_cols`, deduplicating source rows, and hard delete handling.",
+    "modelAnswer": "### Root Cause: Volatile Ingestion Metadata\n`check_cols='all'` hashes **every column** returned by the snapshot `SELECT`. Ingestion tools add columns like `_fivetran_synced`, `_airbyte_extracted_at`, or `_etl_loaded_at` that change on every sync\u2014causing dbt's MD5 comparison to detect a \"change\" on every single row every hour.\n\n### How to Harden the Snapshot\n1. **Preferred \u2014 `strategy='timestamp'`:** Point `updated_at` at a reliable business modification timestamp (`last_modified_at`) rather than ETL load time.\n2. **If no reliable `updated_at` exists \u2014 Explicit `check_cols`:** List only tracked business columns (`check_cols=['plan_tier', 'account_owner', 'billing_status']`) and exclude `_fivetran_synced`.\n3. **Deduplicate Upstream:** Add `QUALIFY ROW_NUMBER() OVER (PARTITION BY account_id ORDER BY _fivetran_synced DESC) = 1` so duplicate source rows never crash the snapshot `MERGE`.\n4. **Handle Hard Deletes:** Set `invalidate_hard_deletes=True` so physically deleted source rows get `dbt_valid_to` closed instead of staying open forever.",
+    "rubric": [
+      "Identify volatile ingestion metadata columns (`_fivetran_synced`, `_etl_loaded_at`) or floating-point rounding drift triggering false MD5 hash mismatches under `check_cols='all'`.",
+      "Switch to `strategy='timestamp'` with a reliable source `updated_at` column, or explicitly list business columns in `check_cols=[...]`.",
+      "Deduplicate the snapshot source query on `unique_key` before snapshotting so duplicate source rows never crash the snapshot `MERGE`.",
+      "Enable `invalidate_hard_deletes=True` if source rows can be physically deleted, and note that snapshots only capture state at run boundaries."
+    ],
+    "relatedLesson": "dbt-snapshots-scd2"
+  },
+  {
+    "id": "dbt-drill-6",
+    "difficulty": "Intermediate",
+    "topic": "Model Contracts, Unit Tests & Data Tests",
+    "question": "A staff reviewer asks why you added `contract: { enforced: true }` with `primary_key` AND `unique`/`not_null` `data_tests` AND `unit_tests` on `fct_invoices`. Isn't that redundant?",
+    "interviewerLooksFor": "Clear separation of compile/DDL Contracts vs logic Unit Tests vs runtime Data Tests, plus the critical caveat that cloud warehouse PK/FK constraints are informational.",
+    "modelAnswer": "### Why All Three Have Distinct Jobs\n| Mechanism | When It Runs | What It Guarantees |\n|---|---|---|\n| **Model Contract (`enforced: true`)** | Build / DDL time | Exact column names, column order, `data_type` casts, and `NOT NULL` enforcement at table creation |\n| **Unit Tests (`unit_tests:`)** | Before materializing (with mocked rows) | SQL transformation logic (`CASE`, window dedupe, edge-case `NULL` math) works deterministically in CI |\n| **Data Tests (`data_tests:`)** | After table build | Live production data invariants (`unique`, `relationships`, no negative revenue) |\n\n### The Cloud Warehouse `PRIMARY KEY` Trap\nOn Snowflake, BigQuery, and Databricks, `PRIMARY KEY` and `FOREIGN KEY` constraints declared in Model Contracts are **informational metadata only** (used for BI/optimizer hints)\u2014the warehouse **does NOT reject duplicate primary keys or orphan foreign keys** on `INSERT`/`MERGE`. That makes `unique` and `relationships` `data_tests` mandatory.\n\n*Cost tip:* Scope `unique` / `not_null` tests on multi-terabyte incremental tables with `config: { where: \"invoice_date >= current_date - 7\" }`.",
+    "rubric": [
+      "Distinguish the three layers: Contracts enforce DDL structure (`data_type`, column names/order, `NOT NULL`) at build time; Unit Tests verify SQL logic with mocked inputs in CI; Data Tests validate live production data invariants.",
+      "Explain that Snowflake/BigQuery `PRIMARY KEY` / `FOREIGN KEY` constraints in Contracts are strictly informational and do NOT reject duplicate rows\u2014making `unique` and `relationships` `data_tests` mandatory.",
+      "Scope heavy `data_tests` on billion-row incremental tables using `config: { where: ... }` to bound test scan cost.",
+      "Advocate `dbt build` over separate `dbt run && dbt test` so failed tests halt downstream propagation."
+    ],
+    "relatedLesson": "dbt-model-contracts-versions-docs"
+  },
+  {
+    "id": "dbt-drill-2",
+    "difficulty": "Deep Dive",
+    "topic": "Materializations & Ephemeral Tradeoffs",
+    "question": "An engineer converts 15 intermediate models to `materialized='ephemeral'` to 'clean up the analytics schema and eliminate storage costs.' Two weeks later, nightly builds time out and analysts can't debug failures. Why?",
+    "interviewerLooksFor": "Understanding CTE inlining (`__dbt__cte__...`) multiplication across fan-out consumers, SQL query-plan bloat, and complete loss of table/view inspectability.",
+    "modelAnswer": "### Why Overusing `ephemeral` Breaks Production\n1. **Repeated Re-Execution Across Fan-Out:** An `ephemeral` model creates **no database object**\u2014dbt injects it as a `__dbt__cte__<model>` CTE into every downstream model that `ref()`s it. If 5 marts reference `int_orders_enriched`, that heavy join executes **5 separate times**.\n2. **Nested CTE & Compiler Bloat:** Chaining 15 ephemeral models compiles into thousands of lines of deeply nested CTEs, hitting warehouse SQL size limits or breaking optimizer statistics and predicate pushdown.\n3. **Zero Inspectability & Broken Debugging:** When a downstream `dbt test` fails, analysts cannot run `SELECT * FROM int_step_4` in a SQL console because the object does not exist in the warehouse.\n\n### The Clean Alternative\n- Keep `int_` models as **`view` inside a private/internal schema** (e.g., `analytics_intermediate` with restricted `grants`) for zero storage cost *plus* full `SELECT` inspectability.\n- Upgrade high-fan-out or heavy-join `int_` models to **`table` or `incremental`** so downstream marts read precomputed results once.",
+    "rubric": [
+      "Explain that `ephemeral` models inline as `__dbt__cte__...` SQL blocks into every downstream consumer\u2014multiple consumers re-evaluate the upstream CTE repeatedly.",
+      "Highlight SQL compiler bloat and optimizer predicate-pushdown failures across deeply nested ephemeral chains.",
+      "Point out total loss of inspectability: failed `dbt test` queries cannot be easily isolated against persisted tables/views.",
+      "Recommend `view` (inside a dedicated internal schema) for lightweight `int_` models and `table`/`incremental` for high-fan-out or heavy-join `int_` nodes."
+    ],
+    "relatedLesson": "dbt-ephemeral-view-table-tradeoffs"
+  },
+  {
+    "id": "dbt-drill-3",
+    "difficulty": "Deep Dive",
+    "topic": "Incremental Merge vs. Delete+Insert",
+    "question": "Your `fct_orders` incremental model (4 TB, partitioned/clustered by `order_date`) uses `incremental_strategy='merge'` and `unique_key='order_id'`. Each hourly run processes only 50K rows but burns 4 TB of scan credits. Diagnose and fix it.",
+    "interviewerLooksFor": "Why unpruned `MERGE ON unique_key` scans every micro-partition, how `incremental_predicates` prunes destination scans, deduplicating incoming batches, and when `delete+insert`/`insert_overwrite` wins.",
+    "modelAnswer": "### Root Cause: Unpruned `MERGE` Target Scan\ndbt compiles `incremental_strategy='merge'` into:\n```sql\nMERGE INTO fct_orders AS DBT_INTERNAL_DEST\nUSING fct_orders__dbt_tmp AS DBT_INTERNAL_SOURCE\nON DBT_INTERNAL_DEST.order_id = DBT_INTERNAL_SOURCE.order_id\n```\nBecause `fct_orders` is partitioned/clustered by `order_date`\u2014not `order_id`\u2014the warehouse has no way to know which historical partitions contain those 50K `order_id`s, so it **full-scans all 4 TB** every hour.\n\n### How to Fix It\n1. **Bound the Destination Scan with `incremental_predicates`:**\n```sql\nincremental_predicates=[\n  \"DBT_INTERNAL_DEST.order_date >= dateadd('day', -7, current_date)\"\n]\n```\nThis adds a partition-pruning predicate inside the `MERGE ON` clause, cutting scans from 4 TB to a few GB.\n2. **Deduplicate Incoming Rows:** Always add `QUALIFY ROW_NUMBER() OVER (PARTITION BY order_id ORDER BY updated_at DESC) = 1` so `MERGE` never throws a nondeterministic row-conflict error.\n3. **Know When `delete+insert` or `insert_overwrite` Wins:** If you recompute whole date partitions (where rows can also *disappear* from a partition), set `unique_key='order_date'` with `delete+insert` or `insert_overwrite` instead of `merge`.",
+    "rubric": [
+      "Identify that `MERGE ON target.order_id = tmp.order_id` without a partition/cluster predicate forces the warehouse to full-scan the 4 TB target table.",
+      "Add `incremental_predicates` bounding the destination scan aligned with target clustering/partitioning.",
+      "Ensure incoming `SELECT` is deduplicated on `unique_key` (`QUALIFY ROW_NUMBER()`) to prevent nondeterministic `MERGE` row-conflict crashes.",
+      "Contrast when `delete+insert` or `insert_overwrite` (keyed on partition date) beats `merge`\u2014especially when rows can disappear from recomputed partitions."
+    ],
+    "relatedLesson": "dbt-incremental-strategies"
+  },
+  {
+    "id": "dbt-drill-4",
+    "difficulty": "Deep Dive",
+    "topic": "Late-Arriving Data & Lookback Windows",
+    "question": "Your mobile telemetry incremental model filters `WHERE event_ts > (SELECT MAX(event_ts) FROM {{ this }})`. Offline mobile clients flush events up to 48 hours late, silently missing reports. How do you make the model self-healing and idempotent?",
+    "interviewerLooksFor": "Watermark anchoring against `{{ this }}` (not `CURRENT_DATE`), bounded lookback window + idempotent `merge`/`delete+insert`, deterministic dedupe, and `on_schema_change`.",
+    "modelAnswer": "### Why `> MAX(event_ts)` Drops Late Events\nIf an offline device generates an event on Monday (`event_ts = Mon 10:00`) and flushes it on Wednesday when `MAX(event_ts)` in `{{ this }}` is already Wednesday, `WHERE event_ts > MAX(event_ts)` permanently skips it.\n\n### Self-Healing & Idempotent Architecture\n1. **Anchor Lookback to `{{ this }}` (Not `CURRENT_DATE`):**\n```sql\n{% if is_incremental() %}\nWHERE event_ts >= (\n  SELECT COALESCE(MAX(event_ts), '1900-01-01') - INTERVAL '3 days' FROM {{ this }}\n)\n{% endif %}\n```\nAnchoring to `MAX(event_ts)` inside `{{ this }}` ensures that even after a 5-day pipeline outage, the model automatically catches up without gaps.\n2. **Alternative \u2014 Filter by Ingestion Watermark:** Filter upstream `stg_` by `_etl_loaded_at >= MAX(_etl_loaded_at)` so late events loaded *today* are always picked up regardless of how old their `event_ts` is.\n3. **Pair with Idempotent Strategy & Dedupe:** Use `unique_key='event_id'` with `merge` (or `delete+insert` on `event_date` partitions) + `QUALIFY ROW_NUMBER() OVER (PARTITION BY event_id ORDER BY _etl_loaded_at DESC) = 1` so reprocessing the 3-day window never creates duplicates.\n4. **Schema Drift Protection:** Set `on_schema_change='append_new_columns'` (or `'fail'` on contracted marts) instead of the silent `'ignore'` default.",
+    "rubric": [
+      "Reject `CURRENT_DATE - 3` anchoring (which creates gaps after multi-day pipeline outages) and anchor the lookback to `MAX(watermark) - INTERVAL '3 days'` from `{{ this }}` (or filter by `_etl_loaded_at`).",
+      "Pair the lookback window with idempotent replacement (`merge` on `event_id` or `delete+insert` recomputing full impacted `event_date` partitions).",
+      "Deduplicate late retries using `QUALIFY ROW_NUMBER() OVER (PARTITION BY event_id ORDER BY ingested_at DESC) = 1`.",
+      "Configure `on_schema_change='append_new_columns'` (or `'fail'` for contracted marts) instead of the silent `'ignore'` default."
+    ],
+    "relatedLesson": "dbt-is-incremental-unique-keys-lookbacks"
+  },
+  {
+    "id": "dbt-drill-7",
+    "difficulty": "Deep Dive",
+    "topic": "Jinja Parse Lifecycle & Custom Schemas",
+    "question": "A dynamic-pivot macro works in `dbt run`, but crashes during `dbt compile` / CI parsing with `'NoneType' object has no attribute 'columns'`. Also, production tables are deploying into `analytics_finance` instead of `finance`. Fix both.",
+    "interviewerLooksFor": "Two-phase Jinja evaluation (`parse` with `execute == False` vs `execute == True`), `{% if execute %}` guard, and overriding `generate_schema_name`.",
+    "modelAnswer": "### 1. Fixing the `NoneType` Parse Crash (`{% if execute %}`)\ndbt evaluates Jinja in **two distinct phases**:\n- **Parse Phase (`execute == False`):** dbt builds the DAG and resolves `ref()`/`source()` without running warehouse SQL. During parsing, `run_query()` returns `None`, so accessing `.columns[0].values()` crashes.\n- **Execute Phase (`execute == True`):** dbt actually runs SQL against the warehouse.\n\n**Fix:** Guard `run_query()` (and macros like `dbt_utils.get_column_values()`) with `{% if execute %}`:\n```jinja\n{% if execute %}\n  {% set methods = run_query('SELECT DISTINCT method FROM ...').columns[0].values() %}\n{% else %}\n  {% set methods = [] %}\n{% endif %}\n```\n*(Caveat: dynamic pivots also break enforced Model Contracts whenever a new category appears\u2014prefer an explicit static list in contracted marts.)*\n\n### 2. Fixing `analytics_finance` \u2192 `finance`\nBy default, dbt concatenates `<target.schema>_<custom_schema_name>`. Override `macros/generate_schema_name.sql`:\n```jinja\n{% macro generate_schema_name(custom_schema_name, node) -%}\n  {%- if target.name == 'prod' and custom_schema_name is not none -%}\n    {{ custom_schema_name | trim }}\n  {%- elif custom_schema_name is not none -%}\n    {{ target.schema }}_{{ custom_schema_name | trim }}\n  {%- else -%}\n    {{ target.schema }}\n  {%- endif -%}\n{%- endmacro %}\n```",
+    "rubric": [
+      "Explain dbt's two-phase Jinja evaluation: `parse` (`execute == False`, `run_query()` returns `None`/empty) vs. `execute` (`execute == True`).",
+      "Guard every `run_query()` / `dbt_utils.get_column_values()` call with `{% if execute %}` (and warn that dynamic pivots break enforced Model Contracts when new enum values appear).",
+      "Override `generate_schema_name(custom_schema_name, node)` so `target.name == 'prod'` uses `custom_schema_name | trim` directly while `dev`/`ci` prefix `<target.schema>_<custom_schema_name>`."
+    ],
+    "relatedLesson": "dbt-jinja-loops-conditionals-custom-macros"
+  },
+  {
+    "id": "dbt-drill-8",
+    "difficulty": "Deep Dive",
+    "topic": "Slim CI, State Deferral & dbt Mesh",
+    "question": "You enable Slim CI (`dbt build --select state:modified+ --defer --state ./prod_artifacts`), and suddenly a 1-line edit to an incremental `fct_events` model causes PR CI to run for 90 minutes and spend $400. Why, and how do you fix CI and org scale?",
+    "interviewerLooksFor": "Why `--defer` only defers unmodified parents while modified incremental models see `is_incremental() == False` in an empty PR schema, CI date bounds / zero-copy clones, `--favor-state`, and dbt Mesh.",
+    "modelAnswer": "### Root Cause: `is_incremental() == False` in an Empty PR Schema\n`--defer` **only defers unmodified upstream parents**. Because `fct_events` *was* modified in the PR, dbt builds it inside the empty `pr_<num>` schema where `{{ this }}` does not exist yet\u2014meaning `is_incremental()` evaluates to **`False`**, triggering a multi-terabyte full-history refresh inside CI!\n\n### How to Fix Slim CI\n1. **Bound Incremental CI Scans:** Gate upstream staging/incremental reads with `{% if target.name == 'ci' %} WHERE event_date >= current_date - 3 {% endif %}` or use **zero-copy cloning** (`dbt clone` / `CREATE TABLE ... CLONE prod.fct_events`) into `pr_<num>` before running.\n2. **Tighten Selectors & Flags:** Use `state:modified.body+` (to skip doc-only PRs) + `--favor-state` (so stale objects in `pr_<num>` never shadow fresh prod tables).\n3. **Artifact Hygiene:** Upload `manifest.json` **only** from successful `prod` main-branch deployments.\n\n### Scaling Beyond One Monolith (dbt Mesh)\nSplit domains into separate dbt projects connected by **`groups`**, **`access: private | protected | public`**, **Model Contracts**, and **cross-project `{{ ref('finance', 'fct_orders') }}`** so teams deploy independently with bounded CI blast radius.",
+    "rubric": [
+      "Diagnose that `--defer` only defers unmodified upstream parents; modifying `fct_events` builds it in an empty `pr_<num>` schema where `{{ this }}` doesn't exist (`is_incremental() == False`), triggering a full historical refresh in CI.",
+      "Fix by gating CI runs (`target.name == 'ci'` date window or zero-copy cloning of `prod.fct_events` into `pr_<num>`) and passing `--favor-state` plus `state:modified.body+` to skip doc-only PRs.",
+      "Ensure `prod_artifacts/manifest.json` is refreshed solely from successful main-branch prod deployments.",
+      "Introduce dbt Mesh `groups`, `access: private/public`, and versioned contracts before splitting into multi-repo projects."
+    ],
+    "relatedLesson": "dbt-slim-ci-deferral-blue-green"
+  }
+]

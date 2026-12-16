@@ -1,0 +1,248 @@
+{
+  "slug": "pyspark",
+  "order": 4,
+  "title": "PySpark & Apache Spark",
+  "shortTitle": "PySpark",
+  "category": "Processing & Streaming",
+  "engineType": "pyspark",
+  "engineLabel": "PySpark Practice Lab",
+  "accentColor": "#E37400",
+  "summary": "Learn Apache Spark from first principles to production scale: driver and executor architecture, DataFrame I/O, 40+ PySpark functions, aggregations, windows, joins, Catalyst & AQE internals, skew tuning, cluster sizing, and Structured Streaming.",
+  "tags": [
+    "PySpark",
+    "Apache Spark",
+    "DataFrames",
+    "Windows & Joins",
+    "Catalyst & AQE",
+    "Structured Streaming"
+  ],
+  "modules": [
+    {
+      "id": "mod-1",
+      "order": 1,
+      "title": "Spark Foundations & Core Execution Model",
+      "lessons": [
+        {
+          "slug": "driver-executors-and-partitions",
+          "title": "Driver, Executors, Cluster Manager & Partitions",
+          "file": "1.1-driver-executors-and-partitions.md"
+        },
+        {
+          "slug": "transformations-actions-and-dag",
+          "title": "Transformations vs Actions, Lazy Evaluation & DAG Lineage",
+          "file": "1.2-transformations-actions-and-dag.md"
+        },
+        {
+          "slug": "jobs-stages-tasks-and-shuffle",
+          "title": "Jobs, Stages, Tasks & Wide vs Narrow Dependencies (Shuffle)",
+          "file": "1.3-jobs-stages-tasks-and-shuffle.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-2",
+      "order": 2,
+      "title": "DataFrames Basics, Schemas & File I/O",
+      "lessons": [
+        {
+          "slug": "sparksession-and-schemas",
+          "title": "SparkSession, Creating DataFrames & Explicit Schemas (StructType/StructField)",
+          "file": "2.1-sparksession-and-schemas.md"
+        },
+        {
+          "slug": "reading-and-writing-files",
+          "title": "Reading & Writing Files (CSV, JSON, Parquet, ORC, Save Modes & Corrupt Records)",
+          "file": "2.2-reading-and-writing-files.md"
+        },
+        {
+          "slug": "select-filter-cast-and-columns",
+          "title": "Selecting, Filtering, Casting, Renaming & Column Operations (withColumn, selectExpr, drop)",
+          "file": "2.3-select-filter-cast-and-columns.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-3",
+      "order": 3,
+      "title": "Commonly Used PySpark Functions Reference (40+ Functions)",
+      "lessons": [
+        {
+          "slug": "string-regex-and-math-functions",
+          "title": "String, Regex & Math Functions (col, lit, concat, concat_ws, substring, split, trim, lower, upper, initcap, lpad, rpad, regexp_replace, regexp_extract, round, abs, sha2, expr)",
+          "file": "3.1-string-regex-and-math-functions.md"
+        },
+        {
+          "slug": "date-null-and-conditional-functions",
+          "title": "Date, Timestamp, Null & Conditional Functions (to_date, to_timestamp, date_format, datediff, date_add, date_sub, add_months, date_trunc, current_timestamp, unix_timestamp, coalesce, nullif, isnull, isNotNull, when, otherwise, greatest, least, na.fill, na.drop)",
+          "file": "3.2-date-null-and-conditional-functions.md"
+        },
+        {
+          "slug": "array-struct-json-and-hof-functions",
+          "title": "Array, Map, Struct, JSON & Higher-Order Functions (explode, explode_outer, posexplode, array_contains, size, collect_list, collect_set, struct, from_json, to_json, get_json_object, transform, filter, monotonically_increasing_id)",
+          "file": "3.3-array-struct-json-and-hof-functions.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-4",
+      "order": 4,
+      "title": "Grouping, Aggregations & Window Functions",
+      "lessons": [
+        {
+          "slug": "groupby-rollup-cube-and-aggs",
+          "title": "groupBy, agg, rollup, cube & Built-in Aggregate Expressions",
+          "file": "4.1-groupby-rollup-cube-and-aggs.md"
+        },
+        {
+          "slug": "window-specs-and-frames",
+          "title": "Window Specs (partitionBy, orderBy, rowsBetween / rangeBetween)",
+          "file": "4.2-window-specs-and-frames.md"
+        },
+        {
+          "slug": "ranking-lag-lead-and-dedup",
+          "title": "Ranking (row_number, rank, dense_rank, ntile), lag/lead, Running Totals & Deduplication",
+          "file": "4.3-ranking-lag-lead-and-dedup.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-5",
+      "order": 5,
+      "title": "Joins, Set Operations & Reshaping",
+      "lessons": [
+        {
+          "slug": "join-types-and-disambiguation",
+          "title": "inner, left, right, full, cross, left_semi & left_anti Joins + Column Disambiguation",
+          "file": "5.1-join-types-and-disambiguation.md"
+        },
+        {
+          "slug": "broadcast-shuffle-and-sort-merge-joins",
+          "title": "Broadcast Hash Join vs Shuffle Hash Join vs Sort-Merge Join",
+          "file": "5.2-broadcast-shuffle-and-sort-merge-joins.md"
+        },
+        {
+          "slug": "pivot-unpivot-and-set-ops",
+          "title": "Pivot, Unpivot (stack), unionByName, intersect & exceptAll",
+          "file": "5.3-pivot-unpivot-and-set-ops.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-6",
+      "order": 6,
+      "title": "Extensibility, Low-Level APIs & Modular Testing",
+      "lessons": [
+        {
+          "slug": "builtin-vs-python-vs-pandas-udfs",
+          "title": "Built-in Expressions vs Python UDFs vs Vectorized Pandas UDFs (Arrow)",
+          "file": "6.1-builtin-vs-python-vs-pandas-udfs.md"
+        },
+        {
+          "slug": "composable-transforms-and-pytest",
+          "title": "Composable Transforms (DataFrame.transform) & Unit Testing PySpark with pytest",
+          "file": "6.2-composable-transforms-and-pytest.md"
+        },
+        {
+          "slug": "rdds-broadcast-and-accumulators",
+          "title": "RDDs, Broadcast Variables & Accumulators (When Needed & Task-Retry Pitfalls)",
+          "file": "6.3-rdds-broadcast-and-accumulators.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-7",
+      "order": 7,
+      "title": "Spark SQL, Catalog & Lakehouse Interop",
+      "lessons": [
+        {
+          "slug": "spark-sql-catalog-and-lakehouse",
+          "title": "Spark SQL, TempViews, Catalog Metadata & Reading/Writing Parquet, Delta & Iceberg",
+          "file": "7.1-spark-sql-catalog-and-lakehouse.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-8",
+      "order": 8,
+      "title": "Under the Hood — Catalyst, Tungsten, AQE & Spark UI",
+      "lessons": [
+        {
+          "slug": "catalyst-optimizer-and-codegen",
+          "title": "Catalyst Optimizer (Logical Plans, Predicate Pushdown, Partition Pruning & Whole-Stage Codegen)",
+          "file": "8.1-catalyst-optimizer-and-codegen.md"
+        },
+        {
+          "slug": "adaptive-query-execution",
+          "title": "Adaptive Query Execution (AQE): Dynamic Coalescing, Join Switching & Skew Join Optimization",
+          "file": "8.2-adaptive-query-execution.md"
+        },
+        {
+          "slug": "explain-plans-and-spark-ui",
+          "title": "Reading explain() Plans & Debugging with the Spark UI (Stages, Shuffle, Spill & GC)",
+          "file": "8.3-explain-plans-and-spark-ui.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-9",
+      "order": 9,
+      "title": "Performance Tuning, Partitioning, Bucketing & Memory",
+      "lessons": [
+        {
+          "slug": "partition-sizing-repartition-coalesce",
+          "title": "Partition Sizing (repartition vs coalesce, Small-Files Problem, maxRecordsPerFile)",
+          "file": "9.1-partition-sizing-repartition-coalesce.md"
+        },
+        {
+          "slug": "data-skew-bucketing-and-dpp",
+          "title": "Data Skew (Salting, Isolated Broadcast), Bucketing & Dynamic Partition Pruning (DPP)",
+          "file": "9.2-data-skew-bucketing-and-dpp.md"
+        },
+        {
+          "slug": "caching-checkpointing-and-oom",
+          "title": "Caching/Persisting (StorageLevels), Checkpointing & Diagnosing Executor OOM / Spill",
+          "file": "9.3-caching-checkpointing-and-oom.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-10",
+      "order": 10,
+      "title": "Cluster Operations, Deployment & Spark Connect",
+      "lessons": [
+        {
+          "slug": "executor-sizing-and-spark-submit",
+          "title": "Executor Sizing (Cores, Memory, memoryOverhead), Dynamic Allocation & spark-submit",
+          "file": "10.1-executor-sizing-and-spark-submit.md"
+        },
+        {
+          "slug": "yarn-k8s-serverless-and-spark-connect",
+          "title": "YARN vs Kubernetes vs Serverless Spark & Spark Connect Architecture",
+          "file": "10.2-yarn-k8s-serverless-and-spark-connect.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-11",
+      "order": 11,
+      "title": "Structured Streaming",
+      "lessons": [
+        {
+          "slug": "microbatch-triggers-checkpoints-modes",
+          "title": "Micro-Batch Model, Triggers, Checkpoints & Output Modes (Append/Update/Complete)",
+          "file": "11.1-microbatch-triggers-checkpoints-modes.md"
+        },
+        {
+          "slug": "watermarks-windows-and-stream-joins",
+          "title": "Event-Time Watermarks, Stateful Windows, Deduplication & Stream-Static / Stream-Stream Joins",
+          "file": "11.2-watermarks-windows-and-stream-joins.md"
+        },
+        {
+          "slug": "foreachbatch-statestore-and-recovery",
+          "title": "foreachBatch Idempotent Upserts, State Store Tuning & Production Recovery",
+          "file": "11.3-foreachbatch-statestore-and-recovery.md"
+        }
+      ]
+    }
+  ]
+}

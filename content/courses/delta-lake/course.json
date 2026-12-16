@@ -1,0 +1,166 @@
+{
+  "slug": "delta-lake",
+  "order": 6,
+  "title": "Delta Lake & Parquet",
+  "shortTitle": "Delta Lake",
+  "category": "Warehouses & Lakehouse",
+  "engineType": "sql",
+  "engineLabel": "Delta & Parquet Lab",
+  "accentColor": "#0D9488",
+  "summary": "Master Apache Parquet columnar internals and the Delta Lake protocol from A to Z: encodings, _delta_log ACID commits, MERGE INTO, Change Data Feed, Liquid Clustering, Deletion Vectors, UniForm, and production troubleshooting.",
+  "tags": [
+    "Apache Parquet",
+    "Delta Lake",
+    "_delta_log",
+    "ACID",
+    "Time Travel",
+    "MERGE INTO",
+    "Change Data Feed",
+    "Z-ORDER",
+    "Liquid Clustering",
+    "UniForm"
+  ],
+  "modules": [
+    {
+      "id": "mod-1",
+      "order": 1,
+      "title": "Columnar Storage & Apache Parquet Anatomy",
+      "lessons": [
+        {
+          "slug": "row-vs-columnar-storage",
+          "title": "Row-Oriented (CSV/Avro) vs Columnar (Parquet/ORC) Storage",
+          "file": "01-row-vs-columnar-storage.md"
+        },
+        {
+          "slug": "parquet-anatomy-row-groups-pages-footer",
+          "title": "Parquet Anatomy: Row Groups, Column Chunks, Pages & Footer Metadata",
+          "file": "02-parquet-anatomy-row-groups-pages-footer.md"
+        },
+        {
+          "slug": "parquet-encoding-and-compression",
+          "title": "Encoding & Compression (Dictionary, RLE, Bit-Packing, Snappy vs ZSTD)",
+          "file": "03-parquet-encoding-and-compression.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-2",
+      "order": 2,
+      "title": "Delta Lake Foundations & _delta_log Protocol",
+      "lessons": [
+        {
+          "slug": "transaction-log-and-checkpoints",
+          "title": "How the Transaction Log (_delta_log JSON & Parquet Checkpoints) Gives S3 ACID",
+          "file": "04-transaction-log-and-checkpoints.md"
+        },
+        {
+          "slug": "log-actions-and-replay-flow",
+          "title": "Log Actions: add, remove, metaData, protocol & Log Replay Flow",
+          "file": "05-log-actions-and-replay-flow.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-3",
+      "order": 3,
+      "title": "Commonly Used Delta SQL, PySpark Commands & Properties Reference",
+      "lessons": [
+        {
+          "slug": "delta-ddl-dml-maintenance-reference",
+          "title": "Core Delta DDL/DML & Maintenance Commands Reference",
+          "file": "06-delta-ddl-dml-maintenance-reference.md"
+        },
+        {
+          "slug": "delta-properties-and-write-options-reference",
+          "title": "Key Delta Table Properties & Write Options Reference",
+          "file": "07-delta-properties-and-write-options-reference.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-4",
+      "order": 4,
+      "title": "ACID Transactions, Concurrency & Schema Evolution",
+      "lessons": [
+        {
+          "slug": "occ-and-write-conflict-isolation",
+          "title": "Optimistic Concurrency Control (OCC) & Write Conflict Isolation Levels",
+          "file": "08-occ-and-write-conflict-isolation.md"
+        },
+        {
+          "slug": "schema-enforcement-evolution-column-mapping",
+          "title": "Schema Enforcement vs Schema Evolution & Column Mapping",
+          "file": "09-schema-enforcement-evolution-column-mapping.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-5",
+      "order": 5,
+      "title": "Time Travel, Cloning, MERGE & Change Data Feed",
+      "lessons": [
+        {
+          "slug": "time-travel-restore-and-cloning",
+          "title": "Time Travel, RESTORE & Cloning (Shallow vs Deep Clone)",
+          "file": "10-time-travel-restore-and-cloning.md"
+        },
+        {
+          "slug": "merge-into-and-change-data-feed",
+          "title": "MERGE INTO & Change Data Feed (_change_type Tracking)",
+          "file": "11-merge-into-and-change-data-feed.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-6",
+      "order": 6,
+      "title": "Performance — Skipping, Z-ORDER, Liquid Clustering & Deletion Vectors",
+      "lessons": [
+        {
+          "slug": "data-skipping-partitioning-and-file-sizing",
+          "title": "Data Skipping Statistics, Partitioning Traps & Target File Sizing",
+          "file": "12-data-skipping-partitioning-and-file-sizing.md"
+        },
+        {
+          "slug": "zorder-liquid-clustering-and-deletion-vectors",
+          "title": "Z-Ordering vs Liquid Clustering & Deletion Vectors (MoR in Delta)",
+          "file": "13-zorder-liquid-clustering-and-deletion-vectors.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-7",
+      "order": 7,
+      "title": "Table Maintenance, Delta Sharing & UniForm",
+      "lessons": [
+        {
+          "slug": "optimize-vacuum-and-retention-conflicts",
+          "title": "OPTIMIZE, VACUUM, Retention Windows & Time-Travel Conflicts",
+          "file": "14-optimize-vacuum-and-retention-conflicts.md"
+        },
+        {
+          "slug": "delta-sharing-and-uniform",
+          "title": "Delta Sharing & Delta UniForm (Iceberg Interoperability)",
+          "file": "15-delta-sharing-and-uniform.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-8",
+      "order": 8,
+      "title": "Real-World Parquet + Delta Troubleshooting",
+      "lessons": [
+        {
+          "slug": "fixing-small-files-high-cardinality-and-skew",
+          "title": "Fixing Small Files, High-Cardinality Partitions & Skewed Writers",
+          "file": "16-fixing-small-files-high-cardinality-and-skew.md"
+        },
+        {
+          "slug": "choosing-parquet-sizes-row-groups-and-retention",
+          "title": "Choosing Parquet Sizes, Row-Group Targets & Retention Policies",
+          "file": "17-choosing-parquet-sizes-row-groups-and-retention.md"
+        }
+      ]
+    }
+  ]
+}

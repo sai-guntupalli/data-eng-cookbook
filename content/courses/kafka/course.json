@@ -1,0 +1,176 @@
+{
+  "slug": "kafka",
+  "order": 5,
+  "title": "Apache Kafka & Streaming",
+  "shortTitle": "Kafka",
+  "category": "Processing & Streaming",
+  "engineType": "hybrid",
+  "engineLabel": "Streaming Hands-On Lab",
+  "accentColor": "#0284C7",
+  "summary": "Master Apache Kafka and distributed streaming from A to Z: commit-log architecture, replication and KRaft, 30+ CLI commands and configs, producers, consumer rebalancing, exactly-once and DLQs, Schema Registry, Debezium CDC, and stateful event-time processing.",
+  "tags": [
+    "Kafka",
+    "Streaming",
+    "Distributed Systems",
+    "CDC",
+    "Debezium",
+    "Watermarks",
+    "Exactly-Once",
+    "Schema Registry"
+  ],
+  "modules": [
+    {
+      "id": "mod-1",
+      "order": 1,
+      "title": "Streaming Foundations & Commit-Log Architecture",
+      "lessons": [
+        {
+          "slug": "batch-vs-streaming-commit-log",
+          "title": "Batch vs Streaming & Why a Distributed Commit Log Exists",
+          "file": "1.1-batch-vs-streaming-commit-log.md"
+        },
+        {
+          "slug": "brokers-topics-partitions-offsets",
+          "title": "Brokers, Topics, Partitions, Offsets & Partition Ordering Guarantees",
+          "file": "1.2-brokers-topics-partitions-offsets.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-2",
+      "order": 2,
+      "title": "Replication, Durability & Cluster Coordination",
+      "lessons": [
+        {
+          "slug": "leaders-followers-isr",
+          "title": "Leaders, Followers, ISR & min.insync.replicas",
+          "file": "2.1-leaders-followers-isr.md"
+        },
+        {
+          "slug": "kraft-consensus-retention-compaction",
+          "title": "KRaft Consensus vs ZooKeeper & Log Retention / Compaction",
+          "file": "2.2-kraft-consensus-retention-compaction.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-3",
+      "order": 3,
+      "title": "Commonly Used Kafka CLI Commands & Config Reference",
+      "lessons": [
+        {
+          "slug": "essential-kafka-cli-tools",
+          "title": "Essential CLI Tools (kafka-topics, console-producer/consumer, consumer-groups, configs, reassign-partitions, dump-log)",
+          "file": "3.1-essential-kafka-cli-tools.md"
+        },
+        {
+          "slug": "producer-consumer-broker-configs",
+          "title": "Producer, Consumer & Broker Config Cheatsheet",
+          "file": "3.2-producer-consumer-broker-configs.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-4",
+      "order": 4,
+      "title": "Producers in Depth",
+      "lessons": [
+        {
+          "slug": "partitioning-keys-sticky-batching",
+          "title": "Partitioning Keys, Sticky Partitioner, Batching & Compression",
+          "file": "4.1-partitioning-keys-sticky-batching.md"
+        },
+        {
+          "slug": "acks-retries-idempotence-transactions",
+          "title": "acks (0/1/all), Retries, Idempotent Producers & Transactional Writes",
+          "file": "4.2-acks-retries-idempotence-transactions.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-5",
+      "order": 5,
+      "title": "Consumers & Consumer Groups",
+      "lessons": [
+        {
+          "slug": "consumer-groups-assignment-parallelism",
+          "title": "Consumer Groups, Partition Assignment & Parallelism Limits",
+          "file": "5.1-consumer-groups-assignment-parallelism.md"
+        },
+        {
+          "slug": "offset-commits-rebalancing-lag",
+          "title": "Offset Commits (Auto vs Manual), Rebalancing (Eager vs Cooperative) & Consumer Lag",
+          "file": "5.2-offset-commits-rebalancing-lag.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-6",
+      "order": 6,
+      "title": "Delivery Semantics & Reliability",
+      "lessons": [
+        {
+          "slug": "at-most-at-least-exactly-once",
+          "title": "At-Most-Once, At-Least-Once & End-to-End Exactly-Once (EOS)",
+          "file": "6.1-at-most-at-least-exactly-once.md"
+        },
+        {
+          "slug": "dlq-poison-pills-backpressure",
+          "title": "Dead Letter Queues (DLQ), Poison Pills & Backpressure",
+          "file": "6.2-dlq-poison-pills-backpressure.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-7",
+      "order": 7,
+      "title": "Serialization & Schema Registry",
+      "lessons": [
+        {
+          "slug": "json-vs-avro-vs-protobuf",
+          "title": "JSON vs Avro vs Protobuf for Event Streams",
+          "file": "7.1-json-vs-avro-vs-protobuf.md"
+        },
+        {
+          "slug": "schema-registry-compatibility-rules",
+          "title": "Schema Registry & Backward/Forward/Full Compatibility Rules",
+          "file": "7.2-schema-registry-compatibility-rules.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-8",
+      "order": 8,
+      "title": "Kafka Connect & CDC Pipelines",
+      "lessons": [
+        {
+          "slug": "kafka-connect-architecture-smts",
+          "title": "Kafka Connect Architecture (Sources, Sinks, Converters & SMTs)",
+          "file": "8.1-kafka-connect-architecture-smts.md"
+        },
+        {
+          "slug": "debezium-cdc-outbox-pattern",
+          "title": "Change Data Capture (Debezium WAL/Binlog) & the Outbox Pattern",
+          "file": "8.2-debezium-cdc-outbox-pattern.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-9",
+      "order": 9,
+      "title": "Stateful Stream Processing",
+      "lessons": [
+        {
+          "slug": "event-time-windows-watermarks",
+          "title": "Event Time vs Processing Time, Tumbling/Sliding/Session Windows & Watermarks",
+          "file": "9.1-event-time-windows-watermarks.md"
+        },
+        {
+          "slug": "kafka-streams-vs-flink-vs-spark",
+          "title": "Kafka Streams vs Apache Flink vs Spark Structured Streaming",
+          "file": "9.2-kafka-streams-vs-flink-vs-spark.md"
+        }
+      ]
+    }
+  ]
+}

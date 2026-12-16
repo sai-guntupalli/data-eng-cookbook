@@ -1,0 +1,682 @@
+[
+  {
+    "id": "devops-ch-1",
+    "title": "Dockerfile Layer-Cache Invalidation Analyzer",
+    "difficulty": "Easy",
+    "pattern": "Containers & Builds",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Analyze top-down Docker layer-cache hits and cascade misses across ordered Dockerfile `steps` (`{\"step\", \"instruction\", \"watch_paths\"}`) given a list of `changed_files`.\n\n- Sort `steps` by `step` ascending, and consider a `watch_path` `p` matched by a changed file `f` if `f == p` or (`p.endswith(\"/\")` and `f.startswith(p)`).\n- Identify the earliest step (`first_miss_step`) whose `watch_paths` match any file in `changed_files`: assign `cache_status = \"HIT\"` and `invalidated_by_step = None` to every step strictly before it (or to all steps if none match).\n- Assign `cache_status = \"MISS\"` and `invalidated_by_step = first_miss_step` to `first_miss_step` and every subsequent step, returning the step dicts in ascending `step` order.",
+    "sampleInput": [
+      {
+        "name": "steps",
+        "columns": [
+          "step",
+          "instruction",
+          "watch_paths"
+        ],
+        "rows": [
+          [
+            1,
+            "FROM python:3.11-slim",
+            "[\"Dockerfile\"]"
+          ],
+          [
+            2,
+            "WORKDIR /app",
+            "[]"
+          ],
+          [
+            3,
+            "COPY requirements.txt .",
+            "[\"requirements.txt\"]"
+          ],
+          [
+            4,
+            "RUN pip install -r requirements.txt",
+            "[]"
+          ],
+          [
+            5,
+            "COPY src/ ./src/",
+            "[\"src/\"]"
+          ],
+          [
+            6,
+            "CMD [\"python\", \"-m\", \"src.pipeline\"]",
+            "[]"
+          ]
+        ]
+      },
+      {
+        "name": "changed_files",
+        "columns": [
+          "path"
+        ],
+        "rows": [
+          [
+            "src/pipeline.py"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "cache_report",
+      "columns": [
+        "step",
+        "instruction",
+        "cache_status",
+        "invalidated_by_step"
+      ],
+      "rows": [
+        [
+          1,
+          "FROM python:3.11-slim",
+          "HIT",
+          null
+        ],
+        [
+          2,
+          "WORKDIR /app",
+          "HIT",
+          null
+        ],
+        [
+          3,
+          "COPY requirements.txt .",
+          "HIT",
+          null
+        ],
+        [
+          4,
+          "RUN pip install -r requirements.txt",
+          "HIT",
+          null
+        ],
+        [
+          5,
+          "COPY src/ ./src/",
+          "MISS",
+          5
+        ],
+        [
+          6,
+          "CMD [\"python\", \"-m\", \"src.pipeline\"]",
+          "MISS",
+          5
+        ]
+      ]
+    },
+    "hint": "Track a single `first_miss_step: int | None = None` while iterating over `sorted(steps, key=lambda s: s['step'])`.",
+    "hints": [
+      "Once `first_miss_step` is set, do not overwrite it on later steps—every later step simply gets `MISS` with `invalidated_by_step = first_miss_step`.",
+      "Be careful with directory matching: check `f == p or (p.endswith('/') and f.startswith(p))` so `'src/'` matches `'src/pipeline.py'` while `'req'` wouldn't accidentally match `'requirements.txt'`."
+    ],
+    "starterCode": "def analyze_layer_cache(steps: list[dict], changed_files: list[str]) -> list[dict]:\n    # Implement top-down Dockerfile layer-cache invalidation\n    pass\n",
+    "solutionCode": "def analyze_layer_cache(steps: list[dict], changed_files: list[str]) -> list[dict]:\n    ordered = sorted(steps, key=lambda s: s[\"step\"])\n    first_miss_step = None\n    results = []\n\n    for s in ordered:\n        if first_miss_step is None:\n            matched = any(\n                f == p or (p.endswith(\"/\") and f.startswith(p))\n                for f in changed_files\n                for p in s.get(\"watch_paths\", [])\n            )\n            if matched:\n                first_miss_step = s[\"step\"]\n\n        status = \"HIT\" if first_miss_step is None else \"MISS\"\n        results.append({\n            \"step\": s[\"step\"],\n            \"instruction\": s[\"instruction\"],\n            \"cache_status\": status,\n            \"invalidated_by_step\": first_miss_step,\n        })\n    return results\n",
+    "solutionExplanation": "Docker evaluates Dockerfile layers strictly top-down. The first instruction whose input files changed invalidates its own cache and cascades `MISS` to every downstream layer—which is why placing `COPY requirements.txt` and `RUN pip install` above `COPY src/` preserves the slow install layer across code edits.",
+    "entryFn": "analyze_layer_cache",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Code-only edit preserves pip install cache",
+        "isHidden": false,
+        "argsJson": "[[{\"step\": 1, \"instruction\": \"FROM python:3.11-slim\", \"watch_paths\": [\"Dockerfile\"]}, {\"step\": 2, \"instruction\": \"WORKDIR /app\", \"watch_paths\": []}, {\"step\": 3, \"instruction\": \"COPY requirements.txt .\", \"watch_paths\": [\"requirements.txt\"]}, {\"step\": 4, \"instruction\": \"RUN pip install -r requirements.txt\", \"watch_paths\": []}, {\"step\": 5, \"instruction\": \"COPY src/ ./src/\", \"watch_paths\": [\"src/\"]}, {\"step\": 6, \"instruction\": \"CMD [\\\"python\\\", \\\"-m\\\", \\\"src.pipeline\\\"]\", \"watch_paths\": []}], [\"src/pipeline.py\"]]",
+        "expected": [
+          {
+            "step": 1,
+            "instruction": "FROM python:3.11-slim",
+            "cache_status": "HIT",
+            "invalidated_by_step": null
+          },
+          {
+            "step": 2,
+            "instruction": "WORKDIR /app",
+            "cache_status": "HIT",
+            "invalidated_by_step": null
+          },
+          {
+            "step": 3,
+            "instruction": "COPY requirements.txt .",
+            "cache_status": "HIT",
+            "invalidated_by_step": null
+          },
+          {
+            "step": 4,
+            "instruction": "RUN pip install -r requirements.txt",
+            "cache_status": "HIT",
+            "invalidated_by_step": null
+          },
+          {
+            "step": 5,
+            "instruction": "COPY src/ ./src/",
+            "cache_status": "MISS",
+            "invalidated_by_step": 5
+          },
+          {
+            "step": 6,
+            "instruction": "CMD [\"python\", \"-m\", \"src.pipeline\"]",
+            "cache_status": "MISS",
+            "invalidated_by_step": 5
+          }
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "Dependency change invalidates step 3 and cascades even if src also changed",
+        "isHidden": true,
+        "argsJson": "[[{\"step\": 1, \"instruction\": \"FROM python:3.11-slim\", \"watch_paths\": [\"Dockerfile\"]}, {\"step\": 2, \"instruction\": \"WORKDIR /app\", \"watch_paths\": []}, {\"step\": 3, \"instruction\": \"COPY requirements.txt .\", \"watch_paths\": [\"requirements.txt\"]}, {\"step\": 4, \"instruction\": \"RUN pip install -r requirements.txt\", \"watch_paths\": []}, {\"step\": 5, \"instruction\": \"COPY src/ ./src/\", \"watch_paths\": [\"src/\"]}], [\"requirements.txt\", \"src/utils.py\"]]",
+        "expected": [
+          {
+            "step": 1,
+            "instruction": "FROM python:3.11-slim",
+            "cache_status": "HIT",
+            "invalidated_by_step": null
+          },
+          {
+            "step": 2,
+            "instruction": "WORKDIR /app",
+            "cache_status": "HIT",
+            "invalidated_by_step": null
+          },
+          {
+            "step": 3,
+            "instruction": "COPY requirements.txt .",
+            "cache_status": "MISS",
+            "invalidated_by_step": 3
+          },
+          {
+            "step": 4,
+            "instruction": "RUN pip install -r requirements.txt",
+            "cache_status": "MISS",
+            "invalidated_by_step": 3
+          },
+          {
+            "step": 5,
+            "instruction": "COPY src/ ./src/",
+            "cache_status": "MISS",
+            "invalidated_by_step": 3
+          }
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "Unwatched README change yields 100% cache HITs",
+        "isHidden": true,
+        "argsJson": "[[{\"step\": 1, \"instruction\": \"FROM python:3.11-slim\", \"watch_paths\": [\"Dockerfile\"]}, {\"step\": 2, \"instruction\": \"COPY src/ ./src/\", \"watch_paths\": [\"src/\"]}], [\"README.md\"]]",
+        "expected": [
+          {
+            "step": 1,
+            "instruction": "FROM python:3.11-slim",
+            "cache_status": "HIT",
+            "invalidated_by_step": null
+          },
+          {
+            "step": 2,
+            "instruction": "COPY src/ ./src/",
+            "cache_status": "HIT",
+            "invalidated_by_step": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "devops-ch-2",
+    "title": "CI Affected-Target Graph Selector",
+    "difficulty": "Medium",
+    "pattern": "CI/CD & Runtime",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Determine which monorepo CI targets must execute for `changed_files` given `target_paths` (`{target: [path_prefixes]}`), `edges` (`[upstream, downstream]` pairs), and `always_run_paths`.\n\n- A path `p` matches file `f` when `f == p` or (`p.endswith(\"/\")` and `f.startswith(p)`); return `[]` immediately if `changed_files` is empty.\n- If any changed file matches a path in `always_run_paths`, mark every target in `target_paths` with `reason = \"global_config\"`.\n- Otherwise, mark targets with matching owned paths as `reason = \"direct\"`, and mark any non-direct target reachable downstream along `edges` from a direct target as `reason = \"downstream\"`.\n- Return `[{\"target\": str, \"reason\": str}]` sorted by `target` ascending.",
+    "sampleInput": [
+      {
+        "name": "target_paths & edges",
+        "columns": [
+          "upstream",
+          "downstream"
+        ],
+        "rows": [
+          [
+            "common_lib",
+            "etl_orders"
+          ],
+          [
+            "etl_orders",
+            "dbt_marts"
+          ],
+          [
+            "dbt_marts",
+            "airflow_dags"
+          ]
+        ]
+      },
+      {
+        "name": "changed_files",
+        "columns": [
+          "path"
+        ],
+        "rows": [
+          [
+            "dbt/models/marts/fct_orders.sql"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "affected_targets",
+      "columns": [
+        "target",
+        "reason"
+      ],
+      "rows": [
+        [
+          "airflow_dags",
+          "downstream"
+        ],
+        [
+          "dbt_marts",
+          "direct"
+        ]
+      ]
+    },
+    "hint": "Check `always_run_paths` first; otherwise seed a BFS queue with directly matched targets and keep a dict `reasons[target]` so `direct` is never overwritten by `downstream`.",
+    "hints": [
+      "Build an adjacency list `adj[upstream].append(downstream)` from `edges` (not upstream!). Changes flow from upstream libraries to downstream consumers.",
+      "Store `reasons: dict[str, str]` for `direct` targets before running BFS; only assign `reasons[nxt] = 'downstream'` when `nxt not in reasons`."
+    ],
+    "starterCode": "def select_affected_targets(\n    target_paths: dict[str, list[str]],\n    edges: list[list[str]],\n    always_run_paths: list[str],\n    changed_files: list[str],\n) -> list[dict]:\n    # Return sorted list of {\"target\": ..., \"reason\": ...}\n    pass\n",
+    "solutionCode": "from collections import defaultdict, deque\n\ndef _matches(file_path: str, prefixes: list[str]) -> bool:\n    return any(file_path == p or (p.endswith(\"/\") and file_path.startswith(p)) for p in prefixes)\n\ndef select_affected_targets(\n    target_paths: dict[str, list[str]],\n    edges: list[list[str]],\n    always_run_paths: list[str],\n    changed_files: list[str],\n) -> list[dict]:\n    if not changed_files:\n        return []\n\n    if any(_matches(f, always_run_paths) for f in changed_files):\n        return [{\"target\": t, \"reason\": \"global_config\"} for t in sorted(target_paths.keys())]\n\n    adj: dict[str, list[str]] = defaultdict(list)\n    for u, v in edges:\n        adj[u].append(v)\n\n    reasons: dict[str, str] = {}\n    queue: deque[str] = deque()\n\n    for target, prefixes in target_paths.items():\n        if any(_matches(f, prefixes) for f in changed_files):\n            reasons[target] = \"direct\"\n            queue.append(target)\n\n    while queue:\n        cur = queue.popleft()\n        for nxt in adj[cur]:\n            if nxt not in reasons:\n                reasons[nxt] = \"downstream\"\n                queue.append(nxt)\n\n    return [{\"target\": t, \"reason\": reasons[t]} for t in sorted(reasons.keys())]\n",
+    "solutionExplanation": "Monorepo CI pipelines avoid running unrelated test suites while guaranteeing safety via graph traversal: shared library or global build-config changes trigger downstream/all consumers, whereas leaf edits test only the modified target and its downstream dependents.",
+    "entryFn": "select_affected_targets",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Leaf dbt change affects dbt_marts (direct) and airflow_dags (downstream)",
+        "isHidden": false,
+        "argsJson": "[{\"common_lib\": [\"libs/common/\"], \"etl_orders\": [\"pipelines/orders/\"], \"dbt_marts\": [\"dbt/models/marts/\"], \"airflow_dags\": [\"dags/\"]}, [[\"common_lib\", \"etl_orders\"], [\"etl_orders\", \"dbt_marts\"], [\"dbt_marts\", \"airflow_dags\"]], [\"pyproject.toml\", \".github/workflows/\"], [\"dbt/models/marts/fct_orders.sql\"]]",
+        "expected": [
+          {
+            "target": "airflow_dags",
+            "reason": "downstream"
+          },
+          {
+            "target": "dbt_marts",
+            "reason": "direct"
+          }
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "Global config change triggers all targets",
+        "isHidden": true,
+        "argsJson": "[{\"common_lib\": [\"libs/common/\"], \"etl_orders\": [\"pipelines/orders/\"], \"dbt_marts\": [\"dbt/models/marts/\"]}, [[\"common_lib\", \"etl_orders\"]], [\"pyproject.toml\", \".github/workflows/\"], [\".github/workflows/ci.yml\"]]",
+        "expected": [
+          {
+            "target": "common_lib",
+            "reason": "global_config"
+          },
+          {
+            "target": "dbt_marts",
+            "reason": "global_config"
+          },
+          {
+            "target": "etl_orders",
+            "reason": "global_config"
+          }
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "Direct hit on both upstream and downstream preserves direct label + docs ignored",
+        "isHidden": true,
+        "argsJson": "[{\"common_lib\": [\"libs/common/\"], \"etl_orders\": [\"pipelines/orders/\"], \"dbt_marts\": [\"dbt/models/marts/\"]}, [[\"common_lib\", \"etl_orders\"], [\"etl_orders\", \"dbt_marts\"]], [\"pyproject.toml\"], [\"libs/common/dates.py\", \"dbt/models/marts/dim_users.sql\", \"README.md\"]]",
+        "expected": [
+          {
+            "target": "common_lib",
+            "reason": "direct"
+          },
+          {
+            "target": "dbt_marts",
+            "reason": "direct"
+          },
+          {
+            "target": "etl_orders",
+            "reason": "downstream"
+          }
+        ]
+      },
+      {
+        "id": "t4",
+        "name": "Docs-only change returns empty target list",
+        "isHidden": true,
+        "argsJson": "[{\"common_lib\": [\"libs/common/\"], \"etl_orders\": [\"pipelines/orders/\"]}, [[\"common_lib\", \"etl_orders\"]], [\"pyproject.toml\"], [\"docs/architecture.md\"]]",
+        "expected": []
+      }
+    ]
+  },
+  {
+    "id": "devops-ch-3",
+    "title": "Semantic Version & Git SHA Container Tag Resolver",
+    "difficulty": "Medium",
+    "pattern": "Containers & Builds",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Compute the next semantic version, ordered OCI image `tags`, and `promote_latest` flag from Git release metadata (`branch`, `tag`, `git_sha`, `current_version`, `commits`), prefixing every build with `f\"sha-{git_sha[:7]}\"`.\n\n- When `tag` is non-empty, strip any leading `\"v\"` for `next_version`: if it is a prerelease (contains `\"-\"`), emit `[sha_tag, next_version]` with `promote_latest = False`; otherwise emit `[sha_tag, next_version, f\"{major}.{minor}\", \"latest\"]` with `promote_latest = True`.\n- When `tag` is empty and `branch` is `\"main\"` or `\"master\"`, strip any leading `\"v\"` from `current_version` and bump `major` (resetting `minor=0, patch=0`) if any commit contains `\"BREAKING CHANGE:\"` or starts with `\"feat!:\"` / `\"fix!:\"`, else bump `minor` (`patch=0`) if any commit starts with `\"feat:\"` / `\"feat(\"`, else bump `patch`; emit `[sha_tag, next_version, \"edge\"]` with `promote_latest = False`.\n- For any other branch, keep `next_version = current_version.lstrip(\"v\")`, sanitize `branch` (lowercase, replace non-alphanumeric runs with `\"-\"`, strip edge hyphens) into `f\"pr-{slug}\"`, and emit `[sha_tag, f\"pr-{slug}\"]` with `promote_latest = False`.\n- Return `{\"next_version\": str, \"tags\": list[str], \"promote_latest\": bool}`.",
+    "sampleInput": [
+      {
+        "name": "release_context",
+        "columns": [
+          "branch",
+          "tag",
+          "git_sha",
+          "current_version",
+          "commits"
+        ],
+        "rows": [
+          [
+            "main",
+            null,
+            "a1b2c3d4e5f67890",
+            "1.4.2",
+            "[\"fix: null guard\", \"feat(dbt): add dim_customers\"]"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "resolved_tags",
+      "columns": [
+        "next_version",
+        "tags",
+        "promote_latest"
+      ],
+      "rows": [
+        [
+          "1.5.0",
+          "[\"sha-a1b2c3d\", \"1.5.0\", \"edge\"]",
+          false
+        ]
+      ]
+    },
+    "hint": "Handle the three branches in strict precedence: (1) non-empty `tag`, (2) `main`/`master` Conventional Commit bump, (3) sanitized `pr-<slug>` branch tag.",
+    "hints": [
+      "Use `re.sub(r'[^a-z0-9]+', '-', branch.lower()).strip('-')` to turn `'feat/orders_v2'` into `'feat-orders-v2'` cleanly.",
+      "Check breaking changes (`BREAKING CHANGE:`, `feat!:`, `fix!:`) BEFORE checking `feat:` / `feat(`, and check `feat:` BEFORE defaulting to patch bump."
+    ],
+    "starterCode": "import re\nfrom typing import Optional\n\ndef resolve_image_tags(\n    branch: str,\n    tag: Optional[str],\n    git_sha: str,\n    current_version: str,\n    commits: list[str],\n) -> dict:\n    # Resolve next_version, tags, and promote_latest\n    pass\n",
+    "solutionCode": "import re\nfrom typing import Optional\n\ndef resolve_image_tags(\n    branch: str,\n    tag: Optional[str],\n    git_sha: str,\n    current_version: str,\n    commits: list[str],\n) -> dict:\n    short_sha = git_sha[:7]\n    if tag:\n        clean_ver = tag.lstrip(\"v\")\n        if \"-\" in clean_ver:\n            return {\n                \"next_version\": clean_ver,\n                \"tags\": [f\"sha-{short_sha}\", clean_ver],\n                \"promote_latest\": False,\n            }\n        major_s, minor_s, _ = clean_ver.split(\".\")\n        return {\n            \"next_version\": clean_ver,\n            \"tags\": [f\"sha-{short_sha}\", clean_ver, f\"{major_s}.{minor_s}\", \"latest\"],\n            \"promote_latest\": True,\n        }\n\n    base_ver = current_version.lstrip(\"v\")\n    if branch in (\"main\", \"master\"):\n        major, minor, patch = (int(x) for x in base_ver.split(\".\"))\n        has_breaking = any(\n            \"BREAKING CHANGE:\" in c or c.startswith((\"feat!:\", \"fix!:\"))\n            for c in commits\n        )\n        has_feat = any(c.startswith((\"feat:\", \"feat(\")) for c in commits)\n        if has_breaking:\n            major, minor, patch = major + 1, 0, 0\n        elif has_feat:\n            minor, patch = minor + 1, 0\n        else:\n            patch += 1\n        next_ver = f\"{major}.{minor}.{patch}\"\n        return {\n            \"next_version\": next_ver,\n            \"tags\": [f\"sha-{short_sha}\", next_ver, \"edge\"],\n            \"promote_latest\": False,\n        }\n\n    slug = re.sub(r\"[^a-z0-9]+\", \"-\", branch.lower()).strip(\"-\")\n    return {\n        \"next_version\": base_ver,\n        \"tags\": [f\"sha-{short_sha}\", f\"pr-{slug}\"],\n        \"promote_latest\": False,\n    }\n",
+    "solutionExplanation": "Separating PR tags (`pr-<slug>`), continuous main builds (`edge`), and immutable release tags (`vX.Y.Z` -> `latest`) guarantees feature work never overwrites production tags, while every image carries an immutable `sha-<short>` tag for instant auditability and rollbacks.",
+    "entryFn": "resolve_image_tags",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Main merge with scoped feat(dbt) bumps minor",
+        "isHidden": false,
+        "argsJson": "[\"main\", null, \"a1b2c3d4e5f67890\", \"1.4.2\", [\"fix: null guard\", \"feat(dbt): add dim_customers\"]]",
+        "expected": {
+          "next_version": "1.5.0",
+          "tags": [
+            "sha-a1b2c3d",
+            "1.5.0",
+            "edge"
+          ],
+          "promote_latest": false
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Stable release tag promotes latest and minor alias",
+        "isHidden": true,
+        "argsJson": "[\"main\", \"v2.3.1\", \"9988776655443322\", \"2.3.0\", []]",
+        "expected": {
+          "next_version": "2.3.1",
+          "tags": [
+            "sha-9988776",
+            "2.3.1",
+            "2.3",
+            "latest"
+          ],
+          "promote_latest": true
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Prerelease tag does NOT promote latest",
+        "isHidden": true,
+        "argsJson": "[\"main\", \"v2.4.0-rc1\", \"1122334455667788\", \"2.3.1\", []]",
+        "expected": {
+          "next_version": "2.4.0-rc1",
+          "tags": [
+            "sha-1122334",
+            "2.4.0-rc1"
+          ],
+          "promote_latest": false
+        }
+      },
+      {
+        "id": "t4",
+        "name": "Main merge with BREAKING CHANGE bumps major and resets minor/patch",
+        "isHidden": true,
+        "argsJson": "[\"master\", \"\", \"abcdef1234567890\", \"v1.9.4\", [\"feat: new cli\", \"refactor: schema\\n\\nBREAKING CHANGE: drop v1 endpoint\"]]",
+        "expected": {
+          "next_version": "2.0.0",
+          "tags": [
+            "sha-abcdef1",
+            "2.0.0",
+            "edge"
+          ],
+          "promote_latest": false
+        }
+      },
+      {
+        "id": "t5",
+        "name": "Feature branch sanitizes slashes and does not bump version",
+        "isHidden": true,
+        "argsJson": "[\"feat/Kafka_Ingest/v2\", null, \"0f1e2d3c4b5a6978\", \"1.4.2\", [\"feat!: big wip\"]]",
+        "expected": {
+          "next_version": "1.4.2",
+          "tags": [
+            "sha-0f1e2d3",
+            "pr-feat-kafka-ingest-v2"
+          ],
+          "promote_latest": false
+        }
+      }
+    ]
+  },
+  {
+    "id": "devops-ch-4",
+    "title": "Kubernetes Container Resource & OOMKilled Headroom Auditor",
+    "difficulty": "Hard",
+    "pattern": "CI/CD & Runtime",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Audit Kubernetes `containers` (`name`, `cpu_request_m`, `cpu_limit_m`, `mem_request_mi`, `mem_limit_mi`, `peak_cpu_m`, `peak_mem_mi`) to classify QoS, detect `OOMKilled` / CPU throttling, and recommend safe memory limits.\n\n- Classify `qos_class` as `\"BestEffort\"` if all four request/limit fields are `0`, `\"Guaranteed\"` if `cpu_request_m == cpu_limit_m > 0` and `mem_request_mi == mem_limit_mi > 0`, and `\"Burstable\"` otherwise.\n- Set `oom_killed` (`mem_limit_mi > 0` and `peak_mem_mi >= mem_limit_mi`), `cpu_throttled` (`cpu_limit_m > 0` and `peak_cpu_m > cpu_limit_m`), and `mem_headroom_pct` (`round(((mem_limit_mi - peak_mem_mi) / mem_limit_mi) * 100, 1)` when `mem_limit_mi > 0`, else `0.0`).\n- Assign `status` in strict precedence: `\"NO_LIMIT\"` (`mem_limit_mi == 0`), `\"OOMKilled\"` (`oom_killed`), `\"THROTTLED\"` (`cpu_throttled`), `\"WARNING_LOW_HEADROOM\"` (`mem_headroom_pct < 20.0`), or `\"HEALTHY\"`; whenever `mem_limit_mi == 0`, `oom_killed`, or `mem_headroom_pct < 20.0`, set `recommended_mem_limit_mi` to `peak_mem_mi * 1.25` rounded up to an integer and then rounded up to the next multiple of `64` MiB (minimum `64`), otherwise keep `mem_limit_mi`.\n- Return `[{\"name\", \"qos_class\", \"oom_killed\", \"cpu_throttled\", \"mem_headroom_pct\", \"status\", \"recommended_mem_limit_mi\"}]` sorted by `name` ascending.",
+    "sampleInput": [
+      {
+        "name": "containers",
+        "columns": [
+          "name",
+          "cpu_request_m",
+          "cpu_limit_m",
+          "mem_request_mi",
+          "mem_limit_mi",
+          "peak_cpu_m",
+          "peak_mem_mi"
+        ],
+        "rows": [
+          [
+            "dbt-runner",
+            500,
+            1000,
+            512,
+            1024,
+            850,
+            720
+          ],
+          [
+            "spark-executor",
+            2000,
+            2000,
+            4096,
+            4096,
+            1950,
+            4150
+          ],
+          [
+            "kafka-consumer",
+            250,
+            500,
+            512,
+            1024,
+            680,
+            600
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "audit_report",
+      "columns": [
+        "name",
+        "qos_class",
+        "oom_killed",
+        "cpu_throttled",
+        "mem_headroom_pct",
+        "status",
+        "recommended_mem_limit_mi"
+      ],
+      "rows": [
+        [
+          "dbt-runner",
+          "Burstable",
+          false,
+          false,
+          29.7,
+          "HEALTHY",
+          1024
+        ],
+        [
+          "kafka-consumer",
+          "Burstable",
+          false,
+          true,
+          41.4,
+          "THROTTLED",
+          1024
+        ],
+        [
+          "spark-executor",
+          "Guaranteed",
+          true,
+          false,
+          -1.3,
+          "OOMKilled",
+          5248
+        ]
+      ]
+    },
+    "hint": "Check `mem_limit_mi == 0` before computing `mem_headroom_pct`, and round `target = math.ceil(peak_mem_mi * 1.25)` up to a multiple of 64 via `max(64, ((target + 63) // 64) * 64)`.",
+    "hints": [
+      "Note the edge case where a container is BOTH `THROTTLED` AND has `< 20%` memory headroom: `status` follows strict precedence (`THROTTLED`), yet `recommended_mem_limit_mi` still bumps if `mem_headroom_pct < 20.0`!",
+      "For `spark-executor`: `ceil(4150 * 1.25) = 5188`. Next multiple of 64 is `82 * 64 = 5248` MiB."
+    ],
+    "starterCode": "import math\n\ndef audit_pod_resources(containers: list[dict]) -> list[dict]:\n    # Classify QoS, detect OOMKilled/throttling, and recommend safe memory limits\n    pass\n",
+    "solutionCode": "import math\n\ndef audit_pod_resources(containers: list[dict]) -> list[dict]:\n    out = []\n    for c in sorted(containers, key=lambda x: x[\"name\"]):\n        c_req, c_lim = c[\"cpu_request_m\"], c[\"cpu_limit_m\"]\n        m_req, m_lim = c[\"mem_request_mi\"], c[\"mem_limit_mi\"]\n        p_cpu, p_mem = c[\"peak_cpu_m\"], c[\"peak_mem_mi\"]\n\n        if c_req == 0 and c_lim == 0 and m_req == 0 and m_lim == 0:\n            qos = \"BestEffort\"\n        elif c_req == c_lim and m_req == m_lim and c_req > 0 and m_req > 0:\n            qos = \"Guaranteed\"\n        else:\n            qos = \"Burstable\"\n\n        oom_killed = m_lim > 0 and p_mem >= m_lim\n        cpu_throttled = c_lim > 0 and p_cpu > c_lim\n        headroom = round(((m_lim - p_mem) / m_lim) * 100, 1) if m_lim > 0 else 0.0\n\n        if m_lim == 0:\n            status = \"NO_LIMIT\"\n        elif oom_killed:\n            status = \"OOMKilled\"\n        elif cpu_throttled:\n            status = \"THROTTLED\"\n        elif headroom < 20.0:\n            status = \"WARNING_LOW_HEADROOM\"\n        else:\n            status = \"HEALTHY\"\n\n        if m_lim == 0 or oom_killed or headroom < 20.0:\n            target = math.ceil(p_mem * 1.25)\n            rec_mem = max(64, ((target + 63) // 64) * 64)\n        else:\n            rec_mem = m_lim\n\n        out.append({\n            \"name\": c[\"name\"],\n            \"qos_class\": qos,\n            \"oom_killed\": oom_killed,\n            \"cpu_throttled\": cpu_throttled,\n            \"mem_headroom_pct\": headroom,\n            \"status\": status,\n            \"recommended_mem_limit_mi\": rec_mem,\n        })\n    return out\n",
+    "solutionExplanation": "Kubernetes enforces hard memory limits via Linux cgroups (`OOMKilled`, exit 137) and hard CPU limits via CFS quota throttling. Keeping at least 20-25% memory headroom above observed peak RSS—and pairing `requests == limits` for `Guaranteed` QoS on critical executors—prevents surprise pod terminations and node evictions.",
+    "entryFn": "audit_pod_resources",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Sample dbt, spark, and kafka pods",
+        "isHidden": false,
+        "argsJson": "[[{\"name\": \"dbt-runner\", \"cpu_request_m\": 500, \"cpu_limit_m\": 1000, \"mem_request_mi\": 512, \"mem_limit_mi\": 1024, \"peak_cpu_m\": 850, \"peak_mem_mi\": 720}, {\"name\": \"spark-executor\", \"cpu_request_m\": 2000, \"cpu_limit_m\": 2000, \"mem_request_mi\": 4096, \"mem_limit_mi\": 4096, \"peak_cpu_m\": 1950, \"peak_mem_mi\": 4150}, {\"name\": \"kafka-consumer\", \"cpu_request_m\": 250, \"cpu_limit_m\": 500, \"mem_request_mi\": 512, \"mem_limit_mi\": 1024, \"peak_cpu_m\": 680, \"peak_mem_mi\": 600}]]",
+        "expected": [
+          {
+            "name": "dbt-runner",
+            "qos_class": "Burstable",
+            "oom_killed": false,
+            "cpu_throttled": false,
+            "mem_headroom_pct": 29.7,
+            "status": "HEALTHY",
+            "recommended_mem_limit_mi": 1024
+          },
+          {
+            "name": "kafka-consumer",
+            "qos_class": "Burstable",
+            "oom_killed": false,
+            "cpu_throttled": true,
+            "mem_headroom_pct": 41.4,
+            "status": "THROTTLED",
+            "recommended_mem_limit_mi": 1024
+          },
+          {
+            "name": "spark-executor",
+            "qos_class": "Guaranteed",
+            "oom_killed": true,
+            "cpu_throttled": false,
+            "mem_headroom_pct": -1.3,
+            "status": "OOMKilled",
+            "recommended_mem_limit_mi": 5248
+          }
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "BestEffort NO_LIMIT and WARNING_LOW_HEADROOM + THROTTLED overlap",
+        "isHidden": true,
+        "argsJson": "[[{\"name\": \"z-best-effort\", \"cpu_request_m\": 0, \"cpu_limit_m\": 0, \"mem_request_mi\": 0, \"mem_limit_mi\": 0, \"peak_cpu_m\": 100, \"peak_mem_mi\": 300}, {\"name\": \"a-tight-etl\", \"cpu_request_m\": 500, \"cpu_limit_m\": 500, \"mem_request_mi\": 1024, \"mem_limit_mi\": 1024, \"peak_cpu_m\": 600, \"peak_mem_mi\": 900}, {\"name\": \"m-low-headroom\", \"cpu_request_m\": 500, \"cpu_limit_m\": 1000, \"mem_request_mi\": 512, \"mem_limit_mi\": 1024, \"peak_cpu_m\": 400, \"peak_mem_mi\": 850}]]",
+        "expected": [
+          {
+            "name": "a-tight-etl",
+            "qos_class": "Guaranteed",
+            "oom_killed": false,
+            "cpu_throttled": true,
+            "mem_headroom_pct": 12.1,
+            "status": "THROTTLED",
+            "recommended_mem_limit_mi": 1152
+          },
+          {
+            "name": "m-low-headroom",
+            "qos_class": "Burstable",
+            "oom_killed": false,
+            "cpu_throttled": false,
+            "mem_headroom_pct": 17.0,
+            "status": "WARNING_LOW_HEADROOM",
+            "recommended_mem_limit_mi": 1088
+          },
+          {
+            "name": "z-best-effort",
+            "qos_class": "BestEffort",
+            "oom_killed": false,
+            "cpu_throttled": false,
+            "mem_headroom_pct": 0.0,
+            "status": "NO_LIMIT",
+            "recommended_mem_limit_mi": 384
+          }
+        ]
+      }
+    ]
+  }
+]

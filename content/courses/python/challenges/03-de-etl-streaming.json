@@ -1,0 +1,1079 @@
+[
+  {
+    "id": "py-sc-chunked-aggregator",
+    "title": "Chunked Streaming Revenue Aggregator",
+    "difficulty": "Easy",
+    "pattern": "Streaming & Watermarks",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Process a sequence of `[category, amount]` rows in fixed-size batches of `chunk_size` (`chunk_size > 0`) and aggregate revenue totals per category.\n\n- Consume `rows` sequentially in batches of at most `chunk_size` rows (the final batch may be smaller) without skipping or duplicating rows.\n- Count the number of non-empty batches processed as `chunk_count` (`0` when `rows` is empty).\n- Sum `amount` per `category` across all batches and round each category total to 2 decimal places.\n\nReturn `{\"chunk_count\": int, \"totals\": {category: float}}`.",
+    "sampleInput": [
+      {
+        "name": "rows (chunk_size=2)",
+        "columns": [
+          "category",
+          "amount"
+        ],
+        "rows": [
+          [
+            "books",
+            12.5
+          ],
+          [
+            "games",
+            30
+          ],
+          [
+            "books",
+            7.5
+          ],
+          [
+            "music",
+            10
+          ],
+          [
+            "games",
+            5.25
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "aggregated",
+      "columns": [
+        "chunk_count",
+        "totals"
+      ],
+      "rows": [
+        [
+          3,
+          "{\"books\": 20.0, \"games\": 35.25, \"music\": 10.0}"
+        ]
+      ]
+    },
+    "hint": "Use `it = iter(rows)` and `while batch := list(islice(it, chunk_size)):` to process bounded batches.",
+    "starterCode": "def aggregate_in_chunks(rows: list[list], chunk_size: int) -> dict:\n    pass\n",
+    "solutionCode": "from collections import defaultdict\nfrom itertools import islice\n\ndef aggregate_in_chunks(rows: list[list], chunk_size: int) -> dict:\n    it = iter(rows)\n    totals = defaultdict(float)\n    chunk_count = 0\n    while batch := list(islice(it, chunk_size)):\n        chunk_count += 1\n        for cat, amt in batch:\n            totals[cat] += amt\n    return {\n        \"chunk_count\": chunk_count,\n        \"totals\": {k: round(v, 2) for k, v in totals.items()},\n    }\n",
+    "entryFn": "aggregate_in_chunks",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "5 rows chunk 2",
+        "isHidden": false,
+        "argsJson": "[[[\"books\", 12.5], [\"games\", 30.0], [\"books\", 7.5], [\"music\", 10.0], [\"games\", 5.25]], 2]",
+        "expected": {
+          "chunk_count": 3,
+          "totals": {
+            "books": 20,
+            "games": 35.25,
+            "music": 10
+          }
+        }
+      },
+      {
+        "id": "t2",
+        "name": "empty input",
+        "isHidden": true,
+        "argsJson": "[[], 10]",
+        "expected": {
+          "chunk_count": 0,
+          "totals": {}
+        }
+      }
+    ],
+    "hints": [
+      "Create one iterator `it = iter(rows)` outside the loop; otherwise `islice(rows, chunk_size)` would re-read from index 0 forever!",
+      "Use `while batch := list(islice(it, chunk_size)):` to pull bounded chunks until exhausted."
+    ],
+    "solutionExplanation": "Pulling slices from a single shared iterator `it` processes arbitrary-length streams in O(chunk_size) memory, incrementing `chunk_count` once per non-empty batch."
+  },
+  {
+    "id": "py-sc-paginated-collector",
+    "title": "Cursor-Paginated API Collector with Dedup",
+    "difficulty": "Medium",
+    "pattern": "Streaming & Watermarks",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Given a dictionary `pages` mapping cursor strings to API page objects and a `start_cursor`, collect and deduplicate all records across the cursor chain.\n\n- Each page has the structure `{\"items\": [{\"id\": int, \"version\": int, \"val\": str}], \"next_cursor\": str | None}`.\n- Follow `next_cursor` starting from `start_cursor` until `next_cursor` is `None`, missing from `pages`, or a previously visited cursor repeats (cycle guard).\n- Deduplicate records by `id`, keeping the entry with the highest `version` (when versions tie, the later-seen record wins).\n\nReturn a `list[dict]` of deduplicated records sorted ascending by `id`.",
+    "sampleInput": [
+      {
+        "name": "pages (start=\"p1\")",
+        "columns": [
+          "cursor",
+          "items",
+          "next_cursor"
+        ],
+        "rows": [
+          [
+            "p1",
+            "[{id:1,v:1}, {id:2,v:1}]",
+            "p2"
+          ],
+          [
+            "p2",
+            "[{id:2,v:2}, {id:3,v:1}]",
+            null
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "records",
+      "columns": [
+        "id",
+        "version",
+        "val"
+      ],
+      "rows": [
+        [
+          1,
+          1,
+          "a"
+        ],
+        [
+          2,
+          2,
+          "b2"
+        ],
+        [
+          3,
+          1,
+          "c"
+        ]
+      ]
+    },
+    "hint": "Track `visited = set()` of cursors to break pagination loops, and maintain `by_id[rid]` replacing whenever `item['version'] >= cur['version']`.",
+    "starterCode": "def collect_paginated_records(pages: dict, start_cursor: str) -> list[dict]:\n    pass\n",
+    "solutionCode": "def collect_paginated_records(pages: dict, start_cursor: str) -> list[dict]:\n    cursor = start_cursor\n    visited = set()\n    by_id = {}\n    while cursor is not None and cursor not in visited:\n        visited.add(cursor)\n        page = pages.get(cursor)\n        if not page:\n            break\n        for item in page.get(\"items\", []):\n            rid = item[\"id\"]\n            if rid not in by_id or item[\"version\"] >= by_id[rid][\"version\"]:\n                by_id[rid] = item\n        cursor = page.get(\"next_cursor\")\n    return [by_id[k] for k in sorted(by_id)]\n",
+    "entryFn": "collect_paginated_records",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "overlapping page boundary",
+        "isHidden": false,
+        "argsJson": "[{\"p1\": {\"items\": [{\"id\": 1, \"version\": 1, \"val\": \"a\"}, {\"id\": 2, \"version\": 1, \"val\": \"b1\"}], \"next_cursor\": \"p2\"}, \"p2\": {\"items\": [{\"id\": 2, \"version\": 2, \"val\": \"b2\"}, {\"id\": 3, \"version\": 1, \"val\": \"c\"}], \"next_cursor\": null}}, \"p1\"]",
+        "expected": [
+          {
+            "id": 1,
+            "version": 1,
+            "val": "a"
+          },
+          {
+            "id": 2,
+            "version": 2,
+            "val": "b2"
+          },
+          {
+            "id": 3,
+            "version": 1,
+            "val": "c"
+          }
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "stale version on later page and cycle guard",
+        "isHidden": true,
+        "argsJson": "[{\"p1\": {\"items\": [{\"id\": 5, \"version\": 3, \"val\": \"new\"}], \"next_cursor\": \"p2\"}, \"p2\": {\"items\": [{\"id\": 5, \"version\": 1, \"val\": \"stale\"}], \"next_cursor\": \"p1\"}}, \"p1\"]",
+        "expected": [
+          {
+            "id": 5,
+            "version": 3,
+            "val": "new"
+          }
+        ]
+      }
+    ],
+    "hints": [
+      "Store visited cursor tokens in a `set` to break immediately if an upstream API emits a cyclic `next_cursor`.",
+      "Use `by_id[rid] = item` when `rid not in by_id or item[\"version\"] >= by_id[rid][\"version\"]` so boundary overlaps keep the newest version."
+    ],
+    "solutionExplanation": "Combining cursor cycle detection with version-aware dictionary upserts makes paginated extraction idempotent across overlapping page boundaries and out-of-order updates."
+  },
+  {
+    "id": "py-sc-log-error-window",
+    "title": "Rolling Log Error-Rate Spike Detector",
+    "difficulty": "Medium",
+    "pattern": "Sliding Window & Two Pointers",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Given time-ordered log entries `[ts, is_error]`, a window duration `window_sec > 0`, and an error-rate `threshold`, identify every timestamp where the rolling error rate meets or exceeds `threshold`.\n\n- Input `logs` has strictly increasing integer timestamps `ts` and `is_error` flags of `0` (success) or `1` (error).\n- At each entry `ts`, evaluate the half-open rolling window `(ts - window_sec, ts]` containing all entries with timestamp strictly greater than `ts - window_sec` and less than or equal to `ts`.\n- Record `ts` whenever `(errors_in_window / count_in_window) >= threshold`; return `[]` if `logs` is empty.\n\nReturn a `list[int]` of all flagged timestamps in ascending order.",
+    "sampleInput": [
+      {
+        "name": "logs (window=10, threshold=0.5)",
+        "columns": [
+          "ts",
+          "is_error"
+        ],
+        "rows": [
+          [
+            1,
+            0
+          ],
+          [
+            2,
+            1
+          ],
+          [
+            5,
+            0
+          ],
+          [
+            8,
+            1
+          ],
+          [
+            15,
+            1
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "breaches",
+      "columns": [
+        "ts"
+      ],
+      "rows": [
+        [
+          2
+        ],
+        [
+          8
+        ],
+        [
+          15
+        ]
+      ]
+    },
+    "hint": "Evict entries with `dq[0][0] <= ts - window_sec`, subtract their `is_error` from `err_sum`, push the new entry, and check `err_sum / len(dq) >= threshold`.",
+    "starterCode": "def detect_error_rate_spikes(logs: list[list], window_sec: int, threshold: float) -> list[int]:\n    pass\n",
+    "solutionCode": "from collections import deque\n\ndef detect_error_rate_spikes(logs: list[list], window_sec: int, threshold: float) -> list[int]:\n    dq = deque()\n    err_sum = 0\n    breaches = []\n    for ts, is_err in logs:\n        cutoff = ts - window_sec\n        while dq and dq[0][0] <= cutoff:\n            _, old_err = dq.popleft()\n            err_sum -= old_err\n        dq.append((ts, is_err))\n        err_sum += is_err\n        if (err_sum / len(dq)) >= threshold:\n            breaches.append(ts)\n    return breaches\n",
+    "entryFn": "detect_error_rate_spikes",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "eviction shifts error rate",
+        "isHidden": false,
+        "argsJson": "[[[1, 0], [2, 1], [5, 0], [8, 1], [15, 1]], 10, 0.5]",
+        "expected": [
+          2,
+          8,
+          15
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "empty logs",
+        "isHidden": true,
+        "argsJson": "[[], 10, 0.5]",
+        "expected": []
+      }
+    ],
+    "hints": [
+      "Use a `collections.deque` storing `(ts, is_error)` and maintain a running `err_sum` integer.",
+      "Before evaluating the error rate at `ts`, pop all elements with `dq[0][0] <= ts - window_sec` and subtract their `is_error` from `err_sum`."
+    ],
+    "solutionExplanation": "Maintaining `err_sum` incrementally alongside the `deque` keeps each log event O(1) amortized instead of re-summing the entire window on every timestamp."
+  },
+  {
+    "id": "py-sc-csv-schema-validator",
+    "title": "Strict CSV Schema Validator & Type Coercer",
+    "difficulty": "Medium",
+    "pattern": "Strings & ETL Parsing",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Parse a raw CSV string `csv_text` with header `order_id,customer_id,amount,currency`, validate and coerce each row against strict schema rules, and count rejected rows.\n\n- Strip leading and trailing whitespace from every field before validation.\n- A row is valid only if: `order_id` parses as a positive integer (`> 0`); `customer_id` is non-empty; `amount` parses as a finite non-negative float (`>= 0`, rounded to 2 decimal places); and `currency` (after uppercasing) is in `{\"USD\", \"EUR\", \"GBP\"}`.\n- Exclude rows failing any rule from `valid` and increment `rejected_count` by `1`; preserve input order for valid rows.\n\nReturn `{\"valid\": [{\"order_id\": int, \"customer_id\": str, \"amount\": float, \"currency\": str}, ...], \"rejected_count\": int}`.",
+    "sampleInput": [
+      {
+        "name": "csv_rows",
+        "columns": [
+          "order_id",
+          "customer_id",
+          "amount",
+          "currency"
+        ],
+        "rows": [
+          [
+            "101",
+            " c1 ",
+            " 49.50 ",
+            "usd"
+          ],
+          [
+            "102",
+            "",
+            "10.00",
+            "USD"
+          ],
+          [
+            "bad",
+            "c2",
+            "20.00",
+            "EUR"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "validated",
+      "columns": [
+        "order_id",
+        "customer_id",
+        "amount",
+        "currency"
+      ],
+      "rows": [
+        [
+          101,
+          "c1",
+          49.5,
+          "USD"
+        ]
+      ]
+    },
+    "hint": "Use `csv.DictReader(io.StringIO(csv_text))` and guard `int()`, `float()` (rejecting `NaN`/`inf`/negatives), empty strings, and currency allowlist.",
+    "starterCode": "def validate_and_coerce_rows(csv_text: str) -> dict:\n    pass\n",
+    "solutionCode": "import csv\nimport io\nimport math\n\nALLOWED = {\"USD\", \"EUR\", \"GBP\"}\n\ndef validate_and_coerce_rows(csv_text: str) -> dict:\n    valid = []\n    rejected = 0\n    reader = csv.DictReader(io.StringIO(csv_text.strip()))\n    for row in reader:\n        try:\n            oid = int((row.get(\"order_id\") or \"\").strip())\n            if oid <= 0:\n                raise ValueError()\n            cid = (row.get(\"customer_id\") or \"\").strip()\n            if not cid:\n                raise ValueError()\n            amt = float((row.get(\"amount\") or \"\").strip())\n            if not math.isfinite(amt) or amt < 0:\n                raise ValueError()\n            cur = (row.get(\"currency\") or \"\").strip().upper()\n            if cur not in ALLOWED:\n                raise ValueError()\n            valid.append({\n                \"order_id\": oid,\n                \"customer_id\": cid,\n                \"amount\": round(amt, 2),\n                \"currency\": cur,\n            })\n        except (ValueError, TypeError):\n            rejected += 1\n    return {\"valid\": valid, \"rejected_count\": rejected}\n",
+    "entryFn": "validate_and_coerce_rows",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "valid and rejected mix",
+        "isHidden": false,
+        "argsJson": "[\"order_id,customer_id,amount,currency\\n101, c1 , 49.50 ,usd\\n102,,10.00,USD\\nbad,c2,20.00,EUR\"]",
+        "expected": {
+          "valid": [
+            {
+              "order_id": 101,
+              "customer_id": "c1",
+              "amount": 49.5,
+              "currency": "USD"
+            }
+          ],
+          "rejected_count": 2
+        }
+      },
+      {
+        "id": "t2",
+        "name": "negative amount and unknown currency",
+        "isHidden": true,
+        "argsJson": "[\"order_id,customer_id,amount,currency\\n1,c1,-5,USD\\n2,c2,15.555,JPY\\n3,c3,0,gbp\"]",
+        "expected": {
+          "valid": [
+            {
+              "order_id": 3,
+              "customer_id": "c3",
+              "amount": 0,
+              "currency": "GBP"
+            }
+          ],
+          "rejected_count": 2
+        }
+      }
+    ],
+    "hints": [
+      "Wrap `csv_text.strip()` in `io.StringIO` for `csv.DictReader` and strip whitespace from every field before validating.",
+      "Check `math.isfinite(amt)` on floats so strings like `\"nan\"` or `\"inf\"` do not sneak past `float()` coercion."
+    ],
+    "solutionExplanation": "Isolating coercion inside a per-row `try/except (ValueError, TypeError)` ensures malformed rows increment `rejected_count` cleanly without halting healthy records."
+  },
+  {
+    "id": "py-sc-rolling-moving-avg",
+    "title": "Streaming Rolling Moving Average",
+    "difficulty": "Easy",
+    "pattern": "Heaps & Queues",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Given a numeric stream `values` and a window size `k > 0`, compute the rolling simple moving average over every full contiguous window of `k` elements.\n\n- Emit averages only once a full window of `k` elements is available (no partial leading windows), rounding each average to 4 decimal places.\n- Return `[]` if `k <= 0` or `len(values) < k`.\n- Target `O(N)` time complexity and `O(k)` auxiliary space.\n\nReturn a `list[float]` of rolling averages in stream order.",
+    "sampleInput": [
+      {
+        "name": "values (k=3)",
+        "columns": [
+          "idx",
+          "value"
+        ],
+        "rows": [
+          [
+            0,
+            10
+          ],
+          [
+            1,
+            20
+          ],
+          [
+            2,
+            30
+          ],
+          [
+            3,
+            60
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "sma",
+      "columns": [
+        "moving_avg"
+      ],
+      "rows": [
+        [
+          20
+        ],
+        [
+          36.6667
+        ]
+      ]
+    },
+    "hint": "Keep a `deque` of length up to `k`; when `len(dq) == k`, subtract `dq.popleft()` before appending the new value.",
+    "starterCode": "def rolling_moving_average(values: list[float], k: int) -> list[float]:\n    pass\n",
+    "solutionCode": "from collections import deque\n\ndef rolling_moving_average(values: list[float], k: int) -> list[float]:\n    if k <= 0 or len(values) < k:\n        return []\n    dq = deque()\n    running = 0.0\n    out = []\n    for v in values:\n        if len(dq) == k:\n            running -= dq.popleft()\n        dq.append(v)\n        running += v\n        if len(dq) == k:\n            out.append(round(running / k, 4))\n    return out\n",
+    "entryFn": "rolling_moving_average",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 0.0001
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "window size 3",
+        "isHidden": false,
+        "argsJson": "[[10, 20, 30, 60], 3]",
+        "expected": [
+          20,
+          36.6667
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "shorter than window",
+        "isHidden": true,
+        "argsJson": "[[5, 10], 4]",
+        "expected": []
+      }
+    ],
+    "hints": [
+      "Keep a `deque` of at most `k` numbers and a running float sum `running`.",
+      "When `len(dq) == k`, subtract `dq.popleft()` from `running` before appending the next value so the window size stays `k`."
+    ],
+    "solutionExplanation": "Sliding the window with `deque` + running sum computes every average in O(1) per element (O(N) total) and O(k) memory, avoiding O(N * k) repeated slicing."
+  },
+  {
+    "id": "py-sc-stream-sessionizer",
+    "title": "User Stream Sessionizer",
+    "difficulty": "Medium",
+    "pattern": "Streaming & Watermarks",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Given `[user_id, ts]` clickstream events (which may arrive out of timestamp order) and an inactivity threshold `gap_sec >= 0`, group each user's events into sessions.\n\n- Sort each user's events by ascending timestamp `ts`; a new session begins for a user **only** when `ts - prev_ts > gap_sec` (an exact gap of `gap_sec` stays in the same session).\n- Assign each user's sessions a 1-based `session_id` formatted as `f\"{user_id}#{idx}\"`.\n- Return `[]` if `events` is empty.\n\nReturn a `list[dict]` where each dict contains `user_id`, `session_id`, `start`, `end`, and `count`, sorted ascending by `(user_id, start)`.",
+    "sampleInput": [
+      {
+        "name": "events (gap_sec=30)",
+        "columns": [
+          "user_id",
+          "ts"
+        ],
+        "rows": [
+          [
+            "u2",
+            100
+          ],
+          [
+            "u1",
+            50
+          ],
+          [
+            "u1",
+            10
+          ],
+          [
+            "u1",
+            25
+          ],
+          [
+            "u1",
+            90
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "sessions",
+      "columns": [
+        "user_id",
+        "session_id",
+        "start",
+        "end",
+        "count"
+      ],
+      "rows": [
+        [
+          "u1",
+          "u1#1",
+          10,
+          50,
+          3
+        ],
+        [
+          "u1",
+          "u1#2",
+          90,
+          90,
+          1
+        ],
+        [
+          "u2",
+          "u2#1",
+          100,
+          100,
+          1
+        ]
+      ]
+    },
+    "hint": "Group timestamps per user or sort all events by `(user_id, ts)` in O(N log N), then run a single linear pass tracking `(start, end, count)`.",
+    "starterCode": "def sessionize_events(events: list[list], gap_sec: int) -> list[dict]:\n    pass\n",
+    "solutionCode": "def sessionize_events(events: list[list], gap_sec: int) -> list[dict]:\n    if not events:\n        return []\n    ordered = sorted(events, key=lambda x: (x[0], x[1]))\n    sessions = []\n    cur_user, start = ordered[0]\n    end = start\n    count = 1\n    sess_idx = 1\n\n    for uid, ts in ordered[1:]:\n        if uid != cur_user:\n            sessions.append({\n                \"user_id\": cur_user,\n                \"session_id\": f\"{cur_user}#{sess_idx}\",\n                \"start\": start,\n                \"end\": end,\n                \"count\": count,\n            })\n            cur_user = uid\n            sess_idx = 1\n            start = end = ts\n            count = 1\n        elif ts - end > gap_sec:\n            sessions.append({\n                \"user_id\": cur_user,\n                \"session_id\": f\"{cur_user}#{sess_idx}\",\n                \"start\": start,\n                \"end\": end,\n                \"count\": count,\n            })\n            sess_idx += 1\n            start = end = ts\n            count = 1\n        else:\n            end = ts\n            count += 1\n\n    sessions.append({\n        \"user_id\": cur_user,\n        \"session_id\": f\"{cur_user}#{sess_idx}\",\n        \"start\": start,\n        \"end\": end,\n        \"count\": count,\n    })\n    return sessions\n",
+    "entryFn": "sessionize_events",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "out-of-order user events",
+        "isHidden": false,
+        "argsJson": "[[[\"u2\", 100], [\"u1\", 50], [\"u1\", 10], [\"u1\", 25], [\"u1\", 90]], 30]",
+        "expected": [
+          {
+            "user_id": "u1",
+            "session_id": "u1#1",
+            "start": 10,
+            "end": 50,
+            "count": 3
+          },
+          {
+            "user_id": "u1",
+            "session_id": "u1#2",
+            "start": 90,
+            "end": 90,
+            "count": 1
+          },
+          {
+            "user_id": "u2",
+            "session_id": "u2#1",
+            "start": 100,
+            "end": 100,
+            "count": 1
+          }
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "exact gap boundary stays same session",
+        "isHidden": true,
+        "argsJson": "[[[\"u1\", 10], [\"u1\", 40], [\"u1\", 71]], 30]",
+        "expected": [
+          {
+            "user_id": "u1",
+            "session_id": "u1#1",
+            "start": 10,
+            "end": 40,
+            "count": 2
+          },
+          {
+            "user_id": "u1",
+            "session_id": "u1#2",
+            "start": 71,
+            "end": 71,
+            "count": 1
+          }
+        ]
+      }
+    ],
+    "hints": [
+      "Because events may arrive out of order, sort first by `(user_id, ts)`.",
+      "Scan linearly tracking current `(user_id, start, end, count, sess_idx)`; flush the active session whenever `uid` changes or `ts - end > gap_sec`."
+    ],
+    "solutionExplanation": "Sorting by `(user_id, ts)` puts every user timeline in contiguous chronological order, allowing a single O(N) pass to close sessions cleanly at gap boundaries."
+  },
+  {
+    "id": "py-sc-sort-merge-join",
+    "title": "Sorted Stream Inner Join (Many-to-Many)",
+    "difficulty": "Hard",
+    "pattern": "Sliding Window & Two Pointers",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Given two pre-sorted streams `left` (`[[key, lval], ...]`) and `right` (`[[key, rval], ...]`), compute their inner join on matching `key` values.\n\n- Both input streams are already sorted ascending by `key` and may contain duplicate keys on either or both sides (many-to-many matches).\n- Emit every matching `(lval, rval)` pair per key while preserving input order (iterating matching `left` rows in order, and for each, matching `right` rows in order).\n- Exploit the pre-sorted order to run in `O(N + M + K)` time (where `K` is output size); return `[]` if no keys match or either stream is empty.\n\nReturn a `list[list]` of `[key, lval, rval]` rows sorted ascending by `key`.",
+    "sampleInput": [
+      {
+        "name": "left & right",
+        "columns": [
+          "side",
+          "key",
+          "val"
+        ],
+        "rows": [
+          [
+            "left",
+            1,
+            "L1"
+          ],
+          [
+            "left",
+            2,
+            "L2a"
+          ],
+          [
+            "left",
+            2,
+            "L2b"
+          ],
+          [
+            "right",
+            2,
+            "R2a"
+          ],
+          [
+            "right",
+            2,
+            "R2b"
+          ],
+          [
+            "right",
+            3,
+            "R3"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "joined",
+      "columns": [
+        "key",
+        "lval",
+        "rval"
+      ],
+      "rows": [
+        [
+          2,
+          "L2a",
+          "R2a"
+        ],
+        [
+          2,
+          "L2a",
+          "R2b"
+        ],
+        [
+          2,
+          "L2b",
+          "R2a"
+        ],
+        [
+          2,
+          "L2b",
+          "R2b"
+        ]
+      ]
+    },
+    "hint": "Advance the smaller key pointer; when `left[i][0] == right[j][0]`, scan contiguous runs `[i..i_end)` and `[j..j_end)` and emit their cross-product before jumping `i = i_end`, `j = j_end`.",
+    "starterCode": "def sort_merge_join(left: list[list], right: list[list]) -> list[list]:\n    pass\n",
+    "solutionCode": "def sort_merge_join(left: list[list], right: list[list]) -> list[list]:\n    i = j = 0\n    n, m = len(left), len(right)\n    out = []\n    while i < n and j < m:\n        lk = left[i][0]\n        rk = right[j][0]\n        if lk < rk:\n            i += 1\n        elif lk > rk:\n            j += 1\n        else:\n            i_end = i\n            while i_end < n and left[i_end][0] == lk:\n                i_end += 1\n            j_end = j\n            while j_end < m and right[j_end][0] == rk:\n                j_end += 1\n            for li in range(i, i_end):\n                for rj in range(j, j_end):\n                    out.append([lk, left[li][1], right[rj][1]])\n            i = i_end\n            j = j_end\n    return out\n",
+    "entryFn": "sort_merge_join",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "many-to-many key group",
+        "isHidden": false,
+        "argsJson": "[[[1, \"L1\"], [2, \"L2a\"], [2, \"L2b\"]], [[2, \"R2a\"], [2, \"R2b\"], [3, \"R3\"]]]",
+        "expected": [
+          [
+            2,
+            "L2a",
+            "R2a"
+          ],
+          [
+            2,
+            "L2a",
+            "R2b"
+          ],
+          [
+            2,
+            "L2b",
+            "R2a"
+          ],
+          [
+            2,
+            "L2b",
+            "R2b"
+          ]
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "disjoint streams",
+        "isHidden": true,
+        "argsJson": "[[[1, \"a\"], [3, \"b\"]], [[2, \"c\"], [4, \"d\"]]]",
+        "expected": []
+      }
+    ],
+    "hints": [
+      "Use two indices `i, j` over `left` and `right`; advance whichever points to the smaller key.",
+      "When `left[i][0] == right[j][0]`, find the full equal-key runs `[i, i_end)` and `[j, j_end)`, emit their Cartesian product, and set `i = i_end, j = j_end`."
+    ],
+    "solutionExplanation": "Scanning equal-key runs handles many-to-many duplicate keys cleanly in O(N + M + output) time while keeping memory bounded to the matched run rather than materializing hash tables."
+  },
+  {
+    "id": "py-sc-cdc-diff",
+    "title": "CDC Source-vs-Target Snapshot Diff (I/U/D)",
+    "difficulty": "Medium",
+    "pattern": "Sliding Window & Two Pointers",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Given two pre-sorted snapshots `source` (current state) and `target` (existing warehouse state) of `[key, row_hash]` pairs, identify which keys require inserts, updates, or deletes.\n\n- Both `source` and `target` are already sorted ascending by unique `key`.\n- Classify keys as: `\"insert\"` (present in `source` only), `\"update\"` (present in both with differing `row_hash`), or `\"delete\"` (present in `target` only); ignore keys with identical hashes.\n- Compute the diff in `O(N + M)` time and `O(1)` extra working state beyond the output lists.\n\nReturn `{\"insert\": [...], \"update\": [...], \"delete\": [...]}` with each key list sorted ascending.",
+    "sampleInput": [
+      {
+        "name": "source & target",
+        "columns": [
+          "side",
+          "key",
+          "row_hash"
+        ],
+        "rows": [
+          [
+            "source",
+            1,
+            "h1"
+          ],
+          [
+            "source",
+            2,
+            "h2_new"
+          ],
+          [
+            "source",
+            4,
+            "h4"
+          ],
+          [
+            "target",
+            1,
+            "h1"
+          ],
+          [
+            "target",
+            2,
+            "h2_old"
+          ],
+          [
+            "target",
+            3,
+            "h3"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "cdc_diff",
+      "columns": [
+        "insert",
+        "update",
+        "delete"
+      ],
+      "rows": [
+        [
+          "[4]",
+          "[2]",
+          "[3]"
+        ]
+      ]
+    },
+    "hint": "Walk two pointers `i, j`; do not forget to drain the remaining tail of `source` into `insert` and `target` into `delete`.",
+    "starterCode": "def compute_cdc_diff(source: list[list], target: list[list]) -> dict:\n    pass\n",
+    "solutionCode": "def compute_cdc_diff(source: list[list], target: list[list]) -> dict:\n    i = j = 0\n    inserts, updates, deletes = [], [], []\n    while i < len(source) and j < len(target):\n        sk, sh = source[i]\n        tk, th = target[j]\n        if sk < tk:\n            inserts.append(sk)\n            i += 1\n        elif sk > tk:\n            deletes.append(tk)\n            j += 1\n        else:\n            if sh != th:\n                updates.append(sk)\n            i += 1\n            j += 1\n    while i < len(source):\n        inserts.append(source[i][0])\n        i += 1\n    while j < len(target):\n        deletes.append(target[j][0])\n        j += 1\n    return {\"insert\": inserts, \"update\": updates, \"delete\": deletes}\n",
+    "entryFn": "compute_cdc_diff",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "insert update delete mix",
+        "isHidden": false,
+        "argsJson": "[[[1, \"h1\"], [2, \"h2_new\"], [4, \"h4\"]], [[1, \"h1\"], [2, \"h2_old\"], [3, \"h3\"]]]",
+        "expected": {
+          "insert": [
+            4
+          ],
+          "update": [
+            2
+          ],
+          "delete": [
+            3
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "empty source full delete",
+        "isHidden": true,
+        "argsJson": "[[], [[10, \"a\"], [20, \"b\"]]]",
+        "expected": {
+          "insert": [],
+          "update": [],
+          "delete": [
+            10,
+            20
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "Walk `i` (source) and `j` (target) forward comparing keys: `sk < tk` is an insert, `sk > tk` is a delete, equal keys compare hashes for updates.",
+      "After the `while` loop ends, drain any remaining items in `source[i:]` as inserts and `target[j:]` as deletes."
+    ],
+    "solutionExplanation": "Two-pointer reconciliation over pre-sorted `(key, hash)` streams identifies all inserts, updates, and deletes in O(N + M) time and O(1) extra working state."
+  },
+  {
+    "id": "py-sc-zscore-anomaly",
+    "title": "Streaming Rolling Z-Score Anomaly Detector",
+    "difficulty": "Hard",
+    "pattern": "Streaming & Watermarks",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Given a numeric stream `values`, a lookback `window > 1`, and a `z_threshold > 0`, find the indices of values that spike significantly relative to their preceding baseline.\n\n- For each index `i >= window`, compute the mean `mu` and **population** standard deviation `sigma` (`sqrt(sum((x - mu)**2) / window)`) over the strictly preceding slice `values[i - window : i]`.\n- Flag index `i` if and only if `sigma > 0` and `abs(values[i] - mu) / sigma >= z_threshold`.\n- Return `[]` if `window <= 1` or `len(values) <= window` (flat baselines where `sigma == 0` never trigger anomalies).\n\nReturn a `list[int]` of flagged indices in ascending order.",
+    "sampleInput": [
+      {
+        "name": "metrics (window=4, z=2.0)",
+        "columns": [
+          "idx",
+          "val"
+        ],
+        "rows": [
+          [
+            0,
+            10
+          ],
+          [
+            1,
+            12
+          ],
+          [
+            2,
+            10
+          ],
+          [
+            3,
+            12
+          ],
+          [
+            4,
+            20
+          ],
+          [
+            5,
+            11
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "anomalies",
+      "columns": [
+        "index"
+      ],
+      "rows": [
+        [
+          4
+        ]
+      ]
+    },
+    "hint": "Maintain a `deque(maxlen=window)` alongside `sum_x` and `sum_sq`, computing `var = max(0.0, (sum_sq / window) - mu * mu)` in O(1) per step (or compute directly over the bounded `window` deque).",
+    "starterCode": "def detect_rolling_anomalies(values: list[float], window: int, z_threshold: float) -> list[int]:\n    pass\n",
+    "solutionCode": "from collections import deque\nimport math\n\ndef detect_rolling_anomalies(values: list[float], window: int, z_threshold: float) -> list[int]:\n    if window <= 1 or len(values) <= window:\n        return []\n    dq = deque(values[:window])\n    anomalies = []\n    for i in range(window, len(values)):\n        mu = sum(dq) / window\n        var = sum((x - mu) ** 2 for x in dq) / window\n        sigma = math.sqrt(var)\n        if sigma > 0.0 and abs(values[i] - mu) / sigma >= z_threshold:\n            anomalies.append(i)\n        dq.popleft()\n        dq.append(values[i])\n    return anomalies\n",
+    "entryFn": "detect_rolling_anomalies",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "single spike",
+        "isHidden": false,
+        "argsJson": "[[10.0, 12.0, 10.0, 12.0, 20.0, 11.0], 4, 2.0]",
+        "expected": [
+          4
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "flat baseline zero variance",
+        "isHidden": true,
+        "argsJson": "[[5.0, 5.0, 5.0, 5.0, 50.0], 4, 2.0]",
+        "expected": []
+      }
+    ],
+    "hints": [
+      "Hold the trailing `window` observations in a `deque(values[:window])` and step `i` from `window` to `len(values) - 1`.",
+      "Compute `mu` and population standard deviation `sigma = sqrt(sum((x - mu)**2) / window)` over the window, guarding `sigma > 0.0` before dividing."
+    ],
+    "solutionExplanation": "Evaluating each candidate `values[i]` strictly against the preceding `window` baseline prevents the spike itself from inflating `mu` and `sigma` and masking its own z-score."
+  },
+  {
+    "id": "py-sc-composite-dedup",
+    "title": "Composite-Key Latest-Record Deduplicator",
+    "difficulty": "Medium",
+    "pattern": "CDC & Reconciliation",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Given a batch of CDC record dictionaries, deduplicate records by composite entity key so only the latest version of each entity remains.\n\n- Each record dictionary contains `\"tenant_id\"`, `\"entity_id\"`, `\"updated_at\"`, `\"seq\"`, and `\"payload\"`.\n- Group records by `(tenant_id, entity_id)` and keep the record with the maximum `(updated_at, seq)` version tuple (if both `updated_at` and `seq` tie, keep the later record in the input).\n- Return `[]` if `records` is empty.\n\nReturn a `list[dict]` of surviving records sorted ascending by `(tenant_id, entity_id)`.",
+    "sampleInput": [
+      {
+        "name": "records",
+        "columns": [
+          "tenant_id",
+          "entity_id",
+          "updated_at",
+          "seq",
+          "payload"
+        ],
+        "rows": [
+          [
+            "t1",
+            "e1",
+            100,
+            1,
+            "old"
+          ],
+          [
+            "t1",
+            "e1",
+            100,
+            2,
+            "newer_seq"
+          ],
+          [
+            "t2",
+            "e1",
+            90,
+            5,
+            "t2_val"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "deduped",
+      "columns": [
+        "tenant_id",
+        "entity_id",
+        "updated_at",
+        "seq",
+        "payload"
+      ],
+      "rows": [
+        [
+          "t1",
+          "e1",
+          100,
+          2,
+          "newer_seq"
+        ],
+        [
+          "t2",
+          "e1",
+          90,
+          5,
+          "t2_val"
+        ]
+      ]
+    },
+    "hint": "Use `(rec[\"tenant_id\"], rec[\"entity_id\"])` as the dictionary key and compare `(rec[\"updated_at\"], rec[\"seq\"])` tuples.",
+    "starterCode": "def dedup_latest_records(records: list[dict]) -> list[dict]:\n    pass\n",
+    "solutionCode": "def dedup_latest_records(records: list[dict]) -> list[dict]:\n    latest = {}\n    for rec in records:\n        key = (rec[\"tenant_id\"], rec[\"entity_id\"])\n        ver = (rec[\"updated_at\"], rec[\"seq\"])\n        cur = latest.get(key)\n        if cur is None or ver >= (cur[\"updated_at\"], cur[\"seq\"]):\n            latest[key] = rec\n    return [latest[k] for k in sorted(latest)]\n",
+    "entryFn": "dedup_latest_records",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "tie-break on seq",
+        "isHidden": false,
+        "argsJson": "[[{\"tenant_id\": \"t1\", \"entity_id\": \"e1\", \"updated_at\": 100, \"seq\": 1, \"payload\": \"old\"}, {\"tenant_id\": \"t1\", \"entity_id\": \"e1\", \"updated_at\": 100, \"seq\": 2, \"payload\": \"newer_seq\"}, {\"tenant_id\": \"t2\", \"entity_id\": \"e1\", \"updated_at\": 90, \"seq\": 5, \"payload\": \"t2_val\"}]]",
+        "expected": [
+          {
+            "tenant_id": "t1",
+            "entity_id": "e1",
+            "updated_at": 100,
+            "seq": 2,
+            "payload": "newer_seq"
+          },
+          {
+            "tenant_id": "t2",
+            "entity_id": "e1",
+            "updated_at": 90,
+            "seq": 5,
+            "payload": "t2_val"
+          }
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "out-of-order stale arrival ignored",
+        "isHidden": true,
+        "argsJson": "[[{\"tenant_id\": \"t1\", \"entity_id\": \"e9\", \"updated_at\": 200, \"seq\": 1, \"payload\": \"fresh\"}, {\"tenant_id\": \"t1\", \"entity_id\": \"e9\", \"updated_at\": 150, \"seq\": 99, \"payload\": \"stale\"}]]",
+        "expected": [
+          {
+            "tenant_id": "t1",
+            "entity_id": "e9",
+            "updated_at": 200,
+            "seq": 1,
+            "payload": "fresh"
+          }
+        ]
+      }
+    ],
+    "hints": [
+      "Use tuple `(rec[\"tenant_id\"], rec[\"entity_id\"])` as the dictionary key and `(rec[\"updated_at\"], rec[\"seq\"])` as the version comparator.",
+      "Keep the record whenever `key not in latest` or `ver >= cur_ver`, then emit `[latest[k] for k in sorted(latest)]`."
+    ],
+    "solutionExplanation": "Comparing `(updated_at, seq)` tuples breaks same-second timestamp ties deterministically, and keeping one winner per composite key bounds memory to distinct entities."
+  }
+]

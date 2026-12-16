@@ -1,0 +1,455 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { DataTable } from '../../src/components/DataTable';
+import { CodeBlock } from '../../src/components/CodeBlock';
+import { DiagramBlock } from '../../src/components/DiagramBlock';
+import { ChallengeBrowser } from '../../src/components/course/ChallengeBrowser';
+import { CoreConceptsTab } from '../../src/components/course/CoreConceptsTab';
+import { PracticeLabTab } from '../../src/components/course/PracticeLabTab';
+import { AppProvider } from '../../src/context/AppContext';
+import { AppHeader } from '../../src/components/AppHeader';
+import { HomeHubPage } from '../../src/pages/HomeHubPage';
+import { ProblemBankPage } from '../../src/pages/ProblemBankPage';
+import type { LoadedCourse } from '../../src/content/loader';
+import type { Challenge } from '../../src/content/schemas';
+import * as engineFactory from '../../src/engines/factory';
+
+const SAMPLE_CHALLENGES: Challenge[] = [
+  {
+    id: 'sql-1',
+    title: 'Top 2 Earners',
+    difficulty: 'Medium',
+    pattern: 'Window Functions',
+    style: 'leetcode',
+    runtime: 'sql',
+    prompt: 'Return the top 2 salaries per department.',
+    sampleInput: [{ name: 'employees', columns: ['id', 'salary'], rows: [[1, 100]] }],
+    expectedOutput: { columns: ['id', 'salary'], rows: [[1, 100]] },
+    hint: 'Use DENSE_RANK().',
+    hints: ['Partition by department.', 'Use DENSE_RANK().'],
+    starterCode: 'SELECT 1;',
+    solutionCode: 'SELECT 1;',
+    solutionExplanation: 'Rank salaries per department using DENSE_RANK().',
+    comparison: { orderMatters: false, caseSensitiveColumns: false, floatTolerance: 1e-6 },
+    tests: [
+      { id: 't1', name: 'Sample', isHidden: false, expected: { columns: ['id'], rows: [[1]] } },
+      { id: 't2', name: 'Ties', isHidden: true, expected: { columns: ['id'], rows: [[1]] } },
+    ],
+  },
+  {
+    id: 'sql-2',
+    title: 'Deduplicate CDC Events',
+    difficulty: 'Hard',
+    pattern: 'Deduplication',
+    style: 'scenario',
+    runtime: 'sql',
+    prompt: 'Keep the latest event per ID.',
+    sampleInput: [{ name: 'events', columns: ['id'], rows: [[1]] }],
+    expectedOutput: { columns: ['id'], rows: [[1]] },
+    hint: 'Use ROW_NUMBER().',
+    starterCode: 'SELECT 1;',
+    solutionCode: 'SELECT 1;',
+    comparison: { orderMatters: false, caseSensitiveColumns: false, floatTolerance: 1e-6 },
+    tests: [
+      { id: 't1', name: 'Sample', isHidden: false, expected: { columns: ['id'], rows: [[1]] } },
+      { id: 't2', name: 'Ties', isHidden: true, expected: { columns: ['id'], rows: [[1]] } },
+    ],
+  },
+];
+
+describe('UI components', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    document.documentElement.dataset.theme = 'light';
+  });
+
+  it('DataTable renders columns, rows, and NULL cells', () => {
+    render(
+      <DataTable
+        table={{
+          name: 'orders',
+          columns: ['order_id', 'sku'],
+          rows: [
+            [101, 'A1'],
+            [102, null],
+          ],
+        }}
+      />,
+    );
+    expect(screen.getByText('orders')).toBeInTheDocument();
+    expect(screen.getByText('order_id')).toBeInTheDocument();
+    expect(screen.getByText('101')).toBeInTheDocument();
+    expect(screen.getByText('NULL')).toBeInTheDocument();
+  });
+
+  it('DiagramBlock renders visual flow cleanly without TEXT badge or Copy button', () => {
+    render(<DiagramBlock title="Pipeline Flow" content="Source -> Transform -> Sink" />);
+    expect(screen.getByText('Pipeline Flow')).toBeInTheDocument();
+    expect(screen.getByText('Source -> Transform -> Sink')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /copy/i })).not.toBeInTheDocument();
+    expect(screen.queryByText('TEXT')).not.toBeInTheDocument();
+  });
+
+  it('CodeBlock copies code, toggles View Setup, renders output cleanly, and runs via ExecutionAdapter', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+
+    const runSQL = vi.fn().mockResolvedValue({
+      ok: true,
+      stdout: '',
+      durationMs: 12,
+      table: { columns: ['res'], rows: [[99]] },
+    });
+    vi.spyOn(engineFactory, 'getExecutionAdapter').mockReturnValue({
+      mode: 'browser',
+      runSQL,
+      runPython: vi.fn(),
+      dispose: vi.fn(),
+    });
+
+    render(
+      <>
+        <CodeBlock
+          code="SELECT res FROM sample_tbl;"
+          language="sql"
+          mode="runnable"
+          runtime="sql"
+          dataset="sample"
+          datasets={{
+            sample: {
+              description: 'Sample table',
+              setupSql: 'CREATE TABLE sample_tbl (res INT); INSERT INTO sample_tbl VALUES (99);',
+            },
+          }}
+        />
+        <CodeBlock code="99" language="text" mode="output" />
+      </>,
+    );
+
+    expect(screen.queryByText('TEXT')).not.toBeInTheDocument();
+    expect(screen.getByTestId('output-block')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /view setup/i }));
+    expect(screen.getByTestId('dataset-setup-panel')).toBeInTheDocument();
+    expect(screen.getByText(/CREATE TABLE sample_tbl/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /^copy$/i }));
+    expect(writeText).toHaveBeenCalledWith('SELECT res FROM sample_tbl;');
+
+    fireEvent.click(screen.getByRole('button', { name: /run example/i }));
+    await waitFor(() => {
+      expect(screen.getAllByText('99').length).toBeGreaterThanOrEqual(2);
+    });
+    expect(runSQL).toHaveBeenCalledTimes(1);
+  });
+
+  it('ChallengeBrowser opens fullscreen Problem Bank modal and filters by difficulty, style, and solved status', () => {
+    const onSelect = vi.fn();
+    render(
+      <ChallengeBrowser
+        challenges={SAMPLE_CHALLENGES}
+        activeChallengeId="sql-1"
+        solvedIds={new Set(['sql-1'])}
+        onSelect={onSelect}
+      />,
+    );
+
+    expect(screen.getByText('1 / 2 solved')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Open problem list' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Open problem list' }));
+
+    const modal = screen.getByTestId('problem-list-modal');
+    expect(modal).toBeInTheDocument();
+    expect(modal).toHaveTextContent('Problem Bank (2 of 2)');
+    expect(modal).toHaveTextContent('Top 2 Earners');
+    expect(modal).toHaveTextContent('Deduplicate CDC Events');
+
+    fireEvent.change(screen.getByLabelText('Filter by style'), {
+      target: { value: 'scenario' },
+    });
+    expect(modal).not.toHaveTextContent('Top 2 Earners');
+    expect(modal).toHaveTextContent('Deduplicate CDC Events');
+
+    fireEvent.change(screen.getByLabelText('Filter by style'), { target: { value: 'All' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Solved$/ }));
+    expect(modal).toHaveTextContent('Top 2 Earners');
+    expect(modal).not.toHaveTextContent('Deduplicate CDC Events');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Top 2 Earners' }));
+    expect(onSelect).toHaveBeenCalledWith('sql-1');
+    expect(screen.queryByTestId('problem-list-modal')).not.toBeInTheDocument();
+  });
+
+  it('AppHeader toggles Light/Dark theme and HomeHubPage omits internal tech clutter', async () => {
+    render(
+      <MemoryRouter>
+        <AppProvider>
+          <AppHeader />
+          <HomeHubPage />
+        </AppProvider>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Global search')).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/In-Browser Runtimes/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/5-Min Warmup/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/WASM Ready/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Senior Prep/i)).not.toBeInTheDocument();
+
+    expect(document.documentElement.dataset.theme).toBe('light');
+    fireEvent.click(screen.getByRole('button', { name: /switch to dark mode/i }));
+    expect(document.documentElement.dataset.theme).toBe('dark');
+  });
+
+  it('CoreConceptsTab toggles collapsible curriculum sidebar and persists state', () => {
+    const mockCourse: LoadedCourse = {
+      meta: {
+        slug: 'sql',
+        order: 1,
+        title: 'SQL',
+        shortTitle: 'SQL',
+        category: 'Foundations',
+        engineType: 'sql',
+        engineLabel: 'SQL Lab',
+        accentColor: '#1a73e8',
+        summary: 'SQL mastery across query fundamentals and tuning.',
+        tags: ['SQL', 'Queries'],
+        modules: [
+          {
+            id: 'mod-1',
+            order: 1,
+            title: 'Core Foundations',
+            lessons: [{ slug: 'query-order', title: 'Query Order', file: '1.1-test.md' }],
+          },
+        ],
+      },
+      datasets: {},
+      lessonsByFile: {
+        '1.1-test.md': {
+          frontmatter: {
+            id: 'sql-1',
+            moduleId: 'mod-1',
+            order: 1,
+            title: 'Query Order',
+            estimatedMinutes: 10,
+            tags: ['SQL'],
+            linkedChallengeIds: [],
+          },
+          body: '## Why Query Order Matters\n\nText here.',
+          segments: [{ type: 'markdown', content: '## Why Query Order Matters\n\nText here.' }],
+          runnableBlocks: [],
+        },
+      },
+      challenges: [],
+      drills: [],
+    };
+
+    render(
+      <MemoryRouter>
+        <AppProvider>
+          <CoreConceptsTab course={mockCourse} onSelectLesson={vi.fn()} />
+        </AppProvider>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByTestId('learn-sidebar')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse curriculum sidebar' }));
+    expect(screen.queryByTestId('learn-sidebar')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Expand curriculum sidebar' }));
+    expect(screen.getByTestId('learn-sidebar')).toBeInTheDocument();
+  });
+
+  it('ChallengeBrowser collapses filter list while keeping bank header visible, and PracticeLabTab supports Focus Mode & resizers', () => {
+    const courseForLab: LoadedCourse = {
+      meta: {
+        slug: 'sql',
+        order: 1,
+        title: 'SQL',
+        shortTitle: 'SQL',
+        category: 'Foundations',
+        engineType: 'sql',
+        engineLabel: 'SQL Lab',
+        accentColor: '#1a73e8',
+        summary: 'SQL mastery across query fundamentals and tuning.',
+        tags: ['SQL', 'Queries'],
+        modules: [],
+      },
+      datasets: {},
+      lessonsByFile: {},
+      challenges: SAMPLE_CHALLENGES,
+      drills: [],
+    };
+
+    render(
+      <MemoryRouter>
+        <AppProvider>
+          <PracticeLabTab
+            course={courseForLab}
+            activeChallengeId="sql-1"
+            onSelectChallenge={vi.fn()}
+          />
+        </AppProvider>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('0 / 2 solved')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Open problem list' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Previous challenge' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Next challenge' })).toBeEnabled();
+
+    expect(screen.getByTestId('lab-problem-panel')).toBeInTheDocument();
+    expect(screen.getByTestId('lab-horizontal-resizer')).toBeInTheDocument();
+    expect(screen.getByTestId('lab-editor-resizer')).toBeInTheDocument();
+    expect(screen.getByTestId('lab-output-resizer')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Enter focus mode' }));
+    expect(screen.queryByTestId('lab-problem-panel')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Exit focus mode' }));
+    expect(screen.getByTestId('lab-problem-panel')).toBeInTheDocument();
+  });
+
+  it('PracticeLabTab clearly labels Console Output and formats Python null return value as None', async () => {
+    const runPython = vi.fn().mockResolvedValue({
+      ok: true,
+      stdout: 'hi\n',
+      value: null,
+      durationMs: 2,
+    });
+    vi.spyOn(engineFactory, 'getExecutionAdapter').mockReturnValue({
+      mode: 'browser',
+      runSQL: vi.fn(),
+      runPython,
+      dispose: vi.fn(),
+    });
+
+    const pyCourse: LoadedCourse = {
+      meta: {
+        slug: 'pyspark',
+        order: 4,
+        title: 'PySpark',
+        shortTitle: 'PySpark',
+        category: 'Processing & Streaming',
+        engineType: 'pyspark',
+        engineLabel: 'PySpark Practice Lab',
+        accentColor: '#e37400',
+        summary: 'PySpark fundamentals and transformations.',
+        tags: ['PySpark', 'Spark'],
+        modules: [],
+      },
+      datasets: {},
+      lessonsByFile: {},
+      challenges: [
+        {
+          id: 'spark-1',
+          title: 'Top K Salaries',
+          difficulty: 'Medium',
+          pattern: 'Window Functions',
+          style: 'leetcode',
+          runtime: 'pyspark',
+          prompt:
+            'Find the highest-paid employees per department.\n\n- Keep only the top `k` earners in each department.\n- Return columns `id` ordered ascending.',
+          sampleInput: [{ name: 'employees_df', columns: ['id'], rows: [[1]] }],
+          expectedOutput: { columns: ['id'], rows: [[1]] },
+          hint: 'Use Window.',
+          starterCode: 'def top_k(employees_df, k):\n    print("hi")\n    pass',
+          solutionCode: 'def top_k(employees_df, k):\n    return employees_df',
+          entryFn: 'top_k',
+          comparison: { orderMatters: false, caseSensitiveColumns: false, floatTolerance: 1e-6 },
+          tests: [{ id: 't1', name: 'Sample', isHidden: false, expected: { columns: ['id'], rows: [[1]] } }],
+        },
+      ],
+      drills: [],
+    };
+
+    render(
+      <MemoryRouter>
+        <AppProvider>
+          <PracticeLabTab
+            course={pyCourse}
+            activeChallengeId="spark-1"
+            onSelectChallenge={vi.fn()}
+          />
+        </AppProvider>
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Run' }));
+    await waitFor(() => {
+      expect(screen.getByText('Console Output (stdout)')).toBeInTheDocument();
+    });
+    const promptEl = screen.getByTestId('challenge-prompt');
+    expect(promptEl.querySelectorAll('li')).toHaveLength(2);
+    expect(promptEl.querySelector('code')).toHaveTextContent('k');
+    expect(screen.getByText('hi')).toBeInTheDocument();
+    expect(screen.getByText('Return Value')).toBeInTheDocument();
+    expect(screen.getByText('None')).toBeInTheDocument();
+    expect(screen.queryByText(/^null$/)).not.toBeInTheDocument();
+  });
+
+  it('ChallengeBrowser supports Prev/Next navigation across problems and Easy-to-Hard category sorting + sortable headers', () => {
+    const onSelect = vi.fn();
+    const multiDifficulty: Challenge[] = [
+      { ...SAMPLE_CHALLENGES[1]!, id: 'c-hard', title: 'Hard Window', difficulty: 'Hard', pattern: 'Joins' },
+      { ...SAMPLE_CHALLENGES[0]!, id: 'c-easy', title: 'Easy Join', difficulty: 'Easy', pattern: 'Joins' },
+      { ...SAMPLE_CHALLENGES[0]!, id: 'c-med', title: 'Medium Join', difficulty: 'Medium', pattern: 'Joins' },
+    ];
+    render(
+      <ChallengeBrowser
+        challenges={multiDifficulty}
+        activeChallengeId="c-hard"
+        solvedIds={new Set()}
+        onSelect={onSelect}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next challenge' }));
+    expect(onSelect).toHaveBeenCalledWith('c-easy');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open problem list' }));
+    const modal = screen.getByTestId('problem-list-modal');
+    expect(modal).toBeInTheDocument();
+
+    // Clicking the Category chip auto-sorts Easy -> Medium -> Hard
+    fireEvent.click(screen.getByRole('button', { name: 'Joins (3)' }));
+    const rowsAfterCat = Array.from(modal.querySelectorAll('tbody tr'));
+    expect(rowsAfterCat[0]).toHaveTextContent('Easy Join');
+    expect(rowsAfterCat[1]).toHaveTextContent('Medium Join');
+    expect(rowsAfterCat[2]).toHaveTextContent('Hard Window');
+
+    // Clicking the Level header toggles descending (Hard -> Medium -> Easy)
+    const levelHeaderBtn = modal.querySelector('th:nth-child(6) button')!;
+    fireEvent.click(levelHeaderBtn);
+    const rowsDesc = Array.from(modal.querySelectorAll('tbody tr'));
+    expect(rowsDesc[0]).toHaveTextContent('Hard Window');
+    expect(rowsDesc[2]).toHaveTextContent('Easy Join');
+  });
+
+  it('ProblemBankPage lists all coding problems across tracks and supports Track/Category filters & sortable headers', () => {
+    render(
+      <MemoryRouter>
+        <AppProvider>
+          <ProblemBankPage />
+        </AppProvider>
+      </MemoryRouter>,
+    );
+
+    const table = screen.getByTestId('global-problem-table');
+    expect(table).toBeInTheDocument();
+    expect(screen.getByText(/All Coding Problems \(\d+\)/)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Filter by track'), { target: { value: 'pyspark' } });
+    expect(screen.getByText(/Showing 65 of \d+ problems/)).toBeInTheDocument();
+    expect(table).toHaveTextContent('PySpark');
+
+    fireEvent.change(screen.getByLabelText('Filter all by category'), {
+      target: { value: 'Joins' },
+    });
+    expect(table).toHaveTextContent('Joins');
+    expect(table.querySelector('th[aria-sort="ascending"]')).toBeInTheDocument();
+  });
+});

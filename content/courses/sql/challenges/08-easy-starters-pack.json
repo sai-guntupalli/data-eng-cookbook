@@ -1,0 +1,1930 @@
+[
+  {
+    "id": "sql-ch-61",
+    "title": "Consecutive Daily Login Flag",
+    "difficulty": "Easy",
+    "pattern": "Gaps & Sessions",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Compare each user's login dates in `user_logins` against their immediately preceding login date and flag consecutive-day logins.\n\n- Assume each `(user_id, login_date)` pair in `user_logins` is unique.\n- For each login, identify the user's immediately preceding login date (`prev_login_date`, or `NULL` if it is their first recorded login).\n- Set `is_consecutive` (`BOOLEAN`) to `true` if `login_date` falls on the exact next calendar day after `prev_login_date`, and `false` otherwise (including on a user's first login).\n- Format `login_date` and `prev_login_date` as `'YYYY-MM-DD'` (`VARCHAR`).\n\nReturn `user_id`, `login_date`, `prev_login_date`, and `is_consecutive`, ordered by `user_id ASC, login_date ASC`.",
+    "sampleInput": [
+      {
+        "name": "user_logins",
+        "columns": [
+          "user_id",
+          "login_date"
+        ],
+        "rows": [
+          [
+            1,
+            "2025-01-31"
+          ],
+          [
+            1,
+            "2025-02-01"
+          ],
+          [
+            1,
+            "2025-02-03"
+          ],
+          [
+            1,
+            "2025-02-04"
+          ],
+          [
+            2,
+            "2025-02-10"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "user_id",
+        "login_date",
+        "prev_login_date",
+        "is_consecutive"
+      ],
+      "rows": [
+        [
+          1,
+          "2025-01-31",
+          null,
+          false
+        ],
+        [
+          1,
+          "2025-02-01",
+          "2025-01-31",
+          true
+        ],
+        [
+          1,
+          "2025-02-03",
+          "2025-02-01",
+          false
+        ],
+        [
+          1,
+          "2025-02-04",
+          "2025-02-03",
+          true
+        ],
+        [
+          2,
+          "2025-02-10",
+          null,
+          false
+        ]
+      ]
+    },
+    "hint": "Use LAG(login_date) OVER (PARTITION BY user_id ORDER BY login_date ASC) to fetch the prior login date, then check COALESCE(login_date - prev_date = 1, FALSE).",
+    "hints": [
+      "Partition LAG(login_date) by user_id and order by login_date ASC so each user's timeline stays isolated.",
+      "Because DATE - NULL = 1 evaluates to NULL rather than FALSE, wrap the comparison in COALESCE(..., FALSE) or a CASE expression to guarantee a non-null boolean."
+    ],
+    "starterCode": "SELECT\n  user_id,\n  CAST(login_date AS VARCHAR) AS login_date,\n  CAST(NULL AS VARCHAR) AS prev_login_date,\n  FALSE AS is_consecutive\nFROM user_logins\nORDER BY user_id ASC, login_date ASC;",
+    "solutionCode": "WITH ordered AS (\n  SELECT\n    user_id,\n    login_date,\n    LAG(login_date) OVER (PARTITION BY user_id ORDER BY login_date ASC) AS prev_date\n  FROM user_logins\n)\nSELECT\n  user_id,\n  CAST(login_date AS VARCHAR) AS login_date,\n  CAST(prev_date AS VARCHAR) AS prev_login_date,\n  COALESCE(login_date - prev_date = 1, FALSE) AS is_consecutive\nFROM ordered\nORDER BY user_id ASC, login_date ASC;",
+    "solutionExplanation": "LAG(login_date) partitioned by user_id and ordered chronologically exposes the immediately preceding login date on the same row. Subtracting two DATE values yields the exact calendar-day gap across month and leap-year boundaries, and COALESCE(..., FALSE) ensures a user's first login (where LAG returns NULL) evaluates to FALSE instead of NULL.",
+    "setupSql": "CREATE TABLE user_logins (user_id INT, login_date DATE);\nINSERT INTO user_logins VALUES (1, DATE '2025-01-31'), (1, DATE '2025-02-01'), (1, DATE '2025-02-03'), (1, DATE '2025-02-04'), (2, DATE '2025-02-10');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Month boundary, multi-day gap, and single-login user",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "user_id",
+            "login_date",
+            "prev_login_date",
+            "is_consecutive"
+          ],
+          "rows": [
+            [
+              1,
+              "2025-01-31",
+              null,
+              false
+            ],
+            [
+              1,
+              "2025-02-01",
+              "2025-01-31",
+              true
+            ],
+            [
+              1,
+              "2025-02-03",
+              "2025-02-01",
+              false
+            ],
+            [
+              1,
+              "2025-02-04",
+              "2025-02-03",
+              true
+            ],
+            [
+              2,
+              "2025-02-10",
+              null,
+              false
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Leap-year Feb 29 and unsorted input rows",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE user_logins (user_id INT, login_date DATE);\nINSERT INTO user_logins VALUES (10, DATE '2024-03-01'), (10, DATE '2024-02-28'), (10, DATE '2024-02-29'), (11, DATE '2025-03-01'), (11, DATE '2025-02-28');",
+        "expected": {
+          "columns": [
+            "user_id",
+            "login_date",
+            "prev_login_date",
+            "is_consecutive"
+          ],
+          "rows": [
+            [
+              10,
+              "2024-02-28",
+              null,
+              false
+            ],
+            [
+              10,
+              "2024-02-29",
+              "2024-02-28",
+              true
+            ],
+            [
+              10,
+              "2024-03-01",
+              "2024-02-29",
+              true
+            ],
+            [
+              11,
+              "2025-02-28",
+              null,
+              false
+            ],
+            [
+              11,
+              "2025-03-01",
+              "2025-02-28",
+              true
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Year boundary and 365-day gap",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE user_logins (user_id INT, login_date DATE);\nINSERT INTO user_logins VALUES (5, DATE '2025-12-31'), (5, DATE '2026-01-01'), (6, DATE '2025-01-01'), (6, DATE '2026-01-01');",
+        "expected": {
+          "columns": [
+            "user_id",
+            "login_date",
+            "prev_login_date",
+            "is_consecutive"
+          ],
+          "rows": [
+            [
+              5,
+              "2025-12-31",
+              null,
+              false
+            ],
+            [
+              5,
+              "2026-01-01",
+              "2025-12-31",
+              true
+            ],
+            [
+              6,
+              "2025-01-01",
+              null,
+              false
+            ],
+            [
+              6,
+              "2026-01-01",
+              "2025-01-01",
+              false
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-62",
+    "title": "Pre-Tagged Clickstream Session Summary",
+    "difficulty": "Easy",
+    "pattern": "Gaps & Sessions",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Summarize pre-tagged browsing sessions from `clickstream_events` by computing each session's start time, end time, and event count.\n\n- Exclude unattributed events where `session_id` is `NULL`.\n- Summarize each `(user_id, session_id)` session by finding its earliest `event_ts` (`session_start`), latest `event_ts` (`session_end`), and total `event_count`.\n- Format `session_start` and `session_end` as `'YYYY-MM-DD HH:MM:SS'` (`VARCHAR`).\n\nReturn `user_id`, `session_id`, `session_start`, `session_end`, and `event_count`, ordered by `user_id ASC, session_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "clickstream_events",
+        "columns": [
+          "event_id",
+          "user_id",
+          "session_id",
+          "event_ts"
+        ],
+        "rows": [
+          [
+            1,
+            10,
+            1001,
+            "2026-02-01 09:00:00"
+          ],
+          [
+            2,
+            10,
+            1001,
+            "2026-02-01 09:04:30"
+          ],
+          [
+            3,
+            10,
+            1001,
+            "2026-02-01 09:12:15"
+          ],
+          [
+            4,
+            10,
+            1002,
+            "2026-02-01 14:00:00"
+          ],
+          [
+            5,
+            10,
+            null,
+            "2026-02-01 15:00:00"
+          ],
+          [
+            6,
+            20,
+            2001,
+            "2026-02-02 11:20:00"
+          ],
+          [
+            7,
+            20,
+            2001,
+            "2026-02-02 11:35:45"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "user_id",
+        "session_id",
+        "session_start",
+        "session_end",
+        "event_count"
+      ],
+      "rows": [
+        [
+          10,
+          1001,
+          "2026-02-01 09:00:00",
+          "2026-02-01 09:12:15",
+          3
+        ],
+        [
+          10,
+          1002,
+          "2026-02-01 14:00:00",
+          "2026-02-01 14:00:00",
+          1
+        ],
+        [
+          20,
+          2001,
+          "2026-02-02 11:20:00",
+          "2026-02-02 11:35:45",
+          2
+        ]
+      ]
+    },
+    "hint": "Filter WHERE session_id IS NOT NULL, then GROUP BY user_id, session_id with MIN(event_ts), MAX(event_ts), and COUNT(*).",
+    "hints": [
+      "Always filter out NULL session_id rows in WHERE before grouping so unattributed events do not form a bogus NULL session group.",
+      "Group by both user_id and session_id so identical session_id numbers belonging to different users never merge together."
+    ],
+    "starterCode": "SELECT\n  user_id,\n  session_id,\n  STRFTIME(event_ts, '%Y-%m-%d %H:%M:%S') AS session_start,\n  STRFTIME(event_ts, '%Y-%m-%d %H:%M:%S') AS session_end,\n  1 AS event_count\nFROM clickstream_events\nORDER BY user_id ASC, session_id ASC;",
+    "solutionCode": "SELECT\n  user_id,\n  session_id,\n  STRFTIME(MIN(event_ts), '%Y-%m-%d %H:%M:%S') AS session_start,\n  STRFTIME(MAX(event_ts), '%Y-%m-%d %H:%M:%S') AS session_end,\n  COUNT(*) AS event_count\nFROM clickstream_events\nWHERE session_id IS NOT NULL\nGROUP BY user_id, session_id\nORDER BY user_id ASC, session_id ASC;",
+    "solutionExplanation": "Filtering WHERE session_id IS NOT NULL removes unattributed events before aggregation. Grouping by (user_id, session_id) computes MIN(event_ts), MAX(event_ts), and COUNT(*) per session, naturally handling single-event sessions where session_start equals session_end.",
+    "setupSql": "CREATE TABLE clickstream_events (event_id INT, user_id INT, session_id INT, event_ts TIMESTAMP);\nINSERT INTO clickstream_events VALUES (1, 10, 1001, TIMESTAMP '2026-02-01 09:00:00'), (2, 10, 1001, TIMESTAMP '2026-02-01 09:04:30'), (3, 10, 1001, TIMESTAMP '2026-02-01 09:12:15'), (4, 10, 1002, TIMESTAMP '2026-02-01 14:00:00'), (5, 10, NULL, TIMESTAMP '2026-02-01 15:00:00'), (6, 20, 2001, TIMESTAMP '2026-02-02 11:20:00'), (7, 20, 2001, TIMESTAMP '2026-02-02 11:35:45');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Multi-event, single-event, and NULL session_id filtering",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "user_id",
+            "session_id",
+            "session_start",
+            "session_end",
+            "event_count"
+          ],
+          "rows": [
+            [
+              10,
+              1001,
+              "2026-02-01 09:00:00",
+              "2026-02-01 09:12:15",
+              3
+            ],
+            [
+              10,
+              1002,
+              "2026-02-01 14:00:00",
+              "2026-02-01 14:00:00",
+              1
+            ],
+            [
+              20,
+              2001,
+              "2026-02-02 11:20:00",
+              "2026-02-02 11:35:45",
+              2
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Unsorted timestamps and shared session_id across different users",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE clickstream_events (event_id INT, user_id INT, session_id INT, event_ts TIMESTAMP);\nINSERT INTO clickstream_events VALUES (10, 1, 1, TIMESTAMP '2026-03-05 18:10:00'), (11, 1, 1, TIMESTAMP '2026-03-05 18:00:00'), (12, 2, 1, TIMESTAMP '2026-03-06 08:00:00'), (13, 2, 1, TIMESTAMP '2026-03-06 08:05:00');",
+        "expected": {
+          "columns": [
+            "user_id",
+            "session_id",
+            "session_start",
+            "session_end",
+            "event_count"
+          ],
+          "rows": [
+            [
+              1,
+              1,
+              "2026-03-05 18:00:00",
+              "2026-03-05 18:10:00",
+              2
+            ],
+            [
+              2,
+              1,
+              "2026-03-06 08:00:00",
+              "2026-03-06 08:05:00",
+              2
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "All events have NULL session_id",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE clickstream_events (event_id INT, user_id INT, session_id INT, event_ts TIMESTAMP);\nINSERT INTO clickstream_events VALUES (1, 99, NULL, TIMESTAMP '2026-03-01 10:00:00'), (2, 99, NULL, TIMESTAMP '2026-03-01 10:05:00');",
+        "expected": {
+          "columns": [
+            "user_id",
+            "session_id",
+            "session_start",
+            "session_end",
+            "event_count"
+          ],
+          "rows": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-63",
+    "title": "Monthly Customer Signup Cohorts",
+    "difficulty": "Easy",
+    "pattern": "Analytics & Cohorts",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Count new customer signups by calendar signup month from `customers`.\n\n- Each row in `customers` represents one distinct customer account; ignore any rows where `signup_ts` is `NULL`.\n- Derive each customer's `cohort_month` formatted as `'YYYY-MM'` (`VARCHAR`) from `signup_ts`.\n- Count the total `new_users` belonging to each `cohort_month`.\n\nReturn `cohort_month` and `new_users`, ordered by `cohort_month ASC`.",
+    "sampleInput": [
+      {
+        "name": "customers",
+        "columns": [
+          "customer_id",
+          "signup_ts",
+          "country"
+        ],
+        "rows": [
+          [
+            1,
+            "2025-01-05 08:15:00",
+            "US"
+          ],
+          [
+            2,
+            "2025-01-31 23:59:59",
+            "CA"
+          ],
+          [
+            3,
+            "2025-02-14 12:00:00",
+            "US"
+          ],
+          [
+            4,
+            "2025-03-01 00:00:00",
+            "UK"
+          ],
+          [
+            5,
+            "2025-03-10 16:45:00",
+            "DE"
+          ],
+          [
+            6,
+            "2025-03-22 09:30:00",
+            "US"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "cohort_month",
+        "new_users"
+      ],
+      "rows": [
+        [
+          "2025-01",
+          2
+        ],
+        [
+          "2025-02",
+          1
+        ],
+        [
+          "2025-03",
+          3
+        ]
+      ]
+    },
+    "hint": "Use STRFTIME(signup_ts, '%Y-%m') AS cohort_month, filter WHERE signup_ts IS NOT NULL, and GROUP BY cohort_month.",
+    "hints": [
+      "Format the full year and month ('YYYY-MM') rather than extracting only the month number so cohorts across different years never collide.",
+      "Filter WHERE signup_ts IS NOT NULL before grouping so rows missing a signup timestamp are excluded."
+    ],
+    "starterCode": "SELECT\n  STRFTIME(signup_ts, '%Y-%m') AS cohort_month,\n  COUNT(*) AS new_users\nFROM customers\nGROUP BY cohort_month;",
+    "solutionCode": "SELECT\n  STRFTIME(signup_ts, '%Y-%m') AS cohort_month,\n  COUNT(*) AS new_users\nFROM customers\nWHERE signup_ts IS NOT NULL\nGROUP BY cohort_month\nORDER BY cohort_month ASC;",
+    "solutionExplanation": "STRFTIME(signup_ts, '%Y-%m') truncates each timestamp to a sortable 'YYYY-MM' string that keeps distinct years separate. Filtering out NULL signup timestamps before grouping prevents a NULL cohort bucket, and ORDER BY cohort_month ASC orders the cohorts chronologically.",
+    "setupSql": "CREATE TABLE customers (customer_id INT, signup_ts TIMESTAMP, country VARCHAR);\nINSERT INTO customers VALUES (1, TIMESTAMP '2025-01-05 08:15:00', 'US'), (2, TIMESTAMP '2025-01-31 23:59:59', 'CA'), (3, TIMESTAMP '2025-02-14 12:00:00', 'US'), (4, TIMESTAMP '2025-03-01 00:00:00', 'UK'), (5, TIMESTAMP '2025-03-10 16:45:00', 'DE'), (6, TIMESTAMP '2025-03-22 09:30:00', 'US');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Three consecutive cohort months including boundary timestamps",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "cohort_month",
+            "new_users"
+          ],
+          "rows": [
+            [
+              "2025-01",
+              2
+            ],
+            [
+              "2025-02",
+              1
+            ],
+            [
+              "2025-03",
+              3
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Cross-year cohorts (2024-01 vs 2025-01) and NULL signup_ts",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE customers (customer_id INT, signup_ts TIMESTAMP, country VARCHAR);\nINSERT INTO customers VALUES (1, TIMESTAMP '2024-01-15 10:00:00', 'US'), (2, TIMESTAMP '2024-12-31 23:59:59', 'US'), (3, TIMESTAMP '2025-01-02 01:00:00', 'CA'), (4, TIMESTAMP '2025-01-20 14:00:00', 'UK'), (5, NULL, 'FR');",
+        "expected": {
+          "columns": [
+            "cohort_month",
+            "new_users"
+          ],
+          "rows": [
+            [
+              "2024-01",
+              1
+            ],
+            [
+              "2024-12",
+              1
+            ],
+            [
+              "2025-01",
+              2
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Single cohort month with multiple signups on the same day",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE customers (customer_id INT, signup_ts TIMESTAMP, country VARCHAR);\nINSERT INTO customers VALUES (10, TIMESTAMP '2026-04-01 09:00:00', 'IN'), (11, TIMESTAMP '2026-04-01 09:05:00', 'IN'), (12, TIMESTAMP '2026-04-01 21:00:00', 'US');",
+        "expected": {
+          "columns": [
+            "cohort_month",
+            "new_users"
+          ],
+          "rows": [
+            [
+              "2026-04",
+              3
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-64",
+    "title": "Channel Visit-to-Purchase Conversion Rate",
+    "difficulty": "Easy",
+    "pattern": "Analytics & Cohorts",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Measure the two-step visit-to-purchase conversion rate for every acquisition channel across `visits` and `orders`.\n\n- Retain every acquisition `channel` that appears in `visits`, even if none of its visits led to an order.\n- Count `visitors` as the number of distinct users who visited through that `channel`, and `buyers` as the number of distinct users in that `channel` who placed at least one order linked to a visit in that `channel`.\n- Compute `conversion_pct` as `100 * buyers / visitors` rounded to 1 decimal place (`0.0` if `visitors` is `0`).\n\nReturn `channel`, `visitors`, `buyers`, and `conversion_pct`, ordered by `conversion_pct DESC, channel ASC`.",
+    "sampleInput": [
+      {
+        "name": "visits",
+        "columns": [
+          "visit_id",
+          "user_id",
+          "channel"
+        ],
+        "rows": [
+          [
+            1,
+            101,
+            "organic"
+          ],
+          [
+            2,
+            101,
+            "organic"
+          ],
+          [
+            3,
+            102,
+            "organic"
+          ],
+          [
+            4,
+            103,
+            "paid_search"
+          ],
+          [
+            5,
+            104,
+            "paid_search"
+          ],
+          [
+            6,
+            105,
+            "paid_search"
+          ],
+          [
+            7,
+            106,
+            "social"
+          ],
+          [
+            8,
+            107,
+            "social"
+          ]
+        ]
+      },
+      {
+        "name": "orders",
+        "columns": [
+          "order_id",
+          "visit_id"
+        ],
+        "rows": [
+          [
+            501,
+            1
+          ],
+          [
+            502,
+            1
+          ],
+          [
+            503,
+            4
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "channel",
+        "visitors",
+        "buyers",
+        "conversion_pct"
+      ],
+      "rows": [
+        [
+          "organic",
+          2,
+          1,
+          50
+        ],
+        [
+          "paid_search",
+          3,
+          1,
+          33.3
+        ],
+        [
+          "social",
+          2,
+          0,
+          0
+        ]
+      ]
+    },
+    "hint": "LEFT JOIN orders o ON o.visit_id = v.visit_id, then count COUNT(DISTINCT v.user_id) for visitors and COUNT(DISTINCT CASE WHEN o.order_id IS NOT NULL THEN v.user_id END) for buyers.",
+    "hints": [
+      "Use a LEFT JOIN from visits to orders on visit_id so channels with zero orders (like social) remain in the result.",
+      "Because one user can visit twice or place multiple orders on a single visit, use COUNT(DISTINCT ...) for both visitors and buyers, and multiply by 100.0 to avoid integer division."
+    ],
+    "starterCode": "SELECT\n  channel,\n  COUNT(DISTINCT user_id) AS visitors,\n  0 AS buyers,\n  0.0 AS conversion_pct\nFROM visits\nGROUP BY channel;",
+    "solutionCode": "SELECT\n  v.channel,\n  COUNT(DISTINCT v.user_id) AS visitors,\n  COUNT(DISTINCT CASE WHEN o.order_id IS NOT NULL THEN v.user_id END) AS buyers,\n  CAST(\n    ROUND(\n      100.0 * COUNT(DISTINCT CASE WHEN o.order_id IS NOT NULL THEN v.user_id END)\n      / NULLIF(COUNT(DISTINCT v.user_id), 0),\n      1\n    ) AS DOUBLE\n  ) AS conversion_pct\nFROM visits v\nLEFT JOIN orders o\n  ON o.visit_id = v.visit_id\nGROUP BY v.channel\nORDER BY conversion_pct DESC, v.channel ASC;",
+    "solutionExplanation": "LEFT JOIN preserves every channel in visits even when no matching orders exist. COUNT(DISTINCT v.user_id) and conditional COUNT(DISTINCT CASE WHEN o.order_id IS NOT NULL THEN v.user_id END) deduplicate repeat visits and repeat orders per user, while 100.0 * ... / NULLIF(..., 0) avoids both integer truncation and division-by-zero errors.",
+    "setupSql": "CREATE TABLE visits (visit_id INT, user_id INT, channel VARCHAR);\nINSERT INTO visits VALUES (1, 101, 'organic'), (2, 101, 'organic'), (3, 102, 'organic'), (4, 103, 'paid_search'), (5, 104, 'paid_search'), (6, 105, 'paid_search'), (7, 106, 'social'), (8, 107, 'social');\nCREATE TABLE orders (order_id INT, visit_id INT);\nINSERT INTO orders VALUES (501, 1), (502, 1), (503, 4);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Deduplicates repeat visits/orders and retains zero-buyer channel",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "channel",
+            "visitors",
+            "buyers",
+            "conversion_pct"
+          ],
+          "rows": [
+            [
+              "organic",
+              2,
+              1,
+              50
+            ],
+            [
+              "paid_search",
+              3,
+              1,
+              33.3
+            ],
+            [
+              "social",
+              2,
+              0,
+              0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Tie-breaking on equal conversion_pct and 100% conversion channel",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE visits (visit_id INT, user_id INT, channel VARCHAR);\nINSERT INTO visits VALUES (1, 1, 'email'), (2, 2, 'email'), (3, 3, 'affiliate'), (4, 4, 'affiliate'), (5, 5, 'referral');\nCREATE TABLE orders (order_id INT, visit_id INT);\nINSERT INTO orders VALUES (10, 1), (11, 3), (12, 5);",
+        "expected": {
+          "columns": [
+            "channel",
+            "visitors",
+            "buyers",
+            "conversion_pct"
+          ],
+          "rows": [
+            [
+              "referral",
+              1,
+              1,
+              100
+            ],
+            [
+              "affiliate",
+              2,
+              1,
+              50
+            ],
+            [
+              "email",
+              2,
+              1,
+              50
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "No orders at all across any channel",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE visits (visit_id INT, user_id INT, channel VARCHAR);\nINSERT INTO visits VALUES (1, 10, 'direct'), (2, 11, 'organic');\nCREATE TABLE orders (order_id INT, visit_id INT);",
+        "expected": {
+          "columns": [
+            "channel",
+            "visitors",
+            "buyers",
+            "conversion_pct"
+          ],
+          "rows": [
+            [
+              "direct",
+              1,
+              0,
+              0
+            ],
+            [
+              "organic",
+              1,
+              0,
+              0
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-65",
+    "title": "Latest Customer Profile Snapshot",
+    "difficulty": "Easy",
+    "pattern": "CDC & SCD",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Retrieve the single most recent profile record for each `customer_id` from the append-only table `customer_history`.\n\n- Determine the latest record per `customer_id` by `updated_at` descending; break exact timestamp ties by `record_id` descending.\n- Preserve the latest record's `email` and `plan` values as-is, even if `email` is `NULL`.\n- Format `updated_at` as `'YYYY-MM-DD HH:MM:SS'` (`VARCHAR`).\n\nReturn `customer_id`, `email`, `plan`, and `updated_at`, ordered by `customer_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "customer_history",
+        "columns": [
+          "record_id",
+          "customer_id",
+          "email",
+          "plan",
+          "updated_at"
+        ],
+        "rows": [
+          [
+            1,
+            101,
+            "alice@old.com",
+            "free",
+            "2026-01-01 10:00:00"
+          ],
+          [
+            2,
+            101,
+            "alice@new.com",
+            "pro",
+            "2026-01-15 12:30:00"
+          ],
+          [
+            3,
+            102,
+            "bob@mail.com",
+            "free",
+            "2026-01-10 09:00:00"
+          ],
+          [
+            4,
+            102,
+            "bob@mail.com",
+            "team",
+            "2026-01-10 09:00:00"
+          ],
+          [
+            5,
+            103,
+            "carol@mail.com",
+            "pro",
+            "2026-01-20 08:00:00"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "customer_id",
+        "email",
+        "plan",
+        "updated_at"
+      ],
+      "rows": [
+        [
+          101,
+          "alice@new.com",
+          "pro",
+          "2026-01-15 12:30:00"
+        ],
+        [
+          102,
+          "bob@mail.com",
+          "team",
+          "2026-01-10 09:00:00"
+        ],
+        [
+          103,
+          "carol@mail.com",
+          "pro",
+          "2026-01-20 08:00:00"
+        ]
+      ]
+    },
+    "hint": "Rank each customer's rows with ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY updated_at DESC, record_id DESC) inside a CTE and filter WHERE rn = 1.",
+    "hints": [
+      "Use ROW_NUMBER() rather than MAX(updated_at) alone so same-timestamp updates break cleanly by record_id DESC and you keep all columns from that exact winning row.",
+      "Do not filter WHERE email IS NOT NULL, because a customer's newest profile version may intentionally clear email to NULL."
+    ],
+    "starterCode": "SELECT\n  customer_id,\n  email,\n  plan,\n  STRFTIME(updated_at, '%Y-%m-%d %H:%M:%S') AS updated_at\nFROM customer_history\nORDER BY customer_id ASC;",
+    "solutionCode": "WITH ranked AS (\n  SELECT\n    customer_id,\n    email,\n    plan,\n    updated_at,\n    ROW_NUMBER() OVER (\n      PARTITION BY customer_id\n      ORDER BY updated_at DESC, record_id DESC\n    ) AS rn\n  FROM customer_history\n)\nSELECT\n  customer_id,\n  email,\n  plan,\n  STRFTIME(updated_at, '%Y-%m-%d %H:%M:%S') AS updated_at\nFROM ranked\nWHERE rn = 1\nORDER BY customer_id ASC;",
+    "solutionExplanation": "ROW_NUMBER() partitioned by customer_id and ordered by updated_at DESC, record_id DESC assigns rn = 1 to the exact winning record per customer, deterministically breaking ties and preserving NULL attributes without grouping loss.",
+    "setupSql": "CREATE TABLE customer_history (record_id INT, customer_id INT, email VARCHAR, plan VARCHAR, updated_at TIMESTAMP);\nINSERT INTO customer_history VALUES (1, 101, 'alice@old.com', 'free', TIMESTAMP '2026-01-01 10:00:00'), (2, 101, 'alice@new.com', 'pro', TIMESTAMP '2026-01-15 12:30:00'), (3, 102, 'bob@mail.com', 'free', TIMESTAMP '2026-01-10 09:00:00'), (4, 102, 'bob@mail.com', 'team', TIMESTAMP '2026-01-10 09:00:00'), (5, 103, 'carol@mail.com', 'pro', TIMESTAMP '2026-01-20 08:00:00');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Updates, single-record customer, and exact timestamp tie-break",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "customer_id",
+            "email",
+            "plan",
+            "updated_at"
+          ],
+          "rows": [
+            [
+              101,
+              "alice@new.com",
+              "pro",
+              "2026-01-15 12:30:00"
+            ],
+            [
+              102,
+              "bob@mail.com",
+              "team",
+              "2026-01-10 09:00:00"
+            ],
+            [
+              103,
+              "carol@mail.com",
+              "pro",
+              "2026-01-20 08:00:00"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Late-arriving older timestamp with higher record_id",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE customer_history (record_id INT, customer_id INT, email VARCHAR, plan VARCHAR, updated_at TIMESTAMP);\nINSERT INTO customer_history VALUES (10, 201, 'a@x.com', 'pro', TIMESTAMP '2026-02-10 12:00:00'), (99, 201, 'a@old.com', 'free', TIMESTAMP '2026-02-01 08:00:00');",
+        "expected": {
+          "columns": [
+            "customer_id",
+            "email",
+            "plan",
+            "updated_at"
+          ],
+          "rows": [
+            [
+              201,
+              "a@x.com",
+              "pro",
+              "2026-02-10 12:00:00"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Latest record clears email to NULL",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE customer_history (record_id INT, customer_id INT, email VARCHAR, plan VARCHAR, updated_at TIMESTAMP);\nINSERT INTO customer_history VALUES (1, 301, 'prev@x.com', 'pro', TIMESTAMP '2026-02-01 10:00:00'), (2, 301, NULL, 'free', TIMESTAMP '2026-02-05 10:00:00');",
+        "expected": {
+          "columns": [
+            "customer_id",
+            "email",
+            "plan",
+            "updated_at"
+          ],
+          "rows": [
+            [
+              301,
+              null,
+              "free",
+              "2026-02-05 10:00:00"
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-66",
+    "title": "Active Customers by Subscription Tier",
+    "difficulty": "Easy",
+    "pattern": "CDC & SCD",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Count currently active customer accounts by subscription tier from the Slowly Changing Dimension table `dim_customer_scd`.\n\n- A row represents a customer's currently active version if and only if its `end_date` is `NULL`.\n- Count `active_customers` for each `tier` that has at least one currently active row (excluding historical closed rows and tiers with zero active accounts).\n\nReturn `tier` and `active_customers`, ordered by `active_customers DESC, tier ASC`.",
+    "sampleInput": [
+      {
+        "name": "dim_customer_scd",
+        "columns": [
+          "scd_id",
+          "customer_id",
+          "tier",
+          "start_date",
+          "end_date"
+        ],
+        "rows": [
+          [
+            1,
+            101,
+            "free",
+            "2025-01-01",
+            "2025-03-01"
+          ],
+          [
+            2,
+            101,
+            "pro",
+            "2025-03-01",
+            null
+          ],
+          [
+            3,
+            102,
+            "free",
+            "2025-02-01",
+            null
+          ],
+          [
+            4,
+            103,
+            "pro",
+            "2025-02-15",
+            null
+          ],
+          [
+            5,
+            104,
+            "enterprise",
+            "2025-01-10",
+            "2025-04-01"
+          ],
+          [
+            6,
+            105,
+            "enterprise",
+            "2025-03-10",
+            null
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "tier",
+        "active_customers"
+      ],
+      "rows": [
+        [
+          "pro",
+          2
+        ],
+        [
+          "enterprise",
+          1
+        ],
+        [
+          "free",
+          1
+        ]
+      ]
+    },
+    "hint": "Filter WHERE end_date IS NULL (never = NULL!), then GROUP BY tier and COUNT(*) AS active_customers.",
+    "hints": [
+      "In SQL three-valued logic, end_date = NULL always evaluates to UNKNOWN and filters out every row; always use end_date IS NULL.",
+      "Ordering by active_customers DESC, tier ASC breaks ties alphabetically (so 'enterprise' precedes 'free' when both have 1)."
+    ],
+    "starterCode": "SELECT\n  tier,\n  COUNT(*) AS active_customers\nFROM dim_customer_scd\nGROUP BY tier;",
+    "solutionCode": "SELECT\n  tier,\n  COUNT(*) AS active_customers\nFROM dim_customer_scd\nWHERE end_date IS NULL\nGROUP BY tier\nORDER BY active_customers DESC, tier ASC;",
+    "solutionExplanation": "Filtering WHERE end_date IS NULL isolates each customer's open-ended current SCD Type 2 version and automatically drops tiers that exist only in historical closed rows. Grouping by tier and ordering by active_customers DESC, tier ASC yields deterministic counts.",
+    "setupSql": "CREATE TABLE dim_customer_scd (scd_id INT, customer_id INT, tier VARCHAR, start_date DATE, end_date DATE);\nINSERT INTO dim_customer_scd VALUES (1, 101, 'free', DATE '2025-01-01', DATE '2025-03-01'), (2, 101, 'pro', DATE '2025-03-01', NULL), (3, 102, 'free', DATE '2025-02-01', NULL), (4, 103, 'pro', DATE '2025-02-15', NULL), (5, 104, 'enterprise', DATE '2025-01-10', DATE '2025-04-01'), (6, 105, 'enterprise', DATE '2025-03-10', NULL);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Excludes closed SCD rows and breaks count ties alphabetically",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "tier",
+            "active_customers"
+          ],
+          "rows": [
+            [
+              "pro",
+              2
+            ],
+            [
+              "enterprise",
+              1
+            ],
+            [
+              "free",
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Excludes tier that only appears in historical closed rows",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE dim_customer_scd (scd_id INT, customer_id INT, tier VARCHAR, start_date DATE, end_date DATE);\nINSERT INTO dim_customer_scd VALUES (1, 1, 'legacy', DATE '2024-01-01', DATE '2025-01-01'), (2, 1, 'pro', DATE '2025-01-01', DATE '2025-06-01'), (3, 1, 'team', DATE '2025-06-01', NULL), (4, 2, 'team', DATE '2025-07-01', NULL);",
+        "expected": {
+          "columns": [
+            "tier",
+            "active_customers"
+          ],
+          "rows": [
+            [
+              "team",
+              2
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "No currently active rows in table",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE dim_customer_scd (scd_id INT, customer_id INT, tier VARCHAR, start_date DATE, end_date DATE);\nINSERT INTO dim_customer_scd VALUES (1, 1, 'free', DATE '2025-01-01', DATE '2025-02-01'), (2, 2, 'pro', DATE '2025-01-01', DATE '2025-03-01');",
+        "expected": {
+          "columns": [
+            "tier",
+            "active_customers"
+          ],
+          "rows": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-67",
+    "title": "7-Day Continuous Order Calendar",
+    "difficulty": "Easy",
+    "pattern": "Recursive Queries",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Produce a continuous 7-day order count report covering `'2026-01-01'` through `'2026-01-07'` from `daily_orders`.\n\n- Include every calendar date from `'2026-01-01'` through `'2026-01-07'` (inclusive), even on days with zero orders.\n- Count the number of orders placed on each date (`order_count`), returning `0` when no orders exist for that date.\n- Exclude any orders outside `'2026-01-01'` through `'2026-01-07'`.\n- Format `calendar_date` as `'YYYY-MM-DD'` (`VARCHAR`).\n\nReturn `calendar_date` and `order_count`, ordered by `calendar_date ASC`.",
+    "sampleInput": [
+      {
+        "name": "daily_orders",
+        "columns": [
+          "order_id",
+          "order_date",
+          "amount"
+        ],
+        "rows": [
+          [
+            1,
+            "2025-12-31",
+            45.0
+          ],
+          [
+            2,
+            "2026-01-01",
+            100.0
+          ],
+          [
+            3,
+            "2026-01-01",
+            55.0
+          ],
+          [
+            4,
+            "2026-01-03",
+            80.0
+          ],
+          [
+            5,
+            "2026-01-05",
+            120.0
+          ],
+          [
+            6,
+            "2026-01-07",
+            60.0
+          ],
+          [
+            7,
+            "2026-01-08",
+            90.0
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "calendar_date",
+        "order_count"
+      ],
+      "rows": [
+        [
+          "2026-01-01",
+          2
+        ],
+        [
+          "2026-01-02",
+          0
+        ],
+        [
+          "2026-01-03",
+          1
+        ],
+        [
+          "2026-01-04",
+          0
+        ],
+        [
+          "2026-01-05",
+          1
+        ],
+        [
+          "2026-01-06",
+          0
+        ],
+        [
+          "2026-01-07",
+          1
+        ]
+      ]
+    },
+    "hint": "Generate the 7 dates using WITH RECURSIVE cal AS (SELECT DATE '2026-01-01' AS dt UNION ALL SELECT dt + 1 FROM cal WHERE dt < DATE '2026-01-07'), then LEFT JOIN daily_orders and use COUNT(o.order_id).",
+    "hints": [
+      "Use dt + 1 (not dt + INTERVAL '1 day') in the recursive step so the DATE column type stays consistent across the anchor and recursive terms.",
+      "Use COUNT(o.order_id) instead of COUNT(*) after the LEFT JOIN—COUNT(*) counts NULL-padded empty days as 1 instead of 0."
+    ],
+    "starterCode": "WITH RECURSIVE cal AS (\n  SELECT DATE '2026-01-01' AS dt\n  UNION ALL\n  SELECT dt + 1\n  FROM cal\n  WHERE dt < DATE '2026-01-07'\n)\nSELECT\n  CAST(dt AS VARCHAR) AS calendar_date,\n  0 AS order_count\nFROM cal\nORDER BY calendar_date ASC;",
+    "solutionCode": "WITH RECURSIVE cal AS (\n  SELECT DATE '2026-01-01' AS dt\n  UNION ALL\n  SELECT dt + 1\n  FROM cal\n  WHERE dt < DATE '2026-01-07'\n)\nSELECT\n  CAST(c.dt AS VARCHAR) AS calendar_date,\n  COUNT(o.order_id) AS order_count\nFROM cal c\nLEFT JOIN daily_orders o\n  ON o.order_date = c.dt\nGROUP BY c.dt\nORDER BY calendar_date ASC;",
+    "solutionExplanation": "The recursive CTE builds an unbroken 7-day calendar spine from 2026-01-01 to 2026-01-07. Left-joining daily_orders onto that spine automatically discards out-of-range orders while preserving empty dates, and COUNT(o.order_id) ignores NULLs so gap days report 0.",
+    "setupSql": "CREATE TABLE daily_orders (order_id INT, order_date DATE, amount DOUBLE);\nINSERT INTO daily_orders VALUES (1, DATE '2025-12-31', 45.0), (2, DATE '2026-01-01', 100.0), (3, DATE '2026-01-01', 55.0), (4, DATE '2026-01-03', 80.0), (5, DATE '2026-01-05', 120.0), (6, DATE '2026-01-07', 60.0), (7, DATE '2026-01-08', 90.0);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Gap days return 0 and out-of-window orders are ignored",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "calendar_date",
+            "order_count"
+          ],
+          "rows": [
+            [
+              "2026-01-01",
+              2
+            ],
+            [
+              "2026-01-02",
+              0
+            ],
+            [
+              "2026-01-03",
+              1
+            ],
+            [
+              "2026-01-04",
+              0
+            ],
+            [
+              "2026-01-05",
+              1
+            ],
+            [
+              "2026-01-06",
+              0
+            ],
+            [
+              "2026-01-07",
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Empty orders table still produces 7 calendar days with 0 counts",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE daily_orders (order_id INT, order_date DATE, amount DOUBLE);",
+        "expected": {
+          "columns": [
+            "calendar_date",
+            "order_count"
+          ],
+          "rows": [
+            [
+              "2026-01-01",
+              0
+            ],
+            [
+              "2026-01-02",
+              0
+            ],
+            [
+              "2026-01-03",
+              0
+            ],
+            [
+              "2026-01-04",
+              0
+            ],
+            [
+              "2026-01-05",
+              0
+            ],
+            [
+              "2026-01-06",
+              0
+            ],
+            [
+              "2026-01-07",
+              0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "All orders clustered on a single mid-week day",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE daily_orders (order_id INT, order_date DATE, amount DOUBLE);\nINSERT INTO daily_orders VALUES (10, DATE '2026-01-04', 20.0), (11, DATE '2026-01-04', 30.0), (12, DATE '2026-01-04', 40.0);",
+        "expected": {
+          "columns": [
+            "calendar_date",
+            "order_count"
+          ],
+          "rows": [
+            [
+              "2026-01-01",
+              0
+            ],
+            [
+              "2026-01-02",
+              0
+            ],
+            [
+              "2026-01-03",
+              0
+            ],
+            [
+              "2026-01-04",
+              3
+            ],
+            [
+              "2026-01-05",
+              0
+            ],
+            [
+              "2026-01-06",
+              0
+            ],
+            [
+              "2026-01-07",
+              0
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-68",
+    "title": "Employee Reporting Depth in Org Chart",
+    "difficulty": "Easy",
+    "pattern": "Recursive Queries",
+    "style": "leetcode",
+    "runtime": "sql",
+    "prompt": "Determine each employee's reporting depth in the company org chart from `employees`.\n\n- The organization forms a single hierarchy rooted at the CEO whose `manager_id` is `NULL`, who has `depth = 0`.\n- Every other employee's `depth` equals `1` plus their direct manager's `depth` (`1` for direct reports to the CEO, `2` for reports to those managers, and so on).\n- Include all employees regardless of hierarchy depth.\n\nReturn `emp_id`, `emp_name`, and `depth`, ordered by `depth ASC, emp_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "employees",
+        "columns": [
+          "emp_id",
+          "emp_name",
+          "manager_id"
+        ],
+        "rows": [
+          [
+            1,
+            "Elena",
+            null
+          ],
+          [
+            2,
+            "Marcus",
+            1
+          ],
+          [
+            3,
+            "Priya",
+            1
+          ],
+          [
+            4,
+            "Liam",
+            2
+          ],
+          [
+            5,
+            "Noah",
+            2
+          ],
+          [
+            6,
+            "Sofia",
+            3
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "emp_id",
+        "emp_name",
+        "depth"
+      ],
+      "rows": [
+        [
+          1,
+          "Elena",
+          0
+        ],
+        [
+          2,
+          "Marcus",
+          1
+        ],
+        [
+          3,
+          "Priya",
+          1
+        ],
+        [
+          4,
+          "Liam",
+          2
+        ],
+        [
+          5,
+          "Noah",
+          2
+        ],
+        [
+          6,
+          "Sofia",
+          2
+        ]
+      ]
+    },
+    "hint": "Anchor a WITH RECURSIVE CTE on WHERE manager_id IS NULL with 0 AS depth, then UNION ALL join employees e ON e.manager_id = org.emp_id with org.depth + 1.",
+    "hints": [
+      "Start the recursive CTE with the root node (WHERE manager_id IS NULL) at depth 0.",
+      "In the recursive member, join employees to the CTE on e.manager_id = org.emp_id and increment o.depth + 1 so arbitrarily deep trees are traversed automatically."
+    ],
+    "starterCode": "WITH RECURSIVE org AS (\n  SELECT emp_id, emp_name, 0 AS depth\n  FROM employees\n  WHERE manager_id IS NULL\n)\nSELECT emp_id, emp_name, depth\nFROM org\nORDER BY depth ASC, emp_id ASC;",
+    "solutionCode": "WITH RECURSIVE org AS (\n  SELECT emp_id, emp_name, 0 AS depth\n  FROM employees\n  WHERE manager_id IS NULL\n  UNION ALL\n  SELECT e.emp_id, e.emp_name, o.depth + 1 AS depth\n  FROM employees e\n  JOIN org o\n    ON e.manager_id = o.emp_id\n)\nSELECT\n  emp_id,\n  emp_name,\n  depth\nFROM org\nORDER BY depth ASC, emp_id ASC;",
+    "solutionExplanation": "The anchor selects the CEO (manager_id IS NULL) at depth 0. Each recursive iteration joins direct reports whose manager_id matches the current level's emp_id and sets depth = o.depth + 1 until no deeper reports remain.",
+    "setupSql": "CREATE TABLE employees (emp_id INT, emp_name VARCHAR, manager_id INT);\nINSERT INTO employees VALUES (1, 'Elena', NULL), (2, 'Marcus', 1), (3, 'Priya', 1), (4, 'Liam', 2), (5, 'Noah', 2), (6, 'Sofia', 3);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Three-level balanced org chart",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "emp_id",
+            "emp_name",
+            "depth"
+          ],
+          "rows": [
+            [
+              1,
+              "Elena",
+              0
+            ],
+            [
+              2,
+              "Marcus",
+              1
+            ],
+            [
+              3,
+              "Priya",
+              1
+            ],
+            [
+              4,
+              "Liam",
+              2
+            ],
+            [
+              5,
+              "Noah",
+              2
+            ],
+            [
+              6,
+              "Sofia",
+              2
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Five-level skewed chain with non-monotonic emp_id order",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE employees (emp_id INT, emp_name VARCHAR, manager_id INT);\nINSERT INTO employees VALUES (10, 'Ivy', 20), (20, 'Leo', 30), (30, 'Maya', 40), (40, 'Omar', 50), (50, 'Zara', NULL);",
+        "expected": {
+          "columns": [
+            "emp_id",
+            "emp_name",
+            "depth"
+          ],
+          "rows": [
+            [
+              50,
+              "Zara",
+              0
+            ],
+            [
+              40,
+              "Omar",
+              1
+            ],
+            [
+              30,
+              "Maya",
+              2
+            ],
+            [
+              20,
+              "Leo",
+              3
+            ],
+            [
+              10,
+              "Ivy",
+              4
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Single-person company (CEO only)",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE employees (emp_id INT, emp_name VARCHAR, manager_id INT);\nINSERT INTO employees VALUES (7, 'Solo', NULL);",
+        "expected": {
+          "columns": [
+            "emp_id",
+            "emp_name",
+            "depth"
+          ],
+          "rows": [
+            [
+              7,
+              "Solo",
+              0
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-69",
+    "title": "Running Cumulative Daily Revenue",
+    "difficulty": "Easy",
+    "pattern": "Window Functions",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Calculate daily revenue and the chronological running cumulative revenue across all observed order dates in `orders`.\n\n- Combine all orders placed on the same `order_date` into a single row showing `daily_rev` (rounded to 2 decimal places).\n- Compute `cumulative_rev` as the running total of `daily_rev` from the earliest `order_date` up to and including the current `order_date` (rounded to 2 decimal places).\n- Format `order_date` as `'YYYY-MM-DD'` (`VARCHAR`).\n\nReturn `order_date`, `daily_rev`, and `cumulative_rev`, ordered by `order_date ASC`.",
+    "sampleInput": [
+      {
+        "name": "orders",
+        "columns": [
+          "order_id",
+          "order_date",
+          "amount"
+        ],
+        "rows": [
+          [
+            1,
+            "2026-01-01",
+            100.0
+          ],
+          [
+            2,
+            "2026-01-01",
+            50.5
+          ],
+          [
+            3,
+            "2026-01-02",
+            200.0
+          ],
+          [
+            4,
+            "2026-01-04",
+            75.25
+          ],
+          [
+            5,
+            "2026-01-04",
+            24.75
+          ],
+          [
+            6,
+            "2026-01-05",
+            150.0
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "order_date",
+        "daily_rev",
+        "cumulative_rev"
+      ],
+      "rows": [
+        [
+          "2026-01-01",
+          150.5,
+          150.5
+        ],
+        [
+          "2026-01-02",
+          200,
+          350.5
+        ],
+        [
+          "2026-01-04",
+          100,
+          450.5
+        ],
+        [
+          "2026-01-05",
+          150,
+          600.5
+        ]
+      ]
+    },
+    "hint": "Aggregate daily revenue by order_date in a CTE first, then apply SUM(daily_rev) OVER (ORDER BY order_date ASC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW).",
+    "hints": [
+      "Group by order_date before applying the running window sum so multiple orders on the same day collapse into a single row.",
+      "Round both daily_rev and the running cumulative_rev to 2 decimal places to avoid floating-point drift."
+    ],
+    "starterCode": "SELECT\n  CAST(order_date AS VARCHAR) AS order_date,\n  ROUND(SUM(amount), 2) AS daily_rev,\n  ROUND(SUM(amount), 2) AS cumulative_rev\nFROM orders\nGROUP BY order_date\nORDER BY order_date ASC;",
+    "solutionCode": "WITH daily AS (\n  SELECT\n    order_date,\n    ROUND(SUM(amount), 2) AS daily_rev\n  FROM orders\n  GROUP BY order_date\n)\nSELECT\n  CAST(order_date AS VARCHAR) AS order_date,\n  daily_rev,\n  ROUND(\n    SUM(daily_rev) OVER (\n      ORDER BY order_date ASC\n      ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW\n    ),\n    2\n  ) AS cumulative_rev\nFROM daily\nORDER BY order_date ASC;",
+    "solutionExplanation": "Aggregating to daily grain in a CTE ensures one row per observed order_date. Applying SUM(daily_rev) OVER (ORDER BY order_date ASC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) then computes the exact chronological running total.",
+    "setupSql": "CREATE TABLE orders (order_id INT, order_date DATE, amount DOUBLE);\nINSERT INTO orders VALUES (1, DATE '2026-01-01', 100.0), (2, DATE '2026-01-01', 50.5), (3, DATE '2026-01-02', 200.0), (4, DATE '2026-01-04', 75.25), (5, DATE '2026-01-04', 24.75), (6, DATE '2026-01-05', 150.0);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Multi-order days and non-consecutive order dates",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "order_date",
+            "daily_rev",
+            "cumulative_rev"
+          ],
+          "rows": [
+            [
+              "2026-01-01",
+              150.5,
+              150.5
+            ],
+            [
+              "2026-01-02",
+              200,
+              350.5
+            ],
+            [
+              "2026-01-04",
+              100,
+              450.5
+            ],
+            [
+              "2026-01-05",
+              150,
+              600.5
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Unsorted rows across year boundary with decimal cents",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE orders (order_id INT, order_date DATE, amount DOUBLE);\nINSERT INTO orders VALUES (1, DATE '2026-01-02', 19.99), (2, DATE '2025-12-30', 10.10), (3, DATE '2025-12-31', 5.05), (4, DATE '2025-12-31', 4.95);",
+        "expected": {
+          "columns": [
+            "order_date",
+            "daily_rev",
+            "cumulative_rev"
+          ],
+          "rows": [
+            [
+              "2025-12-30",
+              10.1,
+              10.1
+            ],
+            [
+              "2025-12-31",
+              10,
+              20.1
+            ],
+            [
+              "2026-01-02",
+              19.99,
+              40.09
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Single order date",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE orders (order_id INT, order_date DATE, amount DOUBLE);\nINSERT INTO orders VALUES (1, DATE '2026-05-01', 42.5), (2, DATE '2026-05-01', 57.5);",
+        "expected": {
+          "columns": [
+            "order_date",
+            "daily_rev",
+            "cumulative_rev"
+          ],
+          "rows": [
+            [
+              "2026-05-01",
+              100,
+              100
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-70",
+    "title": "Unordered Catalog Products",
+    "difficulty": "Easy",
+    "pattern": "Joins",
+    "style": "leetcode",
+    "runtime": "sql",
+    "prompt": "Find all products in the `products` catalog that have never appeared in `order_items`.\n\n- Return each unordered product exactly once.\n- Rows in `order_items` may have a `NULL` `product_id` for custom line items; those must not prevent real catalog products from appearing in the output.\n\nReturn `product_id` and `product_name`, ordered by `product_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "products",
+        "columns": [
+          "product_id",
+          "product_name",
+          "category"
+        ],
+        "rows": [
+          [
+            1,
+            "Mechanical Keyboard",
+            "Peripherals"
+          ],
+          [
+            2,
+            "USB-C Hub",
+            "Accessories"
+          ],
+          [
+            3,
+            "Webcam HD",
+            "Peripherals"
+          ],
+          [
+            4,
+            "Laptop Stand",
+            "Accessories"
+          ],
+          [
+            5,
+            "Monitor Light Bar",
+            "Lighting"
+          ]
+        ]
+      },
+      {
+        "name": "order_items",
+        "columns": [
+          "order_item_id",
+          "order_id",
+          "product_id",
+          "quantity"
+        ],
+        "rows": [
+          [
+            101,
+            5001,
+            1,
+            1
+          ],
+          [
+            102,
+            5002,
+            1,
+            2
+          ],
+          [
+            103,
+            5002,
+            3,
+            1
+          ],
+          [
+            104,
+            5003,
+            5,
+            1
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "product_id",
+        "product_name"
+      ],
+      "rows": [
+        [
+          2,
+          "USB-C Hub"
+        ],
+        [
+          4,
+          "Laptop Stand"
+        ]
+      ]
+    },
+    "hint": "Use a LEFT JOIN from products p to order_items oi on oi.product_id = p.product_id and filter WHERE oi.product_id IS NULL (or use NOT EXISTS).",
+    "hints": [
+      "Avoid WHERE p.product_id NOT IN (SELECT product_id FROM order_items)—if any order_items row has a NULL product_id, NOT IN evaluates to UNKNOWN and returns 0 rows.",
+      "Both LEFT JOIN ... WHERE oi.product_id IS NULL and NOT EXISTS (...) are NULL-safe anti-join patterns."
+    ],
+    "starterCode": "SELECT\n  product_id,\n  product_name\nFROM products\nORDER BY product_id ASC;",
+    "solutionCode": "SELECT\n  p.product_id,\n  p.product_name\nFROM products p\nLEFT JOIN order_items oi\n  ON oi.product_id = p.product_id\nWHERE oi.product_id IS NULL\nORDER BY p.product_id ASC;",
+    "solutionExplanation": "A LEFT JOIN from products to order_items keeps every catalog product, padding unmatched products with NULL order_items columns. Filtering WHERE oi.product_id IS NULL isolates unordered products cleanly and stays completely immune to NULL product_id rows in order_items (unlike NOT IN).",
+    "setupSql": "CREATE TABLE products (product_id INT, product_name VARCHAR, category VARCHAR);\nINSERT INTO products VALUES (1, 'Mechanical Keyboard', 'Peripherals'), (2, 'USB-C Hub', 'Accessories'), (3, 'Webcam HD', 'Peripherals'), (4, 'Laptop Stand', 'Accessories'), (5, 'Monitor Light Bar', 'Lighting');\nCREATE TABLE order_items (order_item_id INT, order_id INT, product_id INT, quantity INT);\nINSERT INTO order_items VALUES (101, 5001, 1, 1), (102, 5002, 1, 2), (103, 5002, 3, 1), (104, 5003, 5, 1);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Catalog with ordered, repeatedly ordered, and unordered products",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "product_id",
+            "product_name"
+          ],
+          "rows": [
+            [
+              2,
+              "USB-C Hub"
+            ],
+            [
+              4,
+              "Laptop Stand"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "order_items contains NULL product_id custom line item",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE products (product_id INT, product_name VARCHAR, category VARCHAR);\nINSERT INTO products VALUES (10, 'Dock', 'Accessories'), (20, 'Mouse', 'Peripherals'), (30, 'Cable', 'Accessories');\nCREATE TABLE order_items (order_item_id INT, order_id INT, product_id INT, quantity INT);\nINSERT INTO order_items VALUES (1, 100, 10, 1), (2, 101, NULL, 1);",
+        "expected": {
+          "columns": [
+            "product_id",
+            "product_name"
+          ],
+          "rows": [
+            [
+              20,
+              "Mouse"
+            ],
+            [
+              30,
+              "Cable"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "All catalog products have been ordered",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE products (product_id INT, product_name VARCHAR, category VARCHAR);\nINSERT INTO products VALUES (1, 'Pen', 'Office'), (2, 'Notebook', 'Office');\nCREATE TABLE order_items (order_item_id INT, order_id INT, product_id INT, quantity INT);\nINSERT INTO order_items VALUES (1, 10, 1, 3), (2, 11, 2, 1);",
+        "expected": {
+          "columns": [
+            "product_id",
+            "product_name"
+          ],
+          "rows": []
+        }
+      }
+    ]
+  }
+]

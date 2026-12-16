@@ -1,0 +1,1231 @@
+[
+  {
+    "id": "spark-broadcast-enrichment",
+    "title": "Order Region & Tax Enrichment",
+    "difficulty": "Easy",
+    "pattern": "Joins",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given an order fact table `orders_df(order_id, country_code, amount)` and a small country reference table `countries_df(country_code, region, tax_rate)`, enrich every order with its region and tax-inclusive total.\n\n- Retain all rows from `orders_df` even when `country_code` is `NULL` or absent from `countries_df` (including when `countries_df` is empty).\n- Default missing `region` values to `'UNKNOWN'`, and default missing `tax_rate` values to `0.0`.\n- Compute `total_with_tax` as `amount * (1 + tax_rate)`, rounded to 2 decimal places.\n\nReturn columns `[\"order_id\", \"country_code\", \"region\", \"total_with_tax\"]` ordered by `order_id` ascending.",
+    "sampleInput": [
+      {
+        "name": "orders_df",
+        "columns": [
+          "order_id",
+          "country_code",
+          "amount"
+        ],
+        "rows": [
+          [
+            1,
+            "US",
+            100.0
+          ],
+          [
+            2,
+            "DE",
+            50.0
+          ],
+          [
+            3,
+            "XX",
+            40.0
+          ],
+          [
+            4,
+            null,
+            25.0
+          ]
+        ]
+      },
+      {
+        "name": "countries_df",
+        "columns": [
+          "country_code",
+          "region",
+          "tax_rate"
+        ],
+        "rows": [
+          [
+            "US",
+            "NA",
+            0.08
+          ],
+          [
+            "DE",
+            "EU",
+            0.19
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "order_id",
+        "country_code",
+        "region",
+        "total_with_tax"
+      ],
+      "rows": [
+        [
+          1,
+          "US",
+          "NA",
+          108.0
+        ],
+        [
+          2,
+          "DE",
+          "EU",
+          59.5
+        ],
+        [
+          3,
+          "XX",
+          "UNKNOWN",
+          40.0
+        ],
+        [
+          4,
+          null,
+          "UNKNOWN",
+          25.0
+        ]
+      ]
+    },
+    "hint": "Use F.broadcast(countries_df) inside orders_df.join(..., on='country_code', how='left'), then coalesce region and tax_rate.",
+    "starterCode": "from pyspark.sql import functions as F\n\ndef enrich_orders_broadcast(orders_df, countries_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\n\ndef enrich_orders_broadcast(orders_df, countries_df):\n    return (\n        orders_df\n        .join(F.broadcast(countries_df), on=\"country_code\", how=\"left\")\n        .withColumn(\"region\", F.coalesce(F.col(\"region\"), F.lit(\"UNKNOWN\")))\n        .withColumn(\n            \"total_with_tax\",\n            F.round(F.col(\"amount\") * (F.lit(1.0) + F.coalesce(F.col(\"tax_rate\"), F.lit(0.0))), 2),\n        )\n        .select(\"order_id\", \"country_code\", \"region\", \"total_with_tax\")\n        .orderBy(\"order_id\")\n    )\n",
+    "entryFn": "enrich_orders_broadcast",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Matched, unmatched, and null country_code",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"order_id\",\"country_code\",\"amount\"],\"rows\":[[1,\"US\",100.0],[2,\"DE\",50.0],[3,\"XX\",40.0],[4,null,25.0]]},{\"columns\":[\"country_code\",\"region\",\"tax_rate\"],\"rows\":[[\"US\",\"NA\",0.08],[\"DE\",\"EU\",0.19]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "order_id",
+            "country_code",
+            "region",
+            "total_with_tax"
+          ],
+          "rows": [
+            [
+              1,
+              "US",
+              "NA",
+              108.0
+            ],
+            [
+              2,
+              "DE",
+              "EU",
+              59.5
+            ],
+            [
+              3,
+              "XX",
+              "UNKNOWN",
+              40.0
+            ],
+            [
+              4,
+              null,
+              "UNKNOWN",
+              25.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Empty dimension table",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"order_id\",\"country_code\",\"amount\"],\"rows\":[[10,\"JP\",200.0]]},{\"columns\":[\"country_code\",\"region\",\"tax_rate\"],\"rows\":[]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "order_id",
+            "country_code",
+            "region",
+            "total_with_tax"
+          ],
+          "rows": [
+            [
+              10,
+              "JP",
+              "UNKNOWN",
+              200.0
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "Left-join `orders_df` with `F.broadcast(countries_df)` on `'country_code'` so unmatched or null countries are preserved.",
+      "Wrap `region` with `F.coalesce(..., F.lit('UNKNOWN'))` and `tax_rate` with `F.coalesce(..., F.lit(0.0))` before multiplying."
+    ],
+    "solutionExplanation": "Broadcasting the small `countries_df` avoids shuffling `orders_df`. Using a `left` join keeps unmatched (`XX`) and `None` country rows, and `coalesce` safely fills default region and zero tax rate."
+  },
+  {
+    "id": "spark-left-anti-orphans",
+    "title": "Orphan Shipment Detection",
+    "difficulty": "Easy",
+    "pattern": "Joins",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given `shipments_df(shipment_id, order_id, carrier)` and `orders_df(order_id, status)`, identify all orphan shipments that have no corresponding order record.\n\n- Include every shipment whose `order_id` does not match any `order_id` in `orders_df`.\n- Treat shipments with a `NULL` `order_id` as orphans as well, even if `orders_df` also contains rows with a `NULL` `order_id`.\n\nReturn columns `[\"shipment_id\", \"order_id\", \"carrier\"]` ordered by `shipment_id` ascending.",
+    "sampleInput": [
+      {
+        "name": "shipments_df",
+        "columns": [
+          "shipment_id",
+          "order_id",
+          "carrier"
+        ],
+        "rows": [
+          [
+            10,
+            100,
+            "UPS"
+          ],
+          [
+            11,
+            999,
+            "FedEx"
+          ],
+          [
+            12,
+            null,
+            "DHL"
+          ]
+        ]
+      },
+      {
+        "name": "orders_df",
+        "columns": [
+          "order_id",
+          "status"
+        ],
+        "rows": [
+          [
+            100,
+            "paid"
+          ],
+          [
+            200,
+            "paid"
+          ],
+          [
+            null,
+            "corrupt"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "shipment_id",
+        "order_id",
+        "carrier"
+      ],
+      "rows": [
+        [
+          11,
+          999,
+          "FedEx"
+        ],
+        [
+          12,
+          null,
+          "DHL"
+        ]
+      ]
+    },
+    "hint": "Use how='left_anti' on order_id. Unlike SQL NOT IN, left_anti preserves rows with NULL join keys cleanly.",
+    "starterCode": "from pyspark.sql import functions as F\n\ndef find_orphan_shipments(shipments_df, orders_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\n\ndef find_orphan_shipments(shipments_df, orders_df):\n    return (\n        shipments_df\n        .join(orders_df, on=\"order_id\", how=\"left_anti\")\n        .select(\"shipment_id\", \"order_id\", \"carrier\")\n        .orderBy(\"shipment_id\")\n    )\n",
+    "entryFn": "find_orphan_shipments",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Unmatched order_id and null order_id in both tables",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"shipment_id\",\"order_id\",\"carrier\"],\"rows\":[[10,100,\"UPS\"],[11,999,\"FedEx\"],[12,null,\"DHL\"]]},{\"columns\":[\"order_id\",\"status\"],\"rows\":[[100,\"paid\"],[200,\"paid\"],[null,\"corrupt\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "shipment_id",
+            "order_id",
+            "carrier"
+          ],
+          "rows": [
+            [
+              11,
+              999,
+              "FedEx"
+            ],
+            [
+              12,
+              null,
+              "DHL"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "All shipments matched",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"shipment_id\",\"order_id\",\"carrier\"],\"rows\":[[1,100,\"UPS\"]]},{\"columns\":[\"order_id\",\"status\"],\"rows\":[[100,\"paid\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "shipment_id",
+            "order_id",
+            "carrier"
+          ],
+          "rows": []
+        }
+      }
+    ],
+    "hints": [
+      "Join `shipments_df` with `orders_df` using `on='order_id'` and `how='left_anti'`.",
+      "Unlike SQL `NOT IN`, `left_anti` safely retains shipments where `order_id` is `None` even if `orders_df` also has `None` keys."
+    ],
+    "solutionExplanation": "A `left_anti` join emits every left row that finds no matching non-null key in the right DataFrame, without adding any right columns or falling into SQL `NOT IN` null-trap behavior."
+  },
+  {
+    "id": "spark-left-semi-active",
+    "title": "Active Buyer Filtering",
+    "difficulty": "Medium",
+    "pattern": "Joins",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given `users_df(user_id, plan)`, `events_df(user_id, event_type)`, and an integer threshold `min_purchases`, filter `users_df` to active buyers.\n\n- Keep only users in `users_df` who have at least `min_purchases` events with `event_type == 'purchase'` in `events_df`.\n- Return each qualifying user exactly once with only their columns from `users_df` (ignore purchase events for users absent from `users_df`).\n\nReturn columns `[\"user_id\", \"plan\"]` ordered by `user_id` ascending.",
+    "sampleInput": [
+      {
+        "name": "users_df",
+        "columns": [
+          "user_id",
+          "plan"
+        ],
+        "rows": [
+          [
+            "u1",
+            "pro"
+          ],
+          [
+            "u2",
+            "free"
+          ],
+          [
+            "u3",
+            "pro"
+          ]
+        ]
+      },
+      {
+        "name": "events_df",
+        "columns": [
+          "user_id",
+          "event_type"
+        ],
+        "rows": [
+          [
+            "u1",
+            "purchase"
+          ],
+          [
+            "u1",
+            "purchase"
+          ],
+          [
+            "u2",
+            "view"
+          ],
+          [
+            "u2",
+            "purchase"
+          ],
+          [
+            "u3",
+            "purchase"
+          ],
+          [
+            "u3",
+            "purchase"
+          ],
+          [
+            "u3",
+            "purchase"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "user_id",
+        "plan"
+      ],
+      "rows": [
+        [
+          "u1",
+          "pro"
+        ],
+        [
+          "u3",
+          "pro"
+        ]
+      ]
+    },
+    "hint": "Filter events_df to purchase events, groupBy user_id with count >= min_purchases, then join users_df with how='left_semi'.",
+    "starterCode": "from pyspark.sql import functions as F\n\ndef filter_active_subscribers(users_df, events_df, min_purchases):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\n\ndef filter_active_subscribers(users_df, events_df, min_purchases):\n    qualified = (\n        events_df\n        .filter(F.col(\"event_type\") == \"purchase\")\n        .groupBy(\"user_id\")\n        .agg(F.count(\"*\").alias(\"cnt\"))\n        .filter(F.col(\"cnt\") >= min_purchases)\n    )\n    return (\n        users_df\n        .join(qualified, on=\"user_id\", how=\"left_semi\")\n        .select(\"user_id\", \"plan\")\n        .orderBy(\"user_id\")\n    )\n",
+    "entryFn": "filter_active_subscribers",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "min_purchases=2 filters out u2",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"user_id\",\"plan\"],\"rows\":[[\"u1\",\"pro\"],[\"u2\",\"free\"],[\"u3\",\"pro\"]]},{\"columns\":[\"user_id\",\"event_type\"],\"rows\":[[\"u1\",\"purchase\"],[\"u1\",\"purchase\"],[\"u2\",\"view\"],[\"u2\",\"purchase\"],[\"u3\",\"purchase\"],[\"u3\",\"purchase\"],[\"u3\",\"purchase\"]]}],\"args\":[2]}",
+        "expected": {
+          "columns": [
+            "user_id",
+            "plan"
+          ],
+          "rows": [
+            [
+              "u1",
+              "pro"
+            ],
+            [
+              "u3",
+              "pro"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Orphan events not in users_df ignored",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"user_id\",\"plan\"],\"rows\":[[\"u1\",\"free\"]]},{\"columns\":[\"user_id\",\"event_type\"],\"rows\":[[\"u99\",\"purchase\"],[\"u99\",\"purchase\"],[\"u1\",\"view\"]]}],\"args\":[1]}",
+        "expected": {
+          "columns": [
+            "user_id",
+            "plan"
+          ],
+          "rows": []
+        }
+      }
+    ],
+    "hints": [
+      "First filter `events_df` to `event_type == 'purchase'`, group by `user_id`, and filter `count >= min_purchases`.",
+      "Then join `users_df` with `qualified` using `how='left_semi'` so matching users appear once with only `users_df` columns."
+    ],
+    "solutionExplanation": "Pre-aggregating `events_df` finds qualifying `user_id`s, and `how='left_semi'` filters `users_df` cleanly without row duplication or extra columns from `events_df`."
+  },
+  {
+    "id": "spark-salted-skew-agg",
+    "title": "Skew-Resistant Merchant Aggregation",
+    "difficulty": "Hard",
+    "pattern": "Performance & Skew",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given a heavily skewed transaction table `tx_df(tx_id, merchant_id, amount)` and an integer `num_salts` (the number of intermediate buckets to split hot keys across before merging), compute exact transaction totals per merchant.\n\n- Distribute records across `num_salts` intermediate buckets per `merchant_id` to compute partial sums and counts, then combine those partial aggregates into final totals per `merchant_id`.\n- Compute `total_amount` (sum of `amount` rounded to 2 decimal places) and `tx_count` (total number of transactions).\n\nReturn columns `[\"merchant_id\", \"total_amount\", \"tx_count\"]` ordered by `merchant_id` ascending.",
+    "sampleInput": [
+      {
+        "name": "tx_df",
+        "columns": [
+          "tx_id",
+          "merchant_id",
+          "amount"
+        ],
+        "rows": [
+          [
+            1,
+            "M_HOT",
+            10.0
+          ],
+          [
+            2,
+            "M_HOT",
+            20.0
+          ],
+          [
+            3,
+            "M_HOT",
+            30.0
+          ],
+          [
+            4,
+            "M_HOT",
+            40.0
+          ],
+          [
+            5,
+            "M_HOT",
+            50.0
+          ],
+          [
+            6,
+            "M_TINY",
+            15.5
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "merchant_id",
+        "total_amount",
+        "tx_count"
+      ],
+      "rows": [
+        [
+          "M_HOT",
+          150.0,
+          5
+        ],
+        [
+          "M_TINY",
+          15.5,
+          1
+        ]
+      ]
+    },
+    "hint": "Stage 1: withColumn('salt', (F.rand(42) * num_salts).cast('int')), groupBy('merchant_id', 'salt').agg(sum, count). Stage 2: groupBy('merchant_id').agg(sum, sum).",
+    "starterCode": "from pyspark.sql import functions as F\n\ndef salted_merchant_totals(tx_df, num_salts):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\n\ndef salted_merchant_totals(tx_df, num_salts):\n    stage1 = (\n        tx_df\n        .withColumn(\"salt\", (F.rand(42) * num_salts).cast(\"int\"))\n        .groupBy(\"merchant_id\", \"salt\")\n        .agg(\n            F.sum(\"amount\").alias(\"part_sum\"),\n            F.count(\"*\").alias(\"part_cnt\"),\n        )\n    )\n    return (\n        stage1\n        .groupBy(\"merchant_id\")\n        .agg(\n            F.sum(\"part_sum\").alias(\"raw_total\"),\n            F.sum(\"part_cnt\").alias(\"tx_count\"),\n        )\n        .withColumn(\"total_amount\", F.round(\"raw_total\", 2))\n        .select(\"merchant_id\", \"total_amount\", \"tx_count\")\n        .orderBy(\"merchant_id\")\n    )\n",
+    "entryFn": "salted_merchant_totals",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Skewed hot merchant with 4 salts",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"tx_id\",\"merchant_id\",\"amount\"],\"rows\":[[1,\"M_HOT\",10.0],[2,\"M_HOT\",20.0],[3,\"M_HOT\",30.0],[4,\"M_HOT\",40.0],[5,\"M_HOT\",50.0],[6,\"M_TINY\",15.5]]}],\"args\":[4]}",
+        "expected": {
+          "columns": [
+            "merchant_id",
+            "total_amount",
+            "tx_count"
+          ],
+          "rows": [
+            [
+              "M_HOT",
+              150.0,
+              5
+            ],
+            [
+              "M_TINY",
+              15.5,
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Single salt edge case with decimals",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"tx_id\",\"merchant_id\",\"amount\"],\"rows\":[[1,\"A\",1.11],[2,\"A\",2.22],[3,\"B\",5.0]]}],\"args\":[1]}",
+        "expected": {
+          "columns": [
+            "merchant_id",
+            "total_amount",
+            "tx_count"
+          ],
+          "rows": [
+            [
+              "A",
+              3.33,
+              2
+            ],
+            [
+              "B",
+              5.0,
+              1
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "Stage 1: add `salt = (F.rand(42) * num_salts).cast('int')` and `groupBy('merchant_id', 'salt')` to compute partial sums and counts.",
+      "Stage 2: `groupBy('merchant_id')` over Stage 1 results and sum `part_sum` and `part_cnt`, rounding `total_amount` to 2 decimals."
+    ],
+    "solutionExplanation": "Splitting hot keys across `num_salts` random buckets turns a single-task bottleneck into `num_salts` parallel Stage 1 aggregations, which Stage 2 merges into exact final totals."
+  },
+  {
+    "id": "spark-prejoin-dedup-fanout",
+    "title": "Latest Customer Segment Order Enrichment",
+    "difficulty": "Medium",
+    "pattern": "Joins",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given `orders_df(order_id, cust_id, amount)` and a customer change history table `customer_updates_df(cust_id, updated_seq, segment)`, enrich each order with the customer's latest segment without multiplying order rows.\n\n- Each `cust_id` may have multiple historical rows in `customer_updates_df`; resolve each customer to the single row with the highest `updated_seq` before enriching `orders_df`.\n- Preserve every order in `orders_df` exactly once; if a `cust_id` has no record in `customer_updates_df`, set `segment` to `NULL`.\n\nReturn columns `[\"order_id\", \"cust_id\", \"amount\", \"segment\"]` ordered by `order_id` ascending.",
+    "sampleInput": [
+      {
+        "name": "orders_df",
+        "columns": [
+          "order_id",
+          "cust_id",
+          "amount"
+        ],
+        "rows": [
+          [
+            101,
+            "c1",
+            50.0
+          ],
+          [
+            102,
+            "c2",
+            80.0
+          ],
+          [
+            103,
+            "c3",
+            30.0
+          ]
+        ]
+      },
+      {
+        "name": "customer_updates_df",
+        "columns": [
+          "cust_id",
+          "updated_seq",
+          "segment"
+        ],
+        "rows": [
+          [
+            "c1",
+            1,
+            "bronze"
+          ],
+          [
+            "c1",
+            2,
+            "gold"
+          ],
+          [
+            "c2",
+            1,
+            "silver"
+          ],
+          [
+            "c2",
+            3,
+            "platinum"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "order_id",
+        "cust_id",
+        "amount",
+        "segment"
+      ],
+      "rows": [
+        [
+          101,
+          "c1",
+          50.0,
+          "gold"
+        ],
+        [
+          102,
+          "c2",
+          80.0,
+          "platinum"
+        ],
+        [
+          103,
+          "c3",
+          30.0,
+          null
+        ]
+      ]
+    },
+    "hint": "Use row_number().over(Window.partitionBy('cust_id').orderBy(F.desc('updated_seq'))) and filter rn == 1 before left-joining.",
+    "starterCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef safe_order_customer_join(orders_df, customer_updates_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef safe_order_customer_join(orders_df, customer_updates_df):\n    w = Window.partitionBy(\"cust_id\").orderBy(F.desc(\"updated_seq\"))\n    latest_cust = (\n        customer_updates_df\n        .withColumn(\"rn\", F.row_number().over(w))\n        .filter(F.col(\"rn\") == 1)\n        .select(\"cust_id\", \"segment\")\n    )\n    return (\n        orders_df\n        .join(latest_cust, on=\"cust_id\", how=\"left\")\n        .select(\"order_id\", \"cust_id\", \"amount\", \"segment\")\n        .orderBy(\"order_id\")\n    )\n",
+    "entryFn": "safe_order_customer_join",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Multiple updates per customer and unmatched c3",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"order_id\",\"cust_id\",\"amount\"],\"rows\":[[101,\"c1\",50.0],[102,\"c2\",80.0],[103,\"c3\",30.0]]},{\"columns\":[\"cust_id\",\"updated_seq\",\"segment\"],\"rows\":[[\"c1\",1,\"bronze\"],[\"c1\",2,\"gold\"],[\"c2\",1,\"silver\"],[\"c2\",3,\"platinum\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "order_id",
+            "cust_id",
+            "amount",
+            "segment"
+          ],
+          "rows": [
+            [
+              101,
+              "c1",
+              50.0,
+              "gold"
+            ],
+            [
+              102,
+              "c2",
+              80.0,
+              "platinum"
+            ],
+            [
+              103,
+              "c3",
+              30.0,
+              null
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Multiple orders for same updated customer",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"order_id\",\"cust_id\",\"amount\"],\"rows\":[[1,\"c1\",10.0],[2,\"c1\",20.0]]},{\"columns\":[\"cust_id\",\"updated_seq\",\"segment\"],\"rows\":[[\"c1\",5,\"vip\"],[\"c1\",2,\"free\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "order_id",
+            "cust_id",
+            "amount",
+            "segment"
+          ],
+          "rows": [
+            [
+              1,
+              "c1",
+              10.0,
+              "vip"
+            ],
+            [
+              2,
+              "c1",
+              20.0,
+              "vip"
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "Deduplicate `customer_updates_df` first using `row_number()` partitioned by `cust_id` ordered by `F.desc('updated_seq')`.",
+      "Filter `rn == 1` and project `('cust_id', 'segment')` BEFORE left-joining onto `orders_df`."
+    ],
+    "solutionExplanation": "Joining against raw history causes 1-to-many row multiplication (fan-out). Collapsing `customer_updates_df` to 1 row per `cust_id` before the join guarantees every order stays 1 row."
+  },
+  {
+    "id": "spark-point-in-time-asof",
+    "title": "Point-in-Time FX Rate Conversion",
+    "difficulty": "Hard",
+    "pattern": "Joins",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given `tx_df(tx_id, currency, tx_ts, amount_local)` and `rates_df(fx_currency, effective_ts, usd_rate)`, convert each transaction to USD using the exchange rate that was active at the moment of the transaction.\n\n- Match each transaction to the rate in `rates_df` with the same currency (`currency == fx_currency`) and the most recent `effective_ts` that is on or before `tx_ts` (`effective_ts <= tx_ts`).\n- Compute `amount_usd` as `amount_local * usd_rate`, rounded to 2 decimal places.\n- Preserve all transactions; if no rate existed at or before `tx_ts`, set `amount_usd` to `NULL`.\n\nReturn columns `[\"tx_id\", \"currency\", \"amount_usd\"]` ordered by `tx_id` ascending.",
+    "sampleInput": [
+      {
+        "name": "tx_df",
+        "columns": [
+          "tx_id",
+          "currency",
+          "tx_ts",
+          "amount_local"
+        ],
+        "rows": [
+          [
+            1,
+            "EUR",
+            100,
+            100.0
+          ],
+          [
+            2,
+            "EUR",
+            250,
+            100.0
+          ],
+          [
+            3,
+            "GBP",
+            50,
+            100.0
+          ]
+        ]
+      },
+      {
+        "name": "rates_df",
+        "columns": [
+          "fx_currency",
+          "effective_ts",
+          "usd_rate"
+        ],
+        "rows": [
+          [
+            "EUR",
+            50,
+            1.05
+          ],
+          [
+            "EUR",
+            200,
+            1.1
+          ],
+          [
+            "EUR",
+            300,
+            1.2
+          ],
+          [
+            "GBP",
+            100,
+            1.25
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "tx_id",
+        "currency",
+        "amount_usd"
+      ],
+      "rows": [
+        [
+          1,
+          "EUR",
+          105.0
+        ],
+        [
+          2,
+          "EUR",
+          110.0
+        ],
+        [
+          3,
+          "GBP",
+          null
+        ]
+      ]
+    },
+    "hint": "Left-join tx_df with rates_df on (currency == fx_currency) & (effective_ts <= tx_ts), then use row_number() partitioned by tx_id ordered by effective_ts desc to retain only the latest applicable rate.",
+    "starterCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef asof_fx_conversion(tx_df, rates_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef asof_fx_conversion(tx_df, rates_df):\n    joined = tx_df.join(\n        rates_df,\n        on=(tx_df[\"currency\"] == rates_df[\"fx_currency\"]) & (rates_df[\"effective_ts\"] <= tx_df[\"tx_ts\"]),\n        how=\"left\",\n    )\n    w = Window.partitionBy(\"tx_id\").orderBy(F.desc(\"effective_ts\"))\n    return (\n        joined\n        .withColumn(\"rn\", F.row_number().over(w))\n        .filter(F.col(\"rn\") == 1)\n        .withColumn(\"amount_usd\", F.round(F.col(\"amount_local\") * F.col(\"usd_rate\"), 2))\n        .select(\"tx_id\", \"currency\", \"amount_usd\")\n        .orderBy(\"tx_id\")\n    )\n",
+    "entryFn": "asof_fx_conversion",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Past, latest, and missing prior FX rates",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"tx_id\",\"currency\",\"tx_ts\",\"amount_local\"],\"rows\":[[1,\"EUR\",100,100.0],[2,\"EUR\",250,100.0],[3,\"GBP\",50,100.0]]},{\"columns\":[\"fx_currency\",\"effective_ts\",\"usd_rate\"],\"rows\":[[\"EUR\",50,1.05],[\"EUR\",200,1.1],[\"EUR\",300,1.2],[\"GBP\",100,1.25]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "tx_id",
+            "currency",
+            "amount_usd"
+          ],
+          "rows": [
+            [
+              1,
+              "EUR",
+              105.0
+            ],
+            [
+              2,
+              "EUR",
+              110.0
+            ],
+            [
+              3,
+              "GBP",
+              null
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Exact boundary effective_ts == tx_ts matches",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"tx_id\",\"currency\",\"tx_ts\",\"amount_local\"],\"rows\":[[10,\"JPY\",200,1000.0]]},{\"columns\":[\"fx_currency\",\"effective_ts\",\"usd_rate\"],\"rows\":[[\"JPY\",100,0.006],[\"JPY\",200,0.007]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "tx_id",
+            "currency",
+            "amount_usd"
+          ],
+          "rows": [
+            [
+              10,
+              "JPY",
+              7.0
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "Left-join `tx_df` with `rates_df` on `(currency == fx_currency) & (effective_ts <= tx_ts)` so only historical/current rates match.",
+      "Because multiple past rates match, rank per `tx_id` by `F.desc('effective_ts')` and keep `rn == 1`."
+    ],
+    "solutionExplanation": "An As-Of join matches all candidate rates at or before `tx_ts` via a left inequality join, then selects the single newest applicable rate per `tx_id` via `row_number() == 1`—keeping transactions with no prior rate as `None`."
+  },
+  {
+    "id": "spark-incremental-upsert",
+    "title": "Lakehouse Incremental Upsert",
+    "difficulty": "Medium",
+    "pattern": "CDC & SCD",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given an existing destination table `target_df(id, val, updated_at)` and an incoming batch `staging_df(id, val, updated_at, is_deleted)`, apply incremental updates, inserts, and deletes to produce the updated target table.\n\n- `staging_df` may contain multiple records for the same `id`; only the record with the highest `updated_at` per `id` takes effect.\n- Retain rows from `target_df` whose `id` does not appear in `staging_df`.\n- For IDs present in `staging_df`, drop the record if its latest staging event has `is_deleted == True`; otherwise insert or replace the row using the latest staging `val` and `updated_at`.\n\nReturn columns `[\"id\", \"val\", \"updated_at\"]` ordered by `id` ascending.",
+    "sampleInput": [
+      {
+        "name": "target_df",
+        "columns": [
+          "id",
+          "val",
+          "updated_at"
+        ],
+        "rows": [
+          [
+            1,
+            "old_1",
+            10
+          ],
+          [
+            2,
+            "keep_2",
+            10
+          ],
+          [
+            3,
+            "del_3",
+            10
+          ]
+        ]
+      },
+      {
+        "name": "staging_df",
+        "columns": [
+          "id",
+          "val",
+          "updated_at",
+          "is_deleted"
+        ],
+        "rows": [
+          [
+            1,
+            "mid_1",
+            15,
+            false
+          ],
+          [
+            1,
+            "new_1",
+            20,
+            false
+          ],
+          [
+            3,
+            "del_3",
+            25,
+            true
+          ],
+          [
+            4,
+            "ins_4",
+            22,
+            false
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "id",
+        "val",
+        "updated_at"
+      ],
+      "rows": [
+        [
+          1,
+          "new_1",
+          20
+        ],
+        [
+          2,
+          "keep_2",
+          10
+        ],
+        [
+          4,
+          "ins_4",
+          22
+        ]
+      ]
+    },
+    "hint": "Deduplicate staging_df first with row_number(), use target_df.join(latest_staging, on='id', how='left_anti'), then unionByName with latest_staging.filter(~F.col('is_deleted')).",
+    "starterCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef apply_incremental_upsert(target_df, staging_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef apply_incremental_upsert(target_df, staging_df):\n    w = Window.partitionBy(\"id\").orderBy(F.desc(\"updated_at\"))\n    latest_staging = (\n        staging_df\n        .withColumn(\"rn\", F.row_number().over(w))\n        .filter(F.col(\"rn\") == 1)\n        .drop(\"rn\")\n    )\n    unchanged = target_df.join(latest_staging, on=\"id\", how=\"left_anti\")\n    upserts = latest_staging.filter(~F.col(\"is_deleted\")).select(\"id\", \"val\", \"updated_at\")\n    return unchanged.unionByName(upserts).orderBy(\"id\")\n",
+    "entryFn": "apply_incremental_upsert",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Updates, unchanged, deletes, and inserts",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"id\",\"val\",\"updated_at\"],\"rows\":[[1,\"old_1\",10],[2,\"keep_2\",10],[3,\"del_3\",10]]},{\"columns\":[\"id\",\"val\",\"updated_at\",\"is_deleted\"],\"rows\":[[1,\"mid_1\",15,false],[1,\"new_1\",20,false],[3,\"del_3\",25,true],[4,\"ins_4\",22,false]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "id",
+            "val",
+            "updated_at"
+          ],
+          "rows": [
+            [
+              1,
+              "new_1",
+              20
+            ],
+            [
+              2,
+              "keep_2",
+              10
+            ],
+            [
+              4,
+              "ins_4",
+              22
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Delete followed by re-insert in staging",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"id\",\"val\",\"updated_at\"],\"rows\":[[9,\"v0\",5]]},{\"columns\":[\"id\",\"val\",\"updated_at\",\"is_deleted\"],\"rows\":[[9,\"v0\",10,true],[9,\"v2\",20,false]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "id",
+            "val",
+            "updated_at"
+          ],
+          "rows": [
+            [
+              9,
+              "v2",
+              20
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "Deduplicate `staging_df` by `id` keeping highest `updated_at` (`row_number() == 1`) before touching `target_df`.",
+      "Keep untouched target rows via `target_df.join(latest_staging, on='id', how='left_anti')`, then `unionByName` with `latest_staging.filter(~F.col('is_deleted'))`."
+    ],
+    "solutionExplanation": "This pure-DataFrame MERGE simulation deduplicates incoming CDC staging records first, removes overwritten/deleted IDs from `target_df` using `left_anti`, and appends only active (`~is_deleted`) staging records via `unionByName`."
+  },
+  {
+    "id": "spark-null-safe-coalesce-join",
+    "title": "Country & Channel Discount Enrichment",
+    "difficulty": "Medium",
+    "pattern": "Joins",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given `sales_df(sale_id, country, channel, gross_amt)` and `rules_df(rule_country, rule_channel, discount_pct)`, calculate each sale's net amount after applying its matching country and channel discount rule.\n\n- Match each sale to its discount rule by `country == rule_country` and `channel == rule_channel`.\n- When a sale has a `NULL` / missing `channel`, it must still match a rule for the same country whose `rule_channel` is also `NULL`.\n- If no matching rule exists for a sale, apply a `0%` (`0.0`) discount.\n- Compute `net_amt` as `gross_amt * (1 - discount_pct)`, rounded to 2 decimal places.\n\nReturn columns `[\"sale_id\", \"country\", \"channel\", \"net_amt\"]` ordered by `sale_id` ascending.",
+    "sampleInput": [
+      {
+        "name": "sales_df",
+        "columns": [
+          "sale_id",
+          "country",
+          "channel",
+          "gross_amt"
+        ],
+        "rows": [
+          [
+            1,
+            "US",
+            "web",
+            100.0
+          ],
+          [
+            2,
+            "US",
+            null,
+            100.0
+          ],
+          [
+            3,
+            "DE",
+            null,
+            100.0
+          ]
+        ]
+      },
+      {
+        "name": "rules_df",
+        "columns": [
+          "rule_country",
+          "rule_channel",
+          "discount_pct"
+        ],
+        "rows": [
+          [
+            "US",
+            "web",
+            0.1
+          ],
+          [
+            "US",
+            null,
+            0.2
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "sale_id",
+        "country",
+        "channel",
+        "net_amt"
+      ],
+      "rows": [
+        [
+          1,
+          "US",
+          "web",
+          90.0
+        ],
+        [
+          2,
+          "US",
+          null,
+          80.0
+        ],
+        [
+          3,
+          "DE",
+          null,
+          100.0
+        ]
+      ]
+    },
+    "hint": "Join using a null-safe condition: (F.coalesce(sales_df['channel'], F.lit('__NULL__')) == F.coalesce(rules_df['rule_channel'], F.lit('__NULL__'))) or explicit isNull() checks.",
+    "starterCode": "from pyspark.sql import functions as F\n\ndef null_safe_region_lookup(sales_df, rules_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\n\ndef null_safe_region_lookup(sales_df, rules_df):\n    s_norm = sales_df.withColumn(\"_ch_key\", F.coalesce(F.col(\"channel\"), F.lit(\"__NULL__\")))\n    r_norm = rules_df.withColumn(\"_r_ch_key\", F.coalesce(F.col(\"rule_channel\"), F.lit(\"__NULL__\")))\n    cond = (s_norm[\"country\"] == r_norm[\"rule_country\"]) & (s_norm[\"_ch_key\"] == r_norm[\"_r_ch_key\"])\n    return (\n        s_norm\n        .join(r_norm, on=cond, how=\"left\")\n        .withColumn(\n            \"net_amt\",\n            F.round(F.col(\"gross_amt\") * (F.lit(1.0) - F.coalesce(F.col(\"discount_pct\"), F.lit(0.0))), 2),\n        )\n        .select(\"sale_id\", \"country\", \"channel\", \"net_amt\")\n        .orderBy(\"sale_id\")\n    )\n",
+    "entryFn": "null_safe_region_lookup",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Null channel matches null rule_channel",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"sale_id\",\"country\",\"channel\",\"gross_amt\"],\"rows\":[[1,\"US\",\"web\",100.0],[2,\"US\",null,100.0],[3,\"DE\",null,100.0]]},{\"columns\":[\"rule_country\",\"rule_channel\",\"discount_pct\"],\"rows\":[[\"US\",\"web\",0.1],[\"US\",null,0.2]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "sale_id",
+            "country",
+            "channel",
+            "net_amt"
+          ],
+          "rows": [
+            [
+              1,
+              "US",
+              "web",
+              90.0
+            ],
+            [
+              2,
+              "US",
+              null,
+              80.0
+            ],
+            [
+              3,
+              "DE",
+              null,
+              100.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Both country and channel null match",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"sale_id\",\"country\",\"channel\",\"gross_amt\"],\"rows\":[[5,\"FR\",\"app\",50.0]]},{\"columns\":[\"rule_country\",\"rule_channel\",\"discount_pct\"],\"rows\":[[\"FR\",null,0.5]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "sale_id",
+            "country",
+            "channel",
+            "net_amt"
+          ],
+          "rows": [
+            [
+              5,
+              "FR",
+              "app",
+              50.0
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "Standard `==` joins fail when `channel` and `rule_channel` are both `None`. Normalize both into temporary keys with `F.coalesce(..., F.lit('__NULL__'))` (or use `eqNullSafe` in full Spark).",
+      "Compute `net_amt` using `F.coalesce(F.col('discount_pct'), F.lit(0.0))` for sales with no matching discount rule."
+    ],
+    "solutionExplanation": "Coalescing nullable join keys to a safe sentinel token `'__NULL__'` lets `None` match `None` cleanly in a left join, and `coalesce(discount_pct, 0.0)` gives unmatched sales a 0% discount."
+  }
+]

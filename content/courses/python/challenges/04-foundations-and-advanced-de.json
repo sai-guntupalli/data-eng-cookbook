@@ -1,0 +1,1028 @@
+[
+  {
+    "id": "py-fn-order-preserving-dedup",
+    "title": "Order-Preserving Event ID Deduplication",
+    "difficulty": "Easy",
+    "pattern": "Hash Maps & Sets",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Given a list `event_ids` that may contain duplicates, surrounding whitespace, `None`, or blank entries, clean and deduplicate the IDs while preserving first-seen order.\n\n- Ignore non-string entries (such as `None`), strip surrounding whitespace from strings, and drop empty strings.\n- Retain only the first occurrence of each cleaned ID, preserving exact **first-seen order**.\n- Return `[]` if `event_ids` is empty or has no valid IDs; target `O(N)` time complexity.\n\nReturn a `list[str]` of cleaned unique event IDs in first-seen order.",
+    "sampleInput": [
+      {
+        "name": "event_ids",
+        "columns": [
+          "idx",
+          "raw_id"
+        ],
+        "rows": [
+          [
+            0,
+            " e1 "
+          ],
+          [
+            1,
+            "e2"
+          ],
+          [
+            2,
+            "e1"
+          ],
+          [
+            3,
+            ""
+          ],
+          [
+            4,
+            null
+          ],
+          [
+            5,
+            "e3"
+          ],
+          [
+            6,
+            " e2"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "unique_ids",
+      "columns": [
+        "event_id"
+      ],
+      "rows": [
+        [
+          "e1"
+        ],
+        [
+          "e2"
+        ],
+        [
+          "e3"
+        ]
+      ]
+    },
+    "hint": "Track already-seen cleaned IDs in a `set` for O(1) lookups while appending first-time IDs to an output `list`.",
+    "hints": [
+      "Using `list(set(event_ids))` destroys order. Pair a `seen = set()` with an `out = []` list instead.",
+      "Normalize each item first (`item.strip()` when `isinstance(item, str)`), skip empty strings, and only append if `clean not in seen`."
+    ],
+    "starterCode": "def dedup_preserve_order(event_ids: list) -> list[str]:\n    pass\n",
+    "solutionCode": "def dedup_preserve_order(event_ids: list) -> list[str]:\n    seen = set()\n    out = []\n    for raw in event_ids:\n        if not isinstance(raw, str):\n            continue\n        clean = raw.strip()\n        if not clean or clean in seen:\n            continue\n        seen.add(clean)\n        out.append(clean)\n    return out\n",
+    "solutionExplanation": "We scan the input once in O(N) time. A `set` gives O(1) average-case membership checks so duplicates like `' e2'` after `'e2'` are skipped after stripping whitespace, while the list preserves exact first-seen insertion order.",
+    "entryFn": "dedup_preserve_order",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "whitespace, nulls, and duplicates",
+        "isHidden": false,
+        "argsJson": "[[\" e1 \", \"e2\", \"e1\", \"\", null, \"e3\", \" e2\"]]",
+        "expected": [
+          "e1",
+          "e2",
+          "e3"
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "all invalid or empty",
+        "isHidden": true,
+        "argsJson": "[[null, \"   \", \"\"]]",
+        "expected": []
+      },
+      {
+        "id": "t3",
+        "name": "already unique",
+        "isHidden": true,
+        "argsJson": "[[\"z\", \"a\", \"m\"]]",
+        "expected": [
+          "z",
+          "a",
+          "m"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "py-fn-dict-frequency-rollup",
+    "title": "Category Frequency & Revenue Rollup",
+    "difficulty": "Easy",
+    "pattern": "Hash Maps & Sets",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Given a list of order dictionaries `orders`, compute total valid order count and revenue for each product category.\n\n- Strip whitespace from `category` and ignore orders whose `category` is missing or blank.\n- Ignore orders whose `amount` is missing, non-numeric (or boolean), or `<= 0`.\n- Round each category's total `revenue` to 2 decimal places; return `{}` if no valid orders remain.\n\nReturn a `dict` mapping each surviving `category` (sorted alphabetically by key) to `{\"count\": int, \"revenue\": float}`.",
+    "sampleInput": [
+      {
+        "name": "orders",
+        "columns": [
+          "category",
+          "amount"
+        ],
+        "rows": [
+          [
+            "books",
+            12.5
+          ],
+          [
+            "games",
+            40.0
+          ],
+          [
+            "books",
+            7.5
+          ],
+          [
+            "books",
+            -5.0
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "rollup",
+      "columns": [
+        "category",
+        "count",
+        "revenue"
+      ],
+      "rows": [
+        [
+          "books",
+          2,
+          20.0
+        ],
+        [
+          "games",
+          1,
+          40.0
+        ]
+      ]
+    },
+    "hint": "Use `collections.defaultdict` (or `dict.setdefault`) to accumulate `[count, revenue]` per valid category, then build the sorted output dictionary.",
+    "hints": [
+      "Validate `cat = (order.get('category') or '').strip()` and `amt = order.get('amount')` (`isinstance(amt, (int, float))` and `amt > 0`) before accumulating.",
+      "Track `[count, total]` in `stats[cat]`, then sort keys with `sorted(stats)` and round revenue to 2 decimal places."
+    ],
+    "starterCode": "def rollup_by_category(orders: list[dict]) -> dict:\n    pass\n",
+    "solutionCode": "def rollup_by_category(orders: list[dict]) -> dict:\n    acc = {}\n    for row in orders:\n        cat = (row.get(\"category\") or \"\").strip()\n        amt = row.get(\"amount\")\n        if not cat or not isinstance(amt, (int, float)) or isinstance(amt, bool) or amt <= 0:\n            continue\n        if cat not in acc:\n            acc[cat] = [0, 0.0]\n        acc[cat][0] += 1\n        acc[cat][1] += float(amt)\n    return {\n        cat: {\"count\": acc[cat][0], \"revenue\": round(acc[cat][1], 2)}\n        for cat in sorted(acc)\n    }\n",
+    "solutionExplanation": "Single-pass dictionary accumulation runs in O(N + K log K) time where K is the number of distinct categories. Explicitly excluding `bool` (since `isinstance(True, int)` is `True` in Python) and non-positive amounts prevents silent corruption of revenue metrics.",
+    "entryFn": "rollup_by_category",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "valid and negative orders",
+        "isHidden": false,
+        "argsJson": "[[{\"category\": \"books\", \"amount\": 12.5}, {\"category\": \"games\", \"amount\": 40.0}, {\"category\": \"books\", \"amount\": 7.5}, {\"category\": \"books\", \"amount\": -5.0}]]",
+        "expected": {
+          "books": {
+            "count": 2,
+            "revenue": 20.0
+          },
+          "games": {
+            "count": 1,
+            "revenue": 40.0
+          }
+        }
+      },
+      {
+        "id": "t2",
+        "name": "empty category and zero amount filtered",
+        "isHidden": true,
+        "argsJson": "[[{\"category\": \"\", \"amount\": 10}, {\"category\": \"music\", \"amount\": 0}, {\"category\": \"music\", \"amount\": 9.996}]]",
+        "expected": {
+          "music": {
+            "count": 1,
+            "revenue": 10.0
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "py-fn-date-bucketing",
+    "title": "ISO Timestamp Parsing & Hourly Bucketing",
+    "difficulty": "Easy",
+    "pattern": "Strings & ETL Parsing",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Given a list of ISO-8601 timestamp strings `timestamps`, convert every timestamp to UTC and count how many events fall into each hourly bucket.\n\n- Support `\"Z\"` suffixes, explicit UTC offsets (such as `\"+02:00\"`, converting them to UTC before bucketing), and naive timestamps (treated as UTC).\n- Format every hour bucket key as `\"YYYY-MM-DDTHH:00:00Z\"`.\n- Return `{}` if `timestamps` is empty.\n\nReturn a `dict[str, int]` mapping each hour bucket key to its event count, sorted ascending by bucket key.",
+    "sampleInput": [
+      {
+        "name": "timestamps",
+        "columns": [
+          "raw_ts"
+        ],
+        "rows": [
+          [
+            "2026-03-01T14:27:10Z"
+          ],
+          [
+            "2026-03-01T14:59:59+00:00"
+          ],
+          [
+            "2026-03-01T15:02:00Z"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "hourly_counts",
+      "columns": [
+        "hour_bucket",
+        "count"
+      ],
+      "rows": [
+        [
+          "2026-03-01T14:00:00Z",
+          2
+        ],
+        [
+          "2026-03-01T15:00:00Z",
+          1
+        ]
+      ]
+    },
+    "hint": "In Python 3.9, `datetime.fromisoformat()` does not accept a trailing `'Z'`; replace `'Z'` with `'+00:00'` first, convert to UTC, and format with `strftime('%Y-%m-%dT%H:00:00Z')`.",
+    "hints": [
+      "Normalize `'Z'` suffix via `ts.replace('Z', '+00:00')` before calling `datetime.fromisoformat(...)` so it works cleanly across Python 3.9+.",
+      "Convert timezone-aware timestamps to `timezone.utc` with `.astimezone(timezone.utc)` before truncating to `%Y-%m-%dT%H:00:00Z`."
+    ],
+    "starterCode": "def bucket_events_by_hour(timestamps: list[str]) -> dict:\n    pass\n",
+    "solutionCode": "from collections import Counter\nfrom datetime import datetime, timezone\n\ndef bucket_events_by_hour(timestamps: list[str]) -> dict:\n    counts = Counter()\n    for raw in timestamps:\n        norm = raw.strip()\n        if norm.endswith(\"Z\"):\n            norm = norm[:-1] + \"+00:00\"\n        dt = datetime.fromisoformat(norm)\n        if dt.tzinfo is None:\n            dt = dt.replace(tzinfo=timezone.utc)\n        else:\n            dt = dt.astimezone(timezone.utc)\n        bucket = dt.strftime(\"%Y-%m-%dT%H:00:00Z\")\n        counts[bucket] += 1\n    return {k: counts[k] for k in sorted(counts)}\n",
+    "solutionExplanation": "Normalizing trailing `'Z'` to `'+00:00'` ensures compatibility with Python 3.9's `fromisoformat`. Converting non-UTC offsets via `.astimezone(timezone.utc)` guarantees events from `+02:00` or `-05:00` land in the exact UTC hour partition.",
+    "entryFn": "bucket_events_by_hour",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "UTC Z and +00:00 timestamps",
+        "isHidden": false,
+        "argsJson": "[[\"2026-03-01T14:27:10Z\", \"2026-03-01T14:59:59+00:00\", \"2026-03-01T15:02:00Z\"]]",
+        "expected": {
+          "2026-03-01T14:00:00Z": 2,
+          "2026-03-01T15:00:00Z": 1
+        }
+      },
+      {
+        "id": "t2",
+        "name": "offset conversion shifts hour and date",
+        "isHidden": true,
+        "argsJson": "[[\"2026-03-02T01:15:00+02:00\", \"2026-03-01T23:45:00Z\"]]",
+        "expected": {
+          "2026-03-01T23:00:00Z": 2
+        }
+      },
+      {
+        "id": "t3",
+        "name": "empty input",
+        "isHidden": true,
+        "argsJson": "[[]]",
+        "expected": {}
+      }
+    ]
+  },
+  {
+    "id": "py-fn-regex-log-extract",
+    "title": "Structured Log Line Extractor",
+    "difficulty": "Easy",
+    "pattern": "Strings & ETL Parsing",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Given raw application log lines formatted like `\"[2026-03-01 12:00:01] ERROR job=ingest_orders latency_ms=420\"`, extract structured fields from every valid log line.\n\n- Match lines containing a bracketed timestamp `[ts]`, an uppercase log level (letters `A-Z`), a non-whitespace `job=<name>`, and a non-negative integer `latency_ms=<digits>`.\n- Strip surrounding whitespace before checking each line and skip noisy, blank, or malformed lines (such as `latency_ms=NaN`).\n- Parse `latency_ms` as an `int` and preserve the original order of matching lines.\n\nReturn a `list[dict]` where each entry has keys `{\"ts\": str, \"level\": str, \"job\": str, \"latency_ms\": int}`.",
+    "sampleInput": [
+      {
+        "name": "log_lines",
+        "columns": [
+          "raw_line"
+        ],
+        "rows": [
+          [
+            "[2026-03-01 12:00:01] ERROR job=ingest_orders latency_ms=420"
+          ],
+          [
+            "heartbeat ok"
+          ],
+          [
+            "[2026-03-01 12:00:05] INFO job=dim_users latency_ms=35"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "parsed_logs",
+      "columns": [
+        "ts",
+        "level",
+        "job",
+        "latency_ms"
+      ],
+      "rows": [
+        [
+          "2026-03-01 12:00:01",
+          "ERROR",
+          "ingest_orders",
+          420
+        ],
+        [
+          "2026-03-01 12:00:05",
+          "INFO",
+          "dim_users",
+          35
+        ]
+      ]
+    },
+    "hint": "Compile one regex with named capture groups `(?P<ts>...)`, `(?P<level>...)`, `(?P<job>...)`, `(?P<latency_ms>\\d+)` and convert `latency_ms` to `int`.",
+    "hints": [
+      "Use `re.compile(r\"^\\[(?P<ts>[^\\]]+)\\]\\s+(?P<level>[A-Z]+)\\s+job=(?P<job>\\S+)\\s+latency_ms=(?P<latency_ms>\\d+)\")`.",
+      "Call `pattern.search(line.strip())` on each line and skip when `match is None`."
+    ],
+    "starterCode": "def parse_structured_logs(lines: list[str]) -> list[dict]:\n    pass\n",
+    "solutionCode": "import re\n\nLOG_PATTERN = re.compile(\n    r\"^\\[(?P<ts>[^\\]]+)\\]\\s+(?P<level>[A-Z]+)\\s+job=(?P<job>\\S+)\\s+latency_ms=(?P<latency_ms>\\d+)$\"\n)\n\ndef parse_structured_logs(lines: list[str]) -> list[dict]:\n    out = []\n    for line in lines:\n        m = LOG_PATTERN.search(line.strip())\n        if not m:\n            continue\n        out.append({\n            \"ts\": m.group(\"ts\"),\n            \"level\": m.group(\"level\"),\n            \"job\": m.group(\"job\"),\n            \"latency_ms\": int(m.group(\"latency_ms\")),\n        })\n    return out\n",
+    "solutionExplanation": "Compiling the regex once outside the loop avoids repeated pattern compilation overhead. Named capture groups make extraction self-documenting, and explicit `int()` conversion ensures downstream latency aggregations receive integers rather than strings.",
+    "entryFn": "parse_structured_logs",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "mixed valid and noisy lines",
+        "isHidden": false,
+        "argsJson": "[[\"[2026-03-01 12:00:01] ERROR job=ingest_orders latency_ms=420\", \"heartbeat ok\", \"[2026-03-01 12:00:05] INFO job=dim_users latency_ms=35\"]]",
+        "expected": [
+          {
+            "ts": "2026-03-01 12:00:01",
+            "level": "ERROR",
+            "job": "ingest_orders",
+            "latency_ms": 420
+          },
+          {
+            "ts": "2026-03-01 12:00:05",
+            "level": "INFO",
+            "job": "dim_users",
+            "latency_ms": 35
+          }
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "non-numeric latency rejected",
+        "isHidden": true,
+        "argsJson": "[[\"[2026-03-01 12:00:09] WARN job=sync latency_ms=NaN\", \"\"]]",
+        "expected": []
+      }
+    ]
+  },
+  {
+    "id": "py-fn-clean-csv-records",
+    "title": "Clean & Normalize Raw User Records",
+    "difficulty": "Easy",
+    "pattern": "Strings & ETL Parsing",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Given a list of raw user dictionaries `records`, clean and standardize text fields, apply defaults for missing values, and filter out invalid records.\n\n- Strip whitespace from `user_id`; drop any record where `user_id` is missing, `None`, or blank after stripping.\n- Strip and lowercase `email`, defaulting missing, `None`, or whitespace-only values to `\"unknown\"`.\n- Strip and uppercase `country`, defaulting missing, `None`, or whitespace-only values to `\"US\"`.\n\nReturn a `list[dict]` of cleaned records (`{\"user_id\": str, \"email\": str, \"country\": str}`) sorted ascending by `user_id`.",
+    "sampleInput": [
+      {
+        "name": "raw_users",
+        "columns": [
+          "user_id",
+          "email",
+          "country"
+        ],
+        "rows": [
+          [
+            " u2 ",
+            "  AVA@Example.COM ",
+            " ca "
+          ],
+          [
+            "",
+            "no_id@x.com",
+            "us"
+          ],
+          [
+            "u1",
+            null,
+            ""
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "cleaned",
+      "columns": [
+        "user_id",
+        "email",
+        "country"
+      ],
+      "rows": [
+        [
+          "u1",
+          "unknown",
+          "US"
+        ],
+        [
+          "u2",
+          "ava@example.com",
+          "CA"
+        ]
+      ]
+    },
+    "hint": "Guard against `None` before calling `.strip()` using `(row.get('field') or '').strip()`.",
+    "hints": [
+      "Using `(row.get('email') or '').strip().lower() or 'unknown'` handles `None`, empty strings, and whitespace-only strings in one expression.",
+      "Sort the final list using `key=lambda r: r['user_id']`."
+    ],
+    "starterCode": "def clean_user_records(records: list[dict]) -> list[dict]:\n    pass\n",
+    "solutionCode": "def clean_user_records(records: list[dict]) -> list[dict]:\n    cleaned = []\n    for row in records:\n        uid = str(row.get(\"user_id\") or \"\").strip()\n        if not uid:\n            continue\n        email = str(row.get(\"email\") or \"\").strip().lower() or \"unknown\"\n        country = str(row.get(\"country\") or \"\").strip().upper() or \"US\"\n        cleaned.append({\n            \"user_id\": uid,\n            \"email\": email,\n            \"country\": country,\n        })\n    cleaned.sort(key=lambda r: r[\"user_id\"])\n    return cleaned\n",
+    "solutionExplanation": "Coercing `None` to `''` before `.strip()` avoids `AttributeError` on null fields. Applying `.lower()` on emails and `.upper()` on ISO country codes prevents duplicate grouping keys downstream, and sorting by `user_id` gives deterministic output.",
+    "entryFn": "clean_user_records",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "whitespace, nulls, and missing id",
+        "isHidden": false,
+        "argsJson": "[[{\"user_id\": \" u2 \", \"email\": \"  AVA@Example.COM \", \"country\": \" ca \"}, {\"user_id\": \"\", \"email\": \"no_id@x.com\", \"country\": \"us\"}, {\"user_id\": \"u1\", \"email\": null, \"country\": \"\"}]]",
+        "expected": [
+          {
+            "user_id": "u1",
+            "email": "unknown",
+            "country": "US"
+          },
+          {
+            "user_id": "u2",
+            "email": "ava@example.com",
+            "country": "CA"
+          }
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "whitespace-only email and country",
+        "isHidden": true,
+        "argsJson": "[[{\"user_id\": \"u9\", \"email\": \"   \", \"country\": \"   \"}, {\"user_id\": null, \"email\": \"a@b.com\", \"country\": \"uk\"}]]",
+        "expected": [
+          {
+            "user_id": "u9",
+            "email": "unknown",
+            "country": "US"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "py-fn-set-key-audit",
+    "title": "Source vs. Target Key Reconciliation",
+    "difficulty": "Easy",
+    "pattern": "Hash Maps & Sets",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Given `source_keys` and `target_keys` (lists of string primary keys that may contain duplicates), reconcile unique keys across both lists.\n\n- Deduplicate keys within each input before comparing so duplicate entries do not inflate counts or appear twice in results.\n- Report keys present in `source_keys` but absent from `target_keys` (`missing_in_target`), keys present in `target_keys` but absent from `source_keys` (`extra_in_target`), and the count of unique keys present in both (`matched_count`).\n- Target `O(N + M)` time complexity.\n\nReturn `{\"missing_in_target\": list[str], \"extra_in_target\": list[str], \"matched_count\": int}` with both key lists sorted ascending.",
+    "sampleInput": [
+      {
+        "name": "keys",
+        "columns": [
+          "source_keys",
+          "target_keys"
+        ],
+        "rows": [
+          [
+            "[k1, k2, k3, k2]",
+            "[k2, k3, k4]"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "audit",
+      "columns": [
+        "missing_in_target",
+        "extra_in_target",
+        "matched_count"
+      ],
+      "rows": [
+        [
+          "[\"k1\"]",
+          "[\"k4\"]",
+          2
+        ]
+      ]
+    },
+    "hint": "Convert both lists to `set`s, then compute `src - tgt` (missing), `tgt - src` (extra), and `len(src & tgt)` (matched).",
+    "hints": [
+      "Building `src = set(source_keys)` and `tgt = set(target_keys)` automatically deduplicates each side and enables O(1) hashed lookups.",
+      "Wrap `src - tgt` and `tgt - src` in `sorted(...)` because `set` iteration order is not guaranteed."
+    ],
+    "starterCode": "def audit_key_sets(source_keys: list[str], target_keys: list[str]) -> dict:\n    pass\n",
+    "solutionCode": "def audit_key_sets(source_keys: list[str], target_keys: list[str]) -> dict:\n    src = set(source_keys)\n    tgt = set(target_keys)\n    return {\n        \"missing_in_target\": sorted(src - tgt),\n        \"extra_in_target\": sorted(tgt - src),\n        \"matched_count\": len(src & tgt),\n    }\n",
+    "solutionExplanation": "Set difference (`src - tgt`, `tgt - src`) and intersection (`src & tgt`) execute in linear O(N + M) expected time rather than O(N * M) nested list scans. Sorting the output lists guarantees deterministic JSON results.",
+    "entryFn": "audit_key_sets",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "missing, extra, and duplicate source keys",
+        "isHidden": false,
+        "argsJson": "[[\"k1\", \"k2\", \"k3\", \"k2\"], [\"k2\", \"k3\", \"k4\"]]",
+        "expected": {
+          "missing_in_target": [
+            "k1"
+          ],
+          "extra_in_target": [
+            "k4"
+          ],
+          "matched_count": 2
+        }
+      },
+      {
+        "id": "t2",
+        "name": "perfect parity",
+        "isHidden": true,
+        "argsJson": "[[\"a\", \"b\"], [\"b\", \"a\"]]",
+        "expected": {
+          "missing_in_target": [],
+          "extra_in_target": [],
+          "matched_count": 2
+        }
+      }
+    ]
+  },
+  {
+    "id": "py-dsa-stream-window-join",
+    "title": "Time-Bounded Two-Stream Window Join",
+    "difficulty": "Hard",
+    "pattern": "Sliding Window & Two Pointers",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Given two timestamp-sorted event streams `orders` (`[ts, order_id, user_id]`) and `payments` (`[ts, payment_id, user_id]`) and a symmetric time tolerance `max_lag >= 0`, emit all matching order–payment pairs.\n\n- An order and a payment match if and only if they share the same `user_id` and satisfy `abs(order_ts - payment_ts) <= max_lag` (inclusive boundary, regardless of which arrived earlier).\n- Exploit the sorted timestamps and bounded lag window to avoid scanning all `O(N * M)` pairs.\n- Return `[]` if `max_lag < 0` or no pairs match.\n\nReturn a `list[list]` of `[order_id, payment_id, user_id]` matches sorted ascending by `(order_id, payment_id)`.",
+    "sampleInput": [
+      {
+        "name": "orders & payments (max_lag=5)",
+        "columns": [
+          "stream",
+          "ts",
+          "id",
+          "user_id"
+        ],
+        "rows": [
+          [
+            "order",
+            10,
+            "o1",
+            "u1"
+          ],
+          [
+            "order",
+            25,
+            "o2",
+            "u1"
+          ],
+          [
+            "payment",
+            13,
+            "p1",
+            "u1"
+          ],
+          [
+            "payment",
+            35,
+            "p2",
+            "u1"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "matches",
+      "columns": [
+        "order_id",
+        "payment_id",
+        "user_id"
+      ],
+      "rows": [
+        [
+          "o1",
+          "p1",
+          "u1"
+        ]
+      ]
+    },
+    "hint": "Advance through streams in timestamp order (or maintain a sliding `deque` of payments per `user_id` bounded by `payment_ts >= order_ts - max_lag`), checking only active window candidates.",
+    "hints": [
+      "Process merged `(ts, side, id, user_id)` events in timestamp order while keeping two per-user `deque` state buffers: `order_buf[uid]` and `pay_buf[uid]`.",
+      "When an order arrives at `ts`, evict payments with `p_ts < ts - max_lag`, join against all remaining payments in `pay_buf[uid]`, then append `(ts, oid)` to `order_buf[uid]` (and symmetrically for payments)."
+    ],
+    "starterCode": "def stream_window_join(orders: list[list], payments: list[list], max_lag: int) -> list[list]:\n    pass\n",
+    "solutionCode": "from collections import defaultdict, deque\n\ndef stream_window_join(orders: list[list], payments: list[list], max_lag: int) -> list[list]:\n    if max_lag < 0:\n        return []\n    timeline = []\n    for ts, oid, uid in orders:\n        timeline.append((ts, 0, oid, uid))\n    for ts, pid, uid in payments:\n        timeline.append((ts, 1, pid, uid))\n    timeline.sort(key=lambda x: (x[0], x[1], x[2]))\n\n    order_buf = defaultdict(deque)\n    pay_buf = defaultdict(deque)\n    matches = []\n\n    for ts, side, eid, uid in timeline:\n        cutoff = ts - max_lag\n        if side == 0:\n            pbuf = pay_buf[uid]\n            while pbuf and pbuf[0][0] < cutoff:\n                pbuf.popleft()\n            for _, pid in pbuf:\n                matches.append([eid, pid, uid])\n            order_buf[uid].append((ts, eid))\n        else:\n            obuf = order_buf[uid]\n            while obuf and obuf[0][0] < cutoff:\n                obuf.popleft()\n            for _, oid in obuf:\n                matches.append([oid, eid, uid])\n            pay_buf[uid].append((ts, eid))\n\n    matches.sort(key=lambda m: (m[0], m[1]))\n    return matches\n",
+    "solutionExplanation": "This simulates Flink/Spark interval stream joins: merging events chronologically lets each side maintain a per-key sliding `deque` that evicts expired state older than `ts - max_lag`. Every item enters and leaves its buffer once, bounding state to active windows instead of full history.",
+    "entryFn": "stream_window_join",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "one match and one outside lag",
+        "isHidden": false,
+        "argsJson": "[[[10, \"o1\", \"u1\"], [25, \"o2\", \"u1\"]], [[13, \"p1\", \"u1\"], [35, \"p2\", \"u1\"]], 5]",
+        "expected": [
+          [
+            "o1",
+            "p1",
+            "u1"
+          ]
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "exact boundary and symmetric arrival order",
+        "isHidden": true,
+        "argsJson": "[[[20, \"o2\", \"u1\"], [20, \"o1\", \"u1\"]], [[15, \"p1\", \"u1\"], [25, \"p2\", \"u1\"]], 5]",
+        "expected": [
+          [
+            "o1",
+            "p1",
+            "u1"
+          ],
+          [
+            "o1",
+            "p2",
+            "u1"
+          ],
+          [
+            "o2",
+            "p1",
+            "u1"
+          ],
+          [
+            "o2",
+            "p2",
+            "u1"
+          ]
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "different users never join",
+        "isHidden": true,
+        "argsJson": "[[[10, \"o1\", \"u1\"]], [[10, \"p1\", \"u2\"]], 10]",
+        "expected": []
+      }
+    ]
+  },
+  {
+    "id": "py-dsa-watermark-reconciler",
+    "title": "Multi-Partition Watermark & Checkpoint Reconciler",
+    "difficulty": "Hard",
+    "pattern": "Streaming & Watermarks",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Simulate a multi-partition streaming consumer reading `records` (`[partition, offset, event_ts]`) across `num_partitions` partitions (`0 .. num_partitions - 1`) with `allowed_lateness >= 0`, tracking checkpoint offsets and the global watermark.\n\n- Track per-partition `committed_offset` (initially `-1`) and `max_ts` (initially `None`); accept a record only if `0 <= partition < num_partitions` and `offset > committed_offset` (ignore duplicate or out-of-order offsets with `offset_accepted: False`).\n- When accepted, advance `committed_offset` to `offset` and update that partition's `max_ts` monotonically (`max_ts` never decreases on an out-of-order `event_ts`).\n- Compute `global_watermark` as `min(partition_max_ts) - allowed_lateness` only once **every** partition (`0 .. num_partitions - 1`) has accepted at least one event; otherwise `global_watermark` is `None`.\n\nReturn a `list[dict]` containing one `{\"offset_accepted\": bool, \"global_watermark\": int | None}` status object per input record in arrival order.",
+    "sampleInput": [
+      {
+        "name": "records (partitions=2, lateness=5)",
+        "columns": [
+          "partition",
+          "offset",
+          "event_ts"
+        ],
+        "rows": [
+          [
+            0,
+            1,
+            100
+          ],
+          [
+            1,
+            1,
+            90
+          ],
+          [
+            0,
+            1,
+            100
+          ],
+          [
+            1,
+            2,
+            110
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "states",
+      "columns": [
+        "offset_accepted",
+        "global_watermark"
+      ],
+      "rows": [
+        [
+          true,
+          null
+        ],
+        [
+          true,
+          85
+        ],
+        [
+          false,
+          85
+        ],
+        [
+          true,
+          95
+        ]
+      ]
+    },
+    "hint": "Maintain `committed = [-1] * num_partitions` and `max_ts = [None] * num_partitions`. Only compute global watermark when `all(t is not None for t in max_ts)`.",
+    "hints": [
+      "Check `0 <= part < num_partitions` and `offset > committed[part]` before accepting a record.",
+      "When accepted, update `committed[part] = offset` and `max_ts[part] = event_ts if max_ts[part] is None else max(max_ts[part], event_ts)`."
+    ],
+    "starterCode": "def reconcile_watermarks(num_partitions: int, allowed_lateness: int, records: list[list]) -> list[dict]:\n    pass\n",
+    "solutionCode": "def reconcile_watermarks(num_partitions: int, allowed_lateness: int, records: list[list]) -> list[dict]:\n    committed = [-1] * num_partitions\n    max_ts = [None] * num_partitions\n    out = []\n    for part, offset, ets in records:\n        accepted = False\n        if 0 <= part < num_partitions and offset > committed[part]:\n            accepted = True\n            committed[part] = offset\n            if max_ts[part] is None or ets > max_ts[part]:\n                max_ts[part] = ets\n        if num_partitions > 0 and all(t is not None for t in max_ts):\n            wm = min(max_ts) - allowed_lateness\n        else:\n            wm = None\n        out.append({\"offset_accepted\": accepted, \"global_watermark\": wm})\n    return out\n",
+    "solutionExplanation": "In partitioned stream engines (Kafka/Flink), global event-time progress cannot advance past the slowest partition. Tracking `min(max_ts)` only after all partitions report at least one event prevents premature window closure when one shard lags or starts late.",
+    "entryFn": "reconcile_watermarks",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "two partitions with duplicate offset",
+        "isHidden": false,
+        "argsJson": "[2, 5, [[0, 1, 100], [1, 1, 90], [0, 1, 100], [1, 2, 110]]]",
+        "expected": [
+          {
+            "offset_accepted": true,
+            "global_watermark": null
+          },
+          {
+            "offset_accepted": true,
+            "global_watermark": 85
+          },
+          {
+            "offset_accepted": false,
+            "global_watermark": 85
+          },
+          {
+            "offset_accepted": true,
+            "global_watermark": 95
+          }
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "out of order event_ts does not regress max_ts",
+        "isHidden": true,
+        "argsJson": "[2, 10, [[0, 0, 50], [1, 0, 60], [0, 1, 30]]]",
+        "expected": [
+          {
+            "offset_accepted": true,
+            "global_watermark": null
+          },
+          {
+            "offset_accepted": true,
+            "global_watermark": 40
+          },
+          {
+            "offset_accepted": true,
+            "global_watermark": 40
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "py-dsa-cdc-log-compaction",
+    "title": "Ordered CDC Event Log Compaction with Tombstones",
+    "difficulty": "Hard",
+    "pattern": "CDC & Reconciliation",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Given an unordered list of CDC log events `[{\"key\": str, \"op\": \"UPSERT\" | \"DELETE\", \"lsn\": int, \"value\": ...}, ...]`, compact the log into the final materialized key-value state.\n\n- Apply operations per `key` in ascending log sequence number `lsn` order, breaking exact `lsn` ties by preferring the event appearing later in the input list.\n- An `\"UPSERT\"` sets `key` to `value`, while a `\"DELETE\"` removes `key` (tombstone; a later higher-`lsn` `\"UPSERT\"` may resurrect the key).\n- Return `{}` if `events` is empty or all keys are ultimately deleted.\n\nReturn a `dict` of surviving `{key: value}` pairs sorted ascending by `key`.",
+    "sampleInput": [
+      {
+        "name": "cdc_events",
+        "columns": [
+          "key",
+          "op",
+          "lsn",
+          "value"
+        ],
+        "rows": [
+          [
+            "u1",
+            "UPSERT",
+            10,
+            "v1"
+          ],
+          [
+            "u2",
+            "UPSERT",
+            11,
+            "a"
+          ],
+          [
+            "u1",
+            "DELETE",
+            12,
+            null
+          ],
+          [
+            "u2",
+            "UPSERT",
+            9,
+            "stale"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "materialized",
+      "columns": [
+        "key",
+        "value"
+      ],
+      "rows": [
+        [
+          "u2",
+          "a"
+        ]
+      ]
+    },
+    "hint": "Track for each key the event with the highest `(lsn, input_idx)` tuple rather than sorting all events globally if you want O(N + K log K) space/time.",
+    "hints": [
+      "Because `UPSERT` and `DELETE` are total overwrites of the key's state, only the winning event with maximum `(lsn, input_idx)` per key determines the final state.",
+      "Filter out keys whose winning event has `op == 'DELETE'`, and emit `{k: ev['value']}` sorted by `k`."
+    ],
+    "starterCode": "def compact_cdc_log(events: list[dict]) -> dict:\n    pass\n",
+    "solutionCode": "def compact_cdc_log(events: list[dict]) -> dict:\n    latest = {}\n    for idx, ev in enumerate(events):\n        key = ev[\"key\"]\n        ver = (ev[\"lsn\"], idx)\n        if key not in latest or ver > latest[key][0]:\n            latest[key] = (ver, ev)\n    out = {}\n    for key in sorted(latest):\n        _, ev = latest[key]\n        if ev[\"op\"] == \"UPSERT\":\n            out[key] = ev[\"value\"]\n    return out\n",
+    "solutionExplanation": "Because each CDC key event overwrites the full record state, we only need to retain the single highest `(lsn, idx)` event per key in O(N) time. Any key whose latest event is a `DELETE` tombstone is omitted from the final materialized state.",
+    "entryFn": "compact_cdc_log",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "upsert, delete, and out-of-order stale lsn",
+        "isHidden": false,
+        "argsJson": "[[{\"key\": \"u1\", \"op\": \"UPSERT\", \"lsn\": 10, \"value\": \"v1\"}, {\"key\": \"u2\", \"op\": \"UPSERT\", \"lsn\": 11, \"value\": \"a\"}, {\"key\": \"u1\", \"op\": \"DELETE\", \"lsn\": 12, \"value\": null}, {\"key\": \"u2\", \"op\": \"UPSERT\", \"lsn\": 9, \"value\": \"stale\"}]]",
+        "expected": {
+          "u2": "a"
+        }
+      },
+      {
+        "id": "t2",
+        "name": "resurrection after delete",
+        "isHidden": true,
+        "argsJson": "[[{\"key\": \"k1\", \"op\": \"DELETE\", \"lsn\": 5, \"value\": null}, {\"key\": \"k1\", \"op\": \"UPSERT\", \"lsn\": 8, \"value\": 42}]]",
+        "expected": {
+          "k1": 42
+        }
+      }
+    ]
+  },
+  {
+    "id": "py-dsa-schema-diff-validator",
+    "title": "Nested Schema Diff & Breaking-Change Validator",
+    "difficulty": "Hard",
+    "pattern": "Graphs & Trees",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Compare two JSON schema dictionaries `old_schema` and `new_schema` (where each field maps a name to either a primitive type string or a nested sub-schema `dict`) and classify all changes.\n\n- Represent nested field locations using dot-joined paths (for example, `\"meta.country\"`).\n- Classify leaf fields missing from `new_schema` as `\"removed\"` (breaking), leaf fields introduced in `new_schema` as `\"added\"` (non-breaking), and fields whose type changed—including switching between a primitive type and a nested `dict`—as `\"type_changed\"` (breaking).\n- When an entire nested sub-schema is added or removed, emit each of its leaf paths individually; set `\"breaking\"` to `True` whenever `\"removed\"` or `\"type_changed\"` is non-empty.\n\nReturn `{\"breaking\": bool, \"removed\": list[str], \"type_changed\": list[str], \"added\": list[str]}` with every path list sorted ascending.",
+    "sampleInput": [
+      {
+        "name": "old vs new schema",
+        "columns": [
+          "side",
+          "schema"
+        ],
+        "rows": [
+          [
+            "old",
+            "{\"id\": \"int\", \"meta\": {\"cc\": \"str\", \"zip\": \"str\"}}"
+          ],
+          [
+            "new",
+            "{\"id\": \"str\", \"meta\": {\"cc\": \"str\", \"region\": \"str\"}}"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "diff",
+      "columns": [
+        "breaking",
+        "removed",
+        "type_changed",
+        "added"
+      ],
+      "rows": [
+        [
+          true,
+          "[\"meta.zip\"]",
+          "[\"id\"]",
+          "[\"meta.region\"]"
+        ]
+      ]
+    },
+    "hint": "Flatten each schema recursively into `{dot_path: leaf_type}` (or recurse on keys in `old_keys | new_keys`, handling cases where one side is a `dict` and the other is a primitive string).",
+    "hints": [
+      "When both `old_val` and `new_val` are `dict`s, recurse on their children with `prefix = f'{path}.{k}'`.",
+      "If one side is a `dict` and the other is a string, treat that path as `'type_changed'`. If a whole sub-dict is added or removed, record its leaf paths (or flatten each schema first into `{path: type_str}`!)."
+    ],
+    "starterCode": "def diff_schemas(old_schema: dict, new_schema: dict) -> dict:\n    pass\n",
+    "solutionCode": "def diff_schemas(old_schema: dict, new_schema: dict) -> dict:\n    removed = []\n    type_changed = []\n    added = []\n\n    def collect_leaves(node, prefix):\n        if isinstance(node, dict) and node:\n            out = []\n            for k, v in node.items():\n                p = f\"{prefix}.{k}\" if prefix else k\n                out.extend(collect_leaves(v, p))\n            return out\n        return [prefix]\n\n    def walk(old_node, new_node, prefix):\n        for k in set(old_node) | set(new_node):\n            path = f\"{prefix}.{k}\" if prefix else k\n            in_old = k in old_node\n            in_new = k in new_node\n            if in_old and not in_new:\n                removed.extend(collect_leaves(old_node[k], path))\n            elif in_new and not in_old:\n                added.extend(collect_leaves(new_node[k], path))\n            else:\n                ov, nv = old_node[k], new_node[k]\n                if isinstance(ov, dict) and isinstance(nv, dict):\n                    walk(ov, nv, path)\n                elif ov != nv:\n                    type_changed.append(path)\n\n    walk(old_schema, new_schema, \"\")\n    removed.sort()\n    type_changed.sort()\n    added.sort()\n    return {\n        \"breaking\": bool(removed or type_changed),\n        \"removed\": removed,\n        \"type_changed\": type_changed,\n        \"added\": added,\n    }\n",
+    "solutionExplanation": "Walking the union of keys recursively detects structural mismatches (`dict` vs scalar) as `type_changed`, recurses when both sides are nested objects, and collects leaf dot-paths when entire branches are added or removed. Any removed or type-changed path marks the schema evolution as `breaking`.",
+    "entryFn": "diff_schemas",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "removed, type_changed, and added nested keys",
+        "isHidden": false,
+        "argsJson": "[{\"id\": \"int\", \"meta\": {\"cc\": \"str\", \"zip\": \"str\"}}, {\"id\": \"str\", \"meta\": {\"cc\": \"str\", \"region\": \"str\"}}]",
+        "expected": {
+          "breaking": true,
+          "removed": [
+            "meta.zip"
+          ],
+          "type_changed": [
+            "id"
+          ],
+          "added": [
+            "meta.region"
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "backward compatible addition only",
+        "isHidden": true,
+        "argsJson": "[{\"id\": \"int\"}, {\"id\": \"int\", \"tags\": {\"primary\": \"str\"}}]",
+        "expected": {
+          "breaking": false,
+          "removed": [],
+          "type_changed": [],
+          "added": [
+            "tags.primary"
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "dict changed to primitive is breaking",
+        "isHidden": true,
+        "argsJson": "[{\"meta\": {\"a\": \"int\"}}, {\"meta\": \"str\"}]",
+        "expected": {
+          "breaking": true,
+          "removed": [],
+          "type_changed": [
+            "meta"
+          ],
+          "added": []
+        }
+      }
+    ]
+  }
+]

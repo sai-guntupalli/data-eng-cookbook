@@ -1,0 +1,1012 @@
+[
+  {
+    "id": "sql-ch-09",
+    "title": "Consecutive Active Day Streaks",
+    "difficulty": "Medium",
+    "pattern": "Gaps & Sessions",
+    "style": "leetcode",
+    "runtime": "sql",
+    "prompt": "Identify every contiguous streak of consecutive active calendar days for each user in `user_logins`.\n\n- A user may have multiple logins on the same `login_date`; count each distinct `(user_id, login_date)` once.\n- Group consecutive calendar days with no skipped days into a single streak (an isolated single day counts as `streak_days = 1`).\n- Format `streak_start` and `streak_end` as `'YYYY-MM-DD'` (`VARCHAR`).\n\nReturn `user_id`, `streak_start`, `streak_end`, and `streak_days`, ordered by `user_id ASC, streak_start ASC`.",
+    "sampleInput": [
+      {
+        "name": "user_logins",
+        "columns": [
+          "user_id",
+          "login_date"
+        ],
+        "rows": [
+          [
+            1,
+            "2025-01-01"
+          ],
+          [
+            1,
+            "2025-01-01"
+          ],
+          [
+            1,
+            "2025-01-02"
+          ],
+          [
+            1,
+            "2025-01-03"
+          ],
+          [
+            1,
+            "2025-01-05"
+          ],
+          [
+            2,
+            "2025-01-02"
+          ],
+          [
+            2,
+            "2025-01-03"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "user_id",
+        "streak_start",
+        "streak_end",
+        "streak_days"
+      ],
+      "rows": [
+        [
+          1,
+          "2025-01-01",
+          "2025-01-03",
+          3
+        ],
+        [
+          1,
+          "2025-01-05",
+          "2025-01-05",
+          1
+        ],
+        [
+          2,
+          "2025-01-02",
+          "2025-01-03",
+          2
+        ]
+      ]
+    },
+    "hint": "Deduplicate (user_id, login_date) first, then subtract CAST(ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY login_date) AS INT) from login_date to form the island grouping key.",
+    "starterCode": "SELECT user_id, CAST(MIN(login_date) AS VARCHAR) AS streak_start, CAST(MAX(login_date) AS VARCHAR) AS streak_end, COUNT(*) AS streak_days\nFROM user_logins\nGROUP BY user_id;",
+    "solutionCode": "WITH dedup AS (\n  SELECT DISTINCT user_id, login_date\n  FROM user_logins\n),\nislands AS (\n  SELECT\n    user_id,\n    login_date,\n    login_date - CAST(ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY login_date) AS INT) AS grp\n  FROM dedup\n)\nSELECT\n  user_id,\n  CAST(MIN(login_date) AS VARCHAR) AS streak_start,\n  CAST(MAX(login_date) AS VARCHAR) AS streak_end,\n  COUNT(*) AS streak_days\nFROM islands\nGROUP BY user_id, grp\nORDER BY user_id ASC, streak_start ASC;",
+    "setupSql": "CREATE TABLE user_logins (user_id INT, login_date DATE);\nINSERT INTO user_logins VALUES (1, DATE '2025-01-01'), (1, DATE '2025-01-01'), (1, DATE '2025-01-02'), (1, DATE '2025-01-03'), (1, DATE '2025-01-05'), (2, DATE '2025-01-02'), (2, DATE '2025-01-03');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Sample with same-day duplicate logins",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "user_id",
+            "streak_start",
+            "streak_end",
+            "streak_days"
+          ],
+          "rows": [
+            [
+              1,
+              "2025-01-01",
+              "2025-01-03",
+              3
+            ],
+            [
+              1,
+              "2025-01-05",
+              "2025-01-05",
+              1
+            ],
+            [
+              2,
+              "2025-01-02",
+              "2025-01-03",
+              2
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Month boundary crossing Jan 30 -> Feb 2",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE user_logins (user_id INT, login_date DATE);\nINSERT INTO user_logins VALUES (9, DATE '2025-01-30'), (9, DATE '2025-01-31'), (9, DATE '2025-02-01'), (9, DATE '2025-02-01'), (9, DATE '2025-02-02'), (9, DATE '2025-02-05');",
+        "expected": {
+          "columns": [
+            "user_id",
+            "streak_start",
+            "streak_end",
+            "streak_days"
+          ],
+          "rows": [
+            [
+              9,
+              "2025-01-30",
+              "2025-02-02",
+              4
+            ],
+            [
+              9,
+              "2025-02-05",
+              "2025-02-05",
+              1
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "First deduplicate (user_id, login_date) so multiple logins on the same calendar day do not shift ROW_NUMBER().",
+      "Subtract CAST(ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY login_date) AS INT) from login_date; consecutive days yield the exact same anchor date."
+    ],
+    "solutionExplanation": "Because both consecutive login_date values and ROW_NUMBER() advance by 1 per day, their difference stays constant throughout each uninterrupted streak and jumps across gaps. Grouping by (user_id, grp) directly yields streak_start, streak_end, and streak_days."
+  },
+  {
+    "id": "sql-ch-10",
+    "title": "Merge Overlapping Subscription Intervals",
+    "difficulty": "Hard",
+    "pattern": "Gaps & Sessions",
+    "style": "leetcode",
+    "runtime": "sql",
+    "prompt": "Merge all overlapping, enclosed, or back-to-back subscription periods per user in `subscriptions` into maximal contiguous coverage windows.\n\n- Each row represents an inclusive `[start_date, end_date]` calendar-day interval.\n- Merge intervals for the same `user_id` whenever they overlap or are immediately adjacent (one ends on day `D` and the next starts on day `D + 1`), including shorter intervals fully enclosed inside an earlier wider interval.\n- Format `merged_start` and `merged_end` as `'YYYY-MM-DD'` (`VARCHAR`).\n\nReturn `user_id`, `merged_start`, and `merged_end`, ordered by `user_id ASC, merged_start ASC`.",
+    "sampleInput": [
+      {
+        "name": "subscriptions",
+        "columns": [
+          "user_id",
+          "start_date",
+          "end_date"
+        ],
+        "rows": [
+          [
+            1,
+            "2025-01-01",
+            "2025-01-10"
+          ],
+          [
+            1,
+            "2025-01-08",
+            "2025-01-15"
+          ],
+          [
+            1,
+            "2025-01-16",
+            "2025-01-20"
+          ],
+          [
+            1,
+            "2025-01-25",
+            "2025-01-30"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "user_id",
+        "merged_start",
+        "merged_end"
+      ],
+      "rows": [
+        [
+          1,
+          "2025-01-01",
+          "2025-01-20"
+        ],
+        [
+          1,
+          "2025-01-25",
+          "2025-01-30"
+        ]
+      ]
+    },
+    "hint": "Track running MAX(end_date) OVER (PARTITION BY user_id ORDER BY start_date, end_date ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING). Start a new group when start_date > prev_max_end + 1 (or prev_max_end IS NULL).",
+    "starterCode": "SELECT user_id, CAST(start_date AS VARCHAR) AS merged_start, CAST(end_date AS VARCHAR) AS merged_end\nFROM subscriptions;",
+    "solutionCode": "WITH bounds AS (\n  SELECT\n    user_id,\n    start_date,\n    end_date,\n    MAX(end_date) OVER (\n      PARTITION BY user_id\n      ORDER BY start_date ASC, end_date ASC\n      ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING\n    ) AS prev_max_end\n  FROM subscriptions\n),\nflagged AS (\n  SELECT\n    user_id,\n    start_date,\n    end_date,\n    CASE\n      WHEN prev_max_end IS NULL OR start_date > prev_max_end + INTERVAL 1 DAY THEN 1\n      ELSE 0\n    END AS is_new_grp\n  FROM bounds\n),\ngrouped AS (\n  SELECT\n    user_id,\n    start_date,\n    end_date,\n    SUM(is_new_grp) OVER (\n      PARTITION BY user_id\n      ORDER BY start_date ASC, end_date ASC\n      ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW\n    ) AS grp_id\n  FROM flagged\n)\nSELECT\n  user_id,\n  CAST(MIN(start_date) AS VARCHAR) AS merged_start,\n  CAST(MAX(end_date) AS VARCHAR) AS merged_end\nFROM grouped\nGROUP BY user_id, grp_id\nORDER BY user_id ASC, merged_start ASC;",
+    "setupSql": "CREATE TABLE subscriptions (user_id INT, start_date DATE, end_date DATE);\nINSERT INTO subscriptions VALUES (1, DATE '2025-01-01', DATE '2025-01-10'), (1, DATE '2025-01-08', DATE '2025-01-15'), (1, DATE '2025-01-16', DATE '2025-01-20'), (1, DATE '2025-01-25', DATE '2025-01-30');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Overlapping plus adjacent Jan 15 -> Jan 16",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "user_id",
+            "merged_start",
+            "merged_end"
+          ],
+          "rows": [
+            [
+              1,
+              "2025-01-01",
+              "2025-01-20"
+            ],
+            [
+              1,
+              "2025-01-25",
+              "2025-01-30"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Nested/enclosed intervals that break naive LAG(end_date)",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE subscriptions (user_id INT, start_date DATE, end_date DATE);\nINSERT INTO subscriptions VALUES (2, DATE '2025-01-01', DATE '2025-01-31'), (2, DATE '2025-01-05', DATE '2025-01-10'), (2, DATE '2025-01-15', DATE '2025-01-20'), (2, DATE '2025-02-03', DATE '2025-02-05');",
+        "expected": {
+          "columns": [
+            "user_id",
+            "merged_start",
+            "merged_end"
+          ],
+          "rows": [
+            [
+              2,
+              "2025-01-01",
+              "2025-01-31"
+            ],
+            [
+              2,
+              "2025-02-03",
+              "2025-02-05"
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "Naive LAG(end_date) fails when a short interval is nested inside a wider interval; track running MAX(end_date) OVER (... ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) instead.",
+      "Flag is_new_grp = 1 when prev_max_end IS NULL OR start_date > prev_max_end + INTERVAL 1 DAY, take cumulative SUM(is_new_grp) for grp_id, and aggregate MIN(start_date), MAX(end_date)."
+    ],
+    "solutionExplanation": "Tracking the running maximum end_date across all preceding rows ensures enclosed intervals never falsely split a merged window. Adding + INTERVAL 1 DAY merges adjacent periods (e.g., Jan 15 followed by Jan 16) into a single contiguous coverage interval."
+  },
+  {
+    "id": "sql-ch-11",
+    "title": "7-Day Calendar Rolling Revenue on Sparse Dates",
+    "difficulty": "Medium",
+    "pattern": "Window Functions",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Compute a true 7-calendar-day rolling revenue total for every row in `daily_sales`, even when some calendar dates have no sales rows.\n\n- For each row's `sale_date`, `rolling_7d_revenue` must sum `revenue` across all rows in the inclusive 7-day calendar window from 6 days prior through `sale_date`.\n- If multiple rows share the same `sale_date`, include all rows from that date in the 7-day total for each of those rows.\n- Format `sale_date` as `'YYYY-MM-DD'` (`VARCHAR`).\n\nReturn `sale_date`, `revenue`, and `rolling_7d_revenue`, ordered by `sale_date ASC`.",
+    "sampleInput": [
+      {
+        "name": "daily_sales",
+        "columns": [
+          "sale_date",
+          "revenue"
+        ],
+        "rows": [
+          [
+            "2025-01-01",
+            100
+          ],
+          [
+            "2025-01-03",
+            200
+          ],
+          [
+            "2025-01-07",
+            50
+          ],
+          [
+            "2025-01-10",
+            300
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "sale_date",
+        "revenue",
+        "rolling_7d_revenue"
+      ],
+      "rows": [
+        [
+          "2025-01-01",
+          100,
+          100
+        ],
+        [
+          "2025-01-03",
+          200,
+          300
+        ],
+        [
+          "2025-01-07",
+          50,
+          350
+        ],
+        [
+          "2025-01-10",
+          300,
+          350
+        ]
+      ]
+    },
+    "hint": "Use RANGE BETWEEN INTERVAL 6 DAYS PRECEDING AND CURRENT ROW instead of ROWS BETWEEN 6 PRECEDING.",
+    "starterCode": "SELECT CAST(sale_date AS VARCHAR) AS sale_date, revenue, revenue AS rolling_7d_revenue\nFROM daily_sales;",
+    "solutionCode": "SELECT\n  CAST(sale_date AS VARCHAR) AS sale_date,\n  revenue,\n  SUM(revenue) OVER (\n    ORDER BY sale_date ASC\n    RANGE BETWEEN INTERVAL 6 DAYS PRECEDING AND CURRENT ROW\n  ) AS rolling_7d_revenue\nFROM daily_sales\nORDER BY sale_date ASC;",
+    "setupSql": "CREATE TABLE daily_sales (sale_date DATE, revenue DOUBLE);\nINSERT INTO daily_sales VALUES (DATE '2025-01-01', 100.0), (DATE '2025-01-03', 200.0), (DATE '2025-01-07', 50.0), (DATE '2025-01-10', 300.0);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Sparse dates rolling 7-day window",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "sale_date",
+            "revenue",
+            "rolling_7d_revenue"
+          ],
+          "rows": [
+            [
+              "2025-01-01",
+              100,
+              100
+            ],
+            [
+              "2025-01-03",
+              200,
+              300
+            ],
+            [
+              "2025-01-07",
+              50,
+              350
+            ],
+            [
+              "2025-01-10",
+              300,
+              350
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Duplicate dates and 8-day gap drop-off",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE daily_sales (sale_date DATE, revenue DOUBLE);\nINSERT INTO daily_sales VALUES (DATE '2025-02-01', 100.0), (DATE '2025-02-01', 50.0), (DATE '2025-02-09', 80.0);",
+        "expected": {
+          "columns": [
+            "sale_date",
+            "revenue",
+            "rolling_7d_revenue"
+          ],
+          "rows": [
+            [
+              "2025-02-01",
+              100,
+              150
+            ],
+            [
+              "2025-02-01",
+              50,
+              150
+            ],
+            [
+              "2025-02-09",
+              80,
+              80
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "ROWS BETWEEN 6 PRECEDING counts 7 physical rows, which breaks when calendar days are missing.",
+      "Use RANGE BETWEEN INTERVAL 6 DAYS PRECEDING AND CURRENT ROW ordered by sale_date ASC."
+    ],
+    "solutionExplanation": "RANGE BETWEEN INTERVAL 6 DAYS PRECEDING AND CURRENT ROW evaluates actual date arithmetic [sale_date - 6 days, sale_date], automatically handling sparse missing days and duplicate dates on the same day."
+  },
+  {
+    "id": "sql-ch-12",
+    "title": "Month-over-Month (MoM) Revenue Growth %",
+    "difficulty": "Medium",
+    "pattern": "Analytics & Cohorts",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Aggregate monthly revenue from `transactions` and compute each month's month-over-month percentage growth (`mom_growth_pct`).\n\n- Sum `amount` by calendar month (`'YYYY-MM'` `VARCHAR` as `month`) to produce `monthly_revenue`.\n- Compare each month only against the immediately preceding calendar month (`100.0 * (current - prior) / prior`, rounded to 2 decimal places).\n- Return `NULL` for `mom_growth_pct` if the immediately preceding calendar month has no entry (do not compare across skipped months) or if the prior month's revenue was `0.0`.\n\nReturn `month`, `monthly_revenue`, and `mom_growth_pct`, ordered by `month ASC`.",
+    "sampleInput": [
+      {
+        "name": "transactions",
+        "columns": [
+          "tx_date",
+          "amount"
+        ],
+        "rows": [
+          [
+            "2025-01-05",
+            100
+          ],
+          [
+            "2025-01-20",
+            100
+          ],
+          [
+            "2025-02-10",
+            250
+          ],
+          [
+            "2025-04-01",
+            400
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "month",
+        "monthly_revenue",
+        "mom_growth_pct"
+      ],
+      "rows": [
+        [
+          "2025-01",
+          200,
+          null
+        ],
+        [
+          "2025-02",
+          250,
+          25
+        ],
+        [
+          "2025-04",
+          400,
+          null
+        ]
+      ]
+    },
+    "hint": "Truncate tx_date with DATE_TRUNC('month', tx_date) and join to the previous calendar month (or check DATE_TRUNC('month', month_dt) - INTERVAL 1 MONTH = LAG(month_dt)). Use NULLIF(prev_rev, 0.0).",
+    "starterCode": "SELECT strftime(tx_date, '%Y-%m') AS month, SUM(amount) AS monthly_revenue, NULL AS mom_growth_pct\nFROM transactions\nGROUP BY 1;",
+    "solutionCode": "WITH monthly AS (\n  SELECT\n    CAST(DATE_TRUNC('month', tx_date) AS DATE) AS month_dt,\n    SUM(amount) AS monthly_revenue\n  FROM transactions\n  GROUP BY 1\n),\nwith_prev AS (\n  SELECT\n    month_dt,\n    monthly_revenue,\n    LAG(month_dt) OVER (ORDER BY month_dt) AS prev_month_dt,\n    LAG(monthly_revenue) OVER (ORDER BY month_dt) AS prev_revenue\n  FROM monthly\n)\nSELECT\n  strftime(month_dt, '%Y-%m') AS month,\n  monthly_revenue,\n  CASE\n    WHEN prev_month_dt = month_dt - INTERVAL 1 MONTH AND NULLIF(prev_revenue, 0.0) IS NOT NULL\n    THEN ROUND(100.0 * (monthly_revenue - prev_revenue) / prev_revenue, 2)\n    ELSE NULL\n  END AS mom_growth_pct\nFROM with_prev\nORDER BY month ASC;",
+    "setupSql": "CREATE TABLE transactions (tx_date DATE, amount DOUBLE);\nINSERT INTO transactions VALUES (DATE '2025-01-05', 100.0), (DATE '2025-01-20', 100.0), (DATE '2025-02-10', 250.0), (DATE '2025-04-01', 400.0);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Consecutive month plus skipped March gap",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "month",
+            "monthly_revenue",
+            "mom_growth_pct"
+          ],
+          "rows": [
+            [
+              "2025-01",
+              200,
+              null
+            ],
+            [
+              "2025-02",
+              250,
+              25
+            ],
+            [
+              "2025-04",
+              400,
+              null
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Zero revenue month followed by positive revenue",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE transactions (tx_date DATE, amount DOUBLE);\nINSERT INTO transactions VALUES (DATE '2025-01-10', 0.0), (DATE '2025-02-10', 150.0), (DATE '2025-03-10', 100.0);",
+        "expected": {
+          "columns": [
+            "month",
+            "monthly_revenue",
+            "mom_growth_pct"
+          ],
+          "rows": [
+            [
+              "2025-01",
+              0,
+              null
+            ],
+            [
+              "2025-02",
+              150,
+              null
+            ],
+            [
+              "2025-03",
+              100,
+              -33.33
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "Aggregate transactions by CAST(DATE_TRUNC('month', tx_date) AS DATE) first.",
+      "Use LAG(month_dt) to verify prev_month_dt = month_dt - INTERVAL 1 MONTH (so skipped months yield NULL), and guard zero denominators with NULLIF(prev_revenue, 0.0)."
+    ],
+    "solutionExplanation": "Simply calling LAG(monthly_revenue) would compare April directly to February when March has no data. Checking prev_month_dt = month_dt - INTERVAL 1 MONTH enforces true calendar adjacency, and NULLIF(prev_revenue, 0.0) prevents division-by-zero errors."
+  },
+  {
+    "id": "sql-ch-13",
+    "title": "Year-over-Year (YoY) Same-Month Revenue Delta",
+    "difficulty": "Medium",
+    "pattern": "Analytics & Cohorts",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Compare each month's revenue in `monthly_metrics` against the exact same calendar month one year earlier.\n\n- Pair each month with the row from 12 months prior (`prior_year_revenue`), excluding months that have no matching prior-year row.\n- Compute `yoy_pct` as `100.0 * (revenue - prior_year_revenue) / prior_year_revenue` rounded to 2 decimal places, returning `NULL` if `prior_year_revenue` is `0.0`.\n- Format `month` as `'YYYY-MM'` (`VARCHAR`).\n\nReturn `month`, `revenue`, `prior_year_revenue`, and `yoy_pct`, ordered by `month ASC`.",
+    "sampleInput": [
+      {
+        "name": "monthly_metrics",
+        "columns": [
+          "month_start",
+          "revenue"
+        ],
+        "rows": [
+          [
+            "2024-01-01",
+            1000
+          ],
+          [
+            "2024-02-01",
+            1200
+          ],
+          [
+            "2025-01-01",
+            1250
+          ],
+          [
+            "2025-03-01",
+            1500
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "month",
+        "revenue",
+        "prior_year_revenue",
+        "yoy_pct"
+      ],
+      "rows": [
+        [
+          "2025-01",
+          1250,
+          1000,
+          25
+        ]
+      ]
+    },
+    "hint": "Self-join monthly_metrics curr JOIN monthly_metrics prev ON prev.month_start = curr.month_start - INTERVAL 1 YEAR.",
+    "starterCode": "SELECT strftime(month_start, '%Y-%m') AS month, revenue, 0.0 AS prior_year_revenue, 0.0 AS yoy_pct\nFROM monthly_metrics;",
+    "solutionCode": "SELECT\n  strftime(curr.month_start, '%Y-%m') AS month,\n  curr.revenue,\n  prev.revenue AS prior_year_revenue,\n  CASE\n    WHEN NULLIF(prev.revenue, 0.0) IS NOT NULL\n    THEN ROUND(100.0 * (curr.revenue - prev.revenue) / prev.revenue, 2)\n    ELSE NULL\n  END AS yoy_pct\nFROM monthly_metrics curr\nJOIN monthly_metrics prev\n  ON prev.month_start = curr.month_start - INTERVAL 1 YEAR\nORDER BY month ASC;",
+    "setupSql": "CREATE TABLE monthly_metrics (month_start DATE, revenue DOUBLE);\nINSERT INTO monthly_metrics VALUES (DATE '2024-01-01', 1000.0), (DATE '2024-02-01', 1200.0), (DATE '2025-01-01', 1250.0), (DATE '2025-03-01', 1500.0);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Sparse months do not use LAG(12)",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "month",
+            "revenue",
+            "prior_year_revenue",
+            "yoy_pct"
+          ],
+          "rows": [
+            [
+              "2025-01",
+              1250,
+              1000,
+              25
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Zero prior year revenue guarded",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE monthly_metrics (month_start DATE, revenue DOUBLE);\nINSERT INTO monthly_metrics VALUES (DATE '2024-06-01', 0.0), (DATE '2024-07-01', 300.0), (DATE '2025-06-01', 100.0), (DATE '2025-07-01', 450.0);",
+        "expected": {
+          "columns": [
+            "month",
+            "revenue",
+            "prior_year_revenue",
+            "yoy_pct"
+          ],
+          "rows": [
+            [
+              "2025-06",
+              100,
+              0,
+              null
+            ],
+            [
+              "2025-07",
+              450,
+              300,
+              50
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "LAG(revenue, 12) breaks whenever any month is missing from monthly_metrics.",
+      "Self-join monthly_metrics curr JOIN monthly_metrics prev ON prev.month_start = curr.month_start - INTERVAL 1 YEAR, and guard zero prior revenue with NULLIF."
+    ],
+    "solutionExplanation": "A calendar-exact self-join on month_start - INTERVAL 1 YEAR matches the exact prior-year month regardless of missing intermediate months, while NULLIF(prev.revenue, 0.0) safely returns NULL when prior-year revenue was 0."
+  },
+  {
+    "id": "sql-ch-14",
+    "title": "Longest Strictly Increasing Stock Price Streak",
+    "difficulty": "Hard",
+    "pattern": "Gaps & Sessions",
+    "style": "leetcode",
+    "runtime": "sql",
+    "prompt": "Find the length (`max_streak_days`) of each ticker's longest run of consecutive trading rows with strictly increasing `close_price` in `stock_prices`.\n\n- Process each ticker's rows chronologically by `trade_date`.\n- A streak continues only when a row's `close_price` is strictly greater than the immediately preceding row's `close_price`; equal or lower prices reset the streak to `1`.\n- A single row with no prior increase counts as streak length `1`.\n\nReturn `ticker` and `max_streak_days`, ordered by `ticker ASC`.",
+    "sampleInput": [
+      {
+        "name": "stock_prices",
+        "columns": [
+          "ticker",
+          "trade_date",
+          "close_price"
+        ],
+        "rows": [
+          [
+            "AAPL",
+            "2025-01-01",
+            100
+          ],
+          [
+            "AAPL",
+            "2025-01-02",
+            102
+          ],
+          [
+            "AAPL",
+            "2025-01-03",
+            105
+          ],
+          [
+            "AAPL",
+            "2025-01-04",
+            105
+          ],
+          [
+            "AAPL",
+            "2025-01-05",
+            110
+          ],
+          [
+            "MSFT",
+            "2025-01-01",
+            200
+          ],
+          [
+            "MSFT",
+            "2025-01-02",
+            195
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "ticker",
+        "max_streak_days"
+      ],
+      "rows": [
+        [
+          "AAPL",
+          3
+        ],
+        [
+          "MSFT",
+          1
+        ]
+      ]
+    },
+    "hint": "Use LAG(close_price) to mark a reset flag (1 when close_price <= prev_price OR prev_price IS NULL), run a cumulative SUM for island_id, count each island, and take MAX per ticker.",
+    "starterCode": "SELECT ticker, 1 AS max_streak_days\nFROM stock_prices\nGROUP BY ticker;",
+    "solutionCode": "WITH lagged AS (\n  SELECT\n    ticker,\n    trade_date,\n    close_price,\n    CASE\n      WHEN LAG(close_price) OVER (PARTITION BY ticker ORDER BY trade_date) IS NULL\n        OR close_price <= LAG(close_price) OVER (PARTITION BY ticker ORDER BY trade_date)\n      THEN 1 ELSE 0\n    END AS reset_flag\n  FROM stock_prices\n),\nislands AS (\n  SELECT\n    ticker,\n    SUM(reset_flag) OVER (\n      PARTITION BY ticker\n      ORDER BY trade_date\n      ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW\n    ) AS grp\n  FROM lagged\n),\nstreak_lengths AS (\n  SELECT ticker, grp, COUNT(*) AS len\n  FROM islands\n  GROUP BY ticker, grp\n)\nSELECT ticker, MAX(len) AS max_streak_days\nFROM streak_lengths\nGROUP BY ticker\nORDER BY ticker ASC;",
+    "setupSql": "CREATE TABLE stock_prices (ticker VARCHAR, trade_date DATE, close_price DOUBLE);\nINSERT INTO stock_prices VALUES ('AAPL', DATE '2025-01-01', 100.0), ('AAPL', DATE '2025-01-02', 102.0), ('AAPL', DATE '2025-01-03', 105.0), ('AAPL', DATE '2025-01-04', 105.0), ('AAPL', DATE '2025-01-05', 110.0), ('MSFT', DATE '2025-01-01', 200.0), ('MSFT', DATE '2025-01-02', 195.0);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Flat tie resets streak",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "ticker",
+            "max_streak_days"
+          ],
+          "rows": [
+            [
+              "AAPL",
+              3
+            ],
+            [
+              "MSFT",
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Single row ticker and second streak wins",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE stock_prices (ticker VARCHAR, trade_date DATE, close_price DOUBLE);\nINSERT INTO stock_prices VALUES ('NVDA', DATE '2025-01-01', 10.0), ('NVDA', DATE '2025-01-02', 12.0), ('NVDA', DATE '2025-01-03', 11.0), ('NVDA', DATE '2025-01-04', 13.0), ('NVDA', DATE '2025-01-05', 14.0), ('NVDA', DATE '2025-01-06', 15.0), ('SOLO', DATE '2025-01-01', 50.0);",
+        "expected": {
+          "columns": [
+            "ticker",
+            "max_streak_days"
+          ],
+          "rows": [
+            [
+              "NVDA",
+              4
+            ],
+            [
+              "SOLO",
+              1
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "Compare close_price to LAG(close_price) OVER (PARTITION BY ticker ORDER BY trade_date) and emit reset_flag = 1 whenever prev_price IS NULL or close_price <= prev_price.",
+      "Take a cumulative SUM(reset_flag) to assign each strictly increasing run an island grp ID, count rows per (ticker, grp), and take MAX(len) per ticker."
+    ],
+    "solutionExplanation": "Every non-increasing step (or initial row) increments the cumulative reset_flag sum, partitioning each ticker's price series into maximal strictly increasing runs. Counting each island and taking MAX(len) gives the longest streak."
+  },
+  {
+    "id": "sql-ch-15",
+    "title": "Detect Missing Sequence ID Ranges",
+    "difficulty": "Medium",
+    "pattern": "Gaps & Sessions",
+    "style": "leetcode",
+    "runtime": "sql",
+    "prompt": "Find all contiguous ranges of missing positive integer `invoice_id` values strictly between the smallest and largest IDs present in `invoices`.\n\n- Ignore duplicate `invoice_id` values.\n- Report each contiguous missing range as inclusive bounds `[gap_start, gap_end]` (for a single missing ID, `gap_start = gap_end`).\n- Return an empty result if no IDs are missing between the minimum and maximum `invoice_id`.\n\nReturn `gap_start` and `gap_end`, ordered by `gap_start ASC`.",
+    "sampleInput": [
+      {
+        "name": "invoices",
+        "columns": [
+          "invoice_id"
+        ],
+        "rows": [
+          [
+            1
+          ],
+          [
+            2
+          ],
+          [
+            5
+          ],
+          [
+            6
+          ],
+          [
+            9
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "gap_start",
+        "gap_end"
+      ],
+      "rows": [
+        [
+          3,
+          4
+        ],
+        [
+          7,
+          8
+        ]
+      ]
+    },
+    "hint": "Use LEAD(invoice_id) OVER (ORDER BY invoice_id) and filter WHERE next_id - invoice_id > 1.",
+    "starterCode": "SELECT 0 AS gap_start, 0 AS gap_end\nFROM invoices\nWHERE 1 = 0;",
+    "solutionCode": "WITH bounds AS (\n  SELECT\n    invoice_id,\n    LEAD(invoice_id) OVER (ORDER BY invoice_id) AS next_id\n  FROM (SELECT DISTINCT invoice_id FROM invoices)\n)\nSELECT\n  invoice_id + 1 AS gap_start,\n  next_id - 1 AS gap_end\nFROM bounds\nWHERE next_id - invoice_id > 1\nORDER BY gap_start ASC;",
+    "setupSql": "CREATE TABLE invoices (invoice_id INT);\nINSERT INTO invoices VALUES (1), (2), (5), (6), (9);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Multiple gaps between min and max",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "gap_start",
+            "gap_end"
+          ],
+          "rows": [
+            [
+              3,
+              4
+            ],
+            [
+              7,
+              8
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "No gaps returns empty table with duplicate IDs ignored",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE invoices (invoice_id INT);\nINSERT INTO invoices VALUES (10), (11), (11), (12);",
+        "expected": {
+          "columns": [
+            "gap_start",
+            "gap_end"
+          ],
+          "rows": []
+        }
+      }
+    ],
+    "hints": [
+      "Deduplicate invoice_id first, then look ahead with LEAD(invoice_id) OVER (ORDER BY invoice_id) AS next_id.",
+      "Where next_id - invoice_id > 1, the missing gap spans [invoice_id + 1, next_id - 1]."
+    ],
+    "solutionExplanation": "Using LEAD() on distinct sorted IDs finds missing ranges in O(N log N) without materializing billion-row number sequences. Any jump greater than 1 exposes gap_start = invoice_id + 1 and gap_end = next_id - 1."
+  },
+  {
+    "id": "sql-ch-16",
+    "title": "Peak Concurrent Active Sessions",
+    "difficulty": "Hard",
+    "pattern": "Gaps & Sessions",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Find the maximum number of sessions in `user_sessions` running simultaneously at the exact same instant, along with the earliest timestamp when that peak occurs.\n\n- Treat each session as active on the half-open interval `[start_ts, end_ts)`: if one session ends at timestamp `T` and another starts at timestamp `T`, they do not overlap.\n- If multiple timestamps tie for `max_concurrent`, return the earliest `peak_ts`.\n- Format `peak_ts` as `'YYYY-MM-DD HH:MM:SS'` (`VARCHAR`).\n\nReturn a single row with `peak_ts` and `max_concurrent`.",
+    "sampleInput": [
+      {
+        "name": "user_sessions",
+        "columns": [
+          "session_id",
+          "start_ts",
+          "end_ts"
+        ],
+        "rows": [
+          [
+            1,
+            "2025-01-01 10:00:00",
+            "2025-01-01 10:15:00"
+          ],
+          [
+            2,
+            "2025-01-01 10:05:00",
+            "2025-01-01 10:20:00"
+          ],
+          [
+            3,
+            "2025-01-01 10:10:00",
+            "2025-01-01 10:25:00"
+          ],
+          [
+            4,
+            "2025-01-01 10:15:00",
+            "2025-01-01 10:30:00"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "peak_ts",
+        "max_concurrent"
+      ],
+      "rows": [
+        [
+          "2025-01-01 10:10:00",
+          3
+        ]
+      ]
+    },
+    "hint": "Decompose each session into (+1 at start_ts) and (-1 at end_ts) via UNION ALL, then compute a running SUM(delta) ordered by ts ASC, delta ASC (so -1 fires before +1 at identical timestamps).",
+    "starterCode": "SELECT '' AS peak_ts, 0 AS max_concurrent FROM user_sessions LIMIT 1;",
+    "solutionCode": "WITH events AS (\n  SELECT start_ts AS ts, 1 AS delta FROM user_sessions\n  UNION ALL\n  SELECT end_ts AS ts, -1 AS delta FROM user_sessions\n),\nconcurrency AS (\n  SELECT\n    ts,\n    CAST(SUM(delta) OVER (\n      ORDER BY ts ASC, delta ASC\n      ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW\n    ) AS INT) AS active_count\n  FROM events\n)\nSELECT\n  CAST(ts AS VARCHAR) AS peak_ts,\n  active_count AS max_concurrent\nFROM concurrency\nORDER BY active_count DESC, ts ASC\nLIMIT 1;",
+    "setupSql": "CREATE TABLE user_sessions (session_id INT, start_ts TIMESTAMP, end_ts TIMESTAMP);\nINSERT INTO user_sessions VALUES (1, TIMESTAMP '2025-01-01 10:00:00', TIMESTAMP '2025-01-01 10:15:00'), (2, TIMESTAMP '2025-01-01 10:05:00', TIMESTAMP '2025-01-01 10:20:00'), (3, TIMESTAMP '2025-01-01 10:10:00', TIMESTAMP '2025-01-01 10:25:00'), (4, TIMESTAMP '2025-01-01 10:15:00', TIMESTAMP '2025-01-01 10:30:00');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Half-open boundary at 10:15:00 stays at 3, not 4",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "peak_ts",
+            "max_concurrent"
+          ],
+          "rows": [
+            [
+              "2025-01-01 10:10:00",
+              3
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Back-to-back non-overlapping sessions never exceed 1",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE user_sessions (session_id INT, start_ts TIMESTAMP, end_ts TIMESTAMP);\nINSERT INTO user_sessions VALUES (10, TIMESTAMP '2025-02-01 08:00:00', TIMESTAMP '2025-02-01 08:30:00'), (11, TIMESTAMP '2025-02-01 08:30:00', TIMESTAMP '2025-02-01 09:00:00');",
+        "expected": {
+          "columns": [
+            "peak_ts",
+            "max_concurrent"
+          ],
+          "rows": [
+            [
+              "2025-02-01 08:00:00",
+              1
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "Decompose each session into two events using UNION ALL: (start_ts, +1) and (end_ts, -1).",
+      "Order the running SUM(delta) by ts ASC, delta ASC so -1 departures are processed before +1 arrivals at identical timestamps."
+    ],
+    "solutionExplanation": "The sweep-line pattern converts interval overlap into a 1D prefix sum. Ordering by (ts ASC, delta ASC) enforces half-open [start_ts, end_ts) semantics so a session ending at 10:15:00 frees its slot before a session starting at 10:15:00."
+  }
+]

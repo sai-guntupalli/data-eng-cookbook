@@ -1,0 +1,1064 @@
+[
+  {
+    "id": "py-lc-kway-merge",
+    "title": "K-Way Merge of Sorted Partition Streams",
+    "difficulty": "Hard",
+    "pattern": "Heaps & Queues",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given `streams`, a list of `k` pre-sorted partition streams where each entry is `[ts, event_id]`, merge all entries into a single globally sorted list.\n\n- Each individual stream is already sorted ascending by `(ts, event_id)`.\n- Preserve duplicate `[ts, event_id]` entries if identical pairs appear within or across streams.\n- Handle empty outer lists or empty inner partition streams gracefully (`[]` when no entries exist); target `O(N log K)` time where `N` is total elements and `K` is the number of streams.\n\nReturn a single `list[list]` of `[ts, event_id]` pairs sorted ascending by `(ts, event_id)`.",
+    "sampleInput": [
+      {
+        "name": "streams",
+        "columns": [
+          "partition",
+          "events"
+        ],
+        "rows": [
+          [
+            0,
+            "[[10, \"a\"], [30, \"c\"]]"
+          ],
+          [
+            1,
+            "[[15, \"b\"], [30, \"a\"]]"
+          ],
+          [
+            2,
+            "[[5, \"z\"]]"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "merged",
+      "columns": [
+        "ts",
+        "event_id"
+      ],
+      "rows": [
+        [
+          5,
+          "z"
+        ],
+        [
+          10,
+          "a"
+        ],
+        [
+          15,
+          "b"
+        ],
+        [
+          30,
+          "a"
+        ],
+        [
+          30,
+          "c"
+        ]
+      ]
+    },
+    "hint": "Use `heapq.merge(*streams, key=lambda x: (x[0], x[1]))` or push `(ts, event_id, stream_idx, elem_idx)` onto a manual min-heap.",
+    "starterCode": "def kway_merge_streams(streams: list[list[list]]) -> list[list]:\n    pass\n",
+    "solutionCode": "import heapq\n\ndef kway_merge_streams(streams: list[list[list]]) -> list[list]:\n    heap = []\n    for s_idx, stream in enumerate(streams):\n        if stream:\n            ts, eid = stream[0]\n            heapq.heappush(heap, (ts, eid, s_idx, 0))\n    out = []\n    while heap:\n        ts, eid, s_idx, e_idx = heapq.heappop(heap)\n        out.append([ts, eid])\n        nxt = e_idx + 1\n        if nxt < len(streams[s_idx]):\n            nts, neid = streams[s_idx][nxt]\n            heapq.heappush(heap, (nts, neid, s_idx, nxt))\n    return out\n",
+    "entryFn": "kway_merge_streams",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "3 partitions with tie",
+        "isHidden": false,
+        "argsJson": "[[[[10, \"a\"], [30, \"c\"]], [[15, \"b\"], [30, \"a\"]], [[5, \"z\"]]]]",
+        "expected": [
+          [
+            5,
+            "z"
+          ],
+          [
+            10,
+            "a"
+          ],
+          [
+            15,
+            "b"
+          ],
+          [
+            30,
+            "a"
+          ],
+          [
+            30,
+            "c"
+          ]
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "empty partitions mixed",
+        "isHidden": true,
+        "argsJson": "[[[], [[1, \"x\"]], []]]",
+        "expected": [
+          [
+            1,
+            "x"
+          ]
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "all empty",
+        "isHidden": true,
+        "argsJson": "[[]]",
+        "expected": []
+      }
+    ],
+    "hints": [
+      "Concatenating and sorting everything takes O(N log N). Since each of the K streams is already sorted, only the K stream heads can be the global minimum.",
+      "Push `(ts, event_id, stream_idx, elem_idx)` for each non-empty stream into a min-heap, then pop the smallest and push the next element from that same stream."
+    ],
+    "solutionExplanation": "The min-heap holds at most K elements (one per active stream), so each of the N total events costs O(log K) heap work for O(N log K) total time and O(K) auxiliary heap space."
+  },
+  {
+    "id": "py-lc-flatten-json",
+    "title": "Nested JSON Flattener",
+    "difficulty": "Medium",
+    "pattern": "Graphs & Trees",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Flatten a nested dictionary `doc` into a single-level dictionary whose keys join nested dictionary keys with `sep` (default `\".\"`).\n\n- Keep primitive values (`int`, `float`, `str`, `bool`), `None`, and `list` values intact as leaf values without expanding list elements.\n- Preserve empty nested dictionaries `{}` at their joined key path (for example, `{\"a\": {\"b\": {}}}` with `sep=\"_\"` yields `{\"a_b\": {}}`).\n- Handle arbitrarily deep nesting safely, and return `{}` when the root `doc` is empty.\n\nReturn a single flattened `dict` mapping joined string keys to their leaf values.",
+    "sampleInput": [
+      {
+        "name": "doc",
+        "columns": [
+          "json"
+        ],
+        "rows": [
+          [
+            "{\"id\": 1, \"meta\": {\"geo\": {\"cc\": \"US\"}, \"tags\": [\"vip\"]}}"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "flattened",
+      "columns": [
+        "key",
+        "value"
+      ],
+      "rows": [
+        [
+          "id",
+          1
+        ],
+        [
+          "meta.geo.cc",
+          "US"
+        ],
+        [
+          "meta.tags",
+          "[\"vip\"]"
+        ]
+      ]
+    },
+    "hint": "Use an explicit stack `[(prefix, cur)]` so arbitrarily deep nesting never triggers `RecursionError`.",
+    "starterCode": "def flatten_json(doc: dict, sep: str = \".\") -> dict:\n    pass\n",
+    "solutionCode": "def flatten_json(doc: dict, sep: str = \".\") -> dict:\n    if not doc:\n        return {}\n    out = {}\n    stack = [(\"\", doc)]\n    while stack:\n        prefix, cur = stack.pop()\n        if isinstance(cur, dict):\n            if not cur:\n                if prefix:\n                    out[prefix] = {}\n                continue\n            for k, v in reversed(list(cur.items())):\n                nxt = f\"{prefix}{sep}{k}\" if prefix else str(k)\n                stack.append((nxt, v))\n        else:\n            out[prefix] = cur\n    return out\n",
+    "entryFn": "flatten_json",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "nested dict with list leaf",
+        "isHidden": false,
+        "argsJson": "[{\"id\": 1, \"meta\": {\"geo\": {\"cc\": \"US\"}, \"tags\": [\"vip\"]}}]",
+        "expected": {
+          "id": 1,
+          "meta.geo.cc": "US",
+          "meta.tags": [
+            "vip"
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "empty nested dict and custom sep",
+        "isHidden": true,
+        "argsJson": "[{\"a\": {\"b\": {}}, \"c\": null}, \"_\"]",
+        "expected": {
+          "a_b": {},
+          "c": null
+        }
+      },
+      {
+        "id": "t3",
+        "name": "empty root",
+        "isHidden": true,
+        "argsJson": "[{}]",
+        "expected": {}
+      }
+    ],
+    "hints": [
+      "Deep recursion can hit Python recursion limits on pathological payloads. Use an explicit stack holding `(prefix, current_value)`.",
+      "Handle three `dict` cases cleanly: empty root `{}`, non-empty `dict` (push children), and empty nested `dict` `{}` (preserve at `prefix`)."
+    ],
+    "solutionExplanation": "Iterative stack DFS flattens arbitrary nesting depth in O(N) time without risking `RecursionError`, while keeping lists and `None` intact as leaf values and preserving empty nested dicts at their path."
+  },
+  {
+    "id": "py-lc-missing-duplicate-ids",
+    "title": "Missing & Duplicate Sequence IDs",
+    "difficulty": "Medium",
+    "pattern": "Hash Maps & Sets",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given an integer list `nums` of length `n` representing a corrupted `1..n` sequence, identify the single duplicated ID and the single missing ID.\n\n- Input `nums` may be unsorted or sorted and has length `n >= 2`.\n- Exactly one integer in `1..n` appears twice and exactly one integer in `1..n` is missing.\n- Target `O(N)` time complexity and `O(1)` extra space.\n\nReturn a dictionary `{\"duplicate\": dup, \"missing\": miss}` with integer values.",
+    "sampleInput": [
+      {
+        "name": "nums",
+        "columns": [
+          "seq_ids"
+        ],
+        "rows": [
+          [
+            "[1, 2, 2, 4]"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "audit",
+      "columns": [
+        "duplicate",
+        "missing"
+      ],
+      "rows": [
+        [
+          2,
+          3
+        ]
+      ]
+    },
+    "hint": "Use sum and sum-of-squares differences against `1..n`: `diff = dup - miss` and `sq_diff = dup^2 - miss^2`, so `dup + miss = sq_diff // diff`.",
+    "starterCode": "def find_missing_and_duplicate(nums: list[int]) -> dict:\n    pass\n",
+    "solutionCode": "def find_missing_and_duplicate(nums: list[int]) -> dict:\n    n = len(nums)\n    expected_sum = n * (n + 1) // 2\n    expected_sq = n * (n + 1) * (2 * n + 1) // 6\n    actual_sum = sum(nums)\n    actual_sq = sum(x * x for x in nums)\n    diff = actual_sum - expected_sum          # dup - miss\n    sum_pair = (actual_sq - expected_sq) // diff  # dup + miss\n    dup = (diff + sum_pair) // 2\n    miss = dup - diff\n    return {\"duplicate\": dup, \"missing\": miss}\n",
+    "entryFn": "find_missing_and_duplicate",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "unsorted or ordered small",
+        "isHidden": false,
+        "argsJson": "[[1, 2, 2, 4]]",
+        "expected": {
+          "duplicate": 2,
+          "missing": 3
+        }
+      },
+      {
+        "id": "t2",
+        "name": "shuffled sequence",
+        "isHidden": true,
+        "argsJson": "[[5, 3, 1, 5, 4]]",
+        "expected": {
+          "duplicate": 5,
+          "missing": 2
+        }
+      },
+      {
+        "id": "t3",
+        "name": "length 2 edge case",
+        "isHidden": true,
+        "argsJson": "[[2, 2]]",
+        "expected": {
+          "duplicate": 2,
+          "missing": 1
+        }
+      }
+    ],
+    "hints": [
+      "Comparing actual sum against `n*(n+1)//2` gives `dup - miss`. You need a second independent equation to solve for two unknowns.",
+      "Compare sum of squares against `n*(n+1)*(2n+1)//6` to get `dup^2 - miss^2 = (dup - miss)*(dup + miss)`."
+    ],
+    "solutionExplanation": "Using the sum and sum-of-squares identities over `1..n` isolates `dup - miss` and `dup + miss` in a single O(N) pass with O(1) extra memory—no sorting or hash set required."
+  },
+  {
+    "id": "py-lc-topo-order",
+    "title": "Deterministic DAG Topological Execution Order",
+    "difficulty": "Medium",
+    "pattern": "Graphs & Trees",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given a list of pipeline task names `nodes` and directed dependency pairs `edges` (`[upstream, downstream]`), produce a valid task execution order where every upstream task precedes its downstream dependents.\n\n- Whenever multiple tasks have all of their upstream dependencies satisfied, always pick the lexicographically smallest task name next.\n- Include isolated tasks that have no edges, and deduplicate repeated task names in `nodes` as well as duplicate `[upstream, downstream]` edges.\n- If a directed cycle prevents a valid ordering, return `[]`.\n\nReturn a `list[str]` representing the complete deterministic execution order, or `[]` if a cycle exists.",
+    "sampleInput": [
+      {
+        "name": "dag",
+        "columns": [
+          "upstream",
+          "downstream"
+        ],
+        "rows": [
+          [
+            "raw",
+            "stg_a"
+          ],
+          [
+            "raw",
+            "stg_b"
+          ],
+          [
+            "stg_a",
+            "mart"
+          ],
+          [
+            "stg_b",
+            "mart"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "order",
+      "columns": [
+        "task"
+      ],
+      "rows": [
+        [
+          "raw"
+        ],
+        [
+          "stg_a"
+        ],
+        [
+          "stg_b"
+        ],
+        [
+          "mart"
+        ]
+      ]
+    },
+    "hint": "Deduplicate `(u, v)` edges into a set before computing `indegree`, seed `heapq` with all `indegree == 0` nodes, and verify `len(order) == len(nodes)`.",
+    "starterCode": "def topo_sort_tasks(nodes: list[str], edges: list[list[str]]) -> list[str]:\n    pass\n",
+    "solutionCode": "from collections import defaultdict\nimport heapq\n\ndef topo_sort_tasks(nodes: list[str], edges: list[list[str]]) -> list[str]:\n    unique_nodes = list(dict.fromkeys(nodes))\n    indegree = {n: 0 for n in unique_nodes}\n    adj = defaultdict(list)\n    for u, v in set((e[0], e[1]) for e in edges):\n        adj[u].append(v)\n        indegree[v] = indegree.get(v, 0) + 1\n        if u not in indegree:\n            indegree[u] = 0\n\n    heap = [n for n, deg in indegree.items() if deg == 0]\n    heapq.heapify(heap)\n    order = []\n    while heap:\n        u = heapq.heappop(heap)\n        order.append(u)\n        for v in adj[u]:\n            indegree[v] -= 1\n            if indegree[v] == 0:\n                heapq.heappush(heap, v)\n    return order if len(order) == len(indegree) else []\n",
+    "entryFn": "topo_sort_tasks",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "diamond dag",
+        "isHidden": false,
+        "argsJson": "[[\"raw\", \"stg_a\", \"stg_b\", \"mart\"], [[\"raw\", \"stg_a\"], [\"raw\", \"stg_b\"], [\"stg_a\", \"mart\"], [\"stg_b\", \"mart\"]]]",
+        "expected": [
+          "raw",
+          "stg_a",
+          "stg_b",
+          "mart"
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "cycle detected",
+        "isHidden": true,
+        "argsJson": "[[\"a\", \"b\", \"c\"], [[\"a\", \"b\"], [\"b\", \"c\"], [\"c\", \"a\"]]]",
+        "expected": []
+      },
+      {
+        "id": "t3",
+        "name": "duplicate edges and isolated node",
+        "isHidden": true,
+        "argsJson": "[[\"z_iso\", \"a\", \"b\"], [[\"a\", \"b\"], [\"a\", \"b\"]]]",
+        "expected": [
+          "a",
+          "b",
+          "z_iso"
+        ]
+      }
+    ],
+    "hints": [
+      "Seed `indegree = {n: 0 for n in nodes}` first so isolated tasks with zero edges are included, and deduplicate `(u, v)` edges in a `set`.",
+      "Replace Kahn BFS `deque` with a `heapq` min-heap so whenever multiple tasks have `indegree == 0`, the lexicographically smallest runs next."
+    ],
+    "solutionExplanation": "Kahn algorithm with a min-heap processes vertices in O((V + E) log V) time, breaks ties deterministically, and detects any cycle in O(1) at the end by checking `len(order) == len(indegree)`."
+  },
+  {
+    "id": "py-lc-sliding-rate-limiter",
+    "title": "Sliding-Window API Rate Limiter",
+    "difficulty": "Medium",
+    "pattern": "Sliding Window & Two Pointers",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given a non-decreasing list of request `timestamps` (integer seconds), a window duration `window_sec`, and a quota `max_requests`, decide for each request whether it is allowed or throttled.\n\n- A request at timestamp `t` is allowed if and only if strictly fewer than `max_requests` previously **allowed** requests occurred in `(t - window_sec, t]` (timestamps strictly greater than `t - window_sec`).\n- Throttled (`False`) requests are rejected and do not consume quota for later requests.\n- Multiple requests may share the same timestamp; if `max_requests <= 0`, every request is throttled (`False`).\n\nReturn a `list[bool]` matching the length and order of `timestamps`, where `True` means allowed and `False` means throttled.",
+    "sampleInput": [
+      {
+        "name": "requests (window=10, max=2)",
+        "columns": [
+          "ts"
+        ],
+        "rows": [
+          [
+            1
+          ],
+          [
+            2
+          ],
+          [
+            5
+          ],
+          [
+            11
+          ],
+          [
+            12
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "decisions",
+      "columns": [
+        "allowed"
+      ],
+      "rows": [
+        [
+          true
+        ],
+        [
+          true
+        ],
+        [
+          false
+        ],
+        [
+          true
+        ],
+        [
+          true
+        ]
+      ]
+    },
+    "hint": "Keep a `collections.deque` of accepted timestamps; before checking `len(dq) < max_requests`, pop all `dq[0] <= t - window_sec`.",
+    "starterCode": "def evaluate_rate_limit(timestamps: list[int], window_sec: int, max_requests: int) -> list[bool]:\n    pass\n",
+    "solutionCode": "from collections import deque\n\ndef evaluate_rate_limit(timestamps: list[int], window_sec: int, max_requests: int) -> list[bool]:\n    dq = deque()\n    out = []\n    for t in timestamps:\n        cutoff = t - window_sec\n        while dq and dq[0] <= cutoff:\n            dq.popleft()\n        if len(dq) < max_requests:\n            dq.append(t)\n            out.append(True)\n        else:\n            out.append(False)\n    return out\n",
+    "entryFn": "evaluate_rate_limit",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "throttle and recover",
+        "isHidden": false,
+        "argsJson": "[[1, 2, 5, 11, 12], 10, 2]",
+        "expected": [
+          true,
+          true,
+          false,
+          true,
+          true
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "burst at same second",
+        "isHidden": true,
+        "argsJson": "[[5, 5, 5, 15], 10, 2]",
+        "expected": [
+          true,
+          true,
+          false,
+          true
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "zero quota",
+        "isHidden": true,
+        "argsJson": "[[1, 2], 5, 0]",
+        "expected": [
+          false,
+          false
+        ]
+      }
+    ],
+    "hints": [
+      "Keep a `collections.deque` storing only the timestamps of **accepted** requests.",
+      "For each new request at `t`, pop expired entries with `dq[0] <= t - window_sec`, then allow iff `len(dq) < max_requests`."
+    ],
+    "solutionExplanation": "Each accepted timestamp is appended and popped from the `deque` at most once, giving O(N) total time. Throttled requests are never pushed onto `dq`, matching token-free sliding window semantics."
+  },
+  {
+    "id": "py-sc-stream-top-n",
+    "title": "Streaming Bounded Top-N Heavy Hitters",
+    "difficulty": "Medium",
+    "pattern": "Heaps & Queues",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Process a stream of `[score, event_id]` pairs and return the top `n` highest-scoring entries.\n\n- Rank entries by `score` descending, breaking score ties by `event_id` descending (for example, `[50, \"e4\"]` ranks before `[50, \"e2\"]`).\n- Keep auxiliary memory bounded to `O(n)` (proportional to the keep count `n`, not the full stream length).\n- Return `[]` if `n <= 0` or `events` is empty; if `n` exceeds the number of stream events, return all entries in ranked order.\n\nReturn a `list[list]` of `[score, event_id]` pairs sorted descending by `(score, event_id)`.",
+    "sampleInput": [
+      {
+        "name": "events (n=2)",
+        "columns": [
+          "score",
+          "event_id"
+        ],
+        "rows": [
+          [
+            10,
+            "e1"
+          ],
+          [
+            50,
+            "e2"
+          ],
+          [
+            30,
+            "e3"
+          ],
+          [
+            50,
+            "e4"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "top_n",
+      "columns": [
+        "score",
+        "event_id"
+      ],
+      "rows": [
+        [
+          50,
+          "e4"
+        ],
+        [
+          50,
+          "e2"
+        ]
+      ]
+    },
+    "hint": "Maintain a min-heap of `(score, event_id)` of max size `n`; use `heapq.heapreplace` whenever `(score, event_id) > heap[0]`.",
+    "starterCode": "def streaming_top_n(events: list[list], n: int) -> list[list]:\n    pass\n",
+    "solutionCode": "import heapq\n\ndef streaming_top_n(events: list[list], n: int) -> list[list]:\n    if n <= 0:\n        return []\n    heap = []\n    for score, eid in events:\n        item = (score, eid)\n        if len(heap) < n:\n            heapq.heappush(heap, item)\n        elif item > heap[0]:\n            heapq.heapreplace(heap, item)\n    return [[s, eid] for s, eid in sorted(heap, reverse=True)]\n",
+    "entryFn": "streaming_top_n",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "top 2 with tie break",
+        "isHidden": false,
+        "argsJson": "[[[10, \"e1\"], [50, \"e2\"], [30, \"e3\"], [50, \"e4\"]], 2]",
+        "expected": [
+          [
+            50,
+            "e4"
+          ],
+          [
+            50,
+            "e2"
+          ]
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "n larger than stream",
+        "isHidden": true,
+        "argsJson": "[[[5, \"a\"], [2, \"b\"]], 5]",
+        "expected": [
+          [
+            5,
+            "a"
+          ],
+          [
+            2,
+            "b"
+          ]
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "n is zero",
+        "isHidden": true,
+        "argsJson": "[[[5, \"a\"]], 0]",
+        "expected": []
+      }
+    ],
+    "hints": [
+      "Sorting the entire stream takes O(S log S) time and O(S) RAM. Keep a min-heap of size at most `n` instead.",
+      "Push `(score, event_id)` until `len(heap) == n`; afterwards call `heapq.heapreplace(heap, item)` whenever `item > heap[0]`."
+    ],
+    "solutionExplanation": "A size-`n` min-heap keeps only the largest `n` candidates in O(n) memory and processes each incoming item in O(log n) worst-case time, making it safe for unbounded streams."
+  },
+  {
+    "id": "py-sc-dead-letter-router",
+    "title": "NDJSON Parser & Dead-Letter Router",
+    "difficulty": "Easy",
+    "pattern": "Streaming & Watermarks",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Given raw NDJSON text `lines` and a list of `required_fields`, parse each non-blank line and route valid JSON objects and invalid records into separate output buckets.\n\n- Skip blank or whitespace-only lines completely, while preserving the original 1-based line numbers from `lines` for error reporting.\n- Route invalid lines to `dlq` as `{\"line\": idx, \"reason\": reason}` using the first failing check in order: `\"invalid_json\"` (malformed JSON), `\"not_object\"` (valid JSON that is not a JSON object/dict), or `\"missing_fields\"` (any field in `required_fields` is absent or `None`).\n- Append every passing parsed dictionary to `valid` in input order.\n\nReturn a dictionary `{\"valid\": [...], \"dlq\": [...]}`.",
+    "sampleInput": [
+      {
+        "name": "ndjson_lines",
+        "columns": [
+          "line_no",
+          "raw"
+        ],
+        "rows": [
+          [
+            1,
+            "{\"id\": 1, \"ts\": 100}"
+          ],
+          [
+            2,
+            ""
+          ],
+          [
+            3,
+            "{bad_json"
+          ],
+          [
+            4,
+            "{\"id\": 2}"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "routed",
+      "columns": [
+        "bucket",
+        "detail"
+      ],
+      "rows": [
+        [
+          "valid",
+          "{\"id\": 1, \"ts\": 100}"
+        ],
+        [
+          "dlq",
+          "{\"line\": 3, \"reason\": \"invalid_json\"}"
+        ],
+        [
+          "dlq",
+          "{\"line\": 4, \"reason\": \"missing_fields\"}"
+        ]
+      ]
+    },
+    "hint": "Check `isinstance(obj, dict)` after `json.loads` because valid JSON arrays like `[1, 2]` or scalars like `42` are not JSON objects.",
+    "starterCode": "def route_ndjson_events(lines: list[str], required_fields: list[str]) -> dict:\n    pass\n",
+    "solutionCode": "import json\n\ndef route_ndjson_events(lines: list[str], required_fields: list[str]) -> dict:\n    valid = []\n    dlq = []\n    for idx, raw in enumerate(lines, start=1):\n        stripped = raw.strip()\n        if not stripped:\n            continue\n        try:\n            obj = json.loads(stripped)\n        except json.JSONDecodeError:\n            dlq.append({\"line\": idx, \"reason\": \"invalid_json\"})\n            continue\n        if not isinstance(obj, dict):\n            dlq.append({\"line\": idx, \"reason\": \"not_object\"})\n            continue\n        if any(obj.get(f) is None for f in required_fields):\n            dlq.append({\"line\": idx, \"reason\": \"missing_fields\"})\n            continue\n        valid.append(obj)\n    return {\"valid\": valid, \"dlq\": dlq}\n",
+    "entryFn": "route_ndjson_events",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "valid, blank, invalid json, missing field",
+        "isHidden": false,
+        "argsJson": "[[\"{\\\"id\\\": 1, \\\"ts\\\": 100}\", \"\", \"{bad_json\", \"{\\\"id\\\": 2}\"], [\"id\", \"ts\"]]",
+        "expected": {
+          "valid": [
+            {
+              "id": 1,
+              "ts": 100
+            }
+          ],
+          "dlq": [
+            {
+              "line": 3,
+              "reason": "invalid_json"
+            },
+            {
+              "line": 4,
+              "reason": "missing_fields"
+            }
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "non-object json and null required field",
+        "isHidden": true,
+        "argsJson": "[[\"[1, 2, 3]\", \"{\\\"id\\\": null}\"], [\"id\"]]",
+        "expected": {
+          "valid": [],
+          "dlq": [
+            {
+              "line": 1,
+              "reason": "not_object"
+            },
+            {
+              "line": 2,
+              "reason": "missing_fields"
+            }
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "Iterate with `enumerate(lines, start=1)` so 1-based line numbers match the original input even when blank lines are skipped.",
+      "Order checks cleanly: blank check -> `json.loads` (`JSONDecodeError`) -> `isinstance(obj, dict)` -> `any(obj.get(f) is None for f in required_fields)`."
+    ],
+    "solutionExplanation": "Separating structural JSON parsing, object-type validation, and required-field checks prevents valid JSON scalars/lists from crashing dictionary lookups and gives clear DLQ error reasons."
+  },
+  {
+    "id": "py-sc-watermark-late-events",
+    "title": "Event-Time Watermark & Late Arrival Filter",
+    "difficulty": "Medium",
+    "pattern": "Streaming & Watermarks",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Process an arrival-ordered list of `[event_id, event_ts]` pairs with `allowed_lateness >= 0` and classify each event as on-time or late using a monotonic event-time watermark.\n\n- Track `max_ts`, the maximum `event_ts` seen among accepted (`on_time`) events so far; before the first event arrives, no watermark exists, so the first event is always `on_time`.\n- Once established, `watermark = max_ts - allowed_lateness`; an event is routed to `late` if and only if `event_ts < watermark` (an event exactly equal to `watermark` is `on_time`).\n- Late events do not update `max_ts`; preserve arrival order within both output lists.\n\nReturn a dictionary `{\"on_time\": [...], \"late\": [...]}` containing `[event_id, event_ts]` pairs.",
+    "sampleInput": [
+      {
+        "name": "events (allowed_lateness=10)",
+        "columns": [
+          "event_id",
+          "event_ts"
+        ],
+        "rows": [
+          [
+            "e1",
+            100
+          ],
+          [
+            "e2",
+            120
+          ],
+          [
+            "e3",
+            112
+          ],
+          [
+            "e4",
+            105
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "filtered",
+      "columns": [
+        "bucket",
+        "events"
+      ],
+      "rows": [
+        [
+          "on_time",
+          "[[\"e1\", 100], [\"e2\", 120], [\"e3\", 112]]"
+        ],
+        [
+          "late",
+          "[[\"e4\", 105]]"
+        ]
+      ]
+    },
+    "hint": "Initialize `max_ts = None`. On the first event, accept it and set `max_ts = ts`; thereafter check `ts < max_ts - allowed_lateness`.",
+    "starterCode": "def filter_with_watermark(events: list[list], allowed_lateness: int) -> dict:\n    pass\n",
+    "solutionCode": "def filter_with_watermark(events: list[list], allowed_lateness: int) -> dict:\n    on_time = []\n    late = []\n    max_ts = None\n    for eid, ts in events:\n        if max_ts is not None and ts < max_ts - allowed_lateness:\n            late.append([eid, ts])\n        else:\n            on_time.append([eid, ts])\n            if max_ts is None or ts > max_ts:\n                max_ts = ts\n    return {\"on_time\": on_time, \"late\": late}\n",
+    "entryFn": "filter_with_watermark",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "watermark drops late arrival",
+        "isHidden": false,
+        "argsJson": "[[[\"e1\", 100], [\"e2\", 120], [\"e3\", 112], [\"e4\", 105]], 10]",
+        "expected": {
+          "on_time": [
+            [
+              "e1",
+              100
+            ],
+            [
+              "e2",
+              120
+            ],
+            [
+              "e3",
+              112
+            ]
+          ],
+          "late": [
+            [
+              "e4",
+              105
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "exact watermark boundary is on_time",
+        "isHidden": true,
+        "argsJson": "[[[\"e1\", 50], [\"e2\", 40], [\"e3\", 39]], 10]",
+        "expected": {
+          "on_time": [
+            [
+              "e1",
+              50
+            ],
+            [
+              "e2",
+              40
+            ]
+          ],
+          "late": [
+            [
+              "e3",
+              39
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "Keep `max_ts = None` initially so the very first event always initializes the watermark rather than comparing against `None`.",
+      "Compare `ts < max_ts - allowed_lateness` (strictly less than means late; equal to watermark is still on time)."
+    ],
+    "solutionExplanation": "Tracking a monotonic `max_ts` per stream models event-time watermark progress in O(1) space per key: late events are diverted to a side output without regressing `max_ts`."
+  },
+  {
+    "id": "py-sc-interval-gap-finder",
+    "title": "Missing Partition Coverage Gap Finder",
+    "difficulty": "Medium",
+    "pattern": "Intervals & Stacks",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Given a list of ingested half-open partition intervals `[start, end)` and an expected SLA range `[window_start, window_end)`, find all uncovered time gaps within the SLA window.\n\n- Input intervals may be unsorted, overlapping, or extend outside `[window_start, window_end)`.\n- Ignore coverage outside `[window_start, window_end)` and merge overlapping or touching covered intervals before identifying missing ranges.\n- Return `[]` if `window_start >= window_end` or the entire SLA range is covered; return `[[window_start, window_end]]` if `intervals` is empty and `window_start < window_end`.\n\nReturn a `list[list[int]]` of uncovered `[gap_start, gap_end)` intervals sorted ascending.",
+    "sampleInput": [
+      {
+        "name": "partitions & SLA [0, 24)",
+        "columns": [
+          "start",
+          "end"
+        ],
+        "rows": [
+          [
+            2,
+            6
+          ],
+          [
+            4,
+            10
+          ],
+          [
+            14,
+            18
+          ],
+          [
+            20,
+            30
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "gaps",
+      "columns": [
+        "gap_start",
+        "gap_end"
+      ],
+      "rows": [
+        [
+          0,
+          2
+        ],
+        [
+          10,
+          14
+        ],
+        [
+          18,
+          20
+        ]
+      ]
+    },
+    "hint": "Track `cursor = window_start`, sort intervals by `(start, end)`, skip intervals ending `<= cursor`, emit `[cursor, min(start, window_end)]` when `start > cursor`, and advance `cursor = max(cursor, end)`.",
+    "starterCode": "def find_coverage_gaps(intervals: list[list[int]], window_start: int, window_end: int) -> list[list[int]]:\n    pass\n",
+    "solutionCode": "def find_coverage_gaps(intervals: list[list[int]], window_start: int, window_end: int) -> list[list[int]]:\n    if window_start >= window_end:\n        return []\n    gaps = []\n    cursor = window_start\n    for start, end in sorted(intervals, key=lambda x: (x[0], x[1])):\n        if end <= cursor:\n            continue\n        if start >= window_end:\n            break\n        if start > cursor:\n            gaps.append([cursor, start])\n        cursor = max(cursor, min(end, window_end))\n        if cursor >= window_end:\n            break\n    if cursor < window_end:\n        gaps.append([cursor, window_end])\n    return gaps\n",
+    "entryFn": "find_coverage_gaps",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "gaps at start and middle",
+        "isHidden": false,
+        "argsJson": "[[[2, 6], [4, 10], [14, 18], [20, 30]], 0, 24]",
+        "expected": [
+          [
+            0,
+            2
+          ],
+          [
+            10,
+            14
+          ],
+          [
+            18,
+            20
+          ]
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "full coverage",
+        "isHidden": true,
+        "argsJson": "[[[-5, 10], [8, 25]], 0, 24]",
+        "expected": []
+      },
+      {
+        "id": "t3",
+        "name": "empty intervals",
+        "isHidden": true,
+        "argsJson": "[[], 0, 12]",
+        "expected": [
+          [
+            0,
+            12
+          ]
+        ]
+      }
+    ],
+    "hints": [
+      "Sort ingested intervals by `(start, end)` and maintain a `cursor` initialized to `window_start`.",
+      "Skip intervals ending `<= cursor`, emit `[cursor, start]` whenever `start > cursor`, advance `cursor = max(cursor, min(end, window_end))`, and emit `[cursor, window_end]` if uncovered tail remains."
+    ],
+    "solutionExplanation": "Sorting takes O(N log N) and the linear sweep tracks the covered frontier with a single `cursor` variable, clipping both ends cleanly to `[window_start, window_end)`."
+  },
+  {
+    "id": "py-sc-backoff-schedule",
+    "title": "Exponential Backoff & Retry Budget Simulator",
+    "difficulty": "Medium",
+    "pattern": "Streaming & Watermarks",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Simulate deterministic exponential backoff over a sequence of HTTP status `outcomes` for an API call with a bounded retry budget.\n\n- Status `200` succeeds immediately and stops further retries; status codes `{429, 500, 502, 503, 504}` are retryable; any other status code is fatal and stops immediately without waiting.\n- After a retryable failure at 0-based index `attempt`, add wait `min(cap_ms, base_ms * (2 ** attempt))` milliseconds—only if `attempt < max_retries` and another outcome remains in `outcomes`.\n- Count total attempts executed (including the initial attempt), total accumulated backoff wait in milliseconds, and the last status code observed.\n\nReturn `{\"succeeded\": bool, \"attempts\": int, \"total_backoff_ms\": int, \"final_status\": int}`.",
+    "sampleInput": [
+      {
+        "name": "outcomes (base=100, cap=500, max_retries=3)",
+        "columns": [
+          "attempt_idx",
+          "status"
+        ],
+        "rows": [
+          [
+            0,
+            503
+          ],
+          [
+            1,
+            429
+          ],
+          [
+            2,
+            200
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "result",
+      "columns": [
+        "succeeded",
+        "attempts",
+        "total_backoff_ms",
+        "final_status"
+      ],
+      "rows": [
+        [
+          true,
+          3,
+          300,
+          200
+        ]
+      ]
+    },
+    "hint": "Stop immediately on `200` or fatal 4xx. Add backoff only when a retryable status triggers another attempt within `max_retries`.",
+    "starterCode": "def simulate_retry_schedule(outcomes: list[int], base_ms: int, cap_ms: int, max_retries: int) -> dict:\n    pass\n",
+    "solutionCode": "RETRYABLE = {429, 500, 502, 503, 504}\n\ndef simulate_retry_schedule(outcomes: list[int], base_ms: int, cap_ms: int, max_retries: int) -> dict:\n    total_backoff = 0\n    attempts = 0\n    final_status = 0\n    for idx, status in enumerate(outcomes):\n        attempts += 1\n        final_status = status\n        if status == 200:\n            return {\n                \"succeeded\": True,\n                \"attempts\": attempts,\n                \"total_backoff_ms\": total_backoff,\n                \"final_status\": final_status,\n            }\n        if status not in RETRYABLE or idx >= max_retries or idx == len(outcomes) - 1:\n            break\n        total_backoff += min(cap_ms, base_ms * (2 ** idx))\n    return {\n        \"succeeded\": False,\n        \"attempts\": attempts,\n        \"total_backoff_ms\": total_backoff,\n        \"final_status\": final_status,\n    }\n",
+    "entryFn": "simulate_retry_schedule",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "two retries then 200",
+        "isHidden": false,
+        "argsJson": "[[503, 429, 200], 100, 500, 3]",
+        "expected": {
+          "succeeded": true,
+          "attempts": 3,
+          "total_backoff_ms": 300,
+          "final_status": 200
+        }
+      },
+      {
+        "id": "t2",
+        "name": "fatal 401 does not retry",
+        "isHidden": true,
+        "argsJson": "[[401, 200], 100, 500, 3]",
+        "expected": {
+          "succeeded": false,
+          "attempts": 1,
+          "total_backoff_ms": 0,
+          "final_status": 401
+        }
+      },
+      {
+        "id": "t3",
+        "name": "exhaust max_retries with cap",
+        "isHidden": true,
+        "argsJson": "[[500, 502, 503, 504, 200], 100, 250, 2]",
+        "expected": {
+          "succeeded": false,
+          "attempts": 3,
+          "total_backoff_ms": 300,
+          "final_status": 503
+        }
+      }
+    ],
+    "hints": [
+      "Loop over `enumerate(outcomes)`: increment `attempts`, return immediately on `200`, and stop immediately on non-retryable codes.",
+      "Only add `min(cap_ms, base_ms * (2 ** idx))` when another attempt is allowed (`idx < max_retries`) AND another outcome remains (`idx < len(outcomes) - 1`)."
+    ],
+    "solutionExplanation": "Separating fatal 4xx errors from transient 429/5xx codes avoids wasted retries, while capping `base * 2**attempt` at `cap_ms` prevents unbounded sleep intervals."
+  }
+]

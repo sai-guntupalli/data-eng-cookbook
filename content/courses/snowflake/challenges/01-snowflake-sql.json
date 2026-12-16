@@ -1,0 +1,560 @@
+[
+  {
+    "id": "sf-ch-1",
+    "title": "VARIANT JSON Path Extraction & Null Coercion",
+    "difficulty": "Easy",
+    "pattern": "Semi-Structured Data",
+    "style": "scenario",
+    "runtime": "snowflake",
+    "prompt": "Extract clean checkout records from raw JSON event payloads stored in `raw_events(event_id, payload)`, where each `payload` holds `event_type`, `user` (`id`, `plan`), and `billing` (`amount`).\n\n- Keep only events whose `event_type` equals `'checkout'`.\n- Extract integer `user_id` (`user.id`), string `plan` (`user.plan`, defaulting to `'free'` when null or missing), and numeric `amount_usd` (`billing.amount` rounded to 2 decimal places, defaulting to `0.0` when null or missing).\n- Return `event_id`, `user_id`, `plan`, and `amount_usd`, ordered by `event_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "raw_events",
+        "columns": [
+          "event_id",
+          "payload"
+        ],
+        "rows": [
+          [
+            "EV-1",
+            "{\"event_type\":\"checkout\",\"user\":{\"id\":101,\"plan\":\"pro\"},\"billing\":{\"amount\":49.5}}"
+          ],
+          [
+            "EV-2",
+            "{\"event_type\":\"page_view\",\"user\":{\"id\":102,\"plan\":\"free\"}}"
+          ],
+          [
+            "EV-3",
+            "{\"event_type\":\"checkout\",\"user\":{\"id\":103,\"plan\":null},\"billing\":{}}"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "event_id",
+        "user_id",
+        "plan",
+        "amount_usd"
+      ],
+      "rows": [
+        [
+          "EV-1",
+          101,
+          "pro",
+          49.5
+        ],
+        [
+          "EV-3",
+          103,
+          "free",
+          0.0
+        ]
+      ]
+    },
+    "hint": "Use Snowflake colon notation (`payload:user.id::INT`) paired with `NVL(...)` for missing/null JSON fields.",
+    "hints": [
+      "Filter first with `WHERE payload:event_type::STRING = 'checkout'` so only checkout events are processed.",
+      "Cast nested paths explicitly (`payload:user.id::INT`, `payload:user.plan::STRING`) and wrap nullable attributes in `NVL(..., default)` and `ROUND(..., 2)`."
+    ],
+    "starterCode": "SELECT\n  event_id,\n  -- extract user_id, plan, amount_usd\nFROM raw_events\nWHERE payload:event_type::STRING = 'checkout'\nORDER BY event_id ASC;",
+    "solutionCode": "SELECT\n  event_id,\n  payload:user.id::INT AS user_id,\n  NVL(payload:user.plan::STRING, 'free') AS plan,\n  ROUND(NVL(payload:billing.amount::NUMBER, 0.0), 2) AS amount_usd\nFROM raw_events\nWHERE payload:event_type::STRING = 'checkout'\nORDER BY event_id ASC;",
+    "solutionExplanation": "Casting `VARIANT` colon paths via `::STRING`, `::INT`, and `::NUMBER` both unquotes strings and converts JSON `null`s into SQL `NULL`s, allowing `NVL` to treat missing keys and explicit JSON nulls identically.",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Sample checkout extraction",
+        "isHidden": false,
+        "setupSql": "CREATE TABLE raw_events (event_id VARCHAR, payload VARCHAR);\nINSERT INTO raw_events VALUES\n  ('EV-1', '{\"event_type\":\"checkout\",\"user\":{\"id\":101,\"plan\":\"pro\"},\"billing\":{\"amount\":49.5}}'),\n  ('EV-2', '{\"event_type\":\"page_view\",\"user\":{\"id\":102,\"plan\":\"free\"}}'),\n  ('EV-3', '{\"event_type\":\"checkout\",\"user\":{\"id\":103,\"plan\":null},\"billing\":{}}');",
+        "expected": {
+          "columns": [
+            "event_id",
+            "user_id",
+            "plan",
+            "amount_usd"
+          ],
+          "rows": [
+            [
+              "EV-1",
+              101,
+              "pro",
+              49.5
+            ],
+            [
+              "EV-3",
+              103,
+              "free",
+              0.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Missing keys, explicit JSON null amount, and rounding",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE raw_events (event_id VARCHAR, payload VARCHAR);\nINSERT INTO raw_events VALUES\n  ('EV-10', '{\"event_type\":\"checkout\",\"user\":{\"id\":501},\"billing\":{\"amount\":null}}'),\n  ('EV-11', '{\"event_type\":\"checkout\",\"user\":{\"id\":502,\"plan\":\"enterprise\"},\"billing\":{\"amount\":199.996}}'),\n  ('EV-12', '{\"event_type\":\"refund\",\"user\":{\"id\":503,\"plan\":\"pro\"},\"billing\":{\"amount\":25.0}}');",
+        "expected": {
+          "columns": [
+            "event_id",
+            "user_id",
+            "plan",
+            "amount_usd"
+          ],
+          "rows": [
+            [
+              "EV-10",
+              501,
+              "free",
+              0.0
+            ],
+            [
+              "EV-11",
+              502,
+              "enterprise",
+              200.0
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sf-ch-2",
+    "title": "Order Line-Item Array Expansion (Preserving Empty Orders)",
+    "difficulty": "Medium",
+    "pattern": "Semi-Structured Data",
+    "style": "scenario",
+    "runtime": "snowflake",
+    "prompt": "Flatten semi-structured order payloads in `raw_orders(order_id, payload)`—where each JSON `payload` contains `customer_id` and an `items` array of `{sku, qty, unit_price}` objects—into one row per line item for downstream order analytics.\n\n- Emit one row per element in `items`, and preserve orders whose `items` array is empty, `null`, or missing as a single row.\n- Extract string `customer_id`, string `sku` (`NULL` if the order has no items), and `line_total` (`qty * unit_price` rounded to 2 decimal places, or `0.0` if the order has no items).\n- Return `order_id`, `customer_id`, `sku`, and `line_total`, ordered by `order_id ASC, sku ASC NULLS LAST`.",
+    "sampleInput": [
+      {
+        "name": "raw_orders",
+        "columns": [
+          "order_id",
+          "payload"
+        ],
+        "rows": [
+          [
+            "O-1",
+            "{\"customer_id\":\"C-1\",\"items\":[{\"sku\":\"B-2\",\"qty\":2,\"unit_price\":15.0},{\"sku\":\"A-1\",\"qty\":1,\"unit_price\":30.5}]}"
+          ],
+          [
+            "O-2",
+            "{\"customer_id\":\"C-2\",\"items\":[]}"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "order_id",
+        "customer_id",
+        "sku",
+        "line_total"
+      ],
+      "rows": [
+        [
+          "O-1",
+          "C-1",
+          "A-1",
+          30.5
+        ],
+        [
+          "O-1",
+          "C-1",
+          "B-2",
+          30.0
+        ],
+        [
+          "O-2",
+          "C-2",
+          null,
+          0.0
+        ]
+      ]
+    },
+    "hint": "Use `, LATERAL FLATTEN(INPUT => o.payload:items, OUTER => TRUE) f` and wrap `f.value:qty::INT * f.value:unit_price::NUMBER` in `NVL(..., 0.0)`.",
+    "hints": [
+      "Passing `OUTER => TRUE` preserves parent rows (`O-2`) whose `items` array is empty `[]`, `null`, or missing.",
+      "Compute `ROUND(NVL(f.value:qty::INT * f.value:unit_price::NUMBER, 0.0), 2)` so NULL-padded rows return `0.0`."
+    ],
+    "starterCode": "SELECT\n  o.order_id,\n  o.payload:customer_id::STRING AS customer_id,\n  -- flatten items with OUTER => TRUE\nFROM raw_orders o,\nLATERAL FLATTEN(INPUT => o.payload:items, OUTER => TRUE) f\nORDER BY o.order_id ASC, sku ASC NULLS LAST;",
+    "solutionCode": "SELECT\n  o.order_id,\n  o.payload:customer_id::STRING AS customer_id,\n  f.value:sku::STRING AS sku,\n  ROUND(NVL(f.value:qty::INT * f.value:unit_price::NUMBER, 0.0), 2) AS line_total\nFROM raw_orders o,\nLATERAL FLATTEN(INPUT => o.payload:items, OUTER => TRUE) f\nORDER BY o.order_id ASC, sku ASC NULLS LAST;",
+    "solutionExplanation": "`LATERAL FLATTEN(..., OUTER => TRUE)` acts like a `LEFT JOIN` against the array elements: each item becomes a row with `f.value` pointing to the item object, while empty/null arrays emit one row with `f.value = NULL`.",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Sample array and empty array preservation",
+        "isHidden": false,
+        "setupSql": "CREATE TABLE raw_orders (order_id VARCHAR, payload VARCHAR);\nINSERT INTO raw_orders VALUES\n  ('O-1', '{\"customer_id\":\"C-1\",\"items\":[{\"sku\":\"B-2\",\"qty\":2,\"unit_price\":15.0},{\"sku\":\"A-1\",\"qty\":1,\"unit_price\":30.5}]}'),\n  ('O-2', '{\"customer_id\":\"C-2\",\"items\":[]}');",
+        "expected": {
+          "columns": [
+            "order_id",
+            "customer_id",
+            "sku",
+            "line_total"
+          ],
+          "rows": [
+            [
+              "O-1",
+              "C-1",
+              "A-1",
+              30.5
+            ],
+            [
+              "O-1",
+              "C-1",
+              "B-2",
+              30.0
+            ],
+            [
+              "O-2",
+              "C-2",
+              null,
+              0.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Null items, missing items key, and fractional prices",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE raw_orders (order_id VARCHAR, payload VARCHAR);\nINSERT INTO raw_orders VALUES\n  ('O-10', '{\"customer_id\":\"C-9\",\"items\":null}'),\n  ('O-11', '{\"customer_id\":\"C-10\"}'),\n  ('O-12', '{\"customer_id\":\"C-11\",\"items\":[{\"sku\":\"Z-9\",\"qty\":3,\"unit_price\":12.333}]}');",
+        "expected": {
+          "columns": [
+            "order_id",
+            "customer_id",
+            "sku",
+            "line_total"
+          ],
+          "rows": [
+            [
+              "O-10",
+              "C-9",
+              null,
+              0.0
+            ],
+            [
+              "O-11",
+              "C-10",
+              null,
+              0.0
+            ],
+            [
+              "O-12",
+              "C-11",
+              "Z-9",
+              37.0
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sf-ch-3",
+    "title": "CDC Stream Deduplication & Tombstone Filtering",
+    "difficulty": "Medium",
+    "pattern": "Window & Analytics",
+    "style": "scenario",
+    "runtime": "snowflake",
+    "prompt": "Materialize the current active order state from a Snowflake Stream table `cdc_stream(order_id, customer_id, status, amount, event_ts, action_type)` that logs inserts, updates (emitted as paired `'DELETE'` and `'INSERT'` records sharing the same `event_ts`), and deletes.\n\n- For each `order_id`, determine the single latest change event ordered by `event_ts` descending, breaking exact timestamp ties in favor of `'INSERT'` over `'DELETE'`.\n- Exclude orders whose surviving latest event is `'DELETE'`, without discarding earlier `'DELETE'` rows before resolving the latest event (so a final delete never resurrects a prior version).\n- Return `order_id`, `customer_id`, `status`, and `amount` (rounded to 2 decimal places), ordered by `order_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "cdc_stream",
+        "columns": [
+          "order_id",
+          "customer_id",
+          "status",
+          "amount",
+          "event_ts",
+          "action_type"
+        ],
+        "rows": [
+          [
+            "ORD-1",
+            "C-1",
+            "PENDING",
+            100.0,
+            "2026-03-01 10:00:00",
+            "INSERT"
+          ],
+          [
+            "ORD-1",
+            "C-1",
+            "PENDING",
+            100.0,
+            "2026-03-01 10:05:00",
+            "DELETE"
+          ],
+          [
+            "ORD-1",
+            "C-1",
+            "PAID",
+            115.0,
+            "2026-03-01 10:05:00",
+            "INSERT"
+          ],
+          [
+            "ORD-2",
+            "C-2",
+            "PAID",
+            50.0,
+            "2026-03-01 10:10:00",
+            "INSERT"
+          ],
+          [
+            "ORD-2",
+            "C-2",
+            "PAID",
+            50.0,
+            "2026-03-01 10:20:00",
+            "DELETE"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "order_id",
+        "customer_id",
+        "status",
+        "amount"
+      ],
+      "rows": [
+        [
+          "ORD-1",
+          "C-1",
+          "PAID",
+          115.0
+        ]
+      ]
+    },
+    "hint": "Use a CTE with `QUALIFY ROW_NUMBER() OVER (PARTITION BY order_id ORDER BY event_ts DESC, IFF(action_type = 'INSERT', 1, 0) DESC) = 1`, then filter `WHERE action_type <> 'DELETE'` in the outer `SELECT`.",
+    "hints": [
+      "Because `WHERE` executes before `QUALIFY`, never put `WHERE action_type <> 'DELETE'` in the same query block as `QUALIFY`.",
+      "Rank every event inside a CTE (`ORDER BY event_ts DESC, IFF(action_type = 'INSERT', 1, 0) DESC`) first, then drop surviving `'DELETE'` tombstones in the outer query."
+    ],
+    "starterCode": "WITH latest_cdc AS (\n  SELECT\n    order_id,\n    customer_id,\n    status,\n    ROUND(amount, 2) AS amount,\n    action_type\n  FROM cdc_stream\n  -- QUALIFY latest row per order_id\n)\nSELECT order_id, customer_id, status, amount\nFROM latest_cdc\nWHERE action_type <> 'DELETE'\nORDER BY order_id ASC;",
+    "solutionCode": "WITH latest_cdc AS (\n  SELECT\n    order_id,\n    customer_id,\n    status,\n    ROUND(amount, 2) AS amount,\n    action_type\n  FROM cdc_stream\n  QUALIFY ROW_NUMBER() OVER (\n    PARTITION BY order_id\n    ORDER BY event_ts DESC, IFF(action_type = 'INSERT', 1, 0) DESC\n  ) = 1\n)\nSELECT\n  order_id,\n  customer_id,\n  status,\n  amount\nFROM latest_cdc\nWHERE action_type <> 'DELETE'\nORDER BY order_id ASC;",
+    "solutionExplanation": "Deduplicating all Stream events (including `'DELETE'`) inside `latest_cdc` guarantees a true final `'DELETE'` wins for `ORD-2` and is then removed cleanly by the outer `WHERE`, while `IFF(action_type = 'INSERT', 1, 0) DESC` resolves `(DELETE, INSERT)` update pairs deterministically.",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Update pair tie-break and tombstone elimination",
+        "isHidden": false,
+        "setupSql": "CREATE TABLE cdc_stream (order_id VARCHAR, customer_id VARCHAR, status VARCHAR, amount DOUBLE, event_ts TIMESTAMP, action_type VARCHAR);\nINSERT INTO cdc_stream VALUES\n  ('ORD-1', 'C-1', 'PENDING', 100.0, TIMESTAMP '2026-03-01 10:00:00', 'INSERT'),\n  ('ORD-1', 'C-1', 'PENDING', 100.0, TIMESTAMP '2026-03-01 10:05:00', 'DELETE'),\n  ('ORD-1', 'C-1', 'PAID', 115.0, TIMESTAMP '2026-03-01 10:05:00', 'INSERT'),\n  ('ORD-2', 'C-2', 'PAID', 50.0, TIMESTAMP '2026-03-01 10:10:00', 'INSERT'),\n  ('ORD-2', 'C-2', 'PAID', 50.0, TIMESTAMP '2026-03-01 10:20:00', 'DELETE');",
+        "expected": {
+          "columns": [
+            "order_id",
+            "customer_id",
+            "status",
+            "amount"
+          ],
+          "rows": [
+            [
+              "ORD-1",
+              "C-1",
+              "PAID",
+              115.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Multi-update followed by final DELETE must not resurrect",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE cdc_stream (order_id VARCHAR, customer_id VARCHAR, status VARCHAR, amount DOUBLE, event_ts TIMESTAMP, action_type VARCHAR);\nINSERT INTO cdc_stream VALUES\n  ('ORD-10', 'C-9', 'NEW', 80.0, TIMESTAMP '2026-03-01 09:00:00', 'INSERT'),\n  ('ORD-10', 'C-9', 'NEW', 80.0, TIMESTAMP '2026-03-01 09:10:00', 'DELETE'),\n  ('ORD-10', 'C-9', 'PAID', 90.0, TIMESTAMP '2026-03-01 09:10:00', 'INSERT'),\n  ('ORD-10', 'C-9', 'PAID', 90.0, TIMESTAMP '2026-03-01 09:30:00', 'DELETE'),\n  ('ORD-11', 'C-8', 'SHIPPED', 220.5, TIMESTAMP '2026-03-01 09:15:00', 'INSERT');",
+        "expected": {
+          "columns": [
+            "order_id",
+            "customer_id",
+            "status",
+            "amount"
+          ],
+          "rows": [
+            [
+              "ORD-11",
+              "C-8",
+              "SHIPPED",
+              220.5
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sf-ch-4",
+    "title": "JSON Account Profile Normalization & Tier Classification",
+    "difficulty": "Easy",
+    "pattern": "Window & Analytics",
+    "style": "scenario",
+    "runtime": "snowflake",
+    "prompt": "Normalize semi-structured CRM payloads in `account_profiles(account_id, raw_profile)`—containing `company`, `spend_usd`, and `status`—into a clean Silver account table.\n\n- Extract `company_name` from `company` (defaulting to `'UNKNOWN'` when null or missing) and `annual_spend` from `spend_usd` rounded to 2 decimal places (defaulting to `0.0` when null or missing).\n- Classify `segment` using effective `annual_spend`: `'Enterprise'` if `>= 100000`, `'Growth'` if `>= 25000`, and `'Starter'` otherwise.\n- Set boolean `is_active` to `TRUE` when `status` equals `'active'`, and `FALSE` otherwise (including when null or missing).\n- Return `account_id`, `company_name`, `annual_spend`, `segment`, and `is_active`, ordered by `account_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "account_profiles",
+        "columns": [
+          "account_id",
+          "raw_profile"
+        ],
+        "rows": [
+          [
+            "A-1",
+            "{\"company\":\"Acme Corp\",\"spend_usd\":125000,\"status\":\"active\"}"
+          ],
+          [
+            "A-2",
+            "{\"company\":null,\"spend_usd\":30000,\"status\":\"paused\"}"
+          ],
+          [
+            "A-3",
+            "{\"spend_usd\":null}"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "account_id",
+        "company_name",
+        "annual_spend",
+        "segment",
+        "is_active"
+      ],
+      "rows": [
+        [
+          "A-1",
+          "Acme Corp",
+          125000.0,
+          "Enterprise",
+          true
+        ],
+        [
+          "A-2",
+          "UNKNOWN",
+          30000.0,
+          "Growth",
+          false
+        ],
+        [
+          "A-3",
+          "UNKNOWN",
+          0.0,
+          "Starter",
+          false
+        ]
+      ]
+    },
+    "hint": "Nest `IFF(spend >= 100000, 'Enterprise', IFF(spend >= 25000, 'Growth', 'Starter'))` with `NVL(raw_profile:spend_usd::NUMBER, 0.0)`.",
+    "hints": [
+      "Wrap `raw_profile:company::STRING` and `raw_profile:spend_usd::NUMBER` in `NVL` before evaluating tier thresholds.",
+      "Wrap `NVL(raw_profile:status::STRING, 'inactive') = 'active'` in `IFF(..., TRUE, FALSE)` so missing `status` fields never produce SQL `NULL`."
+    ],
+    "starterCode": "SELECT\n  account_id,\n  NVL(raw_profile:company::STRING, 'UNKNOWN') AS company_name\n  -- add annual_spend, segment, is_active\nFROM account_profiles\nORDER BY account_id ASC;",
+    "solutionCode": "SELECT\n  account_id,\n  NVL(raw_profile:company::STRING, 'UNKNOWN') AS company_name,\n  ROUND(NVL(raw_profile:spend_usd::NUMBER, 0.0), 2) AS annual_spend,\n  IFF(\n    NVL(raw_profile:spend_usd::NUMBER, 0.0) >= 100000,\n    'Enterprise',\n    IFF(NVL(raw_profile:spend_usd::NUMBER, 0.0) >= 25000, 'Growth', 'Starter')\n  ) AS segment,\n  IFF(NVL(raw_profile:status::STRING, 'inactive') = 'active', TRUE, FALSE) AS is_active\nFROM account_profiles\nORDER BY account_id ASC;",
+    "solutionExplanation": "Using `NVL` before `IFF` ensures missing JSON keys and explicit JSON nulls never propagate `UNKNOWN` into boolean or tier comparisons.",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Sample profile normalization",
+        "isHidden": false,
+        "setupSql": "CREATE TABLE account_profiles (account_id VARCHAR, raw_profile VARCHAR);\nINSERT INTO account_profiles VALUES\n  ('A-1', '{\"company\":\"Acme Corp\",\"spend_usd\":125000,\"status\":\"active\"}'),\n  ('A-2', '{\"company\":null,\"spend_usd\":30000,\"status\":\"paused\"}'),\n  ('A-3', '{\"spend_usd\":null}');",
+        "expected": {
+          "columns": [
+            "account_id",
+            "company_name",
+            "annual_spend",
+            "segment",
+            "is_active"
+          ],
+          "rows": [
+            [
+              "A-1",
+              "Acme Corp",
+              125000.0,
+              "Enterprise",
+              true
+            ],
+            [
+              "A-2",
+              "UNKNOWN",
+              30000.0,
+              "Growth",
+              false
+            ],
+            [
+              "A-3",
+              "UNKNOWN",
+              0.0,
+              "Starter",
+              false
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Exact tier threshold boundaries",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE account_profiles (account_id VARCHAR, raw_profile VARCHAR);\nINSERT INTO account_profiles VALUES\n  ('A-10', '{\"company\":\"Edge100k\",\"spend_usd\":100000.0,\"status\":\"active\"}'),\n  ('A-11', '{\"company\":\"Edge25k\",\"spend_usd\":25000.0,\"status\":null}'),\n  ('A-12', '{\"company\":\"Under25k\",\"spend_usd\":24999.99,\"status\":\"active\"}');",
+        "expected": {
+          "columns": [
+            "account_id",
+            "company_name",
+            "annual_spend",
+            "segment",
+            "is_active"
+          ],
+          "rows": [
+            [
+              "A-10",
+              "Edge100k",
+              100000.0,
+              "Enterprise",
+              true
+            ],
+            [
+              "A-11",
+              "Edge25k",
+              25000.0,
+              "Growth",
+              false
+            ],
+            [
+              "A-12",
+              "Under25k",
+              24999.99,
+              "Starter",
+              true
+            ]
+          ]
+        }
+      }
+    ]
+  }
+]

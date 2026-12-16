@@ -1,0 +1,734 @@
+[
+  {
+    "id": "af-ch-1",
+    "title": "DAG Topological Sort & Cycle Detection",
+    "difficulty": "Medium",
+    "pattern": "DAG Design & Scheduling",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Compute a deterministic task execution order for an Airflow DAG given `tasks` (unique task IDs) and `edges` (`[upstream, downstream]` dependency pairs that may include duplicates).\n\n- Every task may run only after all of its unique upstream prerequisites have completed (duplicate edges count as a single dependency).\n- Whenever multiple tasks are ready to run at the same time, always execute the lexicographically smallest task ID first.\n- Return the full list of task IDs in execution order, or return `[]` if a dependency cycle makes a complete schedule impossible.",
+    "sampleInput": [
+      {
+        "name": "tasks & edges",
+        "columns": [
+          "upstream",
+          "downstream"
+        ],
+        "rows": [
+          [
+            "extract_orders",
+            "dq_orders"
+          ],
+          [
+            "extract_users",
+            "dq_users"
+          ],
+          [
+            "dq_orders",
+            "join_facts"
+          ],
+          [
+            "dq_users",
+            "join_facts"
+          ],
+          [
+            "join_facts",
+            "publish_mart"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "execution_order",
+      "columns": [
+        "step",
+        "task_id"
+      ],
+      "rows": [
+        [
+          1,
+          "extract_orders"
+        ],
+        [
+          2,
+          "dq_orders"
+        ],
+        [
+          3,
+          "extract_users"
+        ],
+        [
+          4,
+          "dq_users"
+        ],
+        [
+          5,
+          "join_facts"
+        ],
+        [
+          6,
+          "publish_mart"
+        ]
+      ]
+    },
+    "hint": "Deduplicate `edges` into a `set` of tuples before counting `in_degree`, then use `heapq` (min-heap) over zero-in-degree tasks so ties break lexicographically.",
+    "hints": [
+      "First deduplicate `edges` via `{(a, b) for a, b in edges}` so duplicate dependency declarations (`a >> b` written twice) don't double-count `in_degree`.",
+      "Push all tasks with `in_degree == 0` into a min-heap (`heapq`), pop the smallest task ID, decrement its neighbors' `in_degree`, and push any neighbor reaching `0`. Return `[]` if `len(order) != len(tasks)`."
+    ],
+    "starterCode": "def topological_execution_order(tasks: list[str], edges: list[list[str]]) -> list[str]:\n    pass\n",
+    "solutionCode": "import heapq\nfrom collections import defaultdict\n\ndef topological_execution_order(tasks: list[str], edges: list[list[str]]) -> list[str]:\n    in_degree = {t: 0 for t in tasks}\n    adj = defaultdict(list)\n    for u, v in {(a, b) for a, b in edges}:\n        adj[u].append(v)\n        in_degree[v] = in_degree.get(v, 0) + 1\n\n    heap = [t for t in tasks if in_degree[t] == 0]\n    heapq.heapify(heap)\n    order = []\n    while heap:\n        u = heapq.heappop(heap)\n        order.append(u)\n        for v in adj[u]:\n            in_degree[v] -= 1\n            if in_degree[v] == 0:\n                heapq.heappush(heap, v)\n    return order if len(order) == len(tasks) else []\n",
+    "solutionExplanation": "Kahn's algorithm tracks how many unmet upstream dependencies (`in_degree`) each task has after deduplicating edges. Using a `heapq` min-heap guarantees the lexicographically smallest ready task always runs next, and checking `len(order) == len(tasks)` detects cycles whenever unvisited tasks remain trapped with non-zero in-degree.",
+    "entryFn": "topological_execution_order",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Diamond ETL DAG",
+        "isHidden": false,
+        "argsJson": "[[\"extract_orders\", \"extract_users\", \"dq_orders\", \"dq_users\", \"join_facts\", \"publish_mart\"], [[\"extract_orders\", \"dq_orders\"], [\"extract_users\", \"dq_users\"], [\"dq_orders\", \"join_facts\"], [\"dq_users\", \"join_facts\"], [\"join_facts\", \"publish_mart\"]]]",
+        "expected": [
+          "extract_orders",
+          "dq_orders",
+          "extract_users",
+          "dq_users",
+          "join_facts",
+          "publish_mart"
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "Cyclic DAG rejected",
+        "isHidden": true,
+        "argsJson": "[[\"a\", \"b\", \"c\"], [[\"a\", \"b\"], [\"b\", \"c\"], [\"c\", \"a\"]]]",
+        "expected": []
+      },
+      {
+        "id": "t3",
+        "name": "Duplicate edges and isolated task",
+        "isHidden": true,
+        "argsJson": "[[\"z_orphan\", \"a\", \"b\"], [[\"a\", \"b\"], [\"a\", \"b\"]]]",
+        "expected": [
+          "a",
+          "b",
+          "z_orphan"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "af-ch-2",
+    "title": "Backfill Data Interval Generator",
+    "difficulty": "Medium",
+    "pattern": "DAG Design & Scheduling",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Generate the scheduled Airflow backfill runs between UTC timestamps `start_iso` and `end_iso` (formatted `YYYY-MM-DDTHH:MM:SSZ`) for a fixed `interval_hours > 0` cadence and `max_active_runs > 0` concurrency cap.\n\n- Emit consecutive intervals `[data_interval_start, data_interval_end)` of duration `interval_hours` starting from `start_iso`, including only intervals whose `data_interval_end <= end_iso` (partial trailing intervals are not triggered).\n- Format `logical_date`, `data_interval_start`, and `data_interval_end` as `YYYY-MM-DDTHH:MM:SSZ` strings, with `logical_date` equal to `data_interval_start`.\n- Group runs chronologically into 1-based `batch_wave`s of up to `max_active_runs` runs per wave, and return the list of dicts (or `[]` if no full interval fits).",
+    "sampleInput": [
+      {
+        "name": "backfill_params",
+        "columns": [
+          "start_iso",
+          "end_iso",
+          "interval_hours",
+          "max_active_runs"
+        ],
+        "rows": [
+          [
+            "2026-01-01T00:00:00Z",
+            "2026-01-04T00:00:00Z",
+            24,
+            2
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "intervals",
+      "columns": [
+        "logical_date",
+        "data_interval_start",
+        "data_interval_end",
+        "batch_wave"
+      ],
+      "rows": [
+        [
+          "2026-01-01T00:00:00Z",
+          "2026-01-01T00:00:00Z",
+          "2026-01-02T00:00:00Z",
+          1
+        ],
+        [
+          "2026-01-02T00:00:00Z",
+          "2026-01-02T00:00:00Z",
+          "2026-01-03T00:00:00Z",
+          1
+        ],
+        [
+          "2026-01-03T00:00:00Z",
+          "2026-01-03T00:00:00Z",
+          "2026-01-04T00:00:00Z",
+          2
+        ]
+      ]
+    },
+    "hint": "Parse UTC timestamps via `datetime.fromisoformat(s.replace('Z', '+00:00'))` for Python 3.9+ compatibility, and loop `while cur + step <= end_dt:`.",
+    "hints": [
+      "Convert `start_iso` and `end_iso` to UTC `datetime` objects using `datetime.fromisoformat(s.replace('Z', '+00:00'))` and create `step = timedelta(hours=interval_hours)`.",
+      "An interval `[cur, cur + step)` is eligible only when `cur + step <= end_dt`. Set `logical_date == data_interval_start` and `batch_wave = (idx // max_active_runs) + 1`."
+    ],
+    "starterCode": "def generate_data_intervals(start_iso: str, end_iso: str, interval_hours: int, max_active_runs: int) -> list[dict]:\n    pass\n",
+    "solutionCode": "from datetime import datetime, timedelta\n\ndef generate_data_intervals(start_iso: str, end_iso: str, interval_hours: int, max_active_runs: int) -> list[dict]:\n    cur = datetime.fromisoformat(start_iso.replace(\"Z\", \"+00:00\"))\n    end_dt = datetime.fromisoformat(end_iso.replace(\"Z\", \"+00:00\"))\n    step = timedelta(hours=interval_hours)\n    out = []\n    idx = 0\n    while cur + step <= end_dt:\n        nxt = cur + step\n        s_str = cur.strftime(\"%Y-%m-%dT%H:%M:%SZ\")\n        e_str = nxt.strftime(\"%Y-%m-%dT%H:%M:%SZ\")\n        out.append({\n            \"logical_date\": s_str,\n            \"data_interval_start\": s_str,\n            \"data_interval_end\": e_str,\n            \"batch_wave\": (idx // max_active_runs) + 1,\n        })\n        cur = nxt\n        idx += 1\n    return out\n",
+    "solutionExplanation": "Airflow only triggers a scheduled `DagRun` once its full window `[data_interval_start, data_interval_end)` has closed (`cur + step <= end_dt`). On scheduled runs `logical_date` equals `data_interval_start`, and dividing the zero-based run index by `max_active_runs` models how backfill concurrency waves execute.",
+    "entryFn": "generate_data_intervals",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "3 daily intervals wave size 2",
+        "isHidden": false,
+        "argsJson": "[\"2026-01-01T00:00:00Z\", \"2026-01-04T00:00:00Z\", 24, 2]",
+        "expected": [
+          {
+            "logical_date": "2026-01-01T00:00:00Z",
+            "data_interval_start": "2026-01-01T00:00:00Z",
+            "data_interval_end": "2026-01-02T00:00:00Z",
+            "batch_wave": 1
+          },
+          {
+            "logical_date": "2026-01-02T00:00:00Z",
+            "data_interval_start": "2026-01-02T00:00:00Z",
+            "data_interval_end": "2026-01-03T00:00:00Z",
+            "batch_wave": 1
+          },
+          {
+            "logical_date": "2026-01-03T00:00:00Z",
+            "data_interval_start": "2026-01-03T00:00:00Z",
+            "data_interval_end": "2026-01-04T00:00:00Z",
+            "batch_wave": 2
+          }
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "Unclosed first interval returns empty",
+        "isHidden": true,
+        "argsJson": "[\"2026-01-01T00:00:00Z\", \"2026-01-01T18:00:00Z\", 24, 2]",
+        "expected": []
+      },
+      {
+        "id": "t3",
+        "name": "6-hour schedule with partial trailing hours",
+        "isHidden": true,
+        "argsJson": "[\"2026-01-01T00:00:00Z\", \"2026-01-02T01:00:00Z\", 6, 3]",
+        "expected": [
+          {
+            "logical_date": "2026-01-01T00:00:00Z",
+            "data_interval_start": "2026-01-01T00:00:00Z",
+            "data_interval_end": "2026-01-01T06:00:00Z",
+            "batch_wave": 1
+          },
+          {
+            "logical_date": "2026-01-01T06:00:00Z",
+            "data_interval_start": "2026-01-01T06:00:00Z",
+            "data_interval_end": "2026-01-01T12:00:00Z",
+            "batch_wave": 1
+          },
+          {
+            "logical_date": "2026-01-01T12:00:00Z",
+            "data_interval_start": "2026-01-01T12:00:00Z",
+            "data_interval_end": "2026-01-01T18:00:00Z",
+            "batch_wave": 1
+          },
+          {
+            "logical_date": "2026-01-01T18:00:00Z",
+            "data_interval_start": "2026-01-01T18:00:00Z",
+            "data_interval_end": "2026-01-02T00:00:00Z",
+            "batch_wave": 2
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "af-ch-3",
+    "title": "Idempotent Partition Batch Planner",
+    "difficulty": "Medium",
+    "pattern": "Reliability & Scaling",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Plan an idempotent partition-overwrite load for `events` (`{\"event_id\", \"event_ts\", \"amount\"}` with UTC `YYYY-MM-DDTHH:MM:SSZ` timestamps) scoped to `target_partitions` (`YYYY-MM-DD` date strings).\n\n- Ignore any event whose UTC date (`event_ts[:10]`) is not in `target_partitions`, counting those records in `ignored_out_of_window`.\n- Within each target partition, deduplicate by `event_id`, keeping the record with the latest `event_ts` (later arrival in `events` wins on timestamp ties).\n- Emit one entry per distinct date in `target_partitions` sorted ascending—including zero-row partitions so stale data is cleared—shaped as `{\"ds\": str, \"row_count\": int, \"total_amount\": float, \"action\": \"OVERWRITE\"}` with `total_amount` rounded to 2 decimal places.\n- Return `{\"partitions\": [...], \"ignored_out_of_window\": int}`.",
+    "sampleInput": [
+      {
+        "name": "events (targets=['2026-01-09', '2026-01-10'])",
+        "columns": [
+          "event_id",
+          "event_ts",
+          "amount"
+        ],
+        "rows": [
+          [
+            "e1",
+            "2026-01-10T01:00:00Z",
+            50.0
+          ],
+          [
+            "e2",
+            "2026-01-10T02:00:00Z",
+            25.0
+          ],
+          [
+            "e1",
+            "2026-01-10T03:00:00Z",
+            55.0
+          ],
+          [
+            "e3",
+            "2026-01-11T00:05:00Z",
+            90.0
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "partition_plan",
+      "columns": [
+        "ds",
+        "row_count",
+        "total_amount",
+        "action"
+      ],
+      "rows": [
+        [
+          "2026-01-09",
+          0,
+          0.0,
+          "OVERWRITE"
+        ],
+        [
+          "2026-01-10",
+          2,
+          80.0,
+          "OVERWRITE"
+        ]
+      ]
+    },
+    "hint": "Initialize `by_partition = {ds: {} for ds in sorted(set(target_partitions))}` so empty target partitions are still emitted with `OVERWRITE`.",
+    "hints": [
+      "Pre-populate `by_partition` for every sorted unique date in `target_partitions` so even 0-row partitions still emit `{\"row_count\": 0, \"action\": \"OVERWRITE\"}`.",
+      "Compare `ev['event_ts'] >= bucket[eid]['event_ts']` (ISO-8601 UTC strings compare chronologically) so both out-of-order timestamps and tie-breaking latest records win cleanly."
+    ],
+    "starterCode": "def plan_idempotent_partitions(events: list[dict], target_partitions: list[str]) -> dict:\n    pass\n",
+    "solutionCode": "def plan_idempotent_partitions(events: list[dict], target_partitions: list[str]) -> dict:\n    targets = sorted(set(target_partitions))\n    by_partition = {ds: {} for ds in targets}\n    ignored = 0\n\n    for ev in events:\n        ds = ev[\"event_ts\"][:10]\n        if ds not in by_partition:\n            ignored += 1\n            continue\n        eid = ev[\"event_id\"]\n        bucket = by_partition[ds]\n        if eid not in bucket or ev[\"event_ts\"] >= bucket[eid][\"event_ts\"]:\n            bucket[eid] = ev\n\n    partitions = []\n    for ds in targets:\n        recs = by_partition[ds].values()\n        partitions.append({\n            \"ds\": ds,\n            \"row_count\": len(recs),\n            \"total_amount\": round(sum(r[\"amount\"] for r in recs), 2),\n            \"action\": \"OVERWRITE\",\n        })\n    return {\"partitions\": partitions, \"ignored_out_of_window\": ignored}\n",
+    "solutionExplanation": "Idempotent Airflow tasks never blind-append and never skip empty target partitions: they deduplicate incoming records by `event_id` within the scoped `[data_interval_start, data_interval_end)` window and explicitly emit `OVERWRITE` for every target `ds`, clearing any stale data left from failed prior attempts.",
+    "entryFn": "plan_idempotent_partitions",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Dedup + empty target + out-of-window",
+        "isHidden": false,
+        "argsJson": "[[{\"event_id\": \"e1\", \"event_ts\": \"2026-01-10T01:00:00Z\", \"amount\": 50.0}, {\"event_id\": \"e2\", \"event_ts\": \"2026-01-10T02:00:00Z\", \"amount\": 25.0}, {\"event_id\": \"e1\", \"event_ts\": \"2026-01-10T03:00:00Z\", \"amount\": 55.0}, {\"event_id\": \"e3\", \"event_ts\": \"2026-01-11T00:05:00Z\", \"amount\": 90.0}], [\"2026-01-09\", \"2026-01-10\"]]",
+        "expected": {
+          "partitions": [
+            {
+              "ds": "2026-01-09",
+              "row_count": 0,
+              "total_amount": 0.0,
+              "action": "OVERWRITE"
+            },
+            {
+              "ds": "2026-01-10",
+              "row_count": 2,
+              "total_amount": 80.0,
+              "action": "OVERWRITE"
+            }
+          ],
+          "ignored_out_of_window": 1
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Out-of-order timestamps latest wins",
+        "isHidden": true,
+        "argsJson": "[[{\"event_id\": \"x1\", \"event_ts\": \"2026-02-01T12:00:00Z\", \"amount\": 100.25}, {\"event_id\": \"x1\", \"event_ts\": \"2026-02-01T08:00:00Z\", \"amount\": 10.0}, {\"event_id\": \"x2\", \"event_ts\": \"2026-02-02T00:00:00Z\", \"amount\": 5.0}], [\"2026-02-01\"]]",
+        "expected": {
+          "partitions": [
+            {
+              "ds": "2026-02-01",
+              "row_count": 1,
+              "total_amount": 100.25,
+              "action": "OVERWRITE"
+            }
+          ],
+          "ignored_out_of_window": 1
+        }
+      }
+    ]
+  },
+  {
+    "id": "af-ch-4",
+    "title": "Pool-Constrained Task Wave Scheduler",
+    "difficulty": "Hard",
+    "pattern": "Reliability & Scaling",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Simulate Airflow's pool-constrained task scheduler across discrete execution waves given `tasks` (`{\"id\", \"pool\", \"slots\", \"priority\", \"deps\"}`) and `pools` (`{pool_name: total_slots}`).\n\n- Validate that every task uses an existing pool with `0 < slots <= total_slots` for that pool; if any task is invalid or `tasks` is empty, return `[]`.\n- In each wave, identify uncompleted tasks whose `deps` all finished in earlier waves, order them by highest `priority` descending (tie-break by `id` ascending), and greedily admit each task whose pool has enough remaining slots for that wave (allowing smaller later tasks to backfill unused slots).\n- All tasks admitted in a wave finish at the end of that wave; if a wave admits zero tasks while uncompleted tasks remain (dependency cycle), return `[]`.\n- Return `[{\"wave\": 1, \"tasks\": [...]}, ...]` with `tasks` listed in admission order.",
+    "sampleInput": [
+      {
+        "name": "tasks (pools: warehouse_io=4, default_pool=8)",
+        "columns": [
+          "id",
+          "pool",
+          "slots",
+          "priority",
+          "deps"
+        ],
+        "rows": [
+          [
+            "extract_a",
+            "default_pool",
+            1,
+            10,
+            "[]"
+          ],
+          [
+            "extract_b",
+            "default_pool",
+            1,
+            10,
+            "[]"
+          ],
+          [
+            "merge_big",
+            "warehouse_io",
+            3,
+            5,
+            "['extract_a']"
+          ],
+          [
+            "merge_small",
+            "warehouse_io",
+            1,
+            8,
+            "['extract_a']"
+          ],
+          [
+            "merge_other",
+            "warehouse_io",
+            2,
+            3,
+            "['extract_b']"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "waves",
+      "columns": [
+        "wave",
+        "tasks"
+      ],
+      "rows": [
+        [
+          1,
+          "[\"extract_a\", \"extract_b\"]"
+        ],
+        [
+          2,
+          "[\"merge_small\", \"merge_big\"]"
+        ],
+        [
+          3,
+          "[\"merge_other\"]"
+        ]
+      ]
+    },
+    "hint": "Check upfront that every task's `slots <= pools.get(pool, 0)` and `slots > 0`. In each wave, if `admitted` is empty while uncompleted tasks remain, a dependency cycle exists—return `[]`.",
+    "hints": [
+      "Validate upfront that every task has `0 < slots <= pools.get(pool, 0)`; otherwise return `[]` immediately before entering the wave loop.",
+      "Inside each wave, copy `remaining = dict(pools)`, filter uncompleted tasks whose `deps` are all in `completed`, sort by `(-priority, id)`, greedily admit tasks fitting `remaining[pool] >= slots`, and return `[]` if `admitted` is empty."
+    ],
+    "starterCode": "def schedule_pool_waves(tasks: list[dict], pools: dict[str, int]) -> list[dict]:\n    pass\n",
+    "solutionCode": "def schedule_pool_waves(tasks: list[dict], pools: dict[str, int]) -> list[dict]:\n    if not tasks:\n        return []\n    for t in tasks:\n        cap = pools.get(t[\"pool\"], 0)\n        if t[\"slots\"] <= 0 or t[\"slots\"] > cap:\n            return []\n\n    completed = set()\n    waves = []\n    while len(completed) < len(tasks):\n        remaining = dict(pools)\n        ready = [\n            t for t in tasks\n            if t[\"id\"] not in completed and all(d in completed for d in t[\"deps\"])\n        ]\n        ready.sort(key=lambda t: (-t[\"priority\"], t[\"id\"]))\n        admitted = []\n        for t in ready:\n            p = t[\"pool\"]\n            if remaining.get(p, 0) >= t[\"slots\"]:\n                remaining[p] -= t[\"slots\"]\n                admitted.append(t[\"id\"])\n        if not admitted:\n            return []\n        completed.update(admitted)\n        waves.append({\"wave\": len(waves) + 1, \"tasks\": admitted})\n    return waves\n",
+    "solutionExplanation": "Each wave mirrors Airflow's Scheduler loop checking dependency completion, sorting candidate `TaskInstance`s by `(-priority_weight, task_id)`, and decrementing available `pool_slots`. Continuing the scan after a larger task doesn't fit allows smaller tasks (`t_tiny`) to backfill remaining slots, while an empty `admitted` list cleanly catches cycles.",
+    "entryFn": "schedule_pool_waves",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Multi-pool dependency & contention",
+        "isHidden": false,
+        "argsJson": "[[{\"id\": \"extract_a\", \"pool\": \"default_pool\", \"slots\": 1, \"priority\": 10, \"deps\": []}, {\"id\": \"extract_b\", \"pool\": \"default_pool\", \"slots\": 1, \"priority\": 10, \"deps\": []}, {\"id\": \"merge_big\", \"pool\": \"warehouse_io\", \"slots\": 3, \"priority\": 5, \"deps\": [\"extract_a\"]}, {\"id\": \"merge_small\", \"pool\": \"warehouse_io\", \"slots\": 1, \"priority\": 8, \"deps\": [\"extract_a\"]}, {\"id\": \"merge_other\", \"pool\": \"warehouse_io\", \"slots\": 2, \"priority\": 3, \"deps\": [\"extract_b\"]}], {\"warehouse_io\": 4, \"default_pool\": 8}]",
+        "expected": [
+          {
+            "wave": 1,
+            "tasks": [
+              "extract_a",
+              "extract_b"
+            ]
+          },
+          {
+            "wave": 2,
+            "tasks": [
+              "merge_small",
+              "merge_big"
+            ]
+          },
+          {
+            "wave": 3,
+            "tasks": [
+              "merge_other"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "Smaller low-priority task backfills remaining slot",
+        "isHidden": true,
+        "argsJson": "[[{\"id\": \"t_med\", \"pool\": \"dw\", \"slots\": 2, \"priority\": 10, \"deps\": []}, {\"id\": \"t_big\", \"pool\": \"dw\", \"slots\": 2, \"priority\": 5, \"deps\": []}, {\"id\": \"t_tiny\", \"pool\": \"dw\", \"slots\": 1, \"priority\": 1, \"deps\": []}], {\"dw\": 3}]",
+        "expected": [
+          {
+            "wave": 1,
+            "tasks": [
+              "t_med",
+              "t_tiny"
+            ]
+          },
+          {
+            "wave": 2,
+            "tasks": [
+              "t_big"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "Insufficient pool capacity returns empty",
+        "isHidden": true,
+        "argsJson": "[[{\"id\": \"heavy\", \"pool\": \"dw\", \"slots\": 5, \"priority\": 1, \"deps\": []}], {\"dw\": 4}]",
+        "expected": []
+      }
+    ]
+  },
+  {
+    "id": "af-ch-5",
+    "title": "Exponential Backoff Retry Delay Calculator",
+    "difficulty": "Easy",
+    "pattern": "Reliability & Scaling",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Compute Airflow's bounded exponential-backoff retry schedule for `retries >= 0` retry attempts following an initial task failure.\n\n- For each retry attempt `k` from `1` to `retries`, double the wait starting from `retry_delay_sec` (`retry_delay_sec * 2^(k - 1)`) and cap it at `max_retry_delay_sec`.\n- Multiply each capped delay by `jitter_ratios[k - 1]` (defaulting to `1.0` when `jitter_ratios` has fewer than `k` entries) and round each delay to 2 decimal places.\n- Return `{\"delays\": list[float], \"total_wait_sec\": float, \"total_attempts\": int}` where `total_wait_sec` is the sum of `delays` rounded to 2 decimal places and `total_attempts` is `retries + 1`.",
+    "sampleInput": [
+      {
+        "name": "retry_config",
+        "columns": [
+          "retries",
+          "retry_delay_sec",
+          "max_retry_delay_sec",
+          "jitter_ratios"
+        ],
+        "rows": [
+          [
+            4,
+            30.0,
+            180.0,
+            "[0.5, 1.0, 0.75, 0.5]"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "retry_schedule",
+      "columns": [
+        "delays",
+        "total_wait_sec",
+        "total_attempts"
+      ],
+      "rows": [
+        [
+          "[15.0, 60.0, 90.0, 90.0]",
+          255.0,
+          5
+        ]
+      ]
+    },
+    "hint": "Loop `for k in range(1, retries + 1):` and cap `retry_delay_sec * (2 ** (k - 1))` with `min(max_retry_delay_sec, ...)` before multiplying by the jitter ratio.",
+    "hints": [
+      "Iterate `k` from `1` to `retries` inclusive: retry `1` has base multiplier `2**0 = 1`, retry `2` has `2**1 = 2`, and so on.",
+      "Apply `min(max_retry_delay_sec, ...)` before multiplying by `jitter_ratios[k - 1]` (or `1.0` when `k - 1 >= len(jitter_ratios)`), and remember `total_attempts = retries + 1`."
+    ],
+    "starterCode": "def compute_retry_schedule(retries: int, retry_delay_sec: float, max_retry_delay_sec: float, jitter_ratios: list[float]) -> dict:\n    pass\n",
+    "solutionCode": "def compute_retry_schedule(retries: int, retry_delay_sec: float, max_retry_delay_sec: float, jitter_ratios: list[float]) -> dict:\n    delays = []\n    for k in range(1, retries + 1):\n        capped = min(max_retry_delay_sec, retry_delay_sec * (2 ** (k - 1)))\n        jr = jitter_ratios[k - 1] if k - 1 < len(jitter_ratios) else 1.0\n        delays.append(round(capped * jr, 2))\n    return {\n        \"delays\": delays,\n        \"total_wait_sec\": round(sum(delays), 2),\n        \"total_attempts\": retries + 1,\n    }\n",
+    "solutionExplanation": "When `retry_exponential_backoff=True`, Airflow doubles the base `retry_delay` per attempt, clamps it at `max_retry_delay` so waits don't grow to hours, and applies jitter to prevent thundering-herd retries against external APIs.",
+    "entryFn": "compute_retry_schedule",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "4 retries capped at 180s with jitter",
+        "isHidden": false,
+        "argsJson": "[4, 30.0, 180.0, [0.5, 1.0, 0.75, 0.5]]",
+        "expected": {
+          "delays": [
+            15.0,
+            60.0,
+            90.0,
+            90.0
+          ],
+          "total_wait_sec": 255.0,
+          "total_attempts": 5
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Zero retries",
+        "isHidden": true,
+        "argsJson": "[0, 30.0, 180.0, []]",
+        "expected": {
+          "delays": [],
+          "total_wait_sec": 0.0,
+          "total_attempts": 1
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Default jitter 1.0 when list shorter than retries",
+        "isHidden": true,
+        "argsJson": "[4, 10.0, 50.0, [0.5]]",
+        "expected": {
+          "delays": [
+            5.0,
+            20.0,
+            40.0,
+            50.0
+          ],
+          "total_wait_sec": 115.0,
+          "total_attempts": 5
+        }
+      }
+    ]
+  },
+  {
+    "id": "af-ch-6",
+    "title": "Trigger Rule & Branching State Resolver",
+    "difficulty": "Easy",
+    "pattern": "DAG Design & Scheduling",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Determine whether a downstream Airflow task becomes `\"ready\"`, `\"skipped\"`, or `\"upstream_failed\"` given its finished parents' `upstream_states` (`\"success\"`, `\"failed\"`, `\"upstream_failed\"`, or `\"skipped\"`) and its `trigger_rule`.\n\n- Return `\"ready\"` immediately when `upstream_states` is empty or `trigger_rule` is `\"always\"` or `\"all_done\"`.\n- Treat both `\"failed\"` and `\"upstream_failed\"` as failure states: `\"all_failed\"` is `\"ready\"` only when every parent failed (else `\"skipped\"`), `\"one_failed\"` is `\"ready\"` when at least one parent failed (else `\"skipped\"`), and `\"none_failed\"` is `\"upstream_failed\"` on any failure (else `\"ready\"`).\n- For success-gated rules: `\"all_success\"` requires every parent to be `\"success\"`, `\"one_success\"` requires at least one `\"success\"`, and `\"none_failed_min_one_success\"` requires zero failures and at least one `\"success\"`—returning `\"upstream_failed\"` if a failure blocks readiness, or `\"skipped\"` when no failure occurred.",
+    "sampleInput": [
+      {
+        "name": "branch_join_inputs",
+        "columns": [
+          "upstream_states",
+          "trigger_rule"
+        ],
+        "rows": [
+          [
+            "['success', 'skipped']",
+            "none_failed_min_one_success"
+          ],
+          [
+            "['success', 'skipped']",
+            "all_success"
+          ],
+          [
+            "['success', 'failed']",
+            "none_failed_min_one_success"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "resolved_state",
+      "columns": [
+        "resolved"
+      ],
+      "rows": [
+        [
+          "ready"
+        ],
+        [
+          "skipped"
+        ],
+        [
+          "upstream_failed"
+        ]
+      ]
+    },
+    "hint": "Count `successes` and `failures` (`failed` + `upstream_failed`) first, then evaluate each `trigger_rule` cleanly—distinguishing failure propagation (`upstream_failed`) from benign skipping (`skipped`).",
+    "hints": [
+      "Handle `not upstream_states` or `trigger_rule in ('always', 'all_done')` first by returning `'ready'`.",
+      "Precompute `n = len(upstream_states)`, `ok = sum(s == 'success' for s in upstream_states)`, and `fail = sum(s in ('failed', 'upstream_failed') for s in upstream_states)` to evaluate all remaining rules in one clean branch per rule."
+    ],
+    "starterCode": "def evaluate_downstream_state(upstream_states: list[str], trigger_rule: str) -> str:\n    pass\n",
+    "solutionCode": "def evaluate_downstream_state(upstream_states: list[str], trigger_rule: str) -> str:\n    if not upstream_states or trigger_rule in (\"always\", \"all_done\"):\n        return \"ready\"\n\n    n = len(upstream_states)\n    ok = sum(s == \"success\" for s in upstream_states)\n    fail = sum(s in (\"failed\", \"upstream_failed\") for s in upstream_states)\n\n    if trigger_rule == \"all_success\":\n        if ok == n:\n            return \"ready\"\n        return \"upstream_failed\" if fail > 0 else \"skipped\"\n    if trigger_rule == \"all_failed\":\n        return \"ready\" if fail == n else \"skipped\"\n    if trigger_rule == \"one_success\":\n        if ok >= 1:\n            return \"ready\"\n        return \"upstream_failed\" if fail > 0 else \"skipped\"\n    if trigger_rule == \"one_failed\":\n        return \"ready\" if fail >= 1 else \"skipped\"\n    if trigger_rule == \"none_failed\":\n        return \"upstream_failed\" if fail > 0 else \"ready\"\n    if trigger_rule == \"none_failed_min_one_success\":\n        if fail > 0:\n            return \"upstream_failed\"\n        return \"ready\" if ok >= 1 else \"skipped\"\n    raise ValueError(f\"Unsupported trigger_rule: {trigger_rule}\")\n",
+    "solutionExplanation": "When a `BranchPythonOperator` skips an unused branch, default `all_success` sees `ok < n` and skips the join task too. Using `none_failed_min_one_success` lets the join task become `ready` when at least one branch succeeded and zero failed—while still propagating `upstream_failed` if the chosen branch crashed.",
+    "entryFn": "evaluate_downstream_state",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Branch join with none_failed_min_one_success succeeds",
+        "isHidden": false,
+        "argsJson": "[[\"success\", \"skipped\"], \"none_failed_min_one_success\"]",
+        "expected": "ready"
+      },
+      {
+        "id": "t2",
+        "name": "Branch join with default all_success is skipped",
+        "isHidden": true,
+        "argsJson": "[[\"success\", \"skipped\"], \"all_success\"]",
+        "expected": "skipped"
+      },
+      {
+        "id": "t3",
+        "name": "Partial failure blocks none_failed_min_one_success",
+        "isHidden": true,
+        "argsJson": "[[\"success\", \"failed\"], \"none_failed_min_one_success\"]",
+        "expected": "upstream_failed"
+      },
+      {
+        "id": "t4",
+        "name": "Empty upstream mapping triggers none_failed",
+        "isHidden": true,
+        "argsJson": "[[\"skipped\", \"skipped\"], \"none_failed\"]",
+        "expected": "ready"
+      },
+      {
+        "id": "t5",
+        "name": "Fast failure alert fires on one_failed",
+        "isHidden": true,
+        "argsJson": "[[\"success\", \"upstream_failed\"], \"one_failed\"]",
+        "expected": "ready"
+      }
+    ]
+  }
+]

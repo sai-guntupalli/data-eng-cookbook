@@ -1,0 +1,142 @@
+[
+  {
+    "id": "af-drill-9",
+    "difficulty": "Foundations",
+    "topic": "Airflow Architecture & Roles",
+    "question": "Why is Apache Airflow described as a metadata-driven orchestrator rather than a data-processing engine, and what distinct roles do the Scheduler, Webserver, Workers, Triggerer, and Metadata DB play?",
+    "interviewerLooksFor": "Clear separation of control plane vs data compute, plus crisp definitions of all 5 core components (notably that Webserver never parses DAGs in 2.x+ and Triggerer runs async waits).",
+    "modelAnswer": "### Orchestrator vs. Compute Engine\nAirflow decides **when** tasks run, **in what order**, and **how retries/alerts behave**—it is not meant to crunch gigabytes of data in Python worker RAM. Production Airflow triggers external compute (Snowflake, Spark, dbt, Trino) and stores only state transitions and lightweight metadata.\n\n### Core Components\n| Component | Role |\n|---|---|\n| **Metadata DB** | PostgreSQL/MySQL storing serialized DAGs, `DagRun`s, `TaskInstance` states, XComs, and Connections |\n| **DAG File Processor** | Periodically imports Python files from `dags/` into `serialized_dag` rows |\n| **Scheduler (+ Executor)** | Evaluates schedules & dependencies and dispatches ready tasks to Workers |\n| **Workers** | Execute actual task logic (`@task` / `Operator.execute()`) and emit heartbeats |\n| **Triggerer** | Runs lightweight `asyncio` coroutines for thousands of deferred sensors with zero worker slots |\n| **Webserver** | Serves the UI and REST API by reading pre-serialized DB metadata (never runs tasks) |\n\n### Follow-Up Trap\nDon't load multi-GB CSVs into Pandas inside Airflow Workers—write to object storage or push transforms down to your warehouse/Spark cluster.",
+    "rubric": [
+      "State clearly that Airflow orchestrates external compute and tracks workflow state rather than acting as a bulk data-processing engine.",
+      "Distinguish Scheduler (state & dispatch), Workers (task execution), Triggerer (asyncio deferred waits), Webserver (UI reading serialized DB state), and Metadata DB (source of truth).",
+      "Note that the DAG File Processor parses DAG files into serialized metadata in the DB so the Webserver does not execute DAG files on every page load."
+    ],
+    "relatedLesson": "af-scheduler-webserver-triggerer-workers-db"
+  },
+  {
+    "id": "af-drill-10",
+    "difficulty": "Foundations",
+    "topic": "TaskFlow API & XCom Boundaries",
+    "question": "How does the TaskFlow API (`@dag`, `@task`) simplify writing Python pipelines compared to classic `PythonOperator`, and why is returning a 50 MB DataFrame from `@task` an anti-pattern?",
+    "interviewerLooksFor": "Understanding automatic dependency + XCom wiring in TaskFlow, plus recognizing that XCom rows are serialized into the Metadata DB.",
+    "modelAnswer": "### TaskFlow vs. Classic `PythonOperator`\nIn classic Airflow, passing a return value between two Python tasks required manual `ti.xcom_push()` / `ti.xcom_pull()` plus explicit `>>` dependency wiring. With **TaskFlow (`@dag`, `@task`)**, calling `load(extract())` looks like normal Python while Airflow automatically creates both the dependency edge and XCom push/pull.\n\n```python\n@dag(...)\ndef pipeline():\n    @task\n    def extract(ds: str | None = None) -> str:\n        # Write dataset to S3/GCS, return ONLY the URI string!\n        return f\"s3://lake/stage/dt={ds}/orders.parquet\"\n\n    @task\n    def load(uri: str):\n        run_snowflake_copy(uri)\n\n    load(extract())\n```\n\n### Why Returning a 50 MB DataFrame Breaks Production\nEvery `@task` return value is stored as a row in the Metadata DB's **`xcom` table** (unless a custom Object Storage XCom backend is enabled). Returning 50 MB DataFrames:\n- Bloats PostgreSQL/MySQL disk and WAL logs across every run.\n- Causes Worker/Scheduler OOMs during JSON serialization/deserialization.\n- **Fix:** Write data to S3/GCS/staging tables and pass only the lightweight URI string (or enable Airflow's Object Storage XCom backend).",
+    "rubric": [
+      "Explain that `@dag` and `@task` automatically wire both task dependencies (`>>`) and XCom push/pull from normal function calls.",
+      "Identify that standard XComs are persisted in the Metadata Database `xcom` table, so multi-MB DataFrames bloat DB storage and risk OOMs.",
+      "Recommend passing S3/GCS URIs (or warehouse staging table names) via XCom, or configuring an Object Storage XCom backend."
+    ],
+    "relatedLesson": "af-taskflow-api-xcoms-and-references"
+  },
+  {
+    "id": "af-drill-1",
+    "difficulty": "Intermediate",
+    "topic": "DAG Parsing & Scheduler Health",
+    "question": "After deploying 40 new ingestion DAGs, the Airflow Scheduler CPU pegs at 100%, task pickup latency jumps from 2s to 90s, and several DAGs intermittently vanish from the UI with `DagBag import timeout` errors. Diagnose the root cause and outline your fix.",
+    "interviewerLooksFor": "Immediate recognition that module top-level code runs every `min_file_process_interval` on the Scheduler, plus concrete fixes (Jinja/runtime moves, Dynamic Task Mapping, and CI parse benchmarks).",
+    "modelAnswer": "### Root Cause: Top-Level I/O in the `DagBag` Parse Loop\nAirflow's DAG File Processor re-imports every `.py` file in `dags/` every **`min_file_process_interval`** (default **30s**). Any code sitting at module top level—or inside the `@dag` function outside `@task`—runs repeatedly on the Scheduler.\n\nCommon culprits:\n- Calling `Variable.get()` or `BaseHook.get_connection()` at top level (40 DAGs × N calls every 30s).\n- Running SQL queries (`SELECT tenant_id FROM ...`) or HTTP calls to dynamically generate tasks.\n- Heavy top-level imports (`pandas`, `torch`, `boto3` client init).\n\n### Remediation Plan\n1. **Move I/O to Worker Runtime:** Push `Variable.get()` / API calls inside `@task` or `Operator.execute()`, or use Jinja (`{{ var.value.my_var }}`) and lazy imports inside task functions.\n2. **Replace parse-time loops with `.expand()`:** Fetch dynamic lists in an upstream `@task` and fan out with Dynamic Task Mapping.\n3. **Add CI Gate & Tune Infra:** Add a `pytest` `DagBag` test asserting `import_errors == {}` and total parse time `< 500ms` per file; verify `parsing_processes` and PgBouncer DB pooling.",
+    "rubric": [
+      "Identify top-level I/O inside DAG Python files (DB queries, HTTP calls, `Variable.get()`, or Secret Manager lookups) running every `min_file_process_interval` (30s) inside the DAG File Processor.",
+      "Move dynamic lookups into Jinja templates (`{{ var.value.* }}`), inside `@task` / `execute()` at worker runtime, or use Dynamic Task Mapping (`.expand`) instead of parse-time loops.",
+      "Add CI DAG-import smoke tests asserting `DagBag.import_errors == {}` and sub-500ms parse latency per file, and check Metadata DB connection pooling (PgBouncer) / `parsing_processes` tuning."
+    ],
+    "relatedLesson": "af-dagbag-parsing-and-top-level-code"
+  },
+  {
+    "id": "af-drill-2",
+    "difficulty": "Intermediate",
+    "topic": "Data Intervals & Logical Date",
+    "question": "A `@daily` ETL DAG filters `WHERE event_ts >= '{{ ds }}' AND event_ts < '{{ macros.ds_add(ds, 1) }}'`. On-call reports two issues: (1) the run for `2026-03-10` didn't start until `2026-03-11 00:05 UTC`, and (2) when someone clicked 'Trigger DAG' manually mid-day on March 11, it wiped and reloaded March 11's partial partition unexpectedly. Explain both behaviors.",
+    "interviewerLooksFor": "Clear explanation of Airflow's closed-interval scheduling (`data_interval_end <= now`) and how manual UI triggers set `logical_date = now` (`data_interval_start == data_interval_end`).",
+    "modelAnswer": "### Issue 1: Why `2026-03-10` Started on `2026-03-11`\nThis is **normal Airflow behavior**, not a delay! A `@daily` run labeled `ds = 2026-03-10` covers the interval `[2026-03-10 00:00Z, 2026-03-11 00:00Z)`. Airflow waits until `data_interval_end` (`2026-03-11 00:00Z`) passes so all 24 hours of March 10 data have landed.\n\n### Issue 2: Why Manual Trigger Wiped March 11's Partial Partition\nWhen a user clicks **Trigger DAG** manually at `2026-03-11 14:20Z` without overriding `logical_date`, Airflow sets `logical_date` (and therefore `ds`) to `2026-03-11`, with **`data_interval_start == data_interval_end == 2026-03-11T14:20Z`**.\n- Because the SQL used `ds` (`2026-03-11`) instead of `[data_interval_start, data_interval_end)`, it deleted and reloaded today's live partial `2026-03-11` partition!\n\n### Prevention\n1. Filter using `{{ data_interval_start }}` and `{{ data_interval_end }}` (which makes a 0-second manual interval harmlessly no-op unless explicitly configured).\n2. For manual re-runs of a past day, always use **Trigger DAG w/ config** specifying the target `logical_date` (or `airflow dags backfill`).",
+    "rubric": [
+      "Explain Airflow's data interval model: a scheduled `@daily` run for `ds = 2026-03-10` covers `[2026-03-10 00:00Z, 2026-03-11 00:00Z)` and only triggers once `data_interval_end` (`2026-03-11 00:00Z`) passes.",
+      "Explain that manual UI triggers set `logical_date` (and `ds`) to the trigger timestamp (`2026-03-11`) with `data_interval_start == data_interval_end`, causing `ds`-templated writes to target the still-open `2026-03-11` partition.",
+      "Recommend `data_interval_start` / `data_interval_end` explicitly, plus guardrails for manual runs (passing `logical_date` or `dag_run.conf` overrides, or validating non-empty interval duration)."
+    ],
+    "relatedLesson": "af-cron-timetables-intervals-catchup"
+  },
+  {
+    "id": "af-drill-4",
+    "difficulty": "Intermediate",
+    "topic": "Idempotency & At-Least-Once Execution",
+    "question": "A task reads events from Kafka/S3 for `{{ ds }}`, appends them to `analytics.fct_orders`, and runs an `UPDATE` watermark. During a Kubernetes Spot node preemption, the task was killed mid-write and retried automatically, leaving 30% duplicate rows in `fct_orders`. Redesign the task for strict idempotency.",
+    "interviewerLooksFor": "Recognizing Airflow's at-least-once guarantee and replacing `INSERT` append with atomic partition overwrite (`DELETE+INSERT` / `REPLACE` / deduplicated `MERGE`) scoped to the interval.",
+    "modelAnswer": "### Why Duplicates Happened\nAirflow guarantees **at-least-once** task execution. When a Spot node preempts a Worker mid-task, the Scheduler detects missing heartbeats (zombie task) and retries from scratch—re-inserting rows that were already committed before the crash.\n\n### Idempotent Redesign\n1. **Scope reads & writes to `[data_interval_start, data_interval_end)`** rather than a mutable watermark cursor.\n2. **Deduplicate in staging** by `event_id` (`QUALIFY ROW_NUMBER() OVER (PARTITION BY event_id ORDER BY event_ts DESC) = 1`).\n3. **Atomic Partition Overwrite** inside one transaction (or Iceberg/Delta `REPLACE WHERE`):\n```sql\nBEGIN;\nDELETE FROM analytics.fct_orders\nWHERE order_ts >= '{{ data_interval_start.to_iso8601_string() }}'\n  AND order_ts <  '{{ data_interval_end.to_iso8601_string() }}';\n\nINSERT INTO analytics.fct_orders\nSELECT * FROM stg_orders_deduped;\nCOMMIT;\n```\n4. **Even 0-row intervals overwrite/clear** the target partition so stale rows from a previous bad run never survive.",
+    "rubric": [
+      "Explain Airflow's at-least-once task execution guarantee: Spot preemption, worker restarts, or manual retries re-run the task from scratch.",
+      "Replace `APPEND` with an atomic partition overwrite (`BEGIN; DELETE FROM fct_orders WHERE dt = '{{ ds }}'; INSERT ...; COMMIT;` or Iceberg/Delta `REPLACE PARTITIONS`) scoped strictly to `[data_interval_start, data_interval_end)`.",
+      "Deduplicate incoming records on `event_id` (latest timestamp wins) before writing, and ensure even a 0-row rerun overwrites/clears stale target partition rows."
+    ],
+    "relatedLesson": "af-idempotent-tasks-backfills-late-data"
+  },
+  {
+    "id": "af-drill-5",
+    "difficulty": "Intermediate",
+    "topic": "XCom & Ephemeral Worker Storage",
+    "question": "An engineer uses TaskFlow `@task` to return a 40 MB Pandas DataFrame from `extract()` directly into `transform(df)` and also writes a temp CSV to `/tmp/stage.csv` in another task. After migrating from `LocalExecutor` to `KubernetesExecutor`, tasks intermittently fail with `FileNotFoundError` and PostgreSQL Metadata DB disk spikes. Explain why and fix it.",
+    "interviewerLooksFor": "Connecting both symptoms cleanly to distributed Kubernetes execution: ephemeral Pod filesystems kill `/tmp` sharing, and TaskFlow `return df` writes 40 MB blobs into PostgreSQL `xcom`.",
+    "modelAnswer": "### Diagnosing Both Failures\n1. **`FileNotFoundError` on `/tmp/stage.csv`:** Under `LocalExecutor`, tasks ran as subprocesses sharing one machine's `/tmp` disk. Under `KubernetesExecutor`, every `TaskInstance` runs in its own **ephemeral Pod** whose `/tmp` filesystem is destroyed the instant `extract()` finishes—so `transform()`'s Pod cannot see it.\n2. **PostgreSQL Metadata DB disk spikes:** Returning a 40 MB DataFrame from `@task` serializes the entire payload into the Metadata DB **`xcom` table**, hammering WAL logs and slowing Scheduler/Webserver queries.\n\n### Clean Production Fix\n- Write intermediate Parquet/CSV files to **shared object storage (S3/GCS)** under a deterministic prefix (`s3://staging/{{ dag.dag_id }}/{{ run_id }}/orders.parquet`).\n- Return **only the URI string** (~60 bytes) via XCom—or configure Airflow's Object Storage XCom backend (`AIRFLOW__CORE__XCOM_BACKEND`) so large objects auto-offload transparently.\n- Push heavy transforms out of Pandas Workers into DuckDB/Spark/Snowflake whenever scale grows.",
+    "rubric": [
+      "Explain that returning a 40 MB DataFrame from `@task` serializes it into the Metadata DB `xcom` table (bloating WAL, slowing Scheduler/UI, risking OOMs).",
+      "Explain that `/tmp/stage.csv` lives inside an ephemeral per-task Kubernetes Pod container filesystem and disappears as soon as `extract()` exits; downstream Pods cannot read it.",
+      "Fix by writing Parquet/CSV to shared object storage (S3/GCS) under a deterministic `run_id` / `try_number` prefix and passing only the lightweight URI string via XCom (or configuring an Object Storage XCom backend)."
+    ],
+    "relatedLesson": "af-taskflow-api-xcoms-and-references"
+  },
+  {
+    "id": "af-drill-3",
+    "difficulty": "Deep Dive",
+    "topic": "Backfills & Warehouse Contention",
+    "question": "You need to backfill 180 days of a revenue fact DAG whose daily `MERGE` takes 12 minutes and uses an `XL` Snowflake warehouse. How do you execute the backfill without corrupting SCD2 dependencies or starving hourly SLA-critical production DAGs?",
+    "interviewerLooksFor": "Concurrency isolation (`max_active_runs`, `depends_on_past`, dedicated `pool`, lower `priority_weight`) plus knowing when to bypass 180 individual Airflow runs with one bulk parameterized SQL/Spark job.",
+    "modelAnswer": "### Protecting State & Live SLAs During a 180-Day Backfill\nRunning 180 daily `XL`-warehouse `MERGE` tasks unrestricted would saturate both Airflow pools and Snowflake compute, starving hourly SLA-critical pipelines and risking out-of-order SCD2 corruption.\n\n### Execution Strategy\n1. **Sequential Integrity:** If day `T` depends on day `T-1` (e.g., cumulative balances or SCD2 chains), set `depends_on_past=True` (and `wait_for_downstream=True` if shared staging tables are overwritten) alongside `max_active_runs=1..2`.\n2. **Concurrency & Priority Isolation:**\n   - Route backfill runs (or non-critical batch tasks) to a dedicated Airflow **`pool`** (e.g., `backfill_pool = 2` slots) or lower **`priority_weight`** so live hourly DAGs always preempt queued backfill tasks.\n   - In Snowflake, route backfill connections to a separate **`BACKFILL_WH`** virtual warehouse so live BI/hourly workloads keep dedicated compute.\n3. **Bulk Bypass When Partitions Are Independent:**\n   - If partitions are independent, avoid paying 180 × 12-minute `MERGE` overheads! Run a **single bulk parameterized backfill query** (or Spark job) over the 180-day range, then mark those Airflow intervals `success` (or run `airflow dags backfill --mark-success` / one manual backfill DAG).",
+    "rubric": [
+      "Set `max_active_runs` (e.g., 2–4) and `depends_on_past=True` / `wait_for_downstream=True` if the target/staging tables have sequential or shared-staging state.",
+      "Isolate warehouse and Airflow concurrency using a dedicated Airflow `pool` (e.g., `backfill_pool`) or lower `priority_weight` so live hourly DAGs preempt queued backfill tasks.",
+      "Consider bypassing 180 separate Airflow task overheads entirely via a single bulk parameterized backfill query (or Spark job) over the 180-day partition range when partitions are independent."
+    ],
+    "relatedLesson": "af-idempotent-tasks-backfills-late-data"
+  },
+  {
+    "id": "af-drill-6",
+    "difficulty": "Deep Dive",
+    "topic": "Sensors & Cluster Deadlock",
+    "question": "A platform has 64 Celery worker slots. On Monday morning, 70 daily DAGs start simultaneously, each beginning with an `S3KeySensor(mode='poke')` waiting up to 4 hours for upstream files. Within 5 minutes, all downstream transformation tasks—including the upstream producer DAG that generates those S3 files—sit `queued` forever. Diagnose the deadlock and fix it.",
+    "interviewerLooksFor": "Diagnosing classic `poke` worker-slot exhaustion deadlock and migrating to `deferrable=True` (Triggerer) + `mode='reschedule'` + pool/queue isolation.",
+    "modelAnswer": "### Root Cause: Worker-Slot Deadlock\n`S3KeySensor` defaults to `mode='poke'`, which **holds a Celery worker slot continuously** while sleeping between polls.\n- 64 of the 70 consumer sensors immediately grab **100% (64/64)** of available worker slots.\n- The upstream **producer DAG** that creates those S3 files needs a worker slot to run—but sits `queued` forever waiting for a slot that the consumer sensors refuse to release until the producer finishes!\n\n### Complete Fix\n| Lever | Action |\n|---|---|\n| **1. Deferrable Operators (Best)** | Set `deferrable=True` on `S3KeySensor` (with 2+ `airflow triggerer` replicas). All 70 waits run in lightweight `asyncio` coroutines holding **0 worker slots**. |\n| **2. Reschedule Fallback** | If no Triggerer exists for a custom sensor, set `mode='reschedule'` so workers free slots between checks. |\n| **3. Pools, Queues & Timeouts** | Separate producer vs. sensor workloads into distinct `pool`s (or Celery `queue`s), replace polling with **Datasets** where both DAGs live in Airflow, and lower `timeout` from Airflow's 7-day default to e.g. 4 hours. |",
+    "rubric": [
+      "Identify classic worker-slot deadlock: 64 `mode='poke'` sensors occupy 100% of worker slots sleeping between pokes, preventing the upstream producer DAG's tasks from ever getting a worker slot to run and create the S3 files.",
+      "Switch sensors to `deferrable=True` (offloading all 70 async waits onto the Triggerer `asyncio` loop with zero worker slots held) or `mode='reschedule'` if no Triggerer/async trigger exists.",
+      "Isolate producer vs. consumer workloads using separate Airflow `pool`s or Celery `queue`s, and set explicit `timeout` + `failed_states` on cross-DAG sensors."
+    ],
+    "relatedLesson": "af-classic-sensors-poke-vs-reschedule"
+  },
+  {
+    "id": "af-drill-7",
+    "difficulty": "Deep Dive",
+    "topic": "Dynamic Task Mapping & Branching",
+    "question": "A TaskFlow DAG runs `discover_files()` -> `process_file.expand(uri=uris)` -> `publish_summary(results)`. Yesterday `discover_files()` returned 4,200 tiny S3 files and the DAG crashed at mapping time; today `discover_files()` returned `[]` and `publish_summary` was unexpectedly `skipped`. Explain both failures and how to fix them.",
+    "interviewerLooksFor": "Knowing `AIRFLOW__CORE__MAX_MAP_LENGTH=1024`, batching/chunking mapped inputs, and why `[]` skips mapped tasks and cascades via default `all_success`.",
+    "modelAnswer": "### Failure 1: Mapping 4,200 Files Crashed (`max_map_length`)\nAirflow enforces **`AIRFLOW__CORE__MAX_MAP_LENGTH`** (default **`1024`**) to protect the Scheduler and Metadata DB from task-explosion outages. Expanding 4,200 items exceeds 1024—and even if raised, launching 4,200 tiny tasks/Pods wastes minutes of scheduling overhead.\n- **Fix:** Have `discover_files()` chunk the 4,200 URIs into **~40–50 bounded batches** of ~100 files each (`process_batch.expand(uris=batches)`), and cap parallel execution with `max_active_tis_per_dagrun=10`.\n\n### Failure 2: Empty List `[]` Skipped `publish_summary`\nWhen `.expand()` receives an empty list `[]`, Airflow marks the mapped `TaskInstance` as **`skipped`**. Because `publish_summary` used the default **`trigger_rule='all_success'`**, that `skipped` state cascaded downstream and skipped `publish_summary`!\n- **Fix:** Set **`trigger_rule='none_failed'`** on `publish_summary` (note: `'none_failed'` rather than `'none_failed_min_one_success'`, since *zero* mapped instances succeeded on an empty day) and handle empty `results` cleanly.",
+    "rubric": [
+      "Explain `AIRFLOW__CORE__MAX_MAP_LENGTH` (default `1024`): expanding 4,200 items exceeds the limit (and even if raised, creates excessive Scheduler/Pod overhead for tiny files); fix by chunking/batching URIs into bounded groups (e.g., 50 batches of ~85 files) before `.expand()` plus `max_active_tis_per_dagrun`.",
+      "Explain empty-list mapping semantics: when `.expand()` receives `[]`, Airflow marks the mapped `TaskInstance` as `skipped`, and default `trigger_rule='all_success'` cascades `skipped` to `publish_summary`.",
+      "Fix the downstream reduce task by setting `trigger_rule='none_failed'` (or `'all_done'`) and handling empty `results` gracefully."
+    ],
+    "relatedLesson": "af-dynamic-task-mapping-and-datasets"
+  },
+  {
+    "id": "af-drill-8",
+    "difficulty": "Deep Dive",
+    "topic": "Executor Architecture & Zombie Tasks",
+    "question": "Your Airflow deployment runs 1,500 short 10-second Snowflake SQL trigger tasks per hour alongside 20 heavy Python/Polars ML feature jobs requiring 24 GB RAM and custom C++ libraries. Currently everything runs on `KubernetesExecutor`, causing 45-second Pod startup delays on every SQL step. How would you re-architect execution?",
+    "interviewerLooksFor": "Hybrid `CeleryKubernetesExecutor` architecture routing fast tasks to warm Celery workers and heavy/custom-image tasks to isolated Kubernetes Pods, plus KEDA/Karpenter scaling and zombie protection.",
+    "modelAnswer": "### Root Cause: K8s Pod Startup Overhead on Short Tasks\n`KubernetesExecutor` creates a fresh Pod for every `TaskInstance`, incurring **15–60s** of Kubernetes scheduling, image pulling, and container boot overhead. On a 10-second SQL trigger, 45s of startup overhead wastes >80% of wall time and hammers the K8s API server with 1,500 Pods/hour.\n\n### Recommended Hybrid Architecture: `CeleryKubernetesExecutor`\n1. **Route short SQL/API triggers to Celery (`default` queue):** Warm Celery workers pick up tasks from Redis/RabbitMQ in **<1 second**, eliminating the 45s Pod tax.\n2. **Route heavy ML jobs to Kubernetes (`queue='kubernetes'`):** Use `executor_config={'KubernetesExecutor': {'pod_override': ...}}` with custom C++ Docker images and explicit `24Gi` RAM requests/limits.\n3. **Prevent Zombie Tasks & Autoscale:**\n   - Keeping 24 GB jobs off Celery protects warm workers from `OOMKill` (which kills co-located tasks into **zombie state** after `scheduler_zombie_task_threshold = 300s`).\n   - Autoscale Celery workers via **KEDA** on broker queue depth, and scale Kubernetes worker nodes via **Karpenter** / Cluster Autoscaler.",
+    "rubric": [
+      "Diagnose Pod startup overhead on `KubernetesExecutor` (~15–60s K8s scheduling + image pull/boot per task) dominating 10-second SQL trigger tasks and pressuring the K8s API server.",
+      "Adopt `CeleryKubernetesExecutor` (or route short tasks to `CeleryExecutor` workers and heavy/custom-image jobs to `KubernetesExecutor` via `queue='kubernetes'` + `pod_override`).",
+      "Keep Celery workers isolated from memory-leaky workloads to prevent `OOMKill` zombie tasks, and pair Celery with KEDA autoscaling on broker queue depth and `KubernetesExecutor` with Karpenter/Cluster Autoscaler."
+    ],
+    "relatedLesson": "af-local-celery-kubernetes-executors"
+  }
+]

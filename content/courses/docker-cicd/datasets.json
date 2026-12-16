@@ -1,0 +1,18 @@
+{
+  "git_dag_fixture": {
+    "description": "Sample Git commit DAG with main, feature branches, and reflog entries for branching, rebase, and recovery simulations.",
+    "setupPython": "COMMITS = [\n    {'sha': 'a1b2c3d', 'parents': [], 'msg': 'init: scaffold dbt project', 'branch': 'main'},\n    {'sha': 'b2c3d4e', 'parents': ['a1b2c3d'], 'msg': 'feat: add stg_orders model', 'branch': 'main'},\n    {'sha': 'c3d4e5f', 'parents': ['b2c3d4e'], 'msg': 'fix: trim currency codes', 'branch': 'main'},\n    {'sha': 'd4e5f6a', 'parents': ['b2c3d4e'], 'msg': 'feat: add dim_customers', 'branch': 'feat/customers'},\n    {'sha': 'e5f6a7b', 'parents': ['d4e5f6a'], 'msg': 'test: add not_null tests', 'branch': 'feat/customers'},\n]\nREFLOG = [\n    {'idx': 0, 'sha': 'c3d4e5f', 'action': 'reset: moving to origin/main'},\n    {'idx': 1, 'sha': 'e5f6a7b', 'action': 'commit: test: add not_null tests'},\n    {'idx': 2, 'sha': 'd4e5f6a', 'action': 'commit: feat: add dim_customers'},\n]\n"
+  },
+  "docker_layers_fixture": {
+    "description": "Sample Dockerfile steps and changed repository files for cache-hit/miss simulation.",
+    "setupPython": "DOCKERFILE_STEPS = [\n    {'step': 1, 'instruction': 'FROM python:3.11-slim', 'watch_paths': ['Dockerfile']},\n    {'step': 2, 'instruction': 'WORKDIR /app', 'watch_paths': []},\n    {'step': 3, 'instruction': 'COPY requirements.txt .', 'watch_paths': ['requirements.txt']},\n    {'step': 4, 'instruction': 'RUN pip install --no-cache-dir -r requirements.txt', 'watch_paths': []},\n    {'step': 5, 'instruction': 'COPY src/ ./src/', 'watch_paths': ['src/']},\n    {'step': 6, 'instruction': 'CMD [\"python\", \"-m\", \"src.pipeline\"]', 'watch_paths': []},\n]\nCHANGED_FILES_APP_ONLY = ['src/pipeline.py']\nCHANGED_FILES_DEPS = ['requirements.txt', 'src/pipeline.py']\n"
+  },
+  "ci_graph_fixture": {
+    "description": "Monorepo path ownership and dependency graph for CI selective target execution.",
+    "setupPython": "TARGET_PATHS = {\n    'common_lib': ['libs/common/'],\n    'etl_orders': ['pipelines/orders/'],\n    'dbt_marts': ['dbt/models/marts/'],\n    'airflow_dags': ['dags/'],\n}\nTARGET_EDGES = [\n    ('common_lib', 'etl_orders'),\n    ('etl_orders', 'dbt_marts'),\n    ('dbt_marts', 'airflow_dags'),\n]\nALWAYS_RUN_PATHS = ['pyproject.toml', '.github/workflows/']\n"
+  },
+  "k8s_pods_fixture": {
+    "description": "Kubernetes container CPU/memory requests, limits, and observed peak usage for QoS and OOMKilled headroom checks.",
+    "setupPython": "POD_CONTAINERS = [\n    {\n        'name': 'dbt-runner',\n        'cpu_request_m': 500,\n        'cpu_limit_m': 1000,\n        'mem_request_mi': 512,\n        'mem_limit_mi': 1024,\n        'peak_cpu_m': 850,\n        'peak_mem_mi': 720,\n    },\n    {\n        'name': 'spark-executor',\n        'cpu_request_m': 2000,\n        'cpu_limit_m': 2000,\n        'mem_request_mi': 4096,\n        'mem_limit_mi': 4096,\n        'peak_cpu_m': 1950,\n        'peak_mem_mi': 4150,\n    },\n    {\n        'name': 'kafka-consumer',\n        'cpu_request_m': 250,\n        'cpu_limit_m': 500,\n        'mem_request_mi': 512,\n        'mem_limit_mi': 1024,\n        'peak_cpu_m': 680,\n        'peak_mem_mi': 600,\n    },\n]\n"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "kafka_log_segments": {
+    "description": "Simulated partition log records with timestamps and payload sizes for segment rolling and retention compaction.",
+    "setupPython": "LOG_RECORDS = [\n    {\"key\": \"ord-1\", \"ts\": 1000, \"bytes\": 420, \"val\": \"created\"},\n    {\"key\": \"ord-2\", \"ts\": 1010, \"bytes\": 450, \"val\": \"created\"},\n    {\"key\": \"ord-1\", \"ts\": 1020, \"bytes\": 410, \"val\": \"paid\"},\n    {\"key\": \"ord-3\", \"ts\": 1035, \"bytes\": 500, \"val\": \"created\"},\n    {\"key\": \"ord-2\", \"ts\": 1045, \"bytes\": 120, \"val\": None},\n    {\"key\": \"ord-1\", \"ts\": 1060, \"bytes\": 430, \"val\": \"shipped\"}\n]\n"
+  },
+  "isr_replica_cluster": {
+    "description": "Simulated 3-broker partition replica state with leader, follower fetch offsets, and min.insync.replicas policy.",
+    "setupPython": "REPLICA_STATE = {\n    \"topic\": \"payments.v1\",\n    \"partition\": 0,\n    \"leader\": 1,\n    \"replicas\": [1, 2, 3],\n    \"isr\": [1, 2, 3],\n    \"leo\": {1: 105, 2: 105, 3: 103},\n    \"high_watermark\": 103,\n    \"min_insync_replicas\": 2,\n    \"replica_lag_time_max_ms\": 30000\n}\n"
+  },
+  "producer_events_skew": {
+    "description": "Simulated producer batch stream containing hot-key traffic, sequence numbers, and retry duplicates.",
+    "setupPython": "PRODUCER_STREAM = [\n    {\"pid\": 42, \"epoch\": 0, \"seq\": 0, \"key\": \"whale_corp\", \"bytes\": 1024},\n    {\"pid\": 42, \"epoch\": 0, \"seq\": 1, \"key\": \"whale_corp\", \"bytes\": 1024},\n    {\"pid\": 42, \"epoch\": 0, \"seq\": 1, \"key\": \"whale_corp\", \"bytes\": 1024},\n    {\"pid\": 42, \"epoch\": 0, \"seq\": 2, \"key\": \"smb_19\", \"bytes\": 256},\n    {\"pid\": 42, \"epoch\": 0, \"seq\": 3, \"key\": \"whale_corp\", \"bytes\": 1024},\n    {\"pid\": 42, \"epoch\": 0, \"seq\": 4, \"key\": \"smb_44\", \"bytes\": 256},\n    {\"pid\": 42, \"epoch\": 0, \"seq\": 5, \"key\": \"whale_corp\", \"bytes\": 1024},\n    {\"pid\": 42, \"epoch\": 0, \"seq\": 6, \"key\": \"whale_corp\", \"bytes\": 1024}\n]\n"
+  },
+  "consumer_lag_state": {
+    "description": "Simulated partition watermarks, consumer committed offsets, and group member assignments for lag and rebalance simulation.",
+    "setupPython": "PARTITION_OFFSETS = [\n    {\"partition\": 0, \"leo\": 1500, \"committed\": 1480},\n    {\"partition\": 1, \"leo\": 1500, \"committed\": 1500},\n    {\"partition\": 2, \"leo\": 1620, \"committed\": 1210},\n    {\"partition\": 3, \"leo\": 1490, \"committed\": 1490},\n    {\"partition\": 4, \"leo\": 1700, \"committed\": 1650},\n    {\"partition\": 5, \"leo\": 1550, \"committed\": 1400}\n]\nGROUP_ASSIGNMENT = {\n    \"worker-a\": [0, 1, 2],\n    \"worker-b\": [3, 4, 5]\n}\n"
+  },
+  "tx_and_dlq_stream": {
+    "description": "Simulated transactional Kafka records and malformed payloads for read_committed isolation and DLQ routing.",
+    "setupPython": "TX_RECORDS = [\n    {\"offset\": 10, \"tx_id\": \"tx-1\", \"key\": \"u1\", \"amount\": 50, \"status\": \"DATA\"},\n    {\"offset\": 11, \"tx_id\": \"tx-2\", \"key\": \"u2\", \"amount\": 99, \"status\": \"DATA\"},\n    {\"offset\": 12, \"tx_id\": \"tx-1\", \"key\": None, \"amount\": None, \"status\": \"COMMIT\"},\n    {\"offset\": 13, \"tx_id\": \"tx-2\", \"key\": None, \"amount\": None, \"status\": \"ABORT\"},\n    {\"offset\": 14, \"tx_id\": \"tx-3\", \"key\": \"u3\", \"amount\": 25, \"status\": \"DATA\"},\n    {\"offset\": 15, \"tx_id\": \"tx-3\", \"key\": None, \"amount\": None, \"status\": \"COMMIT\"}\n]\nRAW_PAYMENTS = [\n    '{\"id\": \"p1\", \"amount\": 42.50, \"currency\": \"USD\"}',\n    '{\"id\": \"p2\", \"amount\": \"NaN\", \"currency\": \"USD\"}',\n    '{corrupt_json',\n    '{\"id\": \"p3\", \"amount\": 18.00, \"currency\": \"EUR\"}'\n]\n"
+  },
+  "event_time_stream": {
+    "description": "Out-of-order click/order events with event_ts and ingest_ts for windowing and watermark simulation.",
+    "setupPython": "STREAM_EVENTS = [\n    {\"event_id\": \"e1\", \"key\": \"us\", \"event_ts\": 100, \"ingest_ts\": 102, \"amount\": 10.0},\n    {\"event_id\": \"e2\", \"key\": \"us\", \"event_ts\": 108, \"ingest_ts\": 110, \"amount\": 15.0},\n    {\"event_id\": \"e3\", \"key\": \"eu\", \"event_ts\": 125, \"ingest_ts\": 126, \"amount\": 20.0},\n    {\"event_id\": \"e4\", \"key\": \"us\", \"event_ts\": 112, \"ingest_ts\": 128, \"amount\": 5.0},\n    {\"event_id\": \"e5\", \"key\": \"us\", \"event_ts\": 103, \"ingest_ts\": 130, \"amount\": 99.0},\n    {\"event_id\": \"e6\", \"key\": \"eu\", \"event_ts\": 132, \"ingest_ts\": 133, \"amount\": 12.0}\n]\n"
+  },
+  "schema_and_cdc_events": {
+    "description": "Schema evolution versions and Debezium-style WAL change envelopes for compatibility and CDC materialization.",
+    "setupPython": "SCHEMA_VERSIONS = [\n    {\"version\": 1, \"fields\": {\"order_id\": {\"type\": \"string\", \"required\": True}, \"amount\": {\"type\": \"double\", \"required\": True}}},\n    {\"version\": 2, \"fields\": {\"order_id\": {\"type\": \"string\", \"required\": True}, \"amount\": {\"type\": \"double\", \"required\": True}, \"currency\": {\"type\": \"string\", \"required\": False, \"default\": \"USD\"}}},\n    {\"version\": 3, \"fields\": {\"order_id\": {\"type\": \"string\", \"required\": True}, \"amount\": {\"type\": \"double\", \"required\": True}, \"currency\": {\"type\": \"string\", \"required\": False, \"default\": \"USD\"}, \"region\": {\"type\": \"string\", \"required\": True}}}\n]\nCDC_ENVELOPES = [\n    {\"lsn\": 101, \"op\": \"c\", \"after\": {\"id\": 1, \"status\": \"PENDING\", \"total\": 100}},\n    {\"lsn\": 102, \"op\": \"u\", \"before\": {\"id\": 1, \"status\": \"PENDING\", \"total\": 100}, \"after\": {\"id\": 1, \"status\": \"PAID\", \"total\": 100}},\n    {\"lsn\": 103, \"op\": \"c\", \"after\": {\"id\": 2, \"status\": \"PENDING\", \"total\": 50}},\n    {\"lsn\": 104, \"op\": \"d\", \"before\": {\"id\": 2, \"status\": \"PENDING\", \"total\": 50}, \"after\": None}\n]\n"
+  }
+}

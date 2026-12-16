@@ -1,0 +1,1388 @@
+[
+  {
+    "id": "sql-ch-31",
+    "title": "Top-3 High-Value Recent Orders",
+    "difficulty": "Easy",
+    "pattern": "Data Transformation",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Find the 3 highest-value qualifying orders placed during February or March 2025 from `orders`.\n\n- Include only orders whose `status` is `'completed'` or `'shipped'`, `order_date` falls between `'2025-02-01'` and `'2025-03-31'` (inclusive), and `amount >= 100.0`.\n- Keep at most 3 rows ranked by `amount` descending, breaking ties by `order_id` ascending.\n- Format `order_date` as `'YYYY-MM-DD'` (`VARCHAR`).\n\nReturn `order_id`, `customer_id`, `order_date`, and `amount`, ordered by `amount DESC, order_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "orders",
+        "columns": [
+          "order_id",
+          "customer_id",
+          "order_date",
+          "status",
+          "amount"
+        ],
+        "rows": [
+          [
+            1,
+            10,
+            "2025-01-25",
+            "completed",
+            500.0
+          ],
+          [
+            2,
+            11,
+            "2025-02-05",
+            "completed",
+            250.0
+          ],
+          [
+            3,
+            12,
+            "2025-02-14",
+            "cancelled",
+            400.0
+          ],
+          [
+            4,
+            13,
+            "2025-03-01",
+            "shipped",
+            300.0
+          ],
+          [
+            5,
+            14,
+            "2025-03-10",
+            "completed",
+            250.0
+          ],
+          [
+            6,
+            15,
+            "2025-03-20",
+            "completed",
+            80.0
+          ],
+          [
+            7,
+            16,
+            "2025-03-25",
+            "completed",
+            180.0
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "order_id",
+        "customer_id",
+        "order_date",
+        "amount"
+      ],
+      "rows": [
+        [
+          4,
+          13,
+          "2025-03-01",
+          300.0
+        ],
+        [
+          2,
+          11,
+          "2025-02-05",
+          250.0
+        ],
+        [
+          5,
+          14,
+          "2025-03-10",
+          250.0
+        ]
+      ]
+    },
+    "hint": "Combine IN, half-open date bounds (>= '2025-02-01' AND < '2025-04-01'), and amount >= 100.0 in WHERE, then sort and LIMIT 3.",
+    "hints": [
+      "Filter status IN ('completed', 'shipped'), order_date >= DATE '2025-02-01' AND order_date < DATE '2025-04-01', and amount >= 100.0 inside WHERE.",
+      "Order by amount DESC, order_id ASC so ties at 250.0 break deterministically, then add LIMIT 3."
+    ],
+    "starterCode": "SELECT order_id, customer_id, CAST(order_date AS VARCHAR) AS order_date, amount\nFROM orders;",
+    "solutionCode": "SELECT\n  order_id,\n  customer_id,\n  CAST(order_date AS VARCHAR) AS order_date,\n  amount\nFROM orders\nWHERE status IN ('completed', 'shipped')\n  AND order_date >= DATE '2025-02-01'\n  AND order_date < DATE '2025-04-01'\n  AND amount >= 100.0\nORDER BY amount DESC, order_id ASC\nLIMIT 3;",
+    "solutionExplanation": "WHERE filters out January orders, cancelled orders, and orders below 100.0 before sorting. Adding order_id ASC as a tie-breaker ensures order 2 precedes order 5 deterministically before LIMIT 3 slices the top 3 rows.",
+    "setupSql": "CREATE TABLE orders (order_id INT, customer_id INT, order_date DATE, status VARCHAR, amount DOUBLE);\nINSERT INTO orders VALUES (1, 10, DATE '2025-01-25', 'completed', 500.0), (2, 11, DATE '2025-02-05', 'completed', 250.0), (3, 12, DATE '2025-02-14', 'cancelled', 400.0), (4, 13, DATE '2025-03-01', 'shipped', 300.0), (5, 14, DATE '2025-03-10', 'completed', 250.0), (6, 15, DATE '2025-03-20', 'completed', 80.0), (7, 16, DATE '2025-03-25', 'completed', 180.0);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Filters status, date window, and amount with tie-breaker",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "order_id",
+            "customer_id",
+            "order_date",
+            "amount"
+          ],
+          "rows": [
+            [
+              4,
+              13,
+              "2025-03-01",
+              300.0
+            ],
+            [
+              2,
+              11,
+              "2025-02-05",
+              250.0
+            ],
+            [
+              5,
+              14,
+              "2025-03-10",
+              250.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Fewer than 3 qualifying rows and boundary dates",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE orders (order_id INT, customer_id INT, order_date DATE, status VARCHAR, amount DOUBLE);\nINSERT INTO orders VALUES (10, 1, DATE '2025-02-01', 'shipped', 100.0), (11, 2, DATE '2025-03-31', 'completed', 120.0), (12, 3, DATE '2025-04-01', 'completed', 999.0);",
+        "expected": {
+          "columns": [
+            "order_id",
+            "customer_id",
+            "order_date",
+            "amount"
+          ],
+          "rows": [
+            [
+              11,
+              2,
+              "2025-03-31",
+              120.0
+            ],
+            [
+              10,
+              1,
+              "2025-02-01",
+              100.0
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-32",
+    "title": "Normalize Customer Emails & Extract Domains",
+    "difficulty": "Easy",
+    "pattern": "Data Transformation",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Clean customer names and email addresses in `raw_signups` and extract each email's domain.\n\n- Trim leading and trailing whitespace from `full_name` to produce `clean_name`.\n- Trim whitespace and lowercase `email` to produce `clean_email`, and extract the domain portion after `@` as `email_domain`.\n- Exclude rows where `email` is `NULL` or contains only whitespace.\n\nReturn `signup_id`, `clean_name`, `clean_email`, and `email_domain`, ordered by `signup_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "raw_signups",
+        "columns": [
+          "signup_id",
+          "full_name",
+          "email"
+        ],
+        "rows": [
+          [
+            1,
+            "  Alice Smith ",
+            " ALICE@ACME.COM "
+          ],
+          [
+            2,
+            "Bob Jones",
+            "bob@Beta.io"
+          ],
+          [
+            3,
+            "Carol Lee",
+            null
+          ],
+          [
+            4,
+            "Dave Kim",
+            "   "
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "signup_id",
+        "clean_name",
+        "clean_email",
+        "email_domain"
+      ],
+      "rows": [
+        [
+          1,
+          "Alice Smith",
+          "alice@acme.com",
+          "acme.com"
+        ],
+        [
+          2,
+          "Bob Jones",
+          "bob@beta.io",
+          "beta.io"
+        ]
+      ]
+    },
+    "hint": "Use TRIM(), LOWER(), and SPLIT_PART(clean_email, '@', 2), and filter NULLIF(TRIM(email), '') IS NOT NULL.",
+    "hints": [
+      "Filter out NULL or whitespace-only emails using WHERE email IS NOT NULL AND TRIM(email) <> '' (or NULLIF(TRIM(email), '') IS NOT NULL).",
+      "Compute LOWER(TRIM(email)) AS clean_email and SPLIT_PART(LOWER(TRIM(email)), '@', 2) AS email_domain."
+    ],
+    "starterCode": "SELECT signup_id, full_name AS clean_name, email AS clean_email, '' AS email_domain\nFROM raw_signups;",
+    "solutionCode": "SELECT\n  signup_id,\n  TRIM(full_name) AS clean_name,\n  LOWER(TRIM(email)) AS clean_email,\n  SPLIT_PART(LOWER(TRIM(email)), '@', 2) AS email_domain\nFROM raw_signups\nWHERE NULLIF(TRIM(email), '') IS NOT NULL\nORDER BY signup_id ASC;",
+    "solutionExplanation": "NULLIF(TRIM(email), '') IS NOT NULL catches both SQL NULLs and blank strings like '   '. TRIM and LOWER normalize names and emails consistently before SPLIT_PART(..., '@', 2) extracts the domain.",
+    "setupSql": "CREATE TABLE raw_signups (signup_id INT, full_name VARCHAR, email VARCHAR);\nINSERT INTO raw_signups VALUES (1, '  Alice Smith ', ' ALICE@ACME.COM '), (2, 'Bob Jones', 'bob@Beta.io'), (3, 'Carol Lee', NULL), (4, 'Dave Kim', '   ');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Trims, lowercases, and drops NULL/blank emails",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "signup_id",
+            "clean_name",
+            "clean_email",
+            "email_domain"
+          ],
+          "rows": [
+            [
+              1,
+              "Alice Smith",
+              "alice@acme.com",
+              "acme.com"
+            ],
+            [
+              2,
+              "Bob Jones",
+              "bob@beta.io",
+              "beta.io"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Subdomain email preserved cleanly",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE raw_signups (signup_id INT, full_name VARCHAR, email VARCHAR);\nINSERT INTO raw_signups VALUES (10, ' Eve ', 'EVE@Mail.Sub.ORG'), (11, 'Frank', '');",
+        "expected": {
+          "columns": [
+            "signup_id",
+            "clean_name",
+            "clean_email",
+            "email_domain"
+          ],
+          "rows": [
+            [
+              10,
+              "Eve",
+              "eve@mail.sub.org",
+              "mail.sub.org"
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-33",
+    "title": "Order Size Tiering with Missing Amounts",
+    "difficulty": "Easy",
+    "pattern": "Data Transformation",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Categorize every order in `orders` into a size tier and replace missing order amounts with `0.0`.\n\n- Assign `size_tier` as `'missing'` when `amount` is `NULL`, `'large'` when `amount >= 500`, `'medium'` when `100 <= amount < 500`, and `'small'` when `amount < 100`.\n- Output `clean_amount` as `amount`, or `0.0` when `amount` is `NULL`.\n\nReturn `order_id`, `clean_amount`, and `size_tier`, ordered by `order_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "orders",
+        "columns": [
+          "order_id",
+          "amount"
+        ],
+        "rows": [
+          [
+            1,
+            600.0
+          ],
+          [
+            2,
+            250.0
+          ],
+          [
+            3,
+            45.0
+          ],
+          [
+            4,
+            null
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "order_id",
+        "clean_amount",
+        "size_tier"
+      ],
+      "rows": [
+        [
+          1,
+          600.0,
+          "large"
+        ],
+        [
+          2,
+          250.0,
+          "medium"
+        ],
+        [
+          3,
+          45.0,
+          "small"
+        ],
+        [
+          4,
+          0.0,
+          "missing"
+        ]
+      ]
+    },
+    "hint": "Check WHEN amount IS NULL FIRST (or before ELSE) inside searched CASE WHEN, and order thresholds from highest (>= 500) to lowest (>= 100).",
+    "hints": [
+      "Use searched CASE WHEN: start with WHEN amount IS NULL THEN 'missing', then WHEN amount >= 500 THEN 'large', WHEN amount >= 100 THEN 'medium', ELSE 'small'.",
+      "Use COALESCE(amount, 0.0) AS clean_amount for the numeric output column."
+    ],
+    "starterCode": "SELECT order_id, COALESCE(amount, 0.0) AS clean_amount, '' AS size_tier\nFROM orders;",
+    "solutionCode": "SELECT\n  order_id,\n  COALESCE(amount, 0.0) AS clean_amount,\n  CASE\n    WHEN amount IS NULL THEN 'missing'\n    WHEN amount >= 500.0 THEN 'large'\n    WHEN amount >= 100.0 THEN 'medium'\n    ELSE 'small'\n  END AS size_tier\nFROM orders\nORDER BY order_id ASC;",
+    "solutionExplanation": "Checking WHEN amount IS NULL before falling through to ELSE guarantees NULL amounts map to 'missing' rather than 'small', while ordering >= 500 before >= 100 ensures large orders match the first qualifying branch.",
+    "setupSql": "CREATE TABLE orders (order_id INT, amount DOUBLE);\nINSERT INTO orders VALUES (1, 600.0), (2, 250.0), (3, 45.0), (4, NULL);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "All four buckets including NULL",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "order_id",
+            "clean_amount",
+            "size_tier"
+          ],
+          "rows": [
+            [
+              1,
+              600.0,
+              "large"
+            ],
+            [
+              2,
+              250.0,
+              "medium"
+            ],
+            [
+              3,
+              45.0,
+              "small"
+            ],
+            [
+              4,
+              0.0,
+              "missing"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Exact boundary values 0, 100, and 500",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE orders (order_id INT, amount DOUBLE);\nINSERT INTO orders VALUES (10, 500.0), (11, 100.0), (12, 0.0);",
+        "expected": {
+          "columns": [
+            "order_id",
+            "clean_amount",
+            "size_tier"
+          ],
+          "rows": [
+            [
+              10,
+              500.0,
+              "large"
+            ],
+            [
+              11,
+              100.0,
+              "medium"
+            ],
+            [
+              12,
+              0.0,
+              "small"
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-34",
+    "title": "Department Payroll Summary with NULL Salaries",
+    "difficulty": "Easy",
+    "pattern": "Aggregations",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Summarize headcount and average salary for every department in `employees` that has at least 2 total employees.\n\n- `headcount` counts all employees in the department (including those with `NULL` `salary`), while `salaried_count` counts only employees with a non-`NULL` `salary`.\n- `avg_salary` is the mean of non-`NULL` salaries rounded to 2 decimal places (`NULL` if no employee in the department has a salary).\n- Include only departments with `headcount >= 2`.\n\nReturn `dept_name`, `headcount`, `salaried_count`, and `avg_salary`, ordered by `dept_name ASC`.",
+    "sampleInput": [
+      {
+        "name": "employees",
+        "columns": [
+          "emp_id",
+          "dept_name",
+          "salary"
+        ],
+        "rows": [
+          [
+            1,
+            "Data",
+            150000.0
+          ],
+          [
+            2,
+            "Data",
+            170000.0
+          ],
+          [
+            3,
+            "Data",
+            null
+          ],
+          [
+            4,
+            "Infra",
+            180000.0
+          ],
+          [
+            5,
+            "ML",
+            200000.0
+          ],
+          [
+            6,
+            "ML",
+            190000.0
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "dept_name",
+        "headcount",
+        "salaried_count",
+        "avg_salary"
+      ],
+      "rows": [
+        [
+          "Data",
+          3,
+          2,
+          160000.0
+        ],
+        [
+          "ML",
+          2,
+          2,
+          195000.0
+        ]
+      ]
+    },
+    "hint": "Use COUNT(*) for headcount, COUNT(salary) for non-NULL salaries, AVG(salary) (which naturally skips NULLs), and HAVING COUNT(*) >= 2.",
+    "hints": [
+      "Group by dept_name and use HAVING COUNT(*) >= 2 to exclude single-person departments like Infra.",
+      "COUNT(salary) counts only non-NULL salaries, and AVG(salary) averages only non-NULL salaries."
+    ],
+    "starterCode": "SELECT dept_name, COUNT(*) AS headcount, 0 AS salaried_count, 0.0 AS avg_salary\nFROM employees\nGROUP BY dept_name;",
+    "solutionCode": "SELECT\n  dept_name,\n  COUNT(*) AS headcount,\n  COUNT(salary) AS salaried_count,\n  ROUND(AVG(salary), 2) AS avg_salary\nFROM employees\nGROUP BY dept_name\nHAVING COUNT(*) >= 2\nORDER BY dept_name ASC;",
+    "solutionExplanation": "COUNT(*) counts every employee row (including interns with NULL salary), whereas COUNT(salary) and AVG(salary) skip NULLs automatically—giving Data headcount=3, salaried_count=2, and avg_salary=(150k+170k)/2=160k. HAVING COUNT(*) >= 2 filters out Infra after grouping.",
+    "setupSql": "CREATE TABLE employees (emp_id INT, dept_name VARCHAR, salary DOUBLE);\nINSERT INTO employees VALUES (1, 'Data', 150000.0), (2, 'Data', 170000.0), (3, 'Data', NULL), (4, 'Infra', 180000.0), (5, 'ML', 200000.0), (6, 'ML', 190000.0);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "NULL salary skipped in COUNT(col) and AVG",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "dept_name",
+            "headcount",
+            "salaried_count",
+            "avg_salary"
+          ],
+          "rows": [
+            [
+              "Data",
+              3,
+              2,
+              160000.0
+            ],
+            [
+              "ML",
+              2,
+              2,
+              195000.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Department with all NULL salaries yields NULL avg_salary",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE employees (emp_id INT, dept_name VARCHAR, salary DOUBLE);\nINSERT INTO employees VALUES (1, 'Interns', NULL), (2, 'Interns', NULL);",
+        "expected": {
+          "columns": [
+            "dept_name",
+            "headcount",
+            "salaried_count",
+            "avg_salary"
+          ],
+          "rows": [
+            [
+              "Interns",
+              2,
+              0,
+              null
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-35",
+    "title": "Duplicate Normalized Emails",
+    "difficulty": "Easy",
+    "pattern": "Aggregations",
+    "style": "leetcode",
+    "runtime": "sql",
+    "prompt": "Find all duplicate email addresses in `users` after normalizing whitespace and letter case.\n\n- Normalize each `email` by trimming leading/trailing spaces and converting to lowercase.\n- Exclude `NULL` emails and keep only normalized addresses appearing more than once (`dup_count > 1`).\n\nReturn `email` and `dup_count`, ordered by `email ASC`.",
+    "sampleInput": [
+      {
+        "name": "users",
+        "columns": [
+          "user_id",
+          "email"
+        ],
+        "rows": [
+          [
+            1,
+            "a@b.com"
+          ],
+          [
+            2,
+            "c@d.com"
+          ],
+          [
+            3,
+            " A@B.COM "
+          ],
+          [
+            4,
+            null
+          ],
+          [
+            5,
+            null
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "email",
+        "dup_count"
+      ],
+      "rows": [
+        [
+          "a@b.com",
+          2
+        ]
+      ]
+    },
+    "hint": "Filter WHERE email IS NOT NULL before GROUP BY LOWER(TRIM(email)) HAVING COUNT(*) > 1.",
+    "hints": [
+      "Remember that GROUP BY puts multiple NULLs into one group—so filter WHERE email IS NOT NULL first!",
+      "Group by LOWER(TRIM(email)) and keep duplicates with HAVING COUNT(*) > 1."
+    ],
+    "starterCode": "SELECT LOWER(TRIM(email)) AS email, COUNT(*) AS dup_count\nFROM users\nGROUP BY 1;",
+    "solutionCode": "SELECT\n  LOWER(TRIM(email)) AS email,\n  COUNT(*) AS dup_count\nFROM users\nWHERE email IS NOT NULL\nGROUP BY LOWER(TRIM(email))\nHAVING COUNT(*) > 1\nORDER BY email ASC;",
+    "solutionExplanation": "Filtering WHERE email IS NOT NULL prevents NULL rows from grouping together into a fake duplicate bucket. Normalizing via LOWER(TRIM(email)) catches case/whitespace duplicates like ' A@B.COM ' matching 'a@b.com'.",
+    "setupSql": "CREATE TABLE users (user_id INT, email VARCHAR);\nINSERT INTO users VALUES (1, 'a@b.com'), (2, 'c@d.com'), (3, ' A@B.COM '), (4, NULL), (5, NULL);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Detects case-insensitive duplicate and skips NULLs",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "email",
+            "dup_count"
+          ],
+          "rows": [
+            [
+              "a@b.com",
+              2
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "No duplicates returns empty result",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE users (user_id INT, email VARCHAR);\nINSERT INTO users VALUES (1, 'x@y.com'), (2, 'z@y.com'), (3, NULL), (4, NULL);",
+        "expected": {
+          "columns": [
+            "email",
+            "dup_count"
+          ],
+          "rows": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-36",
+    "title": "All Customers with Completed Order Totals",
+    "difficulty": "Easy",
+    "pattern": "Joins",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Report every customer's completed order count and completed spend across `customers` and `orders`, retaining customers with zero completed orders.\n\n- Include every customer from `customers`, even if they have only `'cancelled'` or `'pending'` orders or no orders at all.\n- Count only `'completed'` orders in `completed_orders` and sum their `amount` in `completed_spend`, returning `0` and `0.0` when a customer has none.\n\nReturn `customer_id`, `customer_name`, `completed_orders`, and `completed_spend`, ordered by `customer_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "customers",
+        "columns": [
+          "customer_id",
+          "customer_name"
+        ],
+        "rows": [
+          [
+            1,
+            "Alice"
+          ],
+          [
+            2,
+            "Bob"
+          ],
+          [
+            3,
+            "Carol"
+          ]
+        ]
+      },
+      {
+        "name": "orders",
+        "columns": [
+          "order_id",
+          "customer_id",
+          "status",
+          "amount"
+        ],
+        "rows": [
+          [
+            101,
+            1,
+            "completed",
+            250.0
+          ],
+          [
+            102,
+            1,
+            "cancelled",
+            100.0
+          ],
+          [
+            103,
+            2,
+            "pending",
+            80.0
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "customer_id",
+        "customer_name",
+        "completed_orders",
+        "completed_spend"
+      ],
+      "rows": [
+        [
+          1,
+          "Alice",
+          1,
+          250.0
+        ],
+        [
+          2,
+          "Bob",
+          0,
+          0.0
+        ],
+        [
+          3,
+          "Carol",
+          0,
+          0.0
+        ]
+      ]
+    },
+    "hint": "Put AND o.status = 'completed' inside LEFT JOIN ... ON (not WHERE!), and count with COUNT(o.order_id) instead of COUNT(*).",
+    "hints": [
+      "Filtering o.status = 'completed' in WHERE drops Bob (who has a pending order) and Carol (who has no orders). Move AND o.status = 'completed' into the ON clause.",
+      "Use COUNT(o.order_id) so NULL-padded rows count as 0, and COALESCE(SUM(o.amount), 0.0) for zero spend."
+    ],
+    "starterCode": "SELECT c.customer_id, c.customer_name, 0 AS completed_orders, 0.0 AS completed_spend\nFROM customers c;",
+    "solutionCode": "SELECT\n  c.customer_id,\n  c.customer_name,\n  COUNT(o.order_id) AS completed_orders,\n  COALESCE(SUM(o.amount), 0.0) AS completed_spend\nFROM customers c\nLEFT JOIN orders o\n  ON o.customer_id = c.customer_id\n  AND o.status = 'completed'\nGROUP BY c.customer_id, c.customer_name\nORDER BY c.customer_id ASC;",
+    "solutionExplanation": "Placing AND o.status = 'completed' inside ON filters orders before NULL-padding, keeping Bob and Carol with NULL right-hand columns. COUNT(o.order_id) skips NULLs and outputs 0, while COALESCE(SUM(o.amount), 0.0) turns NULL sums into 0.0.",
+    "setupSql": "CREATE TABLE customers (customer_id INT, customer_name VARCHAR);\nINSERT INTO customers VALUES (1, 'Alice'), (2, 'Bob'), (3, 'Carol');\nCREATE TABLE orders (order_id INT, customer_id INT, status VARCHAR, amount DOUBLE);\nINSERT INTO orders VALUES (101, 1, 'completed', 250.0), (102, 1, 'cancelled', 100.0), (103, 2, 'pending', 80.0);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Preserves pending-only and zero-order customers",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "customer_id",
+            "customer_name",
+            "completed_orders",
+            "completed_spend"
+          ],
+          "rows": [
+            [
+              1,
+              "Alice",
+              1,
+              250.0
+            ],
+            [
+              2,
+              "Bob",
+              0,
+              0.0
+            ],
+            [
+              3,
+              "Carol",
+              0,
+              0.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Multiple completed orders summed per customer",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE customers (customer_id INT, customer_name VARCHAR);\nINSERT INTO customers VALUES (10, 'Zoe'), (11, 'Max');\nCREATE TABLE orders (order_id INT, customer_id INT, status VARCHAR, amount DOUBLE);\nINSERT INTO orders VALUES (1, 10, 'completed', 40.0), (2, 10, 'completed', 60.0), (3, 11, 'cancelled', 500.0);",
+        "expected": {
+          "columns": [
+            "customer_id",
+            "customer_name",
+            "completed_orders",
+            "completed_spend"
+          ],
+          "rows": [
+            [
+              10,
+              "Zoe",
+              2,
+              100.0
+            ],
+            [
+              11,
+              "Max",
+              0,
+              0.0
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-37",
+    "title": "Monthly Active Users (MAU) & Distinct Active Days",
+    "difficulty": "Easy",
+    "pattern": "Data Transformation",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Calculate monthly active users (`mau`) and distinct active calendar days (`active_days`) from `user_events`.\n\n- Group events by calendar month formatted `'YYYY-MM'` (`VARCHAR`) as `month`.\n- `mau` is the number of distinct `user_id`s with at least one event in that month, and `active_days` is the number of distinct calendar dates with at least one event in that month.\n\nReturn `month`, `mau`, and `active_days`, ordered by `month ASC`.",
+    "sampleInput": [
+      {
+        "name": "user_events",
+        "columns": [
+          "event_id",
+          "user_id",
+          "event_ts"
+        ],
+        "rows": [
+          [
+            1,
+            10,
+            "2025-01-05 09:00:00"
+          ],
+          [
+            2,
+            10,
+            "2025-01-05 18:00:00"
+          ],
+          [
+            3,
+            11,
+            "2025-01-12 10:00:00"
+          ],
+          [
+            4,
+            10,
+            "2025-02-01 08:00:00"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "month",
+        "mau",
+        "active_days"
+      ],
+      "rows": [
+        [
+          "2025-01",
+          2,
+          2
+        ],
+        [
+          "2025-02",
+          1,
+          1
+        ]
+      ]
+    },
+    "hint": "Use STRFTIME(DATE_TRUNC('month', event_ts), '%Y-%m') for the month bucket and COUNT(DISTINCT CAST(event_ts AS DATE)) for active_days.",
+    "hints": [
+      "Use DATE_TRUNC('month', event_ts) (formatted with STRFTIME(..., '%Y-%m')) so different years never collide.",
+      "Compute COUNT(DISTINCT user_id) AS mau and COUNT(DISTINCT CAST(event_ts AS DATE)) AS active_days."
+    ],
+    "starterCode": "SELECT STRFTIME(DATE_TRUNC('month', event_ts), '%Y-%m') AS month, 0 AS mau, 0 AS active_days\nFROM user_events\nGROUP BY 1;",
+    "solutionCode": "SELECT\n  STRFTIME(DATE_TRUNC('month', event_ts), '%Y-%m') AS month,\n  COUNT(DISTINCT user_id) AS mau,\n  COUNT(DISTINCT CAST(event_ts AS DATE)) AS active_days\nFROM user_events\nGROUP BY 1\nORDER BY month ASC;",
+    "solutionExplanation": "DATE_TRUNC('month', event_ts) preserves year + month boundaries cleanly, while CAST(event_ts AS DATE) strips time-of-day so two events on 2025-01-05 count as 1 distinct active day.",
+    "setupSql": "CREATE TABLE user_events (event_id INT, user_id INT, event_ts TIMESTAMP);\nINSERT INTO user_events VALUES (1, 10, TIMESTAMP '2025-01-05 09:00:00'), (2, 10, TIMESTAMP '2025-01-05 18:00:00'), (3, 11, TIMESTAMP '2025-01-12 10:00:00'), (4, 10, TIMESTAMP '2025-02-01 08:00:00');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Same-day multiple events counted as 1 active day",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "month",
+            "mau",
+            "active_days"
+          ],
+          "rows": [
+            [
+              "2025-01",
+              2,
+              2
+            ],
+            [
+              "2025-02",
+              1,
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Cross-year January 2024 vs January 2025 separated",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE user_events (event_id INT, user_id INT, event_ts TIMESTAMP);\nINSERT INTO user_events VALUES (1, 1, TIMESTAMP '2024-01-10 10:00:00'), (2, 2, TIMESTAMP '2025-01-10 10:00:00');",
+        "expected": {
+          "columns": [
+            "month",
+            "mau",
+            "active_days"
+          ],
+          "rows": [
+            [
+              "2024-01",
+              1,
+              1
+            ],
+            [
+              "2025-01",
+              1,
+              1
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-38",
+    "title": "Ad Campaign CTR & CPC Metrics",
+    "difficulty": "Easy",
+    "pattern": "Aggregations",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Compute click-through rate (`ctr_pct`) and cost per click (`cpc`) for each campaign in `ad_metrics`.\n\n- Compute `ctr_pct` as `100.0 * clicks / impressions` and `cpc` as `spend / clicks`, both rounded to 2 decimal places.\n- Return `NULL` (rather than failing with division by zero) whenever the corresponding denominator (`impressions` or `clicks`) is `0`.\n\nReturn `campaign_id`, `ctr_pct`, and `cpc`, ordered by `campaign_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "ad_metrics",
+        "columns": [
+          "campaign_id",
+          "impressions",
+          "clicks",
+          "spend"
+        ],
+        "rows": [
+          [
+            1,
+            1000,
+            25,
+            50.0
+          ],
+          [
+            2,
+            500,
+            0,
+            10.0
+          ],
+          [
+            3,
+            0,
+            0,
+            0.0
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "campaign_id",
+        "ctr_pct",
+        "cpc"
+      ],
+      "rows": [
+        [
+          1,
+          2.5,
+          2.0
+        ],
+        [
+          2,
+          0.0,
+          null
+        ],
+        [
+          3,
+          null,
+          null
+        ]
+      ]
+    },
+    "hint": "Wrap both denominators in NULLIF(..., 0) and multiply clicks by 100.0 (not integer 100) before dividing.",
+    "hints": [
+      "Use NULLIF(impressions, 0) and NULLIF(clicks, 0) so zero denominators turn into NULL instead of throwing a runtime error.",
+      "Multiply clicks by 100.0 (floating-point) to prevent integer division truncation."
+    ],
+    "starterCode": "SELECT campaign_id, 0.0 AS ctr_pct, 0.0 AS cpc\nFROM ad_metrics;",
+    "solutionCode": "SELECT\n  campaign_id,\n  ROUND(100.0 * clicks / NULLIF(impressions, 0), 2) AS ctr_pct,\n  ROUND(spend / NULLIF(clicks, 0), 2) AS cpc\nFROM ad_metrics\nORDER BY campaign_id ASC;",
+    "solutionExplanation": "NULLIF(denom, 0) converts 0 into NULL, causing SQL division to return NULL cleanly. Multiplying by 100.0 guarantees floating-point precision before rounding to 2 decimal places.",
+    "setupSql": "CREATE TABLE ad_metrics (campaign_id INT, impressions INT, clicks INT, spend DOUBLE);\nINSERT INTO ad_metrics VALUES (1, 1000, 25, 50.0), (2, 500, 0, 10.0), (3, 0, 0, 0.0);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Zero clicks and zero impressions handled safely",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "campaign_id",
+            "ctr_pct",
+            "cpc"
+          ],
+          "rows": [
+            [
+              1,
+              2.5,
+              2.0
+            ],
+            [
+              2,
+              0.0,
+              null
+            ],
+            [
+              3,
+              null,
+              null
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Fractional CTR and CPC rounding",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE ad_metrics (campaign_id INT, impressions INT, clicks INT, spend DOUBLE);\nINSERT INTO ad_metrics VALUES (10, 300, 1, 2.0);",
+        "expected": {
+          "columns": [
+            "campaign_id",
+            "ctr_pct",
+            "cpc"
+          ],
+          "rows": [
+            [
+              10,
+              0.33,
+              2.0
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-39",
+    "title": "Parse JSON Webhook Payloads & Aggregate by Plan",
+    "difficulty": "Medium",
+    "pattern": "Data Transformation",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Parse JSON webhook payloads in `webhook_events` and aggregate event volume and total seats by subscription plan.\n\n- Extract `plan` (string) and `seats` (integer) from `payload_json`.\n- Default missing or `NULL` `plan` values to `'unknown'`, and treat missing or `NULL` `seats` values as `0`.\n\nReturn `plan`, `event_count`, and `total_seats`, ordered by `total_seats DESC, plan ASC`.",
+    "sampleInput": [
+      {
+        "name": "webhook_events",
+        "columns": [
+          "event_id",
+          "payload_json"
+        ],
+        "rows": [
+          [
+            1,
+            "{\"plan\":\"pro\",\"seats\":5}"
+          ],
+          [
+            2,
+            "{\"plan\":\"pro\",\"seats\":10}"
+          ],
+          [
+            3,
+            "{\"plan\":\"free\",\"seats\":1}"
+          ],
+          [
+            4,
+            "{\"plan\":null,\"seats\":3}"
+          ],
+          [
+            5,
+            "{\"seats\":null}"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "plan",
+        "event_count",
+        "total_seats"
+      ],
+      "rows": [
+        [
+          "pro",
+          2,
+          15
+        ],
+        [
+          "unknown",
+          2,
+          3
+        ],
+        [
+          "free",
+          1,
+          1
+        ]
+      ]
+    },
+    "hint": "Use JSON_EXTRACT_STRING(payload_json, '$.plan') wrapped in COALESCE(..., 'unknown') and CAST(JSON_EXTRACT(payload_json, '$.seats') AS INT).",
+    "hints": [
+      "JSON_EXTRACT_STRING(payload_json, '$.plan') returns an unquoted VARCHAR (or NULL if missing/null); wrap it in COALESCE(..., 'unknown').",
+      "Cast JSON_EXTRACT(payload_json, '$.seats') to INT and wrap in COALESCE(SUM(...), 0)."
+    ],
+    "starterCode": "SELECT 'unknown' AS plan, COUNT(*) AS event_count, 0 AS total_seats\nFROM webhook_events;",
+    "solutionCode": "WITH parsed AS (\n  SELECT\n    COALESCE(JSON_EXTRACT_STRING(payload_json, '$.plan'), 'unknown') AS plan,\n    COALESCE(CAST(JSON_EXTRACT(payload_json, '$.seats') AS INT), 0) AS seats\n  FROM webhook_events\n)\nSELECT\n  plan,\n  COUNT(*) AS event_count,\n  CAST(SUM(seats) AS BIGINT) AS total_seats\nFROM parsed\nGROUP BY plan\nORDER BY total_seats DESC, plan ASC;",
+    "solutionExplanation": "JSON_EXTRACT_STRING safely returns unquoted strings or SQL NULL when a key is missing or JSON null, allowing COALESCE(..., 'unknown') to unify rows 4 and 5. Casting JSON_EXTRACT(..., '$.seats') to INT before summing totals seats cleanly.",
+    "setupSql": "CREATE TABLE webhook_events (event_id INT, payload_json VARCHAR);\nINSERT INTO webhook_events VALUES (1, '{\"plan\":\"pro\",\"seats\":5}'), (2, '{\"plan\":\"pro\",\"seats\":10}'), (3, '{\"plan\":\"free\",\"seats\":1}'), (4, '{\"plan\":null,\"seats\":3}'), (5, '{\"seats\":null}');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Handles missing keys and JSON nulls",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "plan",
+            "event_count",
+            "total_seats"
+          ],
+          "rows": [
+            [
+              "pro",
+              2,
+              15
+            ],
+            [
+              "unknown",
+              2,
+              3
+            ],
+            [
+              "free",
+              1,
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Tie on total_seats broken by plan ASC",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE webhook_events (event_id INT, payload_json VARCHAR);\nINSERT INTO webhook_events VALUES (1, '{\"plan\":\"beta\",\"seats\":4}'), (2, '{\"plan\":\"alpha\",\"seats\":4}');",
+        "expected": {
+          "columns": [
+            "plan",
+            "event_count",
+            "total_seats"
+          ],
+          "rows": [
+            [
+              "alpha",
+              1,
+              4
+            ],
+            [
+              "beta",
+              1,
+              4
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-40",
+    "title": "Running Warehouse Inventory & First Stockout Event",
+    "difficulty": "Hard",
+    "pattern": "Window Functions",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Track running inventory per `(warehouse_id, sku)` in `inventory_ledger` and report the first event where stock drops below zero.\n\n- Accumulate `qty_delta` chronologically by `tx_date` ascending, breaking same-day ties by `tx_id` ascending.\n- For each `(warehouse_id, sku)` pair that ever reaches a strictly negative balance (`< 0`), find the earliest event where the running balance drops below `0` (exact `0` does not count as a stockout).\n- Exclude pairs that never drop below `0`, and format `first_stockout_date` as `'YYYY-MM-DD'` (`VARCHAR`).\n\nReturn `warehouse_id`, `sku`, `first_stockout_date`, and `balance_at_stockout`, ordered by `warehouse_id ASC, sku ASC`.",
+    "sampleInput": [
+      {
+        "name": "inventory_ledger",
+        "columns": [
+          "tx_id",
+          "warehouse_id",
+          "sku",
+          "tx_date",
+          "qty_delta"
+        ],
+        "rows": [
+          [
+            1,
+            1,
+            "SKU-A",
+            "2025-01-01",
+            10
+          ],
+          [
+            2,
+            1,
+            "SKU-A",
+            "2025-01-02",
+            -12
+          ],
+          [
+            3,
+            1,
+            "SKU-A",
+            "2025-01-03",
+            5
+          ],
+          [
+            4,
+            1,
+            "SKU-A",
+            "2025-01-04",
+            -8
+          ],
+          [
+            5,
+            1,
+            "SKU-B",
+            "2025-01-01",
+            20
+          ],
+          [
+            6,
+            1,
+            "SKU-B",
+            "2025-01-02",
+            -20
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "warehouse_id",
+        "sku",
+        "first_stockout_date",
+        "balance_at_stockout"
+      ],
+      "rows": [
+        [
+          1,
+          "SKU-A",
+          "2025-01-02",
+          -2
+        ]
+      ]
+    },
+    "hint": "Compute running_stock with SUM(qty_delta) OVER (PARTITION BY warehouse_id, sku ORDER BY tx_date ASC, tx_id ASC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW), filter running_stock < 0, and take QUALIFY ROW_NUMBER() = 1.",
+    "hints": [
+      "Include tx_id in ORDER BY and specify ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW so same-day restocks and shipments evaluate sequentially.",
+      "Filter WHERE running_stock < 0 (exact 0 is NOT a stockout deficit!) and use QUALIFY ROW_NUMBER() OVER (PARTITION BY warehouse_id, sku ORDER BY tx_date ASC, tx_id ASC) = 1."
+    ],
+    "starterCode": "SELECT warehouse_id, sku, CAST(tx_date AS VARCHAR) AS first_stockout_date, 0 AS balance_at_stockout\nFROM inventory_ledger\nLIMIT 1;",
+    "solutionCode": "WITH running AS (\n  SELECT\n    warehouse_id,\n    sku,\n    tx_date,\n    tx_id,\n    CAST(SUM(qty_delta) OVER (\n      PARTITION BY warehouse_id, sku\n      ORDER BY tx_date ASC, tx_id ASC\n      ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW\n    ) AS BIGINT) AS running_stock\n  FROM inventory_ledger\n)\nSELECT\n  warehouse_id,\n  sku,\n  CAST(tx_date AS VARCHAR) AS first_stockout_date,\n  running_stock AS balance_at_stockout\nFROM running\nWHERE running_stock < 0\nQUALIFY ROW_NUMBER() OVER (\n  PARTITION BY warehouse_id, sku\n  ORDER BY tx_date ASC, tx_id ASC\n) = 1\nORDER BY warehouse_id ASC, sku ASC;",
+    "solutionExplanation": "Using ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW ordered by (tx_date, tx_id) traces exact sequential inventory even when multiple movements occur on the same day. Filtering running_stock < 0 excludes exact-zero balances (SKU-B), and QUALIFY ROW_NUMBER() = 1 captures the very first stockout even if SKU-A recovers and stocks out again later.",
+    "setupSql": "CREATE TABLE inventory_ledger (tx_id INT, warehouse_id INT, sku VARCHAR, tx_date DATE, qty_delta INT);\nINSERT INTO inventory_ledger VALUES (1, 1, 'SKU-A', DATE '2025-01-01', 10), (2, 1, 'SKU-A', DATE '2025-01-02', -12), (3, 1, 'SKU-A', DATE '2025-01-03', 5), (4, 1, 'SKU-A', DATE '2025-01-04', -8), (5, 1, 'SKU-B', DATE '2025-01-01', 20), (6, 1, 'SKU-B', DATE '2025-01-02', -20);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Captures earliest stockout while ignoring exact 0 balance",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "warehouse_id",
+            "sku",
+            "first_stockout_date",
+            "balance_at_stockout"
+          ],
+          "rows": [
+            [
+              1,
+              "SKU-A",
+              "2025-01-02",
+              -2
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Same-day shipment before restock triggers stockout",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE inventory_ledger (tx_id INT, warehouse_id INT, sku VARCHAR, tx_date DATE, qty_delta INT);\nINSERT INTO inventory_ledger VALUES (1, 2, 'SKU-X', DATE '2025-02-01', -3), (2, 2, 'SKU-X', DATE '2025-02-01', 10), (3, 2, 'SKU-Y', DATE '2025-02-01', 5), (4, 2, 'SKU-Y', DATE '2025-02-01', -7);",
+        "expected": {
+          "columns": [
+            "warehouse_id",
+            "sku",
+            "first_stockout_date",
+            "balance_at_stockout"
+          ],
+          "rows": [
+            [
+              2,
+              "SKU-X",
+              "2025-02-01",
+              -3
+            ],
+            [
+              2,
+              "SKU-Y",
+              "2025-02-01",
+              -2
+            ]
+          ]
+        }
+      }
+    ]
+  }
+]

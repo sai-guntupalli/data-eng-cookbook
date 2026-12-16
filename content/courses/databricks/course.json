@@ -1,0 +1,184 @@
+{
+  "slug": "databricks",
+  "order": 9,
+  "title": "Databricks",
+  "shortTitle": "Databricks",
+  "category": "Warehouses & Lakehouse",
+  "engineType": "pyspark",
+  "engineLabel": "Databricks Hands-On Lab",
+  "accentColor": "#FF3621",
+  "summary": "Master the Databricks Lakehouse from first principles to production scale: Control vs Compute Plane, Photon & SQL Warehouses, dbutils, Auto Loader, Unity Catalog, Delta Live Tables (Lakeflow), Liquid Clustering, Workflows, Asset Bundles (DABs), and MLflow.",
+  "tags": [
+    "Databricks",
+    "Unity Catalog",
+    "Auto Loader",
+    "Delta Live Tables",
+    "Liquid Clustering",
+    "Workflows & DABs"
+  ],
+  "modules": [
+    {
+      "id": "mod-1",
+      "order": 1,
+      "title": "Databricks Lakehouse Architecture",
+      "lessons": [
+        {
+          "slug": "control-vs-compute-plane",
+          "title": "Control Plane vs Compute Plane (Classic vs Serverless)",
+          "file": "1.1-control-vs-compute-plane.md"
+        },
+        {
+          "slug": "workspaces-git-folders-notebooks-connect",
+          "title": "Workspaces, Git Folders, Notebooks & Databricks Connect",
+          "file": "1.2-workspaces-git-folders-notebooks-connect.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-2",
+      "order": 2,
+      "title": "Compute, Photon & SQL Warehouses",
+      "lessons": [
+        {
+          "slug": "clusters-all-purpose-job-serverless",
+          "title": "All-Purpose Clusters vs Job Clusters vs Serverless Compute",
+          "file": "2.1-clusters-all-purpose-job-serverless.md"
+        },
+        {
+          "slug": "photon-and-databricks-runtime",
+          "title": "Photon Vectorized C++ Engine & Databricks Runtime (DBR)",
+          "file": "2.2-photon-and-databricks-runtime.md"
+        },
+        {
+          "slug": "sql-warehouses-and-caching",
+          "title": "Databricks SQL Warehouses (Pro vs Serverless) & Query Caching",
+          "file": "2.3-sql-warehouses-and-caching.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-3",
+      "order": 3,
+      "title": "Commonly Used dbutils, Databricks SQL, Auto Loader & CLI Reference (30+ Items)",
+      "lessons": [
+        {
+          "slug": "dbutils-autoloader-and-dlt-sql-reference",
+          "title": "dbutils & Notebook/SQL Essentials (dbutils.fs, secrets, widgets, notebook.run, cloudFiles, COPY INTO, DLT SQL)",
+          "file": "3.1-dbutils-autoloader-and-dlt-sql-reference.md"
+        },
+        {
+          "slug": "unity-catalog-system-tables-and-cli-reference",
+          "title": "Unity Catalog, System Tables & Databricks CLI (GRANT/REVOKE, CREATE VOLUME, system.*, databricks bundle/jobs/fs)",
+          "file": "3.2-unity-catalog-system-tables-and-cli-reference.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-4",
+      "order": 4,
+      "title": "Unity Catalog & Data Governance",
+      "lessons": [
+        {
+          "slug": "three-level-namespace-and-metastores",
+          "title": "Three-Level Namespace (Catalog.Schema.Table) & Metastores",
+          "file": "4.1-three-level-namespace-and-metastores.md"
+        },
+        {
+          "slug": "managed-external-tables-volumes-credentials",
+          "title": "Managed vs External Tables, Volumes & Storage Credentials",
+          "file": "4.2-managed-external-tables-volumes-credentials.md"
+        },
+        {
+          "slug": "rbac-row-column-security-lineage-system-tables",
+          "title": "Fine-Grained RBAC, Row/Column Security, Lineage & System Tables",
+          "file": "4.3-rbac-row-column-security-lineage-system-tables.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-5",
+      "order": 5,
+      "title": "Data Ingestion & Auto Loader",
+      "lessons": [
+        {
+          "slug": "copy-into-vs-auto-loader",
+          "title": "COPY INTO vs Auto Loader (cloudFiles) — Directory Listing vs File Notifications",
+          "file": "5.1-copy-into-vs-auto-loader.md"
+        },
+        {
+          "slug": "schema-inference-evolution-and-rescued-data",
+          "title": "Schema Inference, Evolution (_rescued_data) & Corrupt Record Handling",
+          "file": "5.2-schema-inference-evolution-and-rescued-data.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-6",
+      "order": 6,
+      "title": "Medallion Architecture & Delta Live Tables / Lakeflow",
+      "lessons": [
+        {
+          "slug": "medallion-layers-idempotency-contracts",
+          "title": "Bronze, Silver & Gold Layers — Idempotency & Data Quality Contracts",
+          "file": "6.1-medallion-layers-idempotency-contracts.md"
+        },
+        {
+          "slug": "dlt-streaming-tables-mvs-expectations",
+          "title": "Delta Live Tables (DLT): Streaming Tables, Materialized Views & Expectations",
+          "file": "6.2-dlt-streaming-tables-mvs-expectations.md"
+        },
+        {
+          "slug": "dlt-modes-and-apply-changes",
+          "title": "DLT Modes (Triggered vs Continuous) & CDC APPLY CHANGES",
+          "file": "6.3-dlt-modes-and-apply-changes.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-7",
+      "order": 7,
+      "title": "Performance & Storage Optimization on Databricks",
+      "lessons": [
+        {
+          "slug": "predictive-optimization-and-liquid-clustering",
+          "title": "Predictive Optimization, Liquid Clustering vs Partitioning + Z-ORDER",
+          "file": "7.1-predictive-optimization-and-liquid-clustering.md"
+        },
+        {
+          "slug": "compute-sizing-spot-photon-cost-profiles",
+          "title": "Compute Sizing, Spot Instances, Photon Cost Analysis & Query Profiles",
+          "file": "7.2-compute-sizing-spot-photon-cost-profiles.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-8",
+      "order": 8,
+      "title": "Databricks Workflows & CI/CD",
+      "lessons": [
+        {
+          "slug": "databricks-jobs-dags-parameters-repairs",
+          "title": "Databricks Jobs (Multi-Task DAGs, Parameters, Triggers & Repairs)",
+          "file": "8.1-databricks-jobs-dags-parameters-repairs.md"
+        },
+        {
+          "slug": "databricks-asset-bundles-cicd",
+          "title": "Databricks Asset Bundles (DABs) & Environment Promotion (Dev → Prod)",
+          "file": "8.2-databricks-asset-bundles-cicd.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-9",
+      "order": 9,
+      "title": "End-to-End Lakehouse & ML Serving Integration",
+      "lessons": [
+        {
+          "slug": "end-to-end-lakehouse-mlflow-feature-store",
+          "title": "Connecting Ingestion, Unity Catalog, BI, MLflow & Feature Store End-to-End",
+          "file": "9.1-end-to-end-lakehouse-mlflow-feature-store.md"
+        }
+      ]
+    }
+  ]
+}

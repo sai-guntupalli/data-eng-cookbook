@@ -1,0 +1,162 @@
+{
+  "slug": "dbt",
+  "order": 10,
+  "title": "dbt",
+  "shortTitle": "dbt",
+  "category": "Orchestration & Transform",
+  "engineType": "sql",
+  "engineLabel": "dbt SQL Lab",
+  "accentColor": "#FF694B",
+  "summary": "Master dbt from fundamentals to production scale: analytics engineering workflows, staging/intermediate/mart layering, CLI selectors and Jinja/dbt_utils reference, materializations, incremental strategies, SCD2 snapshots, testing & contracts, custom macros & hooks, Slim CI deferral, and dbt Mesh.",
+  "tags": [
+    "dbt",
+    "Analytics Engineering",
+    "Incremental & Snapshots",
+    "Jinja & Macros",
+    "Data Contracts",
+    "Slim CI & Mesh"
+  ],
+  "modules": [
+    {
+      "id": "mod-1",
+      "order": 1,
+      "title": "Analytics Engineering & dbt Core Foundations",
+      "lessons": [
+        {
+          "slug": "why-dbt-exists",
+          "title": "Why dbt Exists (SQL + Software Engineering Practices)",
+          "file": "1.1-why-dbt-exists.md"
+        },
+        {
+          "slug": "project-structure-ref-source-dag",
+          "title": "Project Structure, Profiles, ref(), source() & DAG Dependency Graph",
+          "file": "1.2-project-structure-ref-source-dag.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-2",
+      "order": 2,
+      "title": "Layered Architecture (Staging → Intermediate → Marts)",
+      "lessons": [
+        {
+          "slug": "staging-layer-naming-freshness",
+          "title": "Naming Conventions, Source Freshness & Clean Staging Layer",
+          "file": "2.1-staging-layer-naming-freshness.md"
+        },
+        {
+          "slug": "intermediate-and-marts",
+          "title": "Intermediate Transformations & Business-Ready Marts",
+          "file": "2.2-intermediate-and-marts.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-3",
+      "order": 3,
+      "title": "Commonly Used dbt CLI Commands, Selectors, Jinja & dbt_utils Reference (30+ Items)",
+      "lessons": [
+        {
+          "slug": "cli-commands-and-node-selectors-reference",
+          "title": "Core CLI & Node Selection Syntax (dbt run, build, test, compile, snapshot, seed, source freshness, docs generate, retry, clone, debug, --full-refresh, +model, model+, @model, tag:, path:, state:modified+, result:error)",
+          "file": "3.1-cli-commands-and-node-selectors-reference.md"
+        },
+        {
+          "slug": "jinja-functions-and-dbt-utils-reference",
+          "title": "Essential Jinja Functions & dbt_utils Macros (ref, source, config, this, is_incremental, var, env_var, target, run_query, adapter.get_relation, generate_surrogate_key, date_spine, star, union_relations, pivot, deduplicate)",
+          "file": "3.2-jinja-functions-and-dbt-utils-reference.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-4",
+      "order": 4,
+      "title": "Materializations",
+      "lessons": [
+        {
+          "slug": "ephemeral-view-table-tradeoffs",
+          "title": "Ephemeral, View & Table — Latency vs Compute vs Storage Tradeoffs",
+          "file": "4.1-ephemeral-view-table-tradeoffs.md"
+        },
+        {
+          "slug": "choosing-materializations-across-layers",
+          "title": "Choosing Materializations Across Staging, Intermediate & Marts",
+          "file": "4.2-choosing-materializations-across-layers.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-5",
+      "order": 5,
+      "title": "Incremental Models & Snapshots",
+      "lessons": [
+        {
+          "slug": "is-incremental-unique-keys-lookbacks",
+          "title": "is_incremental(), Unique Keys & Lookback Windows for Late Data",
+          "file": "5.1-is-incremental-unique-keys-lookbacks.md"
+        },
+        {
+          "slug": "incremental-strategies",
+          "title": "Incremental Strategies (merge, delete+insert, insert_overwrite, microbatch)",
+          "file": "5.2-incremental-strategies.md"
+        },
+        {
+          "slug": "snapshots-scd2",
+          "title": "dbt Snapshots (timestamp vs check) for Automated SCD Type 2",
+          "file": "5.3-snapshots-scd2.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-6",
+      "order": 6,
+      "title": "Testing, Documentation & Model Contracts",
+      "lessons": [
+        {
+          "slug": "generic-and-singular-tests",
+          "title": "Generic Tests (unique, not_null, accepted_values, relationships) & Singular Tests",
+          "file": "6.1-generic-and-singular-tests.md"
+        },
+        {
+          "slug": "model-contracts-versions-docs",
+          "title": "Model Contracts, Versions, Store Failures & Docs Lineage",
+          "file": "6.2-model-contracts-versions-docs.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-7",
+      "order": 7,
+      "title": "Custom Jinja, Macros, Packages & Hooks",
+      "lessons": [
+        {
+          "slug": "jinja-loops-conditionals-custom-macros",
+          "title": "Writing Jinja Loops, Conditionals & Custom Reusable Macros",
+          "file": "7.1-jinja-loops-conditionals-custom-macros.md"
+        },
+        {
+          "slug": "packages-hooks-on-run-end",
+          "title": "Managing Packages (dbt-expectations), Pre/Post Hooks & On-Run-End",
+          "file": "7.2-packages-hooks-on-run-end.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-8",
+      "order": 8,
+      "title": "Production CI/CD, State Deferral & dbt Mesh",
+      "lessons": [
+        {
+          "slug": "slim-ci-deferral-blue-green",
+          "title": "Slim CI (state:modified+ & --defer) and Blue/Green Deployments",
+          "file": "8.1-slim-ci-deferral-blue-green.md"
+        },
+        {
+          "slug": "dbt-mesh-access-cross-project-refs",
+          "title": "dbt Mesh, Public/Private Access & Cross-Project Refs",
+          "file": "8.2-dbt-mesh-access-cross-project-refs.md"
+        }
+      ]
+    }
+  ]
+}

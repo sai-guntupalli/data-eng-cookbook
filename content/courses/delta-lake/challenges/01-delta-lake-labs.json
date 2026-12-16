@@ -1,0 +1,1490 @@
+[
+  {
+    "id": "delta-ch-1",
+    "title": "Parquet Column Projection & Row-Group Predicate Skipping",
+    "difficulty": "Easy",
+    "pattern": "Storage & Pruning",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Quantify the Parquet I/O savings achieved by combining row-group min/max predicate skipping with column projection across `parquet_row_groups(file_id, rg_id, min_event_date, max_event_date, min_tenant_id, max_tenant_id, null_count_tenant, row_count)`, `parquet_column_chunks(file_id, rg_id, col_name, compressed_mb)`, `selected_columns(col_name)`, and the single-row `query_filter(target_date, target_tenant_id)`.\n\n- A row group survives pruning only if `min_event_date <= target_date <= max_event_date` and both `min_tenant_id` and `max_tenant_id` are non-null with `min_tenant_id <= target_tenant_id <= max_tenant_id` (all-NULL tenant row groups are pruned).\n- Only column chunks matching `selected_columns` are read from surviving row groups.\n- For each `file_id`, compute `surviving_rgs` (count of surviving row groups, `0` if all pruned), `full_file_mb` (total `compressed_mb` across all row groups and columns), `scanned_mb` (total `compressed_mb` across surviving row groups and selected columns, `0.0` if none), and `saved_mb` (`full_file_mb - scanned_mb`), rounding MB totals to 2 decimal places.\n- Return `file_id`, `surviving_rgs`, `full_file_mb`, `scanned_mb`, and `saved_mb`, ordered by `file_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "parquet_row_groups",
+        "columns": [
+          "file_id",
+          "rg_id",
+          "min_event_date",
+          "max_event_date",
+          "min_tenant_id",
+          "max_tenant_id",
+          "null_count_tenant",
+          "row_count"
+        ],
+        "rows": [
+          [
+            "p-01.parquet",
+            0,
+            "2025-03-01",
+            "2025-03-03",
+            100,
+            500,
+            0,
+            1000000
+          ],
+          [
+            "p-01.parquet",
+            1,
+            "2025-03-04",
+            "2025-03-06",
+            100,
+            500,
+            0,
+            1000000
+          ],
+          [
+            "p-02.parquet",
+            0,
+            "2025-03-04",
+            "2025-03-06",
+            null,
+            null,
+            1000000,
+            1000000
+          ],
+          [
+            "p-02.parquet",
+            1,
+            "2025-03-04",
+            "2025-03-06",
+            200,
+            450,
+            0,
+            1000000
+          ]
+        ]
+      },
+      {
+        "name": "parquet_column_chunks",
+        "columns": [
+          "file_id",
+          "rg_id",
+          "col_name",
+          "compressed_mb"
+        ],
+        "rows": [
+          [
+            "p-01.parquet",
+            0,
+            "event_date",
+            2.0
+          ],
+          [
+            "p-01.parquet",
+            0,
+            "tenant_id",
+            8.0
+          ],
+          [
+            "p-01.parquet",
+            0,
+            "payload_json",
+            90.0
+          ],
+          [
+            "p-01.parquet",
+            1,
+            "event_date",
+            2.0
+          ],
+          [
+            "p-01.parquet",
+            1,
+            "tenant_id",
+            8.0
+          ],
+          [
+            "p-01.parquet",
+            1,
+            "payload_json",
+            90.0
+          ],
+          [
+            "p-02.parquet",
+            0,
+            "event_date",
+            2.0
+          ],
+          [
+            "p-02.parquet",
+            0,
+            "tenant_id",
+            1.0
+          ],
+          [
+            "p-02.parquet",
+            0,
+            "payload_json",
+            97.0
+          ],
+          [
+            "p-02.parquet",
+            1,
+            "event_date",
+            2.0
+          ],
+          [
+            "p-02.parquet",
+            1,
+            "tenant_id",
+            8.0
+          ],
+          [
+            "p-02.parquet",
+            1,
+            "payload_json",
+            90.0
+          ]
+        ]
+      },
+      {
+        "name": "selected_columns",
+        "columns": [
+          "col_name"
+        ],
+        "rows": [
+          [
+            "event_date"
+          ],
+          [
+            "tenant_id"
+          ]
+        ]
+      },
+      {
+        "name": "query_filter",
+        "columns": [
+          "target_date",
+          "target_tenant_id"
+        ],
+        "rows": [
+          [
+            "2025-03-05",
+            350
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "file_id",
+        "surviving_rgs",
+        "full_file_mb",
+        "scanned_mb",
+        "saved_mb"
+      ],
+      "rows": [
+        [
+          "p-01.parquet",
+          1,
+          200.0,
+          10.0,
+          190.0
+        ],
+        [
+          "p-02.parquet",
+          1,
+          200.0,
+          10.0,
+          190.0
+        ]
+      ]
+    },
+    "hint": "Flag each Row Group in a CTE by checking date/tenant bounds against `query_filter`, then join `parquet_column_chunks` and `LEFT JOIN selected_columns` to sum `full_file_mb` vs `scanned_mb`.",
+    "hints": [
+      "In a CTE `rg_eval`, join `parquet_row_groups` with `query_filter` and compute `rg_survives` as a boolean (checking `min_tenant_id IS NOT NULL` as well as inclusive min/max overlap).",
+      "Join `parquet_column_chunks` to `rg_eval` on `(file_id, rg_id)` and `LEFT JOIN selected_columns` on `col_name`. Use `COUNT(DISTINCT CASE WHEN rg_survives THEN rg_id END)` for `surviving_rgs`."
+    ],
+    "solutionExplanation": "Row-Group min/max pruning eliminates `p-01.parquet` (`rg 0` out of date range) and `p-02.parquet` (`rg 0` all-NULL tenant_id), while Column Projection skips reading the 90 MB `payload_json` column chunk in both surviving Row Groups—cutting 400 MB of raw Parquet data down to 20 MB.",
+    "starterCode": "WITH rg_eval AS (\n  SELECT\n    r.file_id,\n    r.rg_id,\n    (\n      r.max_event_date >= q.target_date\n      AND r.min_event_date <= q.target_date\n    ) AS rg_survives\n  FROM parquet_row_groups r\n  CROSS JOIN query_filter q\n)\nSELECT\n  c.file_id,\n  CAST(COUNT(DISTINCT CASE WHEN e.rg_survives THEN c.rg_id END) AS BIGINT) AS surviving_rgs,\n  ROUND(SUM(c.compressed_mb), 2) AS full_file_mb,\n  0.0 AS scanned_mb,\n  0.0 AS saved_mb\nFROM parquet_column_chunks c\nJOIN rg_eval e ON c.file_id = e.file_id AND c.rg_id = e.rg_id\nGROUP BY c.file_id\nORDER BY c.file_id ASC;",
+    "solutionCode": "WITH rg_eval AS (\n  SELECT\n    r.file_id,\n    r.rg_id,\n    (\n      r.max_event_date >= q.target_date\n      AND r.min_event_date <= q.target_date\n      AND r.min_tenant_id IS NOT NULL\n      AND r.max_tenant_id IS NOT NULL\n      AND r.min_tenant_id <= q.target_tenant_id\n      AND r.max_tenant_id >= q.target_tenant_id\n    ) AS rg_survives\n  FROM parquet_row_groups r\n  CROSS JOIN query_filter q\n),\nfile_aggs AS (\n  SELECT\n    c.file_id,\n    CAST(COUNT(DISTINCT CASE WHEN e.rg_survives THEN c.rg_id END) AS BIGINT) AS surviving_rgs,\n    ROUND(SUM(c.compressed_mb), 2) AS full_file_mb,\n    ROUND(SUM(CASE WHEN e.rg_survives AND s.col_name IS NOT NULL THEN c.compressed_mb ELSE 0.0 END), 2) AS scanned_mb\n  FROM parquet_column_chunks c\n  JOIN rg_eval e\n    ON c.file_id = e.file_id AND c.rg_id = e.rg_id\n  LEFT JOIN selected_columns s\n    ON c.col_name = s.col_name\n  GROUP BY c.file_id\n)\nSELECT\n  file_id,\n  surviving_rgs,\n  full_file_mb,\n  scanned_mb,\n  ROUND(full_file_mb - scanned_mb, 2) AS saved_mb\nFROM file_aggs\nORDER BY file_id ASC;",
+    "setupSql": "CREATE TABLE parquet_row_groups (file_id VARCHAR, rg_id INT, min_event_date DATE, max_event_date DATE, min_tenant_id INT, max_tenant_id INT, null_count_tenant BIGINT, row_count BIGINT); INSERT INTO parquet_row_groups VALUES ('p-01.parquet', 0, DATE '2025-03-01', DATE '2025-03-03', 100, 500, 0, 1000000), ('p-01.parquet', 1, DATE '2025-03-04', DATE '2025-03-06', 100, 500, 0, 1000000), ('p-02.parquet', 0, DATE '2025-03-04', DATE '2025-03-06', NULL, NULL, 1000000, 1000000), ('p-02.parquet', 1, DATE '2025-03-04', DATE '2025-03-06', 200, 450, 0, 1000000); CREATE TABLE parquet_column_chunks (file_id VARCHAR, rg_id INT, col_name VARCHAR, compressed_mb DOUBLE); INSERT INTO parquet_column_chunks VALUES ('p-01.parquet', 0, 'event_date', 2.0), ('p-01.parquet', 0, 'tenant_id', 8.0), ('p-01.parquet', 0, 'payload_json', 90.0), ('p-01.parquet', 1, 'event_date', 2.0), ('p-01.parquet', 1, 'tenant_id', 8.0), ('p-01.parquet', 1, 'payload_json', 90.0), ('p-02.parquet', 0, 'event_date', 2.0), ('p-02.parquet', 0, 'tenant_id', 1.0), ('p-02.parquet', 0, 'payload_json', 97.0), ('p-02.parquet', 1, 'event_date', 2.0), ('p-02.parquet', 1, 'tenant_id', 8.0), ('p-02.parquet', 1, 'payload_json', 90.0); CREATE TABLE selected_columns (col_name VARCHAR); INSERT INTO selected_columns VALUES ('event_date'), ('tenant_id'); CREATE TABLE query_filter (target_date DATE, target_tenant_id INT); INSERT INTO query_filter VALUES (DATE '2025-03-05', 350);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1-sample",
+        "name": "Prunes out-of-range and all-NULL row groups with column projection",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "file_id",
+            "surviving_rgs",
+            "full_file_mb",
+            "scanned_mb",
+            "saved_mb"
+          ],
+          "rows": [
+            [
+              "p-01.parquet",
+              1,
+              200.0,
+              10.0,
+              190.0
+            ],
+            [
+              "p-02.parquet",
+              1,
+              200.0,
+              10.0,
+              190.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2-full-file-skip-and-boundary-hit",
+        "name": "Completely pruned file returns 0 surviving_rgs and 0.0 scanned_mb",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE parquet_row_groups (file_id VARCHAR, rg_id INT, min_event_date DATE, max_event_date DATE, min_tenant_id INT, max_tenant_id INT, null_count_tenant BIGINT, row_count BIGINT); INSERT INTO parquet_row_groups VALUES ('a.parquet', 0, DATE '2025-04-01', DATE '2025-04-05', 10, 99, 0, 500000), ('b.parquet', 0, DATE '2025-04-05', DATE '2025-04-10', 100, 200, 0, 500000); CREATE TABLE parquet_column_chunks (file_id VARCHAR, rg_id INT, col_name VARCHAR, compressed_mb DOUBLE); INSERT INTO parquet_column_chunks VALUES ('a.parquet', 0, 'event_date', 5.0), ('a.parquet', 0, 'amount', 15.0), ('b.parquet', 0, 'event_date', 4.0), ('b.parquet', 0, 'amount', 16.0); CREATE TABLE selected_columns (col_name VARCHAR); INSERT INTO selected_columns VALUES ('amount'); CREATE TABLE query_filter (target_date DATE, target_tenant_id INT); INSERT INTO query_filter VALUES (DATE '2025-04-05', 100);",
+        "expected": {
+          "columns": [
+            "file_id",
+            "surviving_rgs",
+            "full_file_mb",
+            "scanned_mb",
+            "saved_mb"
+          ],
+          "rows": [
+            [
+              "a.parquet",
+              0,
+              20.0,
+              0.0,
+              20.0
+            ],
+            [
+              "b.parquet",
+              1,
+              20.0,
+              16.0,
+              4.0
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "delta-ch-2",
+    "title": "_delta_log Action Replay at Target Version",
+    "difficulty": "Medium",
+    "pattern": "Transactions & CDC",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Reconstruct the exact set of active Parquet data files at `target_version(version)` by replaying a Delta checkpoint in `delta_checkpoint_files(checkpoint_version, file_path, partition_dt, size_bytes, num_records, has_dv)` together with incremental JSON commits in `delta_commit_actions(version, action_type, file_path, partition_dt, size_bytes, num_records, has_dv)`.\n\n- Treat `delta_checkpoint_files` rows as `'ADD'` actions at `checkpoint_version` when `checkpoint_version <= target_version.version`, and include `delta_commit_actions` rows with `version <= target_version.version`.\n- For each `file_path`, select its latest action by `version` descending, breaking same-version ties in favor of `'ADD'` over `'REMOVE'` (such as when a deletion vector replaces a file entry within the same commit).\n- Retain only files whose winning latest action is `'ADD'`.\n- Return `active_from_version` (the winning action's `version`), `file_path`, `partition_dt` (`YYYY-MM-DD` string), `num_records`, `size_bytes`, and `has_dv`, ordered by `file_path ASC`.",
+    "sampleInput": [
+      {
+        "name": "delta_checkpoint_files",
+        "columns": [
+          "checkpoint_version",
+          "file_path",
+          "partition_dt",
+          "size_bytes",
+          "num_records",
+          "has_dv"
+        ],
+        "rows": [
+          [
+            10,
+            "part-0001.parquet",
+            "2025-03-01",
+            134217728,
+            1000000,
+            false
+          ],
+          [
+            10,
+            "part-0002.parquet",
+            "2025-03-02",
+            130000000,
+            980000,
+            false
+          ]
+        ]
+      },
+      {
+        "name": "delta_commit_actions",
+        "columns": [
+          "version",
+          "action_type",
+          "file_path",
+          "partition_dt",
+          "size_bytes",
+          "num_records",
+          "has_dv"
+        ],
+        "rows": [
+          [
+            11,
+            "REMOVE",
+            "part-0001.parquet",
+            "2025-03-01",
+            134217728,
+            1000000,
+            false
+          ],
+          [
+            11,
+            "ADD",
+            "part-0001.parquet",
+            "2025-03-01",
+            134217728,
+            999400,
+            true
+          ],
+          [
+            12,
+            "ADD",
+            "part-0003.parquet",
+            "2025-03-03",
+            67108864,
+            480000,
+            false
+          ],
+          [
+            13,
+            "REMOVE",
+            "part-0002.parquet",
+            "2025-03-02",
+            130000000,
+            980000,
+            false
+          ],
+          [
+            14,
+            "ADD",
+            "part-0004.parquet",
+            "2025-03-04",
+            90000000,
+            700000,
+            false
+          ]
+        ]
+      },
+      {
+        "name": "target_version",
+        "columns": [
+          "version"
+        ],
+        "rows": [
+          [
+            13
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "active_from_version",
+        "file_path",
+        "partition_dt",
+        "num_records",
+        "size_bytes",
+        "has_dv"
+      ],
+      "rows": [
+        [
+          11,
+          "part-0001.parquet",
+          "2025-03-01",
+          999400,
+          134217728,
+          true
+        ],
+        [
+          12,
+          "part-0003.parquet",
+          "2025-03-03",
+          480000,
+          67108864,
+          false
+        ]
+      ]
+    },
+    "hint": "Union checkpoint `'ADD'` rows with commit actions filtered by `<= target_version.version`, then use `ROW_NUMBER() OVER (PARTITION BY file_path ORDER BY version DESC, CASE WHEN action_type = 'ADD' THEN 1 ELSE 2 END ASC)`.",
+    "hints": [
+      "Filter both `delta_checkpoint_files` (`checkpoint_version <= t.version`) and `delta_commit_actions` (`version <= t.version`) before unioning.",
+      "Assign tie-breaker `1` for `'ADD'` and `2` for `'REMOVE'` inside `ROW_NUMBER()` so same-version Deletion Vector replacements resolve to `'ADD'`."
+    ],
+    "solutionExplanation": "Delta readers reconstruct any snapshot by loading the latest checkpoint at or before the target version and replaying subsequent JSON commit actions in version order. Sorting by `version DESC` with `'ADD'` before `'REMOVE'` handles both regular deletes (`v13` removes `part-0002`) and same-commit Deletion Vector updates (`v11` on `part-0001`), while ignoring `v14` beyond the target version.",
+    "starterCode": "WITH combined AS (\n  SELECT checkpoint_version AS version, 'ADD' AS action_type, file_path, partition_dt, size_bytes, num_records, has_dv\n  FROM delta_checkpoint_files\n  UNION ALL\n  SELECT version, action_type, file_path, partition_dt, size_bytes, num_records, has_dv\n  FROM delta_commit_actions\n)\nSELECT\n  version AS active_from_version,\n  file_path,\n  CAST(partition_dt AS VARCHAR) AS partition_dt,\n  num_records,\n  size_bytes,\n  has_dv\nFROM combined\nORDER BY file_path ASC;",
+    "solutionCode": "WITH combined AS (\n  SELECT\n    c.checkpoint_version AS version,\n    'ADD' AS action_type,\n    c.file_path,\n    c.partition_dt,\n    c.size_bytes,\n    c.num_records,\n    c.has_dv\n  FROM delta_checkpoint_files c\n  CROSS JOIN target_version t\n  WHERE c.checkpoint_version <= t.version\n  UNION ALL\n  SELECT\n    a.version,\n    a.action_type,\n    a.file_path,\n    a.partition_dt,\n    a.size_bytes,\n    a.num_records,\n    a.has_dv\n  FROM delta_commit_actions a\n  CROSS JOIN target_version t\n  WHERE a.version <= t.version\n),\nranked AS (\n  SELECT\n    *,\n    ROW_NUMBER() OVER (\n      PARTITION BY file_path\n      ORDER BY version DESC, CASE WHEN action_type = 'ADD' THEN 1 ELSE 2 END ASC\n    ) AS rn\n  FROM combined\n)\nSELECT\n  version AS active_from_version,\n  file_path,\n  CAST(partition_dt AS VARCHAR) AS partition_dt,\n  num_records,\n  size_bytes,\n  has_dv\nFROM ranked\nWHERE rn = 1\n  AND action_type = 'ADD'\nORDER BY file_path ASC;",
+    "setupSql": "CREATE TABLE delta_checkpoint_files (checkpoint_version BIGINT, file_path VARCHAR, partition_dt DATE, size_bytes BIGINT, num_records BIGINT, has_dv BOOLEAN); INSERT INTO delta_checkpoint_files VALUES (10, 'part-0001.parquet', DATE '2025-03-01', 134217728, 1000000, false), (10, 'part-0002.parquet', DATE '2025-03-02', 130000000, 980000, false); CREATE TABLE delta_commit_actions (version BIGINT, action_type VARCHAR, file_path VARCHAR, partition_dt DATE, size_bytes BIGINT, num_records BIGINT, has_dv BOOLEAN); INSERT INTO delta_commit_actions VALUES (11, 'REMOVE', 'part-0001.parquet', DATE '2025-03-01', 134217728, 1000000, false), (11, 'ADD', 'part-0001.parquet', DATE '2025-03-01', 134217728, 999400, true), (12, 'ADD', 'part-0003.parquet', DATE '2025-03-03', 67108864, 480000, false), (13, 'REMOVE', 'part-0002.parquet', DATE '2025-03-02', 130000000, 980000, false), (14, 'ADD', 'part-0004.parquet', DATE '2025-03-04', 90000000, 700000, false); CREATE TABLE target_version (version BIGINT); INSERT INTO target_version VALUES (13);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1-sample",
+        "name": "Replays checkpoint v10 through v13 ignoring v14",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "active_from_version",
+            "file_path",
+            "partition_dt",
+            "num_records",
+            "size_bytes",
+            "has_dv"
+          ],
+          "rows": [
+            [
+              11,
+              "part-0001.parquet",
+              "2025-03-01",
+              999400,
+              134217728,
+              true
+            ],
+            [
+              12,
+              "part-0003.parquet",
+              "2025-03-03",
+              480000,
+              67108864,
+              false
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2-exact-checkpoint-version",
+        "name": "Target version equal to checkpoint returns checkpoint state cleanly",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE delta_checkpoint_files (checkpoint_version BIGINT, file_path VARCHAR, partition_dt DATE, size_bytes BIGINT, num_records BIGINT, has_dv BOOLEAN); INSERT INTO delta_checkpoint_files VALUES (20, 'f-a.parquet', DATE '2025-04-01', 50000000, 300000, false), (20, 'f-b.parquet', DATE '2025-04-01', 60000000, 350000, false); CREATE TABLE delta_commit_actions (version BIGINT, action_type VARCHAR, file_path VARCHAR, partition_dt DATE, size_bytes BIGINT, num_records BIGINT, has_dv BOOLEAN); INSERT INTO delta_commit_actions VALUES (21, 'REMOVE', 'f-a.parquet', DATE '2025-04-01', 50000000, 300000, false), (21, 'ADD', 'f-c.parquet', DATE '2025-04-02', 75000000, 420000, false); CREATE TABLE target_version (version BIGINT); INSERT INTO target_version VALUES (20);",
+        "expected": {
+          "columns": [
+            "active_from_version",
+            "file_path",
+            "partition_dt",
+            "num_records",
+            "size_bytes",
+            "has_dv"
+          ],
+          "rows": [
+            [
+              20,
+              "f-a.parquet",
+              "2025-04-01",
+              300000,
+              50000000,
+              false
+            ],
+            [
+              20,
+              "f-b.parquet",
+              "2025-04-01",
+              350000,
+              60000000,
+              false
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "delta-ch-3",
+    "title": "Change Data Feed (_change_type) Incremental Sync",
+    "difficulty": "Medium",
+    "pattern": "Transactions & CDC",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Compute net downstream upsert and delete operations from a Delta Lake Change Data Feed in `delta_cdf_events(_commit_version, _commit_timestamp, _change_type, account_id, plan_tier, mrr_usd)` for the incremental window defined by single-row `sync_watermark(last_synced_version, target_version)`.\n\n- Include only events inside the half-open commit range `last_synced_version < _commit_version <= target_version`, and discard `'update_preimage'` records.\n- For each `account_id`, keep only the latest effective change ordered by `_commit_version DESC, _commit_timestamp DESC`, breaking ties by priority `'delete'` > `'update_postimage'` > `'insert'`.\n- Map `_change_type = 'delete'` to `net_op = 'DELETE'`, and `'insert'` or `'update_postimage'` to `net_op = 'UPSERT'`.\n- Return `account_id`, `net_op`, `plan_tier`, `mrr_usd`, and `last_commit_version` (`_commit_version`), ordered by `account_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "delta_cdf_events",
+        "columns": [
+          "_commit_version",
+          "_commit_timestamp",
+          "_change_type",
+          "account_id",
+          "plan_tier",
+          "mrr_usd"
+        ],
+        "rows": [
+          [
+            4,
+            "2025-03-01 08:00:00",
+            "insert",
+            "A-100",
+            "FREE",
+            0.0
+          ],
+          [
+            5,
+            "2025-03-02 09:00:00",
+            "insert",
+            "A-101",
+            "PRO",
+            99.0
+          ],
+          [
+            6,
+            "2025-03-03 10:00:00",
+            "update_preimage",
+            "A-101",
+            "PRO",
+            99.0
+          ],
+          [
+            6,
+            "2025-03-03 10:00:00",
+            "update_postimage",
+            "A-101",
+            "ENTERPRISE",
+            499.0
+          ],
+          [
+            6,
+            "2025-03-03 10:00:00",
+            "insert",
+            "A-102",
+            "TEAM",
+            299.0
+          ],
+          [
+            7,
+            "2025-03-04 11:00:00",
+            "delete",
+            "A-102",
+            "TEAM",
+            299.0
+          ],
+          [
+            8,
+            "2025-03-05 12:00:00",
+            "insert",
+            "A-103",
+            "PRO",
+            99.0
+          ]
+        ]
+      },
+      {
+        "name": "sync_watermark",
+        "columns": [
+          "last_synced_version",
+          "target_version"
+        ],
+        "rows": [
+          [
+            4,
+            7
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "account_id",
+        "net_op",
+        "plan_tier",
+        "mrr_usd",
+        "last_commit_version"
+      ],
+      "rows": [
+        [
+          "A-101",
+          "UPSERT",
+          "ENTERPRISE",
+          499.0,
+          6
+        ],
+        [
+          "A-102",
+          "DELETE",
+          "TEAM",
+          299.0,
+          7
+        ]
+      ]
+    },
+    "hint": "Filter `_commit_version` to `(last_synced_version, target_version]` and exclude `_change_type = 'update_preimage'`, then use `ROW_NUMBER() OVER (PARTITION BY account_id ORDER BY _commit_version DESC, ...)` to extract the latest state per account.",
+    "hints": [
+      "Join `delta_cdf_events` with `sync_watermark` on `_commit_version > last_synced_version AND _commit_version <= target_version` and `WHERE _change_type <> 'update_preimage'`.",
+      "An account inserted in version 6 and deleted in version 7 collapses to a single `'DELETE'` at `last_commit_version = 7`."
+    ],
+    "solutionExplanation": "Filtering out `update_preimage` prevents double-applying old values, and keeping the latest effective commit per `account_id` collapses intermediate churn (`A-101` inserted then upgraded; `A-102` inserted then deleted) into a clean idempotent downstream batch.",
+    "starterCode": "SELECT\n  e.account_id,\n  CASE WHEN e._change_type = 'delete' THEN 'DELETE' ELSE 'UPSERT' END AS net_op,\n  e.plan_tier,\n  e.mrr_usd,\n  e._commit_version AS last_commit_version\nFROM delta_cdf_events e\nCROSS JOIN sync_watermark w\nWHERE e._commit_version > w.last_synced_version\n  AND e._commit_version <= w.target_version\nORDER BY e.account_id ASC;",
+    "solutionCode": "WITH filtered AS (\n  SELECT\n    e._commit_version,\n    e._commit_timestamp,\n    e._change_type,\n    e.account_id,\n    e.plan_tier,\n    e.mrr_usd,\n    ROW_NUMBER() OVER (\n      PARTITION BY e.account_id\n      ORDER BY e._commit_version DESC,\n               e._commit_timestamp DESC,\n               CASE e._change_type WHEN 'delete' THEN 1 WHEN 'update_postimage' THEN 2 ELSE 3 END ASC\n    ) AS rn\n  FROM delta_cdf_events e\n  CROSS JOIN sync_watermark w\n  WHERE e._commit_version > w.last_synced_version\n    AND e._commit_version <= w.target_version\n    AND e._change_type <> 'update_preimage'\n)\nSELECT\n  account_id,\n  CASE WHEN _change_type = 'delete' THEN 'DELETE' ELSE 'UPSERT' END AS net_op,\n  plan_tier,\n  mrr_usd,\n  _commit_version AS last_commit_version\nFROM filtered\nWHERE rn = 1\nORDER BY account_id ASC;",
+    "setupSql": "CREATE TABLE delta_cdf_events (_commit_version BIGINT, _commit_timestamp TIMESTAMP, _change_type VARCHAR, account_id VARCHAR, plan_tier VARCHAR, mrr_usd DOUBLE); INSERT INTO delta_cdf_events VALUES (4, TIMESTAMP '2025-03-01 08:00:00', 'insert', 'A-100', 'FREE', 0.0), (5, TIMESTAMP '2025-03-02 09:00:00', 'insert', 'A-101', 'PRO', 99.0), (6, TIMESTAMP '2025-03-03 10:00:00', 'update_preimage', 'A-101', 'PRO', 99.0), (6, TIMESTAMP '2025-03-03 10:00:00', 'update_postimage', 'A-101', 'ENTERPRISE', 499.0), (6, TIMESTAMP '2025-03-03 10:00:00', 'insert', 'A-102', 'TEAM', 299.0), (7, TIMESTAMP '2025-03-04 11:00:00', 'delete', 'A-102', 'TEAM', 299.0), (8, TIMESTAMP '2025-03-05 12:00:00', 'insert', 'A-103', 'PRO', 99.0); CREATE TABLE sync_watermark (last_synced_version BIGINT, target_version BIGINT); INSERT INTO sync_watermark VALUES (4, 7);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1-sample",
+        "name": "Collapses multi-version changes into net UPSERT/DELETE within watermark",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "account_id",
+            "net_op",
+            "plan_tier",
+            "mrr_usd",
+            "last_commit_version"
+          ],
+          "rows": [
+            [
+              "A-101",
+              "UPSERT",
+              "ENTERPRISE",
+              499.0,
+              6
+            ],
+            [
+              "A-102",
+              "DELETE",
+              "TEAM",
+              299.0,
+              7
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2-reinsert-after-delete",
+        "name": "Account deleted then re-inserted in later version resolves to UPSERT",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE delta_cdf_events (_commit_version BIGINT, _commit_timestamp TIMESTAMP, _change_type VARCHAR, account_id VARCHAR, plan_tier VARCHAR, mrr_usd DOUBLE); INSERT INTO delta_cdf_events VALUES (10, TIMESTAMP '2025-04-01 08:00:00', 'delete', 'A-200', 'PRO', 99.0), (11, TIMESTAMP '2025-04-01 09:00:00', 'insert', 'A-200', 'ENTERPRISE', 799.0), (11, TIMESTAMP '2025-04-01 09:00:00', 'update_preimage', 'A-201', 'FREE', 0.0), (11, TIMESTAMP '2025-04-01 09:00:00', 'update_postimage', 'A-201', 'PRO', 99.0); CREATE TABLE sync_watermark (last_synced_version BIGINT, target_version BIGINT); INSERT INTO sync_watermark VALUES (9, 11);",
+        "expected": {
+          "columns": [
+            "account_id",
+            "net_op",
+            "plan_tier",
+            "mrr_usd",
+            "last_commit_version"
+          ],
+          "rows": [
+            [
+              "A-200",
+              "UPSERT",
+              "ENTERPRISE",
+              799.0,
+              11
+            ],
+            [
+              "A-201",
+              "UPSERT",
+              "PRO",
+              99.0,
+              11
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "delta-ch-4",
+    "title": "MERGE INTO Upsert & Soft-Delete Reconciliation",
+    "difficulty": "Medium",
+    "pattern": "Transactions & CDC",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Reconcile an existing Delta target table `target_orders(order_id, customer_id, status, amount_usd, is_deleted, updated_at)` with an incoming CDC batch `source_cdc(order_id, customer_id, status, amount_usd, op, event_ts)` supporting upserts, soft-deletes, and stale-event protection.\n\n- First deduplicate `source_cdc` by `order_id`, keeping only the row with the latest `event_ts`.\n- For an `order_id` already in `target_orders`: if the source event is `'DELETE'` with `event_ts >= target.updated_at`, mark it soft-deleted (`status = 'DELETED'`, `is_deleted = true`, `updated_at = event_ts`, preserving `customer_id` and `amount_usd`); if it is `'UPSERT'` with `event_ts > target.updated_at`, update `customer_id`, `status`, `amount_usd`, set `is_deleted = false`, and set `updated_at = event_ts`; otherwise ignore the stale event and keep the target row unchanged.\n- For an `order_id` absent from `target_orders`, insert `'UPSERT'` events with `is_deleted = false` and `updated_at = event_ts`, and ignore unmatched `'DELETE'` events.\n- Return `order_id`, `customer_id`, `status`, `amount_usd`, `is_deleted`, and `updated_at` (string timestamp), ordered by `order_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "target_orders",
+        "columns": [
+          "order_id",
+          "customer_id",
+          "status",
+          "amount_usd",
+          "is_deleted",
+          "updated_at"
+        ],
+        "rows": [
+          [
+            "O-1",
+            "C-1",
+            "PAID",
+            100.0,
+            false,
+            "2025-03-01 10:00:00"
+          ],
+          [
+            "O-2",
+            "C-2",
+            "PENDING",
+            250.0,
+            false,
+            "2025-03-01 12:00:00"
+          ],
+          [
+            "O-3",
+            "C-3",
+            "PAID",
+            75.0,
+            false,
+            "2025-03-02 09:00:00"
+          ]
+        ]
+      },
+      {
+        "name": "source_cdc",
+        "columns": [
+          "order_id",
+          "customer_id",
+          "status",
+          "amount_usd",
+          "op",
+          "event_ts"
+        ],
+        "rows": [
+          [
+            "O-2",
+            "C-2",
+            "SHIPPED",
+            250.0,
+            "UPSERT",
+            "2025-03-01 14:00:00"
+          ],
+          [
+            "O-2",
+            "C-2",
+            "DELIVERED",
+            250.0,
+            "UPSERT",
+            "2025-03-02 08:00:00"
+          ],
+          [
+            "O-3",
+            "C-3",
+            "PAID",
+            75.0,
+            "DELETE",
+            "2025-03-02 11:00:00"
+          ],
+          [
+            "O-4",
+            "C-4",
+            "PAID",
+            420.0,
+            "UPSERT",
+            "2025-03-02 12:00:00"
+          ],
+          [
+            "O-5",
+            "C-5",
+            "CANCELLED",
+            50.0,
+            "DELETE",
+            "2025-03-02 12:00:00"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "order_id",
+        "customer_id",
+        "status",
+        "amount_usd",
+        "is_deleted",
+        "updated_at"
+      ],
+      "rows": [
+        [
+          "O-1",
+          "C-1",
+          "PAID",
+          100.0,
+          false,
+          "2025-03-01 10:00:00"
+        ],
+        [
+          "O-2",
+          "C-2",
+          "DELIVERED",
+          250.0,
+          false,
+          "2025-03-02 08:00:00"
+        ],
+        [
+          "O-3",
+          "C-3",
+          "DELETED",
+          75.0,
+          true,
+          "2025-03-02 11:00:00"
+        ],
+        [
+          "O-4",
+          "C-4",
+          "PAID",
+          420.0,
+          false,
+          "2025-03-02 12:00:00"
+        ]
+      ]
+    },
+    "hint": "Deduplicate `source_cdc` using `QUALIFY ROW_NUMBER() OVER (PARTITION BY order_id ORDER BY event_ts DESC) = 1`, then `FULL OUTER JOIN` with `target_orders` and apply the freshness timestamp guards.",
+    "hints": [
+      "In the `FULL OUTER JOIN`, drop rows where `t.order_id IS NULL AND s.op = 'DELETE'` so unmatched deletes do not create ghost rows.",
+      "Use `CASE WHEN s.order_id IS NOT NULL AND ...` expressions cleanly for each output column to enforce the `event_ts` freshness rules."
+    ],
+    "solutionExplanation": "Deduplicating `source_cdc` by `event_ts DESC` prevents multiple-match errors (`O-2` picks `DELIVERED` over `SHIPPED`). Timestamp guards protect against stale out-of-order CDC arrivals, while soft deletes preserve `O-3`'s historical `customer_id` and `amount_usd` with `status = 'DELETED'` and `is_deleted = true`.",
+    "starterCode": "WITH dedup_src AS (\n  SELECT *\n  FROM source_cdc\n  QUALIFY ROW_NUMBER() OVER (PARTITION BY order_id ORDER BY event_ts DESC) = 1\n)\nSELECT\n  COALESCE(t.order_id, s.order_id) AS order_id,\n  COALESCE(s.customer_id, t.customer_id) AS customer_id,\n  COALESCE(s.status, t.status) AS status,\n  COALESCE(s.amount_usd, t.amount_usd) AS amount_usd,\n  COALESCE(t.is_deleted, false) AS is_deleted,\n  CAST(COALESCE(s.event_ts, t.updated_at) AS VARCHAR) AS updated_at\nFROM target_orders t\nFULL OUTER JOIN dedup_src s ON t.order_id = s.order_id\nORDER BY order_id ASC;",
+    "solutionCode": "WITH dedup_src AS (\n  SELECT *\n  FROM source_cdc\n  QUALIFY ROW_NUMBER() OVER (PARTITION BY order_id ORDER BY event_ts DESC) = 1\n)\nSELECT\n  COALESCE(t.order_id, s.order_id) AS order_id,\n  CASE\n    WHEN t.order_id IS NULL THEN s.customer_id\n    WHEN s.order_id IS NOT NULL AND s.op = 'UPSERT' AND s.event_ts > t.updated_at THEN s.customer_id\n    ELSE t.customer_id\n  END AS customer_id,\n  CASE\n    WHEN t.order_id IS NULL THEN s.status\n    WHEN s.order_id IS NOT NULL AND s.op = 'DELETE' AND s.event_ts >= t.updated_at THEN 'DELETED'\n    WHEN s.order_id IS NOT NULL AND s.op = 'UPSERT' AND s.event_ts > t.updated_at THEN s.status\n    ELSE t.status\n  END AS status,\n  CASE\n    WHEN t.order_id IS NULL THEN s.amount_usd\n    WHEN s.order_id IS NOT NULL AND s.op = 'UPSERT' AND s.event_ts > t.updated_at THEN s.amount_usd\n    ELSE t.amount_usd\n  END AS amount_usd,\n  CASE\n    WHEN t.order_id IS NULL THEN false\n    WHEN s.order_id IS NOT NULL AND s.op = 'DELETE' AND s.event_ts >= t.updated_at THEN true\n    WHEN s.order_id IS NOT NULL AND s.op = 'UPSERT' AND s.event_ts > t.updated_at THEN false\n    ELSE t.is_deleted\n  END AS is_deleted,\n  CAST(CASE\n    WHEN t.order_id IS NULL THEN s.event_ts\n    WHEN s.order_id IS NOT NULL AND s.op = 'DELETE' AND s.event_ts >= t.updated_at THEN s.event_ts\n    WHEN s.order_id IS NOT NULL AND s.op = 'UPSERT' AND s.event_ts > t.updated_at THEN s.event_ts\n    ELSE t.updated_at\n  END AS VARCHAR) AS updated_at\nFROM target_orders t\nFULL OUTER JOIN dedup_src s\n  ON t.order_id = s.order_id\nWHERE NOT (t.order_id IS NULL AND s.op = 'DELETE')\nORDER BY order_id ASC;",
+    "setupSql": "CREATE TABLE target_orders (order_id VARCHAR, customer_id VARCHAR, status VARCHAR, amount_usd DOUBLE, is_deleted BOOLEAN, updated_at TIMESTAMP); INSERT INTO target_orders VALUES ('O-1', 'C-1', 'PAID', 100.0, false, TIMESTAMP '2025-03-01 10:00:00'), ('O-2', 'C-2', 'PENDING', 250.0, false, TIMESTAMP '2025-03-01 12:00:00'), ('O-3', 'C-3', 'PAID', 75.0, false, TIMESTAMP '2025-03-02 09:00:00'); CREATE TABLE source_cdc (order_id VARCHAR, customer_id VARCHAR, status VARCHAR, amount_usd DOUBLE, op VARCHAR, event_ts TIMESTAMP); INSERT INTO source_cdc VALUES ('O-2', 'C-2', 'SHIPPED', 250.0, 'UPSERT', TIMESTAMP '2025-03-01 14:00:00'), ('O-2', 'C-2', 'DELIVERED', 250.0, 'UPSERT', TIMESTAMP '2025-03-02 08:00:00'), ('O-3', 'C-3', 'PAID', 75.0, 'DELETE', TIMESTAMP '2025-03-02 11:00:00'), ('O-4', 'C-4', 'PAID', 420.0, 'UPSERT', TIMESTAMP '2025-03-02 12:00:00'), ('O-5', 'C-5', 'CANCELLED', 50.0, 'DELETE', TIMESTAMP '2025-03-02 12:00:00');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1-sample",
+        "name": "Deduplicates source CDC, soft-deletes O-3, ignores unmatched DELETE O-5",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "order_id",
+            "customer_id",
+            "status",
+            "amount_usd",
+            "is_deleted",
+            "updated_at"
+          ],
+          "rows": [
+            [
+              "O-1",
+              "C-1",
+              "PAID",
+              100.0,
+              false,
+              "2025-03-01 10:00:00"
+            ],
+            [
+              "O-2",
+              "C-2",
+              "DELIVERED",
+              250.0,
+              false,
+              "2025-03-02 08:00:00"
+            ],
+            [
+              "O-3",
+              "C-3",
+              "DELETED",
+              75.0,
+              true,
+              "2025-03-02 11:00:00"
+            ],
+            [
+              "O-4",
+              "C-4",
+              "PAID",
+              420.0,
+              false,
+              "2025-03-02 12:00:00"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2-stale-event-ignored",
+        "name": "Stale out-of-order UPSERT and DELETE older than updated_at are ignored",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE target_orders (order_id VARCHAR, customer_id VARCHAR, status VARCHAR, amount_usd DOUBLE, is_deleted BOOLEAN, updated_at TIMESTAMP); INSERT INTO target_orders VALUES ('O-10', 'C-10', 'DELIVERED', 199.0, false, TIMESTAMP '2025-04-02 10:00:00'), ('O-11', 'C-11', 'PAID', 88.0, false, TIMESTAMP '2025-04-02 10:00:00'); CREATE TABLE source_cdc (order_id VARCHAR, customer_id VARCHAR, status VARCHAR, amount_usd DOUBLE, op VARCHAR, event_ts TIMESTAMP); INSERT INTO source_cdc VALUES ('O-10', 'C-10', 'PENDING', 150.0, 'UPSERT', TIMESTAMP '2025-04-01 09:00:00'), ('O-11', 'C-11', 'PAID', 88.0, 'DELETE', TIMESTAMP '2025-04-02 09:59:59');",
+        "expected": {
+          "columns": [
+            "order_id",
+            "customer_id",
+            "status",
+            "amount_usd",
+            "is_deleted",
+            "updated_at"
+          ],
+          "rows": [
+            [
+              "O-10",
+              "C-10",
+              "DELIVERED",
+              199.0,
+              false,
+              "2025-04-02 10:00:00"
+            ],
+            [
+              "O-11",
+              "C-11",
+              "PAID",
+              88.0,
+              false,
+              "2025-04-02 10:00:00"
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "delta-ch-5",
+    "title": "Z-Order vs Partitioning Multi-Column Data Skipping",
+    "difficulty": "Hard",
+    "pattern": "Storage & Pruning",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Benchmark file-skipping effectiveness across `UNSORTED`, `DATE_PARTITIONED`, `ZORDER_MULTI`, and `LIQUID_CLUSTERED` layouts in `layout_files(layout_strategy, file_id, min_date, max_date, min_customer_id, max_customer_id, size_mb)` against selective queries in `query_predicates(query_id, filter_date, filter_customer_id)`.\n\n- A file must be scanned for a query if `min_date <= filter_date <= max_date` and both `min_customer_id` and `max_customer_id` are non-null with `min_customer_id <= filter_customer_id <= max_customer_id` (files with all-NULL customer ranges are skipped).\n- For each `(query_id, layout_strategy)` pair, compute `total_files`, `scanned_files`, `skipped_files` (`total_files - scanned_files`), `scanned_mb` (sum of `size_mb` for scanned files, `0.0` if none, rounded to 1 decimal place), and `skip_ratio_pct` (`100.0 * skipped_files / total_files` rounded to 1 decimal place).\n- Return `query_id`, `layout_strategy`, `total_files`, `scanned_files`, `skipped_files`, `scanned_mb`, and `skip_ratio_pct`, ordered by `query_id ASC, skip_ratio_pct DESC, layout_strategy ASC`.",
+    "sampleInput": [
+      {
+        "name": "layout_files",
+        "columns": [
+          "layout_strategy",
+          "file_id",
+          "min_date",
+          "max_date",
+          "min_customer_id",
+          "max_customer_id",
+          "size_mb"
+        ],
+        "rows": [
+          [
+            "UNSORTED",
+            "u1",
+            "2025-03-01",
+            "2025-03-10",
+            1,
+            1000,
+            128.0
+          ],
+          [
+            "UNSORTED",
+            "u2",
+            "2025-03-01",
+            "2025-03-10",
+            1,
+            1000,
+            128.0
+          ],
+          [
+            "UNSORTED",
+            "u3",
+            "2025-03-01",
+            "2025-03-10",
+            1,
+            1000,
+            128.0
+          ],
+          [
+            "UNSORTED",
+            "u4",
+            "2025-03-01",
+            "2025-03-10",
+            1,
+            1000,
+            128.0
+          ],
+          [
+            "DATE_PARTITIONED",
+            "p1",
+            "2025-03-01",
+            "2025-03-05",
+            1,
+            1000,
+            128.0
+          ],
+          [
+            "DATE_PARTITIONED",
+            "p2",
+            "2025-03-01",
+            "2025-03-05",
+            1,
+            1000,
+            128.0
+          ],
+          [
+            "DATE_PARTITIONED",
+            "p3",
+            "2025-03-06",
+            "2025-03-10",
+            1,
+            1000,
+            128.0
+          ],
+          [
+            "DATE_PARTITIONED",
+            "p4",
+            "2025-03-06",
+            "2025-03-10",
+            1,
+            1000,
+            128.0
+          ],
+          [
+            "ZORDER_MULTI",
+            "z1",
+            "2025-03-01",
+            "2025-03-05",
+            1,
+            500,
+            128.0
+          ],
+          [
+            "ZORDER_MULTI",
+            "z2",
+            "2025-03-01",
+            "2025-03-05",
+            501,
+            1000,
+            128.0
+          ],
+          [
+            "ZORDER_MULTI",
+            "z3",
+            "2025-03-06",
+            "2025-03-10",
+            1,
+            500,
+            128.0
+          ],
+          [
+            "ZORDER_MULTI",
+            "z4",
+            "2025-03-06",
+            "2025-03-10",
+            501,
+            1000,
+            128.0
+          ]
+        ]
+      },
+      {
+        "name": "query_predicates",
+        "columns": [
+          "query_id",
+          "filter_date",
+          "filter_customer_id"
+        ],
+        "rows": [
+          [
+            "Q1",
+            "2025-03-07",
+            820
+          ],
+          [
+            "Q2",
+            "2025-03-03",
+            250
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "query_id",
+        "layout_strategy",
+        "total_files",
+        "scanned_files",
+        "skipped_files",
+        "scanned_mb",
+        "skip_ratio_pct"
+      ],
+      "rows": [
+        [
+          "Q1",
+          "ZORDER_MULTI",
+          4,
+          1,
+          3,
+          128.0,
+          75.0
+        ],
+        [
+          "Q1",
+          "DATE_PARTITIONED",
+          4,
+          2,
+          2,
+          256.0,
+          50.0
+        ],
+        [
+          "Q1",
+          "UNSORTED",
+          4,
+          4,
+          0,
+          512.0,
+          0.0
+        ],
+        [
+          "Q2",
+          "ZORDER_MULTI",
+          4,
+          1,
+          3,
+          128.0,
+          75.0
+        ],
+        [
+          "Q2",
+          "DATE_PARTITIONED",
+          4,
+          2,
+          2,
+          256.0,
+          50.0
+        ],
+        [
+          "Q2",
+          "UNSORTED",
+          4,
+          4,
+          0,
+          512.0,
+          0.0
+        ]
+      ]
+    },
+    "hint": "Cross-join `query_predicates` with `layout_files` to compute a `must_scan` boolean per file, then group by `(query_id, layout_strategy)`.",
+    "hints": [
+      "Check both date overlap (`max_date >= filter_date AND min_date <= filter_date`) and non-null customer overlap (`min_customer_id <= filter_customer_id AND max_customer_id >= filter_customer_id`).",
+      "Cast counts explicitly (`CAST(COUNT(*) AS BIGINT)`) and compute `skip_ratio_pct` as `ROUND(100.0 * (total_files - scanned_files) / total_files, 1)`."
+    ],
+    "solutionExplanation": "Date-only partitioning skips 50% of files by date, but every remaining file still spans `customer_id 1..1000`. Z-Order and Liquid Clustering shrink bounding boxes along *both* dimensions, raising skip efficiency to 75% (and >95% at scale).",
+    "starterCode": "WITH eval AS (\n  SELECT\n    q.query_id,\n    f.layout_strategy,\n    f.size_mb,\n    (\n      f.max_date >= q.filter_date\n      AND f.min_date <= q.filter_date\n      AND f.min_customer_id IS NOT NULL\n      AND f.max_customer_id IS NOT NULL\n      AND f.min_customer_id <= q.filter_customer_id\n      AND f.max_customer_id >= q.filter_customer_id\n    ) AS must_scan\n  FROM query_predicates q\n  CROSS JOIN layout_files f\n)\nSELECT\n  query_id,\n  layout_strategy,\n  CAST(COUNT(*) AS BIGINT) AS total_files,\n  CAST(SUM(CASE WHEN must_scan THEN 1 ELSE 0 END) AS BIGINT) AS scanned_files,\n  0 AS skipped_files,\n  0.0 AS scanned_mb,\n  0.0 AS skip_ratio_pct\nFROM eval\nGROUP BY query_id, layout_strategy\nORDER BY query_id ASC, skip_ratio_pct DESC, layout_strategy ASC;",
+    "solutionCode": "WITH eval AS (\n  SELECT\n    q.query_id,\n    f.layout_strategy,\n    f.size_mb,\n    (\n      f.max_date >= q.filter_date\n      AND f.min_date <= q.filter_date\n      AND f.min_customer_id IS NOT NULL\n      AND f.max_customer_id IS NOT NULL\n      AND f.min_customer_id <= q.filter_customer_id\n      AND f.max_customer_id >= q.filter_customer_id\n    ) AS must_scan\n  FROM query_predicates q\n  CROSS JOIN layout_files f\n),\nagg AS (\n  SELECT\n    query_id,\n    layout_strategy,\n    CAST(COUNT(*) AS BIGINT) AS total_files,\n    CAST(SUM(CASE WHEN must_scan THEN 1 ELSE 0 END) AS BIGINT) AS scanned_files,\n    ROUND(SUM(CASE WHEN must_scan THEN size_mb ELSE 0.0 END), 1) AS scanned_mb\n  FROM eval\n  GROUP BY query_id, layout_strategy\n)\nSELECT\n  query_id,\n  layout_strategy,\n  total_files,\n  scanned_files,\n  total_files - scanned_files AS skipped_files,\n  scanned_mb,\n  ROUND(100.0 * (total_files - scanned_files) / total_files, 1) AS skip_ratio_pct\nFROM agg\nORDER BY query_id ASC, skip_ratio_pct DESC, layout_strategy ASC;",
+    "setupSql": "CREATE TABLE layout_files (layout_strategy VARCHAR, file_id VARCHAR, min_date DATE, max_date DATE, min_customer_id INT, max_customer_id INT, size_mb DOUBLE); INSERT INTO layout_files VALUES ('UNSORTED', 'u1', DATE '2025-03-01', DATE '2025-03-10', 1, 1000, 128.0), ('UNSORTED', 'u2', DATE '2025-03-01', DATE '2025-03-10', 1, 1000, 128.0), ('UNSORTED', 'u3', DATE '2025-03-01', DATE '2025-03-10', 1, 1000, 128.0), ('UNSORTED', 'u4', DATE '2025-03-01', DATE '2025-03-10', 1, 1000, 128.0), ('DATE_PARTITIONED', 'p1', DATE '2025-03-01', DATE '2025-03-05', 1, 1000, 128.0), ('DATE_PARTITIONED', 'p2', DATE '2025-03-01', DATE '2025-03-05', 1, 1000, 128.0), ('DATE_PARTITIONED', 'p3', DATE '2025-03-06', DATE '2025-03-10', 1, 1000, 128.0), ('DATE_PARTITIONED', 'p4', DATE '2025-03-06', DATE '2025-03-10', 1, 1000, 128.0), ('ZORDER_MULTI', 'z1', DATE '2025-03-01', DATE '2025-03-05', 1, 500, 128.0), ('ZORDER_MULTI', 'z2', DATE '2025-03-01', DATE '2025-03-05', 501, 1000, 128.0), ('ZORDER_MULTI', 'z3', DATE '2025-03-06', DATE '2025-03-10', 1, 500, 128.0), ('ZORDER_MULTI', 'z4', DATE '2025-03-06', DATE '2025-03-10', 501, 1000, 128.0); CREATE TABLE query_predicates (query_id VARCHAR, filter_date DATE, filter_customer_id INT); INSERT INTO query_predicates VALUES ('Q1', DATE '2025-03-07', 820), ('Q2', DATE '2025-03-03', 250);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1-sample",
+        "name": "ZORDER_MULTI outperforms DATE_PARTITIONED and UNSORTED across both queries",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "query_id",
+            "layout_strategy",
+            "total_files",
+            "scanned_files",
+            "skipped_files",
+            "scanned_mb",
+            "skip_ratio_pct"
+          ],
+          "rows": [
+            [
+              "Q1",
+              "ZORDER_MULTI",
+              4,
+              1,
+              3,
+              128.0,
+              75.0
+            ],
+            [
+              "Q1",
+              "DATE_PARTITIONED",
+              4,
+              2,
+              2,
+              256.0,
+              50.0
+            ],
+            [
+              "Q1",
+              "UNSORTED",
+              4,
+              4,
+              0,
+              512.0,
+              0.0
+            ],
+            [
+              "Q2",
+              "ZORDER_MULTI",
+              4,
+              1,
+              3,
+              128.0,
+              75.0
+            ],
+            [
+              "Q2",
+              "DATE_PARTITIONED",
+              4,
+              2,
+              2,
+              256.0,
+              50.0
+            ],
+            [
+              "Q2",
+              "UNSORTED",
+              4,
+              4,
+              0,
+              512.0,
+              0.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2-liquid-clustering-and-all-null-pruned",
+        "name": "Liquid clustered layout skips all-NULL customer range and hits 100% skip when customer out of range",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE layout_files (layout_strategy VARCHAR, file_id VARCHAR, min_date DATE, max_date DATE, min_customer_id INT, max_customer_id INT, size_mb DOUBLE); INSERT INTO layout_files VALUES ('LIQUID_CLUSTERED', 'l1', DATE '2025-04-01', DATE '2025-04-02', 1, 100, 128.0), ('LIQUID_CLUSTERED', 'l2', DATE '2025-04-01', DATE '2025-04-02', 101, 200, 128.0), ('LIQUID_CLUSTERED', 'l3', DATE '2025-04-01', DATE '2025-04-02', NULL, NULL, 128.0); CREATE TABLE query_predicates (query_id VARCHAR, filter_date DATE, filter_customer_id INT); INSERT INTO query_predicates VALUES ('Q9', DATE '2025-04-01', 999);",
+        "expected": {
+          "columns": [
+            "query_id",
+            "layout_strategy",
+            "total_files",
+            "scanned_files",
+            "skipped_files",
+            "scanned_mb",
+            "skip_ratio_pct"
+          ],
+          "rows": [
+            [
+              "Q9",
+              "LIQUID_CLUSTERED",
+              3,
+              0,
+              3,
+              0.0,
+              100.0
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "delta-ch-6",
+    "title": "VACUUM Safe Retention Window & Snapshot Validator",
+    "difficulty": "Hard",
+    "pattern": "Storage & Pruning",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Audit every tracked Parquet file in `delta_file_lineage(file_path, added_version, removed_version, size_mb)` against `delta_snapshots(version, committed_at)` and single-row `vacuum_request(vacuum_run_at, retention_hours)` to determine which files can be physically deleted safely.\n\n- Files with `removed_version IS NULL` remain active in the head snapshot: set `removed_age_hours = NULL` and `vacuum_status = 'ACTIVE_IN_HEAD'`.\n- For removed files, look up `committed_at` for `removed_version` in `delta_snapshots` and compute `removed_age_hours` as elapsed hours from `committed_at` to `vacuum_run_at`, rounded to 1 decimal place.\n- Set `vacuum_status` to `'SAFE_TO_DELETE'` when exact elapsed hours `>= retention_hours`, and `'RETAIN_FOR_TIME_TRAVEL'` otherwise.\n- Return `file_path`, `size_mb`, `removed_version`, `removed_age_hours`, and `vacuum_status`, ordered by `file_path ASC`.",
+    "sampleInput": [
+      {
+        "name": "delta_snapshots",
+        "columns": [
+          "version",
+          "committed_at"
+        ],
+        "rows": [
+          [
+            1,
+            "2025-03-01 00:00:00"
+          ],
+          [
+            2,
+            "2025-03-02 12:00:00"
+          ],
+          [
+            3,
+            "2025-03-08 06:00:00"
+          ],
+          [
+            4,
+            "2025-03-11 18:00:00"
+          ]
+        ]
+      },
+      {
+        "name": "delta_file_lineage",
+        "columns": [
+          "file_path",
+          "added_version",
+          "removed_version",
+          "size_mb"
+        ],
+        "rows": [
+          [
+            "f-01.parquet",
+            1,
+            2,
+            128.0
+          ],
+          [
+            "f-02.parquet",
+            1,
+            3,
+            256.0
+          ],
+          [
+            "f-03.parquet",
+            2,
+            4,
+            130.0
+          ],
+          [
+            "f-04.parquet",
+            3,
+            null,
+            250.0
+          ]
+        ]
+      },
+      {
+        "name": "vacuum_request",
+        "columns": [
+          "vacuum_run_at",
+          "retention_hours"
+        ],
+        "rows": [
+          [
+            "2025-03-12 00:00:00",
+            168
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "file_path",
+        "size_mb",
+        "removed_version",
+        "removed_age_hours",
+        "vacuum_status"
+      ],
+      "rows": [
+        [
+          "f-01.parquet",
+          128.0,
+          2,
+          228.0,
+          "SAFE_TO_DELETE"
+        ],
+        [
+          "f-02.parquet",
+          256.0,
+          3,
+          90.0,
+          "RETAIN_FOR_TIME_TRAVEL"
+        ],
+        [
+          "f-03.parquet",
+          130.0,
+          4,
+          6.0,
+          "RETAIN_FOR_TIME_TRAVEL"
+        ],
+        [
+          "f-04.parquet",
+          250.0,
+          null,
+          null,
+          "ACTIVE_IN_HEAD"
+        ]
+      ]
+    },
+    "hint": "LEFT JOIN `delta_file_lineage` to `delta_snapshots` on `removed_version = version`, cross-join `vacuum_request`, and compute fractional hours via `(EPOCH(vacuum_run_at) - EPOCH(committed_at)) / 3600.0`.",
+    "hints": [
+      "Use `LEFT JOIN delta_snapshots s ON f.removed_version = s.version` so files with `removed_version IS NULL` stay in the output as `'ACTIVE_IN_HEAD'`.",
+      "Compare unrounded age `(EPOCH(r.vacuum_run_at) - EPOCH(s.committed_at)) / 3600.0 >= r.retention_hours` before rounding `removed_age_hours` to 1 decimal place."
+    ],
+    "solutionExplanation": "Delta `VACUUM` protects every active head file plus any tombstoned file whose `deletionTimestamp` is newer than `retention_hours` (168h = 7 days by default). Only `f-01.parquet` (removed 228.0 hours ago) is safe to delete physically without breaking Time Travel or active readers.",
+    "starterCode": "SELECT\n  f.file_path,\n  f.size_mb,\n  f.removed_version,\n  CAST(NULL AS DOUBLE) AS removed_age_hours,\n  CASE\n    WHEN f.removed_version IS NULL THEN 'ACTIVE_IN_HEAD'\n    ELSE 'RETAIN_FOR_TIME_TRAVEL'\n  END AS vacuum_status\nFROM delta_file_lineage f\nLEFT JOIN delta_snapshots s ON f.removed_version = s.version\nCROSS JOIN vacuum_request r\nORDER BY f.file_path ASC;",
+    "solutionCode": "SELECT\n  f.file_path,\n  f.size_mb,\n  f.removed_version,\n  CASE\n    WHEN f.removed_version IS NULL THEN NULL\n    ELSE ROUND((EPOCH(r.vacuum_run_at) - EPOCH(s.committed_at)) / 3600.0, 1)\n  END AS removed_age_hours,\n  CASE\n    WHEN f.removed_version IS NULL THEN 'ACTIVE_IN_HEAD'\n    WHEN (EPOCH(r.vacuum_run_at) - EPOCH(s.committed_at)) / 3600.0 >= r.retention_hours THEN 'SAFE_TO_DELETE'\n    ELSE 'RETAIN_FOR_TIME_TRAVEL'\n  END AS vacuum_status\nFROM delta_file_lineage f\nLEFT JOIN delta_snapshots s\n  ON f.removed_version = s.version\nCROSS JOIN vacuum_request r\nORDER BY f.file_path ASC;",
+    "setupSql": "CREATE TABLE delta_snapshots (version INT, committed_at TIMESTAMP); INSERT INTO delta_snapshots VALUES (1, TIMESTAMP '2025-03-01 00:00:00'), (2, TIMESTAMP '2025-03-02 12:00:00'), (3, TIMESTAMP '2025-03-08 06:00:00'), (4, TIMESTAMP '2025-03-11 18:00:00'); CREATE TABLE delta_file_lineage (file_path VARCHAR, added_version INT, removed_version INT, size_mb DOUBLE); INSERT INTO delta_file_lineage VALUES ('f-01.parquet', 1, 2, 128.0), ('f-02.parquet', 1, 3, 256.0), ('f-03.parquet', 2, 4, 130.0), ('f-04.parquet', 3, NULL, 250.0); CREATE TABLE vacuum_request (vacuum_run_at TIMESTAMP, retention_hours INT); INSERT INTO vacuum_request VALUES (TIMESTAMP '2025-03-12 00:00:00', 168);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1-sample",
+        "name": "Separates ACTIVE_IN_HEAD, RETAIN_FOR_TIME_TRAVEL, and SAFE_TO_DELETE",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "file_path",
+            "size_mb",
+            "removed_version",
+            "removed_age_hours",
+            "vacuum_status"
+          ],
+          "rows": [
+            [
+              "f-01.parquet",
+              128.0,
+              2,
+              228.0,
+              "SAFE_TO_DELETE"
+            ],
+            [
+              "f-02.parquet",
+              256.0,
+              3,
+              90.0,
+              "RETAIN_FOR_TIME_TRAVEL"
+            ],
+            [
+              "f-03.parquet",
+              130.0,
+              4,
+              6.0,
+              "RETAIN_FOR_TIME_TRAVEL"
+            ],
+            [
+              "f-04.parquet",
+              250.0,
+              null,
+              null,
+              "ACTIVE_IN_HEAD"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2-exact-threshold-boundary",
+        "name": "Exact 168.0h boundary is SAFE_TO_DELETE while 167.5h is RETAIN_FOR_TIME_TRAVEL",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE delta_snapshots (version INT, committed_at TIMESTAMP); INSERT INTO delta_snapshots VALUES (10, TIMESTAMP '2025-04-01 00:00:00'), (11, TIMESTAMP '2025-04-01 00:30:00'); CREATE TABLE delta_file_lineage (file_path VARCHAR, added_version INT, removed_version INT, size_mb DOUBLE); INSERT INTO delta_file_lineage VALUES ('exact.parquet', 1, 10, 64.0), ('just-under.parquet', 1, 11, 64.0); CREATE TABLE vacuum_request (vacuum_run_at TIMESTAMP, retention_hours INT); INSERT INTO vacuum_request VALUES (TIMESTAMP '2025-04-08 00:00:00', 168);",
+        "expected": {
+          "columns": [
+            "file_path",
+            "size_mb",
+            "removed_version",
+            "removed_age_hours",
+            "vacuum_status"
+          ],
+          "rows": [
+            [
+              "exact.parquet",
+              64.0,
+              10,
+              168.0,
+              "SAFE_TO_DELETE"
+            ],
+            [
+              "just-under.parquet",
+              64.0,
+              11,
+              167.5,
+              "RETAIN_FOR_TIME_TRAVEL"
+            ]
+          ]
+        }
+      }
+    ]
+  }
+]

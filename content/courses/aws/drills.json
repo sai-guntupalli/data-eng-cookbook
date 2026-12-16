@@ -1,0 +1,142 @@
+[
+  {
+    "id": "aws-drill-1",
+    "difficulty": "Foundations",
+    "topic": "IAM Roles, Trust Policies & Cross-Account Access",
+    "question": "Why should AWS data pipelines use IAM Roles instead of IAM User access keys, and how do Trust Policies, Permissions Policies, and `sts:ExternalId` work together for cross-account data access?",
+    "interviewerLooksFor": "Clear separation between Trust vs Permissions policies, short-lived STS credentials vs static keys, `Explicit Deny > Allow` precedence, and `sts:ExternalId` preventing the Confused Deputy attack.",
+    "modelAnswer": "### 1. IAM Roles vs. IAM Users\n- **IAM Users** have long-lived static credentials (`AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`) that risk leaking in Git repos or logs.\n- **IAM Roles** issue short-lived temporary credentials via `sts:AssumeRole` (15m\u201312h) attached directly to Glue jobs, EMR EC2 instance profiles, or Lambda functions.\n\n### 2. Two Policies on Every Role\n1. **Trust Policy:** Controls *who* can call `sts:AssumeRole` (e.g., `glue.amazonaws.com` or Account `222233334444`).\n2. **Permissions Policy:** Controls *what* the assumed role can access (e.g., `s3:GetObject` on `arn:aws:s3:::prod-lake/silver/*`).\n\n### 3. Cross-Account Security (`sts:ExternalId`)\nWhen granting a third-party SaaS ingestion vendor cross-account `AssumeRole` access, require a unique secret `Condition` (`StringEquals: {\"sts:ExternalId\": \"...\"}`) in the Trust Policy so another tenant of that vendor cannot trick the vendor into reading your bucket (**Confused Deputy prevention**).",
+    "rubric": [
+      "Explain why temporary STS credentials via IAM Roles beat static IAM User keys.",
+      "Distinguish Trust Policy (who can assume) from Permissions Policy (what actions/resources are allowed).",
+      "State policy evaluation precedence (`Explicit Deny > Explicit Allow > Implicit Deny`) and the role of `sts:ExternalId` against Confused Deputy attacks."
+    ],
+    "relatedLesson": "aws-iam-roles-trust-policies"
+  },
+  {
+    "id": "aws-drill-2",
+    "difficulty": "Foundations",
+    "topic": "Amazon S3 Consistency, Prefix Limits & Small Files",
+    "question": "What are Amazon S3's consistency guarantees and per-prefix request limits, and why does the 'small-files problem' hurt both query performance and S3 Lifecycle storage bills?",
+    "interviewerLooksFor": "Knowledge of strong read-after-write consistency (since Dec 2020), 3,500 PUT / 5,500 GET per second per prefix, listing/open overhead in Spark/Athena, and the 128 KB minimum billable size in Standard-IA / Glacier IR.",
+    "modelAnswer": "### 1. Consistency & Throughput\n- **Strong Read-After-Write Consistency:** Since December 2020, `PUT`, `DELETE`, and `LIST` operations on S3 are strongly consistent immediately (meaning tools like EMR S3Guard are no longer required).\n- **Prefix Request Quotas:** S3 supports **3,500 PUT/COPY/POST/DELETE** and **5,500 GET/HEAD requests per second per partitioned prefix**, scaling horizontally under sustained load.\n\n### 2. Why Small Files Hurt Twice\n| Impact Area | What Happens with 10M x 20 KB JSON Files |\n|---|---|\n| **Query Compute (Athena/Spark)** | Minutes spent on `LIST` + HTTP `GET` handshakes + Parquet/JSON footer parsing before reading 1 MB of actual data. |\n| **Storage & Lifecycle Cost** | `STANDARD_IA` and `GLACIER_IR` bill a **128 KB minimum per object** (plus per-1,000 transition fees), inflating a 20 KB file's storage bill **6.4x**! |\n\n**Fix:** Compact Bronze micro-files into **128\u2013512 MB Parquet** objects in Silver before applying IA/Glacier lifecycle rules.",
+    "rubric": [
+      "State that S3 provides strong read-after-write consistency for PUT, DELETE, and LIST.",
+      "Cite 3,500 PUT/s and 5,500 GET/s per prefix throughput baselines.",
+      "Explain both query latency/API overhead AND the 128 KB minimum billable object penalty in Standard-IA / Glacier IR."
+    ],
+    "relatedLesson": "aws-s3-partitioning-small-files-storage-classes"
+  },
+  {
+    "id": "aws-drill-3",
+    "difficulty": "Foundations",
+    "topic": "Glue Data Catalog vs. Glue Crawlers",
+    "question": "How does the AWS Glue Data Catalog work across Athena, EMR, and Redshift Spectrum, and why do many production data teams avoid running Glue Crawlers on mature Silver/Gold tables?",
+    "interviewerLooksFor": "Understanding Glue Data Catalog as a shared Hive metastore and why Crawlers cause non-deterministic schema drift, duplicate table splits, S3 listing latency, and unnecessary DPU costs.",
+    "modelAnswer": "### Glue Data Catalog Role\nThe **Glue Data Catalog** is a centralized, serverless Hive-compatible metastore (`Database -> Table -> Partition`) storing schemas, SerDes, and `s3://` paths so Athena, EMR, Glue ETL, and Redshift Spectrum share one metadata layer.\n\n### Why Teams Avoid Crawlers in Production\n1. **Non-Deterministic Type Inference:** A Crawler seeing `0` on Monday (`bigint`) and `12.5` on Tuesday (`double`) mutates column types unpredictably\u2014breaking downstream BI views.\n2. **Table Splitting:** Slight schema differences across subfolders cause Crawlers to spawn duplicate tables (`orders_part_1`, `orders_part_2`).\n3. **Cost & Latency:** Crawlers re-list S3 prefixes and bill DPU-minutes per run.\n\n**Better Production Pattern:** Define tables via **explicit DDL / Terraform**, **Athena Partition Projection**, or **Apache Iceberg** tables registered in Glue Catalog\u2014reserving Crawlers only for unknown Bronze vendor exploration.",
+    "rubric": [
+      "Identify Glue Data Catalog as the shared metastore across Athena, Glue, EMR, and Redshift Spectrum.",
+      "Explain Crawler drawbacks: unpredictable type inference, accidental table splitting, slow S3 listing, and DPU cost.",
+      "Recommend explicit DDL/Terraform, Partition Projection, or Iceberg for production Silver/Gold tables."
+    ],
+    "relatedLesson": "aws-glue-data-catalog-crawlers-schema-registry"
+  },
+  {
+    "id": "aws-drill-4",
+    "difficulty": "Intermediate",
+    "topic": "Amazon Athena Cost & Partition Projection",
+    "question": "Your team's Amazon Athena bill jumped to $4,000/month querying a 5 TB daily clickstream dataset stored as gzipped JSON. Walk through how to cut that bill by 90%+ and eliminate slow `MSCK REPAIR TABLE` runs.",
+    "interviewerLooksFor": "Understanding Athena's $5/TB scanned (10 MB min) pricing, Parquet/ORC columnar compression + projection, unwrapped partition filters, Partition Projection (`TBLPROPERTIES`), and Workgroup byte limits.",
+    "modelAnswer": "### 1. Why Gzipped JSON Burns Athena Budget\nAthena bills **$5.00 per TB scanned** (10 MB minimum). JSON is row-oriented and verbose, so `SELECT user_id FROM events` still decompresses and scans 100% of every column.\n\n### 2. Four-Step Optimization Playbook\n1. **Convert to Partitioned Parquet (Zstd/Snappy):** Shrinks storage **5x\u201310x** and enables **columnar projection** so querying 3 of 50 columns scans only ~6% of bytes.\n2. **Filter Unwrapped Partition Keys:** Write `WHERE dt >= '2025-03-01'` (never `WHERE DATE(dt) >= ...`, which disables partition pruning!).\n3. **Enable Partition Projection:** Replace slow `MSCK REPAIR TABLE` and Glue `GetPartitions` calls with `projection.enabled = 'true'` in `TBLPROPERTIES` so Athena computes `s3://.../dt=${dt}/` paths in memory.\n4. **Guardrail via Workgroups:** Set `BytesScannedCutoffPerQuery` on Athena Workgroups to block accidental `SELECT *` full-table scans.",
+    "rubric": [
+      "Cite Athena's $5/TB scanned pricing (10 MB minimum) and explain columnar projection in Parquet/ORC.",
+      "Explain Partition Projection (`projection.enabled='true'`) as the replacement for slow `MSCK REPAIR TABLE`.",
+      "Include unwrapped partition predicates and Workgroup `BytesScannedCutoffPerQuery` budget guardrails."
+    ],
+    "relatedLesson": "aws-amazon-athena-partition-projection-cost"
+  },
+  {
+    "id": "aws-drill-5",
+    "difficulty": "Intermediate",
+    "topic": "Redshift DISTKEY, SORTKEY & Zone Maps",
+    "question": "In Amazon Redshift, how do `KEY`, `ALL`, and `EVEN` distribution styles affect join performance, and how do `SORTKEY`s use 1 MB Zone Maps to skip disk I/O?",
+    "interviewerLooksFor": "Accurate MPP slice mechanics (`DS_DIST_NONE` vs `DS_BCAST_INNER` vs `DS_DIST_BOTH`), skew risk on low-cardinality `DISTKEY`s, `ALL` for small dims, and 1 MB block min/max Zone Maps.",
+    "modelAnswer": "### 1. MPP Distribution Styles (`DISTSTYLE`)\n| Style | Placement | Join Impact |\n|---|---|---|\n| **`KEY(col)`** | Hash of `col` pins matching rows to the same compute slice | Co-located joins (`DS_DIST_NONE`) = **0 bytes shuffled** when both tables share the key. Risk: skewed keys (`NULL` or mega-tenant) overload 1 slice. |\n| **`ALL`** | Full table copied to first slice of every node | Eliminates join shuffles for small dims (`< 5M` rows); slows `COPY`/writes. |\n| **`EVEN`** | Round-robin across slices | Fastest load with zero skew, but joins force broadcast or hash redistribution (`DS_BCAST_INNER` / `DS_DIST_BOTH`). |\n\n### 2. Sort Keys & 1 MB Zone Maps\nRedshift stores columns in **1 MB immutable blocks** and caches each block's `min`/`max` values (**Zone Maps**). Defining `COMPOUND SORTKEY (order_date, customer_id)` keeps blocks sorted by date so `WHERE order_date >= '2025-03-01'` skips months of historical blocks completely\u2014provided queries don't wrap `order_date` in functions and `VACUUM` keeps rows sorted.",
+    "rubric": [
+      "Contrast `KEY`, `ALL`, and `EVEN` distribution styles and resulting join redistribution (`DS_DIST_NONE` vs broadcast/redistribute).",
+      "Mention `DISTKEY` data skew risk on low-cardinality or `NULL`-heavy keys.",
+      "Explain how `SORTKEY` powers 1 MB min/max Zone-Map block skipping and why `VACUUM`/`ANALYZE` matter."
+    ],
+    "relatedLesson": "aws-redshift-architecture-distkey-sortkey"
+  },
+  {
+    "id": "aws-drill-6",
+    "difficulty": "Intermediate",
+    "topic": "Kinesis Data Streams vs Firehose vs MSK",
+    "question": "Compare Kinesis Data Streams, Amazon Data Firehose, and Amazon MSK. Also, why can a Kinesis stream throw `ProvisionedThroughputExceededException` at only 30% overall capacity?",
+    "interviewerLooksFor": "Clear use-case differentiation across the three streaming services, exact KDS shard limits (1 MB/s or 1000 rec/s in, 2 MB/s out), hot partition key skew via MD5 hashing, and Enhanced Fan-Out.",
+    "modelAnswer": "### 1. Choosing the Right Streaming Service\n- **Amazon Data Firehose:** Best when the goal is serverless buffered delivery into **S3 (with native JSON -> Parquet conversion)**, Redshift, or OpenSearch\u2014no shards or consumer code to manage, no replay.\n- **Kinesis Data Streams (KDS):** Best for AWS-native real-time stream processing (Lambda, Managed Flink) needing sub-second latency, ordering per key, and 1\u2013365 day replay.\n- **Amazon MSK:** Best when teams already rely on Apache Kafka APIs, Kafka Connect, compacted topics, or multi-MB payloads.\n\n### 2. Why KDS Throttles at 30% Total Capacity\nEach shard is capped at **1 MB/s or 1,000 records/s write** and **2 MB/s shared read** (or 2 MB/s *per consumer* with **Enhanced Fan-Out**). Kinesis routes events by hashing `PartitionKey` with MD5. If one whale tenant or static key (`\"default\"`) sends 1.4 MB/s, **one shard saturates and throttles** even while 9 other shards sit nearly empty.\n\n**Fix:** Use higher-cardinality `PartitionKey`s (or salt hot keys like `tenant#0..3`) and split hot shards.",
+    "rubric": [
+      "Differentiate Firehose (serverless S3/Redshift delivery, no replay), KDS (sharded AWS-native stream + replay), and MSK (managed Kafka).",
+      "Cite KDS shard limits (1 MB/s or 1,000 rec/s IN; 2 MB/s OUT shared vs Enhanced Fan-Out).",
+      "Explain hot-partition skew caused by low-cardinality `PartitionKey` values and how salting/resharding fixes it."
+    ],
+    "relatedLesson": "aws-kinesis-firehose-msk"
+  },
+  {
+    "id": "aws-drill-7",
+    "difficulty": "Intermediate",
+    "topic": "AWS Glue Bookmarks, DPU Sizing & Flex Execution",
+    "question": "How do AWS Glue Job Bookmarks avoid reprocessing S3 history, why do they sometimes fail silently in PySpark code, and when should you pick Glue Python Shell or Glue Flex over standard Spark DPUs?",
+    "interviewerLooksFor": "Knowing `create_dynamic_frame` + `transformation_ctx` + `job.commit()` requirement for bookmarks, `G.1X`/`G.2X` vs `Python Shell` cost tradeoffs, and Glue Flex 34% savings.",
+    "modelAnswer": "### 1. How Glue Bookmarks Work (and Why They Fail Silently)\nGlue Bookmarks store high-watermarks (S3 `last_modified` timestamps or JDBC keys) across runs. **Common trap:** Calling `spark.read.parquet(...)` ignores bookmarks completely! Bookmarks only track sources read via **`glueContext.create_dynamic_frame...`** with a stable **`transformation_ctx`**, and only persist when **`job.commit()`** executes at the end of the script.\n\n### 2. Right-Sizing Glue Compute\n| Option | Specs / Rate | Best Fit |\n|---|---|---|\n| **Python Shell (`1/16` or `1` DPU)** | Single-node Python (~$0.44/DPU-hr * 1/16) | API pulls, Redshift SQL triggers, files < 1 GB (up to 95% cheaper than Spark!) |\n| **Glue Spark `G.1X` / `G.2X`** | `G.1X` = 1 DPU (16 GB); `G.2X` = 2 DPU (32 GB) | Distributed PySpark ETL (`G.2X` for shuffle/OOM-heavy joins) |\n| **Glue Flex (`--execution-class FLEX`)** | ~34% cheaper (~$0.29/DPU-hr) | Non-urgent batch ETL tolerant of spare-capacity start delays |",
+    "rubric": [
+      "Explain that Glue Bookmarks require `create_dynamic_frame`, a consistent `transformation_ctx`, and `job.commit()`.",
+      "Contrast `G.1X` (16 GB RAM) vs `G.2X` (32 GB RAM) vs `Python Shell` (`1/16` DPU) for small workloads.",
+      "Highlight Glue Flex (~34% discount) for flexible batch SLAs."
+    ],
+    "relatedLesson": "aws-glue-etl-dpus-bookmarks-flex-ray"
+  },
+  {
+    "id": "aws-drill-8",
+    "difficulty": "Intermediate",
+    "topic": "AWS Step Functions vs. Amazon MWAA",
+    "question": "When architecting a new data platform on AWS, how do you decide between AWS Step Functions and Amazon MWAA (Managed Airflow), and how do you avoid Step Functions' 256 KB state payload limit?",
+    "interviewerLooksFor": "Clear TCO/capability comparison ($0 idle + `.sync` + Distributed Map on Step Functions vs ~$350+/mo base + Python DAGs + backfills + multi-cloud on MWAA) and S3 pointer passing.",
+    "modelAnswer": "### Choosing the Right Orchestrator\n| Factor | AWS Step Functions | Amazon MWAA (Airflow) |\n|---|---|---|\n| **Idle / Baseline Cost** | **$0/mo** (billed per transition) | **~$358+/mo** minimum (always-on Scheduler + DB) |\n| **Best Ecosystem** | Native AWS SDK **`.sync`** (Glue, EMR, Athena, Lambda) | Multi-cloud / OSS (**dbt, Snowflake, Databricks, SaaS APIs**) |\n| **Backfills & Scheduling** | Event-driven (EventBridge / S3) + manual loops | First-class **`{{ ds }}` data intervals**, `catchup`, DAG Grid UI |\n| **Massive S3 Fan-Out** | **Distributed Map** (10,000 parallel child runs) | Celery worker autoscaling (never run heavy compute in workers!) |\n\n### Avoiding the 256 KB Payload Limit\nNever pass query result sets or row arrays through Step Functions state JSON. Write intermediate payloads to **S3** and pass only the `s3://bucket/manifest.json` URI (or use **Distributed Map `ItemReader`** directly on S3 prefixes/manifests).",
+    "rubric": [
+      "Compare baseline cost ($0 idle vs ~$358+/mo), authoring model (ASL vs Python DAGs), and ecosystem fit (AWS `.sync` vs multi-cloud/dbt/backfills).",
+      "Mention Step Functions Distributed Map for massive S3 fan-out.",
+      "Explain passing S3 URIs instead of raw data to stay under the 256 KB state payload limit."
+    ],
+    "relatedLesson": "aws-amazon-mwaa-vs-step-functions"
+  },
+  {
+    "id": "aws-drill-9",
+    "difficulty": "Deep Dive",
+    "topic": "AWS Lake Formation Fine-Grained Governance",
+    "question": "How does AWS Lake Formation enforce column-level and row-level security over S3 Parquet files without duplicating data, and what two misconfigurations silently bypass Lake Formation controls?",
+    "interviewerLooksFor": "Deep understanding of Lake Formation credential vending, Data Cells Filters, LF-Tags (LF-TBAC), and the two classic bypasses: leaving `IAMAllowedPrincipals` active or granting direct S3 `GetObject` IAM permissions.",
+    "modelAnswer": "### 1. How Lake Formation Works Under the Hood\nWhen an analyst queries Athena or Redshift Spectrum, the engine asks Lake Formation for access rather than reading S3 using the user's IAM role:\n1. Lake Formation evaluates **Named Resource** or **LF-Tag (LF-TBAC)** policies (e.g., `domain=sales AND pii=false`).\n2. It attaches **Column Include/Exclude** rules and **Row-Level Data Cells Filters** (`region = 'EU'`).\n3. It **vends short-lived scoped S3 credentials** from the registered S3 Data Access role to the query engine so only authorized rows/columns are returned.\n\n### 2. Two Misconfigurations That Bypass Security\n1. **Leaving `IAMAllowedPrincipals` Enabled:** By default, Glue Catalog grants `ALL` to `IAM_ALLOWED_PRINCIPALS` for legacy compatibility\u2014silently bypassing Lake Formation fine-grained checks until revoked and 'Use only IAM access control' is turned off.\n2. **Direct S3 IAM Read Access:** If analyst roles still hold `s3:GetObject` on the underlying bucket, they can bypass Athena/Lake Formation completely via `aws s3 cp`!",
+    "rubric": [
+      "Explain Lake Formation credential vending and Data Cells Filters for column/row/cell security over shared S3 files.",
+      "Explain LF-Tags (LF-TBAC) for scaling governance across hundreds of tables.",
+      "Identify BOTH security bypass traps: failing to revoke `IAM_ALLOWED_PRINCIPALS` and leaving direct `s3:GetObject` permissions on user IAM roles."
+    ],
+    "relatedLesson": "aws-lake-formation-rbac-lf-tags"
+  },
+  {
+    "id": "aws-drill-10",
+    "difficulty": "Deep Dive",
+    "topic": "End-to-End AWS Data Platform FinOps",
+    "question": "You inherit an AWS data platform spending $30,000/month across NAT Gateways, S3, Athena, Glue, EMR, and Redshift. Lay out a prioritized FinOps playbook to cut spend by 50%+ without breaking SLAs.",
+    "interviewerLooksFor": "Systematic bottom-up FinOps prioritization: free S3 Gateway Endpoint, Parquet + Lifecycle + multipart cleanup, Athena Partition Projection + Workgroup caps, Glue Flex / Python Shell / Transient EMR Spot Task nodes, and Redshift Serverless vs RA3 RIs + tagging.",
+    "modelAnswer": "### Prioritized AWS Data FinOps Playbook\n1. **Networking (Quick Win, 100% Savings on S3 Traffic):** Attach a free **S3 VPC Gateway Endpoint** to all private VPC route tables so Glue/EMR/Redshift stop paying `$0.045/GB` through NAT Gateways.\n2. **S3 Storage Hygiene:** Add Lifecycle Rules to **abort incomplete multipart uploads** (7d), **expire noncurrent object versions** (30\u201390d), and transition compacted objects (> 128 KB) to `STANDARD_IA` / `GLACIER_IR` / `DEEP_ARCHIVE`.\n3. **Athena (80%\u201395% Scan Reduction):** Convert raw JSON/CSV to **partitioned Zstd Parquet/Iceberg**, enable **Partition Projection**, and set Workgroup **`BytesScannedCutoffPerQuery`** caps.\n4. **Glue & EMR Compute (35%\u201375% Savings):** Move lightweight < 1 GB jobs from Glue Spark to **Python Shell** (`1/16` DPU), switch non-urgent Glue Spark to **Glue Flex (-34%)**, and replace 24/7 EMR clusters with **transient clusters + Spot Task Instance Fleets** (or **EMR Serverless**).\n5. **Redshift & Governance:** Use **Redshift Serverless** for bursty/dev workloads (< 4h/day) and **1-yr/3-yr Reserved Instances** for 24/7 RA3 clusters; enforce **`pipeline`/`team`/`env` Cost Allocation Tags** and **AWS Cost Anomaly Detection**.",
+    "rubric": [
+      "Eliminate S3 NAT Gateway fees first using a free S3 VPC Gateway Endpoint.",
+      "Cover S3 storage hygiene (compaction > 128 KB, Lifecycle tiers, AbortIncompleteMultipartUpload, NoncurrentVersionExpiration).",
+      "Cover Athena Parquet + Partition Projection + Workgroup byte caps, Glue Flex / Python Shell / EMR Spot Task fleets, and Redshift Serverless vs Reserved Instances + Cost Allocation Tags."
+    ],
+    "relatedLesson": "aws-data-finops-playbook"
+  }
+]

@@ -1,0 +1,186 @@
+{
+  "slug": "aws",
+  "order": 12,
+  "title": "AWS for Data Engineering",
+  "shortTitle": "AWS",
+  "category": "Cloud, IaC & DevOps",
+  "engineType": "hybrid",
+  "engineLabel": "AWS Hands-On Lab",
+  "accentColor": "#FF9900",
+  "summary": "Master AWS for Data Engineering from first principles to production scale: IAM, KMS & VPC networking, Amazon S3 data lakes, AWS CLI & service limits, Glue & EMR, Athena & Redshift, Kinesis/MSK/EventBridge, Step Functions & MWAA, Lake Formation & observability, and AWS Data FinOps.",
+  "tags": [
+    "AWS",
+    "Amazon S3",
+    "IAM & KMS",
+    "Glue & EMR",
+    "Athena & Redshift",
+    "Kinesis & MSK",
+    "Step Functions & MWAA",
+    "Lake Formation & FinOps"
+  ],
+  "modules": [
+    {
+      "id": "mod-1",
+      "order": 1,
+      "title": "AWS IAM, KMS & Networking Foundations",
+      "lessons": [
+        {
+          "slug": "iam-roles-trust-policies-cross-account",
+          "title": "IAM Users, Roles, Trust Policies, Least Privilege & Cross-Account Access",
+          "file": "1.1-iam-roles-trust-policies-cross-account.md"
+        },
+        {
+          "slug": "vpc-endpoints-security-groups-kms",
+          "title": "VPC Endpoints (S3 Gateway), Security Groups & KMS Envelope Encryption",
+          "file": "1.2-vpc-endpoints-security-groups-kms.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-2",
+      "order": 2,
+      "title": "Amazon S3 as a Data Lake Store",
+      "lessons": [
+        {
+          "slug": "s3-buckets-prefixes-consistency-multipart",
+          "title": "Buckets, Prefixes, Object Keys, Consistency & Multipart Uploads",
+          "file": "2.1-s3-buckets-prefixes-consistency-multipart.md"
+        },
+        {
+          "slug": "s3-partitioning-small-files-storage-classes",
+          "title": "Partitioning Layout (Hive vs Hash), Small Files & S3 Storage Classes",
+          "file": "2.2-s3-partitioning-small-files-storage-classes.md"
+        },
+        {
+          "slug": "s3-lifecycle-intelligent-tiering-events-replication",
+          "title": "S3 Lifecycle Policies, Intelligent-Tiering, Event Notifications & Replication",
+          "file": "2.3-s3-lifecycle-intelligent-tiering-events-replication.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-3",
+      "order": 3,
+      "title": "Commonly Used AWS CLI Commands, IAM Patterns & Service Limits Reference (30+ Items)",
+      "lessons": [
+        {
+          "slug": "aws-cli-commands-reference",
+          "title": "Essential AWS CLI Commands (S3, STS, Glue, Athena, Kinesis, Step Functions, Logs, ECR)",
+          "file": "3.1-aws-cli-commands-reference.md"
+        },
+        {
+          "slug": "iam-patterns-redshift-commands-service-limits",
+          "title": "IAM Policy Elements, Redshift Commands & Key Service Limits",
+          "file": "3.2-iam-patterns-redshift-commands-service-limits.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-4",
+      "order": 4,
+      "title": "AWS Glue, Data Catalog & EMR",
+      "lessons": [
+        {
+          "slug": "glue-data-catalog-crawlers-schema-registry",
+          "title": "Glue Data Catalog, Crawlers (Pros/Cons) & Schema Registry",
+          "file": "4.1-glue-data-catalog-crawlers-schema-registry.md"
+        },
+        {
+          "slug": "glue-etl-dpus-bookmarks-flex-ray",
+          "title": "Glue ETL (DPUs, Bookmarks, Flex) vs Glue Ray/Python Shell",
+          "file": "4.2-glue-etl-dpus-bookmarks-flex-ray.md"
+        },
+        {
+          "slug": "amazon-emr-ec2-eks-serverless",
+          "title": "Amazon EMR (EC2 vs EMR on EKS vs EMR Serverless)",
+          "file": "4.3-amazon-emr-ec2-eks-serverless.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-5",
+      "order": 5,
+      "title": "Serverless Query & Warehousing — Athena & Redshift",
+      "lessons": [
+        {
+          "slug": "amazon-athena-partition-projection-cost",
+          "title": "Amazon Athena (Trino/Presto): Partition Projection & Cost per TB Scanned",
+          "file": "5.1-amazon-athena-partition-projection-cost.md"
+        },
+        {
+          "slug": "redshift-architecture-distkey-sortkey",
+          "title": "Amazon Redshift Architecture: Distribution Styles (KEY/ALL/EVEN) & Sort Keys",
+          "file": "5.2-redshift-architecture-distkey-sortkey.md"
+        },
+        {
+          "slug": "redshift-serverless-spectrum-concurrency",
+          "title": "Redshift Serverless, Spectrum & Concurrency Scaling",
+          "file": "5.3-redshift-serverless-spectrum-concurrency.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-6",
+      "order": 6,
+      "title": "Streaming & Event-Driven Ingestion on AWS",
+      "lessons": [
+        {
+          "slug": "kinesis-firehose-msk",
+          "title": "Kinesis Data Streams (Shards, Partition Keys, Resharding) vs Firehose vs MSK",
+          "file": "6.1-kinesis-firehose-msk.md"
+        },
+        {
+          "slug": "lambda-sqs-eventbridge-pipelines",
+          "title": "AWS Lambda + SQS + EventBridge for Event-Driven Pipelines",
+          "file": "6.2-lambda-sqs-eventbridge-pipelines.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-7",
+      "order": 7,
+      "title": "Orchestration — Step Functions & MWAA",
+      "lessons": [
+        {
+          "slug": "aws-step-functions-distributed-map",
+          "title": "AWS Step Functions (States, Distributed Map, Retries/Catch)",
+          "file": "7.1-aws-step-functions-distributed-map.md"
+        },
+        {
+          "slug": "amazon-mwaa-vs-step-functions",
+          "title": "Amazon MWAA vs Step Functions — Choosing the Right Orchestrator",
+          "file": "7.2-amazon-mwaa-vs-step-functions.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-8",
+      "order": 8,
+      "title": "Governance, Auditing & Observability",
+      "lessons": [
+        {
+          "slug": "aws-lake-formation-rbac-lf-tags",
+          "title": "AWS Lake Formation: Fine-Grained Table/Column/Row Access & LF-Tags",
+          "file": "8.1-aws-lake-formation-rbac-lf-tags.md"
+        },
+        {
+          "slug": "cloudwatch-cloudtrail-observability",
+          "title": "CloudWatch Metrics/Alarms, CloudTrail Auditing & Pipeline Observability",
+          "file": "8.2-cloudwatch-cloudtrail-observability.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-9",
+      "order": 9,
+      "title": "AWS Data Platform FinOps Playbook",
+      "lessons": [
+        {
+          "slug": "aws-data-finops-playbook",
+          "title": "Systematically Cutting S3, Athena, Glue, EMR & Redshift Costs",
+          "file": "9.1-aws-data-finops-playbook.md"
+        }
+      ]
+    }
+  ]
+}

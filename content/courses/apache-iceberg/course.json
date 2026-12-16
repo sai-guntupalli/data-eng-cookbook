@@ -1,0 +1,162 @@
+{
+  "slug": "apache-iceberg",
+  "order": 7,
+  "title": "Apache Iceberg",
+  "shortTitle": "Apache Iceberg",
+  "category": "Warehouses & Lakehouse",
+  "engineType": "sql",
+  "engineLabel": "Iceberg SQL Lab",
+  "accentColor": "#0369A1",
+  "summary": "Master Apache Iceberg from A to Z: why open table formats replaced Hive directories, catalogs and atomic swaps, the metadata tree, 30+ SQL commands and procedures, hidden partitioning, column-ID schema evolution, OCC, Merge-on-Read deletes, WAP branching, compaction, and multi-engine interoperability.",
+  "tags": [
+    "Apache Iceberg",
+    "Lakehouse",
+    "Hidden Partitioning",
+    "Time Travel",
+    "Merge-on-Read",
+    "Compaction"
+  ],
+  "modules": [
+    {
+      "id": "mod-1",
+      "order": 1,
+      "title": "Why Table Formats Exist & Iceberg Catalogs",
+      "lessons": [
+        {
+          "slug": "hive-problems-why-iceberg",
+          "title": "Problems with Raw Hive Directories & Why Iceberg Replaced Hive Listing",
+          "file": "01-hive-problems-why-iceberg.md"
+        },
+        {
+          "slug": "iceberg-catalogs-atomic-swaps",
+          "title": "Catalogs (REST, AWS Glue, Nessie, Unity) & Atomic Pointer Swaps",
+          "file": "02-iceberg-catalogs-atomic-swaps.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-2",
+      "order": 2,
+      "title": "Iceberg Metadata Architecture",
+      "lessons": [
+        {
+          "slug": "snapshots-and-metadata-json",
+          "title": "Snapshots & Metadata Files (metadata.json) — Immutable State History",
+          "file": "03-snapshots-and-metadata-json.md"
+        },
+        {
+          "slug": "manifest-lists-and-manifests",
+          "title": "Manifest Lists (Partition Bounds) & Manifest Files (Column Min/Max/Null Counts)",
+          "file": "04-manifest-lists-and-manifests.md"
+        },
+        {
+          "slug": "two-level-query-pruning",
+          "title": "How a Query Plans a Read: Two-Level Pruning Without File Listing",
+          "file": "05-two-level-query-pruning.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-3",
+      "order": 3,
+      "title": "Commonly Used Iceberg SQL, Procedures & Properties Reference — 30+ Items",
+      "lessons": [
+        {
+          "slug": "iceberg-ddl-transforms-metadata-tables",
+          "title": "Core DDL, Partition Transforms & Inspection Metadata Tables",
+          "file": "06-iceberg-ddl-transforms-metadata-tables.md"
+        },
+        {
+          "slug": "iceberg-procedures-and-properties",
+          "title": "Maintenance Stored Procedures & Table Properties",
+          "file": "07-iceberg-procedures-and-properties.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-4",
+      "order": 4,
+      "title": "Hidden Partitioning & Schema Evolution",
+      "lessons": [
+        {
+          "slug": "hidden-partitioning-and-partition-evolution",
+          "title": "Hidden Partitioning & In-Place Partition Evolution Without Rewrites",
+          "file": "08-hidden-partitioning-and-partition-evolution.md"
+        },
+        {
+          "slug": "column-id-schema-evolution",
+          "title": "Column-ID-Based Schema Evolution (Rename, Reorder, Add, Drop Safely)",
+          "file": "09-column-id-schema-evolution.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-5",
+      "order": 5,
+      "title": "Writes, Concurrency & Delete Strategies",
+      "lessons": [
+        {
+          "slug": "occ-and-snapshot-conflict-resolution",
+          "title": "Optimistic Concurrency Control (OCC) & Snapshot Conflict Resolution",
+          "file": "10-occ-and-snapshot-conflict-resolution.md"
+        },
+        {
+          "slug": "cow-vs-mor-positional-equality-deletes",
+          "title": "Copy-on-Write (CoW) vs Merge-on-Read (MoR): Positional vs Equality Deletes",
+          "file": "11-cow-vs-mor-positional-equality-deletes.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-6",
+      "order": 6,
+      "title": "Branching, Tagging, Time Travel & WAP",
+      "lessons": [
+        {
+          "slug": "time-travel-audits-rollbacks",
+          "title": "Time Travel Queries, Audits & Instant Rollbacks",
+          "file": "12-time-travel-audits-rollbacks.md"
+        },
+        {
+          "slug": "branches-tags-wap-workflow",
+          "title": "Iceberg Branches & Tags (WAP — Write-Audit-Publish Workflow)",
+          "file": "13-branches-tags-wap-workflow.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-7",
+      "order": 7,
+      "title": "Table Maintenance & Optimization",
+      "lessons": [
+        {
+          "slug": "compaction-and-orphan-cleanup",
+          "title": "Compaction (Bin-Packing vs Sorting) & Orphan File Cleanup",
+          "file": "14-compaction-and-orphan-cleanup.md"
+        },
+        {
+          "slug": "snapshot-expiration-and-manifest-rewrites",
+          "title": "Snapshot Expiration & Manifest Rewrites",
+          "file": "15-snapshot-expiration-and-manifest-rewrites.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-8",
+      "order": 8,
+      "title": "Multi-Engine Interop & Iceberg v2/v3",
+      "lessons": [
+        {
+          "slug": "multi-engine-interop-spark-trino-snowflake-duckdb",
+          "title": "Using Spark, Trino, Snowflake & DuckDB on One Iceberg Table",
+          "file": "16-multi-engine-interop-spark-trino-snowflake-duckdb.md"
+        },
+        {
+          "slug": "iceberg-v2-v3-vs-delta-hudi",
+          "title": "Iceberg vs Delta Lake vs Hudi — Choosing & Migrating",
+          "file": "17-iceberg-v2-v3-vs-delta-hudi.md"
+        }
+      ]
+    }
+  ]
+}

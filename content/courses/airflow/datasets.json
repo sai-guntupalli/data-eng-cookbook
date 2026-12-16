@@ -1,0 +1,30 @@
+{
+  "dag_graph_fixture": {
+    "description": "Sample Airflow DAG task graph and cyclic anti-pattern fixture for topological scheduling simulations.",
+    "setupPython": "DAG_TASKS = ['extract_orders', 'extract_users', 'dq_orders', 'dq_users', 'join_facts', 'publish_mart']\nDAG_EDGES = [\n    ('extract_orders', 'dq_orders'),\n    ('extract_users', 'dq_users'),\n    ('dq_orders', 'join_facts'),\n    ('dq_users', 'join_facts'),\n    ('join_facts', 'publish_mart'),\n]\nCYCLIC_EDGES = DAG_EDGES + [('publish_mart', 'extract_orders')]\n"
+  },
+  "schedule_intervals_fixture": {
+    "description": "UTC schedule window and existing DagRun metadata for data_interval and backfill planning simulations.",
+    "setupPython": "DAG_START_ISO = '2026-01-01T00:00:00Z'\nNOW_ISO = '2026-01-04T06:00:00Z'\nINTERVAL_HOURS = 24\nEXISTING_RUNS = {'2026-01-01T00:00:00Z': 'success', '2026-01-02T00:00:00Z': 'failed'}\n"
+  },
+  "partition_batches_fixture": {
+    "description": "Raw event stream spanning multiple UTC dates plus target partition state for idempotent overwrite simulation.",
+    "setupPython": "RAW_EVENTS = [\n    {'event_id': 'e1', 'event_ts': '2026-01-10T01:00:00Z', 'amount': 50.0},\n    {'event_id': 'e2', 'event_ts': '2026-01-10T02:00:00Z', 'amount': 25.0},\n    {'event_id': 'e1', 'event_ts': '2026-01-10T03:00:00Z', 'amount': 55.0},\n    {'event_id': 'e3', 'event_ts': '2026-01-11T00:05:00Z', 'amount': 90.0},\n    {'event_id': 'e4', 'event_ts': '2026-01-09T23:59:00Z', 'amount': 15.0},\n]\nWAREHOUSE_PARTITIONS = {\n    '2026-01-10': [{'event_id': 'stale_99', 'event_ts': '2026-01-10T00:00:00Z', 'amount': 999.0}],\n    '2026-01-09': [{'event_id': 'e4', 'event_ts': '2026-01-09T23:59:00Z', 'amount': 15.0}],\n}\n"
+  },
+  "trigger_rules_fixture": {
+    "description": "Upstream task state combinations for evaluating Airflow trigger rules.",
+    "setupPython": "UPSTREAM_SCENARIOS = {\n    'clean_run': {'extract_a': 'success', 'extract_b': 'success'},\n    'branched_run': {'branch_full': 'success', 'branch_inc': 'skipped'},\n    'all_skipped': {'branch_full': 'skipped', 'branch_inc': 'skipped'},\n    'partial_fail': {'extract_a': 'success', 'extract_b': 'failed'},\n    'all_failed': {'extract_a': 'failed', 'extract_b': 'upstream_failed'},\n}\n"
+  },
+  "sensor_slots_fixture": {
+    "description": "Simulated external landing arrival times and worker slot pool capacity for comparing poke, reschedule, and deferrable sensors.",
+    "setupPython": "WORKER_SLOTS = 4\nPOKE_WAIT_TICKS = [\n    {'sensor': 'wait_s3_orders', 'ready_at_tick': 6},\n    {'sensor': 'wait_s3_users', 'ready_at_tick': 5},\n    {'sensor': 'wait_s3_payments', 'ready_at_tick': 7},\n    {'sensor': 'wait_s3_clicks', 'ready_at_tick': 8},\n    {'sensor': 'wait_s3_refunds', 'ready_at_tick': 2},\n]\n"
+  },
+  "pool_concurrency_fixture": {
+    "description": "Task pool reservations, priority weights, and upstream dependencies for pool-constrained scheduling simulation.",
+    "setupPython": "POOLS = {'warehouse_io': 4, 'default_pool': 8}\nPOOL_TASKS = [\n    {'id': 'extract_a', 'pool': 'default_pool', 'slots': 1, 'priority': 10, 'deps': []},\n    {'id': 'extract_b', 'pool': 'default_pool', 'slots': 1, 'priority': 10, 'deps': []},\n    {'id': 'merge_big', 'pool': 'warehouse_io', 'slots': 3, 'priority': 5, 'deps': ['extract_a']},\n    {'id': 'merge_small', 'pool': 'warehouse_io', 'slots': 1, 'priority': 8, 'deps': ['extract_a']},\n    {'id': 'merge_other', 'pool': 'warehouse_io', 'slots': 2, 'priority': 3, 'deps': ['extract_b']},\n]\n"
+  },
+  "retry_policy_fixture": {
+    "description": "Task retry configuration and deterministic jitter samples for backoff and SLA budget modeling.",
+    "setupPython": "RETRY_CONFIG = {\n    'retries': 4,\n    'retry_delay_sec': 30.0,\n    'max_retry_delay_sec': 180.0,\n    'task_run_sec': 45.0,\n    'sla_sec': 420.0,\n    'jitter_ratios': [0.5, 1.0, 0.75, 0.5],\n}\n"
+  }
+}

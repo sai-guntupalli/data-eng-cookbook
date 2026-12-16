@@ -1,0 +1,18 @@
+{
+  "tf_dag_graph": {
+    "description": "Sample HCL resource dependency graph for a data lake stack (VPC, KMS, S3, IAM, Glue).",
+    "setupPython": "TF_RESOURCES = {\n    \"aws_vpc.lake\": [],\n    \"aws_kms_key.data\": [],\n    \"aws_subnet.private\": [\"aws_vpc.lake\"],\n    \"aws_s3_bucket.raw\": [\"aws_kms_key.data\"],\n    \"aws_iam_role.glue\": [\"aws_s3_bucket.raw\", \"aws_kms_key.data\"],\n    \"aws_glue_catalog_database.bronze\": [\"aws_s3_bucket.raw\"],\n    \"aws_glue_crawler.raw_ingest\": [\"aws_glue_catalog_database.bronze\", \"aws_iam_role.glue\", \"aws_subnet.private\"]\n}\n"
+  },
+  "tf_state_drift": {
+    "description": "Simulated Terraform state, desired HCL config, and live cloud API attributes for plan/drift exercises.",
+    "setupPython": "STATE_RESOURCES = {\n    \"aws_s3_bucket.raw\": {\"bucket\": \"prod-raw-lake\", \"versioning\": True, \"retention_days\": 90},\n    \"aws_glue_catalog_database.bronze\": {\"name\": \"bronze_db\", \"location_uri\": \"s3://prod-raw-lake/bronze/\"},\n    \"aws_iam_role.etl\": {\"name\": \"prod-etl-role\", \"max_session_duration\": 3600}\n}\nACTUAL_CLOUD = {\n    \"aws_s3_bucket.raw\": {\"bucket\": \"prod-raw-lake\", \"versioning\": False, \"retention_days\": 90},\n    \"aws_glue_catalog_database.bronze\": {\"name\": \"bronze_db\", \"location_uri\": \"s3://prod-raw-lake/bronze/\"},\n    \"aws_iam_role.etl\": {\"name\": \"prod-etl-role\", \"max_session_duration\": 7200}\n}\nDESIRED_HCL = {\n    \"aws_s3_bucket.raw\": {\"bucket\": \"prod-raw-lake\", \"versioning\": True, \"retention_days\": 180},\n    \"aws_glue_catalog_database.bronze\": {\"name\": \"bronze_db\", \"location_uri\": \"s3://prod-raw-lake/bronze/\"},\n    \"aws_iam_role.etl\": {\"name\": \"prod-etl-role\", \"max_session_duration\": 3600}\n}\n"
+  },
+  "tf_count_foreach": {
+    "description": "Sample data-lake zone list for comparing count positional indexing against for_each map keys.",
+    "setupPython": "OLD_ZONES = [\"raw\", \"curated\", \"analytics\"]\nNEW_ZONES = [\"curated\", \"analytics\"]\n"
+  },
+  "tf_policy_inputs": {
+    "description": "Sample Terraform plan resource metadata for CIDR and naming/encryption policy checks.",
+    "setupPython": "PLANNED_RESOURCES = [\n    {\"address\": \"aws_vpc.prod\", \"type\": \"aws_vpc\", \"name\": \"prod-lake-vpc\", \"cidr\": \"10.20.0.0/16\", \"tags\": {\"env\": \"prod\", \"owner\": \"data-eng\", \"cost_center\": \"cc-402\"}},\n    {\"address\": \"aws_s3_bucket.raw\", \"type\": \"aws_s3_bucket\", \"name\": \"prod-raw-s3\", \"encrypted\": True, \"public_access_block\": True, \"tags\": {\"env\": \"prod\", \"owner\": \"data-eng\", \"cost_center\": \"cc-402\"}},\n    {\"address\": \"aws_s3_bucket.temp\", \"type\": \"aws_s3_bucket\", \"name\": \"TempBucket\", \"encrypted\": False, \"public_access_block\": False, \"tags\": {\"env\": \"dev\"}}\n]\n"
+  }
+}

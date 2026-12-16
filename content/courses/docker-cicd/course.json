@@ -1,0 +1,140 @@
+{
+  "slug": "docker-cicd",
+  "order": 14,
+  "title": "Docker, Git & CI/CD",
+  "shortTitle": "Docker & CI/CD",
+  "category": "Cloud, IaC & DevOps",
+  "engineType": "python",
+  "engineLabel": "DevOps Hands-On Lab",
+  "accentColor": "#2496ED",
+  "summary": "Master version control, reproducible containers, and automated delivery for data teams from A to Z: Git branching, rebase & recovery, Docker layers & multi-stage builds, Compose dev stacks, 35+ everyday CLI commands, Ruff/SQLFluff/pre-commit, GitHub Actions OIDC CI/CD, and Kubernetes Pod resource tuning.",
+  "tags": [
+    "Git",
+    "Docker",
+    "Docker Compose",
+    "CI/CD",
+    "GitHub Actions",
+    "Kubernetes"
+  ],
+  "modules": [
+    {
+      "id": "mod-1",
+      "order": 1,
+      "title": "Git Mastery for Data Teams",
+      "lessons": [
+        {
+          "slug": "commits-branches-merge-vs-rebase",
+          "title": "Commits, Branches, Merge vs Rebase & Resolving Conflicts Cleanly",
+          "file": "1.1-commits-branches-merge-vs-rebase.md"
+        },
+        {
+          "slug": "stash-cherry-pick-reflog-recovery",
+          "title": "Stash, Cherry-Pick, Reflog Recovery & Clean Commit History",
+          "file": "1.2-stash-cherry-pick-reflog-recovery.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-2",
+      "order": 2,
+      "title": "Docker Fundamentals",
+      "lessons": [
+        {
+          "slug": "containers-vs-vms-images-layers-caching",
+          "title": "Containers vs VMs, Images, Layers & Build Caching",
+          "file": "2.1-containers-vs-vms-images-layers-caching.md"
+        },
+        {
+          "slug": "writing-clean-dockerfiles",
+          "title": "Writing Clean Dockerfiles (FROM, RUN, COPY, ENV, ENTRYPOINT vs CMD)",
+          "file": "2.2-writing-clean-dockerfiles.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-3",
+      "order": 3,
+      "title": "Commonly Used Git, Docker, Compose & kubectl Commands Reference (35+ Commands)",
+      "lessons": [
+        {
+          "slug": "everyday-git-and-recovery-commands",
+          "title": "Everyday Git & Recovery Commands (init, clone, status, add -p, commit --amend, branch, switch, merge, rebase -i, cherry-pick, stash, reset, revert, reflog, bisect, log)",
+          "file": "3.1-everyday-git-and-recovery-commands.md"
+        },
+        {
+          "slug": "everyday-docker-compose-kubectl-commands",
+          "title": "Everyday Docker, Compose & Kubernetes Debugging Commands (build, run, ps, logs, exec, images, inspect, stats, prune, compose, kubectl)",
+          "file": "3.2-everyday-docker-compose-kubectl-commands.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-4",
+      "order": 4,
+      "title": "Production Containers & Local Dev Stacks",
+      "lessons": [
+        {
+          "slug": "multi-stage-builds-non-root-security",
+          "title": "Multi-Stage Builds, Non-Root Users, .dockerignore & Image Security",
+          "file": "4.1-multi-stage-builds-non-root-security.md"
+        },
+        {
+          "slug": "docker-compose-local-de-stacks",
+          "title": "Docker Compose for Local Spark, Postgres, Kafka & Airflow Dev Stacks",
+          "file": "4.2-docker-compose-local-de-stacks.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-5",
+      "order": 5,
+      "title": "Code Quality & Pre-Commit Automation",
+      "lessons": [
+        {
+          "slug": "linting-typing-sqlfluff-python-sql",
+          "title": "Linting, Formatting, Typing & SQLFluff for Python + SQL Repos",
+          "file": "5.1-linting-typing-sqlfluff-python-sql.md"
+        },
+        {
+          "slug": "pre-commit-secrets-dependency-locking",
+          "title": "Pre-Commit Hooks, Secrets Scanning & Reproducible Dependency Locking",
+          "file": "5.2-pre-commit-secrets-dependency-locking.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-6",
+      "order": 6,
+      "title": "CI/CD Pipelines (GitHub Actions)",
+      "lessons": [
+        {
+          "slug": "github-actions-triggers-matrix-caching-tests",
+          "title": "Triggers, Matrix Builds, Caching & Running Unit/Integration Tests",
+          "file": "6.1-github-actions-triggers-matrix-caching-tests.md"
+        },
+        {
+          "slug": "oidc-cloud-auth-artifacts-rollbacks",
+          "title": "OIDC Cloud Auth (Keyless AWS/GCP Deploy), Artifacts & Rollbacks",
+          "file": "6.2-oidc-cloud-auth-artifacts-rollbacks.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-7",
+      "order": 7,
+      "title": "Packaging DE Jobs & Kubernetes Basics",
+      "lessons": [
+        {
+          "slug": "packaging-dbt-python-airflow-containers",
+          "title": "Packaging dbt, Python ETL & Airflow Tasks as Versioned Containers",
+          "file": "7.1-packaging-dbt-python-airflow-containers.md"
+        },
+        {
+          "slug": "kubernetes-pod-basics-requests-limits-oomkilled",
+          "title": "Kubernetes Pod Basics (Requests/Limits, Liveness, OOMKilled) for DE Jobs",
+          "file": "7.2-kubernetes-pod-basics-requests-limits-oomkilled.md"
+        }
+      ]
+    }
+  ]
+}

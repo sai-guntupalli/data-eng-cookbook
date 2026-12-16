@@ -1,0 +1,152 @@
+[
+  {
+    "id": "lh-drill-1",
+    "difficulty": "Intermediate",
+    "topic": "Parquet Row Groups, Page Indexes & Manifest Pruning",
+    "question": "Your 40 TB Apache Iceberg table has 250 columns (`event_ts`, `tenant_id`, and 248 sparse JSON/telemetry fields) and queries filtering `WHERE event_ts >= ... AND tenant_id = 42` still scan 85% of bytes despite daily partitioning. Walk through the metadata and Parquet layout bottlenecks and how you fix them without splitting the table.",
+    "interviewerLooksFor": "Connecting Iceberg manifest lower/upper bounds with Parquet row-group sorting, metadata metrics configuration on wide tables, and Page Index skipping.",
+    "modelAnswer": "**Why 85% of bytes are still scanned:**\n1. **Unsorted Data Files & Row Groups:** If streaming writers interleave all tenants into every file, each Parquet file's manifest `[min_tenant_id, max_tenant_id]` spans `[1, 100000]`. Two-level Iceberg manifest pruning and Parquet row-group stats cannot skip a single file.\n2. **Wide-Schema Metrics Bloat or Truncated Stats:** Iceberg only collects column metrics for the first **100 columns** by default (`write.metadata.metrics.max-inferred-column-defaults = 100`). If `tenant_id` sits past column 100 or wide JSON columns blow up manifest size, pruning degrades.\n\n**How to Fix It (Without Splitting the Table):**\n- **Sort on write & compaction:** Set `ALTER TABLE prod.events WRITE ORDERED BY (tenant_id, event_ts)` and run `CALL system.rewrite_data_files(strategy => 'sort', sort_order => 'tenant_id, event_ts')` so each file and 128 MB Row Group holds a tight range of tenants.\n- **Tune Iceberg column metrics explicitly:**\n```sql\nALTER TABLE prod.events SET TBLPROPERTIES (\n  'write.metadata.metrics.default' = 'none',\n  'write.metadata.metrics.column.event_ts' = 'full',\n  'write.metadata.metrics.column.tenant_id' = 'full'\n);\n```\n- **Enable ZSTD + Parquet Page Index:** Engines skip individual 1 MB pages inside a Row Group instead of decoding the full 128 MB column chunk, and avoid `SELECT *` so unused telemetry columns are never read.",
+    "rubric": [
+      "Diagnose unsorted Row Groups and files: interleaved tenants stretch `[min_tenant_id, max_tenant_id]` across the entire domain, defeating manifest and Parquet pruning.",
+      "Explain Iceberg column metrics limits (`write.metadata.metrics.max-inferred-column-defaults = 100`) and setting `'none'` default with `'full'` explicitly on filter columns.",
+      "Recommend `WRITE ORDERED BY (tenant_id, event_ts)` and `rewrite_data_files(..., strategy => 'sort')`.",
+      "Flag `SELECT *` anti-pattern and mention Parquet Page Index (`ColumnIndex` / `OffsetIndex`) + ZSTD compression."
+    ],
+    "relatedLesson": "ice-05-two-level-query-pruning"
+  },
+  {
+    "id": "lh-drill-2",
+    "difficulty": "Deep Dive",
+    "topic": "Small-Files Problem & Streaming Compaction Architecture",
+    "question": "A Flink pipeline commits every 30 seconds into an Iceberg table partitioned by `(days(event_ts), country)` across 60 countries, generating 172,800 tiny 150 KB Parquet files per day and causing Trino coordinator OOMs during planning. How do you redesign both the streaming write path and the compaction lifecycle?",
+    "interviewerLooksFor": "Diagnosing partition-cardinality fan-out at write time, manifest fragmentation on the coordinator, and separating low-latency ingestion from asynchronous compaction.",
+    "modelAnswer": "**Root Cause Math:**\n`60 countries x 2,880 commits/day (every 30s) = 172,800 files/day` AND `2,880 tiny Avro manifest files/day`.\n\n**1. Fix the Write Path:**\n- **Drop `country` from physical partitioning** if many countries are low-volume: evolve in place via `ALTER TABLE ... DROP PARTITION FIELD country` and move `country` into the table `WRITE ORDERED BY (country, event_ts)`.\n- **Enable hash distribution:** Set `'write.distribution-mode' = 'hash'` so rows for the same partition route to the same Flink task instead of every parallel writer opening 60 small files.\n- **Relax checkpoint cadence if SLA allows:** Moving from 30s to 2–5 min cuts commit/manifest volume 4x–10x.\n\n**2. Fix Compaction & Metadata Fragmentation:**\n- Schedule fast **`binpack` compaction** (`CALL system.rewrite_data_files(strategy => 'binpack')`) every 30 minutes on today's hot partition, and daily `sort` compaction on settled partitions.\n- Merge tiny manifests automatically (`'commit.manifest-merge.enabled' = 'true'`) and run `CALL system.rewrite_manifests()` so Trino plans against a handful of ~8 MB manifests rather than thousands of tiny Avro files.\n- Set `'write.object-storage.enabled' = 'true'` to hash-prefix paths and prevent S3 prefix throttling.",
+    "rubric": [
+      "Identify partition fan-out (`60 countries x 2,880 commits/day`) and recommend dropping low-volume `country` from physical partitioning via partition evolution + `write.distribution-mode = 'hash'`.",
+      "Decouple streaming ingestion cadence from read layout via scheduled asynchronous `rewrite_data_files` (`binpack` frequently on hot partitions, `sort` on settled partitions).",
+      "Address metadata fragmentation: enable `commit.manifest-merge.enabled` and run `system.rewrite_manifests()` to prevent coordinator planning OOMs.",
+      "Recommend `write.object-storage.enabled = true` (entropy hash prefixes) to avoid object-store prefix rate limits."
+    ],
+    "relatedLesson": "ice-14-compaction-and-orphan-cleanup"
+  },
+  {
+    "id": "lh-drill-3",
+    "difficulty": "Intermediate",
+    "topic": "Iceberg Hidden Partitioning & Multi-Spec Evolution",
+    "question": "A legacy Hive-migrated Iceberg table (`500 TB`) is partitioned by `months(event_ts)` (`spec_id = 0`), but query volume has shifted to single-day + `tenant_id` lookups. Management refuses a multi-week backfill budget. How do you evolve the table in Iceberg, and what caveats must BI/analytics teams know?",
+    "interviewerLooksFor": "Demonstrating metadata-only partition evolution (`spec_id`), multi-spec split planning, and sargable predicate rules for hidden partitioning.",
+    "modelAnswer": "**Zero-Rewrite Partition Evolution:**\nRun metadata-only `ALTER TABLE` statements—zero historical Parquet files are touched:\n```sql\nALTER TABLE prod.events DROP PARTITION FIELD months(event_ts);\nALTER TABLE prod.events ADD PARTITION FIELD days(event_ts);\nALTER TABLE prod.events ADD PARTITION FIELD bucket(16, tenant_id);\n```\nIceberg creates `spec_id = 1` as the default for new writes while keeping `spec_id = 0` inside `metadata.json`.\n\n**How Split Planning Works Across Specs:**\n- Historical files retain `spec_id = 0` and are pruned via `months(event_ts)` plus file-level `min_ts`/`max_ts` bounds.\n- New files write under `spec_id = 1` and are pruned via `days(event_ts)` + `bucket(16, tenant_id)`.\n\n**Two Critical Caveats for BI Teams:**\n1. **Sargable predicates on raw columns:** Analysts must write `WHERE event_ts >= TIMESTAMP '2025-03-15 00:00:00'`—wrapping `event_ts` in `CAST(event_ts AS DATE)` or `DATE_TRUNC` prevents engines from inverting the hidden transform.\n2. **Historical scans stay coarse until compacted:** Pre-evolution `spec_id = 0` months still lack `bucket(16, tenant_id)` pruning unless selectively rewritten with `rewrite_data_files`.",
+    "rubric": [
+      "Execute metadata-only partition evolution (`DROP PARTITION FIELD months(event_ts)`, `ADD PARTITION FIELD days(event_ts)`, `ADD PARTITION FIELD bucket(16, tenant_id)`) creating `spec_id = 1` with zero data rewrite.",
+      "Explain Iceberg split-planning: new files write under `spec_id = 1` while historical `spec_id = 0` files remain readable and are evaluated against their original partition spec.",
+      "Warn about hidden partitioning: analysts must predicate directly on `event_ts` and `tenant_id` using sargable filters (no wrapping casts or redundant `dt` columns).",
+      "Clarify that pre-evolution `spec_id = 0` data ranges remain coarsely partitioned until selectively rewritten with `rewrite_data_files`."
+    ],
+    "relatedLesson": "ice-08-hidden-partitioning-and-partition-evolution"
+  },
+  {
+    "id": "lh-drill-4",
+    "difficulty": "Deep Dive",
+    "topic": "Iceberg v2 Positional Deletes vs. v3 Deletion Vectors & Metadata Pruning",
+    "question": "An Iceberg v2 table receiving hourly GDPR deletes (`DELETE FROM users WHERE user_id IN (...)`) takes 45 minutes per delete because each run uses Copy-on-Write and rewrites 600 GB of Parquet files, while query planning latency climbs past 20 seconds due to manifest bloat. Diagnose both bottlenecks and compare Iceberg v2 Merge-on-Read vs. v3 Deletion Vectors.",
+    "interviewerLooksFor": "Distinguishing CoW write amplification from MoR delete markers, diagnosing manifest accumulation, and understanding Iceberg v3 Puffin Deletion Vectors.",
+    "modelAnswer": "**1. Solving the 45-Minute Rewrite (Copy-on-Write Amplification):**\nBy default, `'write.delete.mode'` in many engines is `'copy-on-write'`, rewriting an entire 256 MB Parquet file even if 1 row matches. Switch to Merge-on-Read:\n```sql\nALTER TABLE prod.users SET TBLPROPERTIES (\n  'write.delete.mode' = 'merge-on-read',\n  'write.update.mode' = 'merge-on-read',\n  'write.merge.mode'  = 'merge-on-read'\n);\n```\n- **Iceberg v2:** Emits compact **Positional Delete** Parquet files (`file_path, pos`), cutting write I/O by orders of magnitude. Pair with periodic `rewrite_data_files` and `rewrite_position_delete_files` so readers don't merge dozens of delete files per data file.\n- **Iceberg v3:** Replaces multi-file positional delete Parquet scans with **binary Deletion Vectors (DVs)** stored in Puffin files (Roaring Bitmaps) with **at most 1 DV per data file**, eliminating delete-file proliferation.\n\n**2. Solving the 20-Second Planning Latency:**\nHourly deletes + frequent commits create thousands of tiny Avro manifests and unmerged deleted entries. Enable `'commit.manifest-merge.enabled' = 'true'`, schedule `CALL system.rewrite_manifests('prod.users')`, and prune unused metrics on wide non-filter columns (`'write.metadata.metrics.default' = 'truncate(16)'`).",
+    "rubric": [
+      "Diagnose Copy-on-Write write amplification on sparse GDPR deletes; switch `write.delete.mode` (and update/merge modes) to `'merge-on-read'`.",
+      "Compare Iceberg v2 Positional Delete files with Iceberg v3 Puffin Deletion Vectors (Roaring Bitmaps, max 1 DV per data file).",
+      "Pair MoR deletes with scheduled `rewrite_data_files` / `rewrite_position_delete_files` to bound read-time reconciliation cost.",
+      "Diagnose planning latency: run `system.rewrite_manifests`, tune `commit.manifest-merge.enabled`, and trim bloated metrics on wide columns."
+    ],
+    "relatedLesson": "ice-11-cow-vs-mor-positional-equality-deletes"
+  },
+  {
+    "id": "lh-drill-5",
+    "difficulty": "Deep Dive",
+    "topic": "Sort-Order Compaction, Partition Traps & Safe Snapshot Expiration",
+    "question": "A platform engineer suggests partitioning a 200 TB Iceberg table by `identity(customer_id)` alongside `days(order_ts)` AND scheduling `CALL system.expire_snapshots(table => 'prod.orders', retain_last => 1)` with zero age retention nightly to save S3 costs. Critique both proposals.",
+    "interviewerLooksFor": "Spotting high-cardinality partition explosion (`identity(customer_id)` vs `bucket`/`WRITE ORDERED BY`) and the severe production outage caused by expiring snapshots with zero time retention.",
+    "modelAnswer": "**1. Critique of `identity(customer_id)` Partitioning:**\nIf there are 500,000 customers across 365 days, `days(order_ts) x identity(customer_id)` creates **182 million partitions**—exploding file counts into tiny 10 KB Parquet files and exhausting catalog/manifest memory.\n- **Better Design:** Partition coarsely by `days(order_ts)` (or add `bucket(16, customer_id)` only if table size justifies it) and use **`WRITE ORDERED BY (customer_id, order_ts)`** + sorted `rewrite_data_files` so manifest `min_customer_id`/`max_customer_id` bounds skip irrelevant files without physical partition explosion.\n\n**2. Critique of `expire_snapshots(..., retain_last => 1)` with Zero Age Window:**\nThis is dangerous in production:\n- **Active Query Failures (`FileNotFoundException`):** Long-running Trino/Spark/Snowflake queries pinned to snapshot `N-1` will crash mid-query when snapshot `N` commits and `expire_snapshots` immediately deletes `N-1`'s old Parquet files!\n- **Breaks Time Travel & Incremental Readers:** Destroys rollback safety and breaks streaming/incremental consumers reading between snapshots.\n- **Safe Pattern:** Always specify a safe `older_than` horizon (`history.expire.max-snapshot-age-ms` = 5–7 days, e.g., `432000000`) strictly exceeding your longest query SLA + operational rollback window.",
+    "rubric": [
+      "Reject `identity(customer_id)` partitioning: explain high-cardinality small-file explosion and manifest bloat; recommend `bucket(N, customer_id)` or `WRITE ORDERED BY (customer_id)` instead.",
+      "Strongly reject `retain_last => 1` with zero `older_than` age check: deleting files still pinned by active readers causes `FileNotFoundException` crashes.",
+      "Note that zero-age expiration destroys Time Travel, instant `rollback_to_snapshot`, and incremental CDC consumers.",
+      "Recommend setting `older_than` / `history.expire.max-snapshot-age-ms` comfortably above max query runtime and rollback SLA (typically 5–7 days)."
+    ],
+    "relatedLesson": "ice-15-snapshot-expiration-and-manifest-rewrites"
+  },
+  {
+    "id": "lh-drill-6",
+    "difficulty": "Deep Dive",
+    "topic": "OCC Conflict Storms & Write-Audit-Publish",
+    "question": "Four independent Airflow backfill pipelines execute `MERGE INTO prod.fact_orders` concurrently against an Iceberg table, causing 60% of runs to fail with `CommitFailedException` after exhausting OCC retries. Meanwhile, Finance demands zero bad rows ever become visible on `main`. Design the fix.",
+    "interviewerLooksFor": "Explaining Iceberg's Optimistic Concurrency Control validation at file/manifest level, scoping MERGE predicates to disjoint partitions, and using Iceberg WAP branches.",
+    "modelAnswer": "**1. Fixing OCC `CommitFailedException` Storms:**\nUnder Iceberg's Optimistic Concurrency Control (OCC), writers stage new files against a base snapshot $S_0$ and validate at commit time whether any concurrent snapshot $S_1..S_k$ modified files matching the writer's scan/delete filter.\n- **Why jobs collide:** A `MERGE INTO prod.fact_orders t USING src s ON t.order_id = s.order_id` without a partition filter forces Iceberg to validate across *all* partitions, so any concurrent rewrite/delete triggers a conflict.\n- **Fix:** Include the partition column in the `ON` predicate (`ON t.order_date = s.order_date AND t.order_id = s.order_id`) so each backfill validates only its own partition slice and rebases cleanly—and increase `commit.retry.num-retries` / switch to `merge-on-read` where appropriate.\n\n**2. Guaranteeing Zero Bad Rows Reach Finance (WAP):**\nUse **Iceberg Branches** for Write-Audit-Publish:\n```sql\nALTER TABLE prod.fact_orders CREATE BRANCH wap_20250311;\nINSERT INTO prod.fact_orders.branch_wap_20250311 SELECT * FROM staging_orders;\n-- Run row-count, NOT NULL, and uniqueness assertions on branch_wap_20250311\nCALL system.fast_forward('prod.fact_orders', 'main', 'wap_20250311');\n```\nUnvalidated batches remain invisible on `main` until all audits pass.",
+    "rubric": [
+      "Explain why OCC fails: concurrent `MERGE`s without partition-scoped `ON` predicates overlap during serializable conflict validation and abort after exhausting retries.",
+      "Scope `MERGE ... ON target.order_date = source.order_date AND ...` to disjoint partition slices so concurrent `MERGE` jobs validate zero intersection and rebase cleanly.",
+      "Consider `write.merge.mode = 'merge-on-read'` or tuning `commit.retry.num-retries` / orchestrator serialization if partitions must overlap.",
+      "Implement Write-Audit-Publish (WAP) using Iceberg Branches (`CREATE BRANCH` -> run DQ assertions -> `CALL system.fast_forward('main', branch)`) so unvalidated writes never expose dirty snapshots."
+    ],
+    "relatedLesson": "ice-10-occ-and-snapshot-conflict-resolution"
+  },
+  {
+    "id": "lh-drill-7",
+    "difficulty": "Deep Dive",
+    "topic": "Merge-on-Read Equality Deletes vs. Positional Deletes",
+    "question": "Your team uses Flink to stream CDC upserts into Iceberg with **Equality Deletes** at 50k events/sec. Writes are fast, but downstream Trino and Snowflake queries have degraded from 2s to 90s over two weeks. Explain the exact internal cause, sequence-number edge cases, and architectural remediation.",
+    "interviewerLooksFor": "Explaining read-side hash anti-join amplification on equality deletes, the strict `delete_seq > data_seq` invariant, and operational remediation.",
+    "modelAnswer": "**Why Reads Degraded From 2s to 90s:**\nEquality deletes store only primary-key values (`order_id = 'ORD-11'`) without file paths or row positions. Because an equality delete could match rows in *any* earlier data file in the partition/table, every Trino/Snowflake reader task must download and build a hash anti-join across **all active equality delete files** with `delete_seq > data_seq`.\n\n**Critical Sequence-Number Invariant:**\nEvery Iceberg data file and delete file carries a commit sequence number. An equality delete applies **only** to data files with **`data_seq < delete_seq`** (strictly less). If `'ORD-11'` is deleted at `seq = 4` and re-inserted at `seq = 5`, the `seq = 5` row **must survive**!\n\n**Architectural Remediation:**\n1. Run aggressive scheduled **`system.rewrite_data_files`** (`delete-file-threshold` tuned low) to fold equality deletes into clean base files.\n2. Switch from equality deletes to **lookup-backed Positional Deletes** (if Flink state or an index can resolve `(file_path, pos)`) or **Iceberg v3 Deletion Vectors**—note also that several warehouse engines restrict or discourage uncompacted equality deletes.",
+    "rubric": [
+      "Explain why Equality Deletes cause read amplification: each reader task must load and hash-anti-join against *all* active equality delete files whose `delete_seq > data_seq`.",
+      "Cite the sequence-number correctness invariant: equality deletes only apply to data files with `data_seq < delete_seq` so re-inserted rows at higher sequence numbers survive.",
+      "Remediate via aggressive scheduled `rewrite_data_files` (converting accumulated equality/positional deletes into clean base files) or switching to Positional Deletes / v3 Deletion Vectors.",
+      "Note engine-compatibility constraints: several warehouse engines restrict or heavily penalize uncompacted equality deletes."
+    ],
+    "relatedLesson": "ice-11-cow-vs-mor-positional-equality-deletes"
+  },
+  {
+    "id": "lh-drill-8",
+    "difficulty": "Deep Dive",
+    "topic": "Lakehouse TCO, Orphan Files & Format Selection",
+    "question": "Your CTO notices S3 storage for a 30 TB active Iceberg table has grown to 240 TB ($5,500/mo), and S3 API `GET`/`PUT` bills spiked 8x despite running `expire_snapshots` weekly. Meanwhile, half the org reads via Snowflake and the other half writes via Databricks Spark. Diagnose the storage bloat and recommend a table format & hygiene plan.",
+    "interviewerLooksFor": "Distinguishing `expire_snapshots` from `remove_orphan_files`, diagnosing small-file S3 API amplification, and comparing native Iceberg REST Catalog vs Delta UniForm.",
+    "modelAnswer": "**1. Diagnosing the 210 TB Bloat:**\n`CALL system.expire_snapshots(...)` only deletes files referenced by *expired snapshots* in `metadata.json`. It **cannot** see zombie Parquet files left behind by crashed Spark/Flink tasks or aborted `MERGE` attempts!\n- **Fix:** Run `CALL system.remove_orphan_files(table => '...', older_than => TIMESTAMP '...')` with a safe **24–72h grace window** so active in-flight writers are never deleted.\n\n**2. Diagnosing the 8x S3 API Spike:**\nUncompacted small files multiply `PUT`s on write and `GET`s (footer + column chunks) on read, while unmerged Avro manifests trigger thousands of extra metadata `GET`s. Schedule `rewrite_data_files` (targeting 128–512 MB) and `rewrite_manifests`, and apply S3 Lifecycle/Intelligent-Tiering on cold partitions.\n\n**3. Multi-Engine Architecture (Snowflake + Databricks):**\n- **Option A — Native Apache Iceberg + Shared REST Catalog** (e.g., Snowflake Open Catalog / Polaris or Unity Catalog Iceberg REST endpoint): gives both Spark and Snowflake clean Iceberg metadata access.\n- **Option B — Delta Lake with UniForm (`IcebergCompatV2`)**: choose if Databricks writes dominate (Liquid Clustering) and Snowflake only needs read-only Iceberg compatibility.",
+    "rubric": [
+      "Diagnose the 210 TB bloat: `expire_snapshots` only deletes files from expired snapshots—it does NOT delete uncommitted zombie Parquet files left by crashed executors (`remove_orphan_files` with a safe 24–72h `older_than` window is required).",
+      "Diagnose the 8x S3 API spike: uncompacted small files (`PUT` + `GET` amplification) and fragmented Avro manifests (`rewrite_manifests`).",
+      "Evaluate multi-engine interoperability: compare native Apache Iceberg via a shared REST Catalog vs Delta Lake UniForm (`IcebergCompatV2`) when Databricks writes dominate.",
+      "Include cross-AZ/regional co-location and S3 Lifecycle/Intelligent-Tiering as complementary TCO levers."
+    ],
+    "relatedLesson": "ice-17-iceberg-v2-v3-vs-delta-hudi"
+  },
+  {
+    "id": "ice-drill-9",
+    "difficulty": "Foundations",
+    "topic": "Hive Directory Limitations & Atomic Catalog Swaps",
+    "question": "Why did Apache Iceberg replace Hive-style directory tables on S3/GCS, and what exact role does the Iceberg Catalog play during a write commit?",
+    "interviewerLooksFor": "Clear explanation of S3 directory listing bottlenecks, non-atomic multi-file overwrites in Hive, and linearizable Compare-And-Swap (CAS) catalog pointer updates.",
+    "modelAnswer": "**Three Core Problems with Raw Hive Tables on Object Storage:**\n1. **Expensive `LIST` Operations:** To plan a query, Hive/Spark must call `S3 ListObjects` across every partition directory—turning query planning into an `O(partitions + files)` API bottleneck.\n2. **No Atomic Multi-Partition Updates:** Overwriting a partition in Hive deletes old files and writes new ones in place; concurrent readers see missing files or partial `_temporary` garbage.\n3. **Stale Metastore Cache:** Partition lists in the Hive Metastore drift out of sync with files on S3 until someone remembers to run `MSCK REPAIR TABLE`.\n\n**How the Iceberg Catalog Fixes This:**\nInstead of discovering files by listing directories, every Iceberg table stores a **single metadata pointer** (`current-metadata-location -> v42.metadata.json`) inside a Catalog (REST, AWS Glue, Nessie, or Unity Catalog).\n- During a write, the engine writes new Parquet files and new immutable metadata files (`v43.metadata.json`) in storage **first**—invisible to readers.\n- Finally, the engine asks the Catalog to perform an **atomic Compare-And-Swap (CAS)**: *\"Update pointer from `v42` to `v43` ONLY IF it is still `v42`.\"* Readers see either `v42` or `v43`, never a half-written state.",
+    "rubric": [
+      "Explain Hive's problems on object storage: slow `S3 LIST` calls during planning, non-atomic directory overwrites exposing partial writes, and stale metastore partition caches.",
+      "Explain that Iceberg tracks all active files inside immutable metadata trees instead of directory listings.",
+      "Describe the Catalog's exact role: storing `current-metadata-location` and executing an atomic Compare-And-Swap (CAS) from `vN.metadata.json` to `vN+1.metadata.json`.",
+      "Name production-safe catalogs (Iceberg REST Catalog, AWS Glue, Nessie, Unity Catalog) and warn against `HadoopCatalog` on S3."
+    ],
+    "relatedLesson": "ice-01-hive-problems-why-iceberg"
+  },
+  {
+    "id": "ice-drill-10",
+    "difficulty": "Foundations",
+    "topic": "Column-ID Schema Evolution",
+    "question": "In a Hive/Parquet table, dropping a column `tags` and later adding a new column also named `tags` silently resurrects deleted data from old Parquet files. How does Apache Iceberg make `RENAME`, `DROP`, `REORDER`, and `ADD` column operations 100% safe without rewriting files?",
+    "interviewerLooksFor": "Contrasting name/ordinal column resolution against Iceberg's immutable integer `field_id` mapping and monotonic ID allocation.",
+    "modelAnswer": "**Why Hive/Parquet Breaks on Evolution:**\nLegacy readers resolve Parquet columns either by **column name** or **ordinal position**:\n- **Name-based bug:** Renaming `user_id -> account_id` makes old Parquet files return `NULL` for `account_id`. Worse, dropping `tags` and later adding a fresh `tags` column causes old Parquet files containing the old `tags` column to **resurrect deleted zombie values**!\n- **Ordinal-based bug:** Reordering columns or inserting a column in the middle (`AFTER id`) corrupts reads by shifting positions.\n\n**How Iceberg Solves It with `field_id`:**\n1. Every column (including nested struct/list/map fields) receives a **unique, monotonically increasing integer `field_id`** stored in `metadata.json` AND inside every Parquet file's schema.\n2. **Rename (`user_id -> account_id`):** Changes only the display name for `field_id = 2`; readers still locate `field_id = 2` in old files.\n3. **Drop + Re-add (`tags`):** Dropping `tags` (`field_id = 3`) retires ID `3` forever. Adding a new `tags` assigns `field_id = 6`—so old files without `field_id = 6` safely return `NULL`.\n4. **Reorder & Type Widening:** Safe metadata-only operations (`INT -> BIGINT`, `FLOAT -> DOUBLE`, `DECIMAL(9,2) -> DECIMAL(18,2)`).",
+    "rubric": [
+      "Contrast Hive name/ordinal resolution (breaks on rename, reorder, and causes zombie resurrection on drop + re-add) with Iceberg's integer `field_id` mapping.",
+      "Explain that every column gets a monotonically increasing `field_id` stored in both `metadata.json` and Parquet file headers.",
+      "Explain that dropped `field_id`s are never reused, so re-adding a column with the same name receives a new ID and reads `NULL` on older files.",
+      "Note supported metadata-only operations: `ADD`, `DROP`, `RENAME`, `REORDER`, and safe type widening (`INT -> LONG`, `FLOAT -> DOUBLE`)."
+    ],
+    "relatedLesson": "ice-09-column-id-schema-evolution"
+  }
+]

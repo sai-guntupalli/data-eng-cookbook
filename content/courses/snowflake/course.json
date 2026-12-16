@@ -1,0 +1,219 @@
+{
+  "slug": "snowflake",
+  "order": 8,
+  "title": "Snowflake",
+  "shortTitle": "Snowflake",
+  "category": "Warehouses & Lakehouse",
+  "engineType": "snowflake",
+  "engineLabel": "Snowflake SQL Lab",
+  "accentColor": "#29B5E8",
+  "summary": "Master Snowflake from A to Z: decoupled architecture, Virtual Warehouses, COPY INTO and Snowpipe ingestion, VARIANT and QUALIFY SQL, 35+ functions and ACCOUNT_USAGE views, Streams, Tasks, Dynamic Tables, micro-partition pruning, RBAC governance, FinOps, Snowpark, and Iceberg tables.",
+  "tags": [
+    "Cloud DW",
+    "Virtual Warehouses",
+    "VARIANT",
+    "Streams & Tasks",
+    "Dynamic Tables",
+    "Micro-Partitions",
+    "Governance",
+    "FinOps",
+    "Iceberg"
+  ],
+  "modules": [
+    {
+      "id": "sf-mod-1",
+      "order": 1,
+      "title": "Snowflake Architecture & Object Hierarchy",
+      "lessons": [
+        {
+          "slug": "architecture-three-layers",
+          "title": "Decoupled Storage, Virtual Warehouses & Cloud Services Layer",
+          "file": "01-architecture-three-layers.md"
+        },
+        {
+          "slug": "databases-schemas-stages-editions",
+          "title": "Databases, Schemas, Stages, File Formats & Editions",
+          "file": "02-databases-schemas-stages-editions.md"
+        }
+      ]
+    },
+    {
+      "id": "sf-mod-2",
+      "order": 2,
+      "title": "Virtual Warehouses & Compute Scaling",
+      "lessons": [
+        {
+          "slug": "warehouse-sizes-credits-suspend",
+          "title": "Warehouse Sizes (XS–6XL), Credits, Auto-Suspend & Auto-Resume",
+          "file": "03-warehouse-sizes-credits-suspend.md"
+        },
+        {
+          "slug": "multi-cluster-scaling-isolation",
+          "title": "Multi-Cluster Scaling (Standard vs Economy) & Workload Isolation",
+          "file": "04-multi-cluster-scaling-isolation.md"
+        }
+      ]
+    },
+    {
+      "id": "sf-mod-3",
+      "order": 3,
+      "title": "Data Loading & Unloading",
+      "lessons": [
+        {
+          "slug": "copy-into-stages-validation",
+          "title": "COPY INTO, Internal/External Stages & Validation Modes",
+          "file": "05-copy-into-stages-validation.md"
+        },
+        {
+          "slug": "snowpipe-vs-streaming",
+          "title": "Snowpipe (Auto-Ingest SQS/Event) vs Snowpipe Streaming",
+          "file": "06-snowpipe-vs-streaming.md"
+        }
+      ]
+    },
+    {
+      "id": "sf-mod-4",
+      "order": 4,
+      "title": "Snowflake SQL Power Features",
+      "lessons": [
+        {
+          "slug": "qualify-exclude-time-travel",
+          "title": "QUALIFY, EXCLUDE/RENAME, GROUP BY ALL & Time Travel (AT/BEFORE)",
+          "file": "07-qualify-exclude-time-travel.md"
+        },
+        {
+          "slug": "variant-object-array-flatten",
+          "title": "Semi-Structured Data: VARIANT, OBJECT, ARRAY & LATERAL FLATTEN",
+          "file": "08-variant-object-array-flatten.md"
+        },
+        {
+          "slug": "merge-mti-stored-procedures",
+          "title": "MERGE Upserts, Multi-Table Inserts & Stored Procedures (SQL / Snowpark)",
+          "file": "09-merge-mti-stored-procedures.md"
+        }
+      ]
+    },
+    {
+      "id": "sf-mod-5",
+      "order": 5,
+      "title": "Commonly Used Snowflake Functions, System Commands & Account Usage Views",
+      "lessons": [
+        {
+          "slug": "core-snowflake-sql-functions",
+          "title": "Core Snowflake SQL Functions (TRY_CAST, IFF, NVL, ZEROIFNULL, PARSE_JSON, ARRAY_AGG, LISTAGG, DATEADD, HASH)",
+          "file": "10-core-snowflake-sql-functions.md"
+        },
+        {
+          "slug": "productivity-system-commands",
+          "title": "Productivity & System Commands (RESULT_SCAN, LAST_QUERY_ID, GENERATOR, CLONE, UNDROP, SYSTEM$)",
+          "file": "11-productivity-system-commands.md"
+        },
+        {
+          "slug": "account-usage-views",
+          "title": "Essential ACCOUNT_USAGE Views (QUERY_HISTORY, WAREHOUSE_METERING_HISTORY, TABLE_STORAGE_METRICS, ACCESS_HISTORY)",
+          "file": "12-account-usage-views.md"
+        }
+      ]
+    },
+    {
+      "id": "sf-mod-6",
+      "order": 6,
+      "title": "Views, Materialized Views & Zero-Copy Cloning",
+      "lessons": [
+        {
+          "slug": "views-secure-materialized",
+          "title": "Standard Views vs Secure Views vs Materialized Views (Cost & Limits)",
+          "file": "13-views-secure-materialized.md"
+        },
+        {
+          "slug": "zero-copy-cloning-time-travel-failsafe",
+          "title": "Zero-Copy Cloning, Time Travel Retention & Fail-Safe Storage Tradeoffs",
+          "file": "14-zero-copy-cloning-time-travel-failsafe.md"
+        }
+      ]
+    },
+    {
+      "id": "sf-mod-7",
+      "order": 7,
+      "title": "Continuous Pipelines — Streams, Tasks & Dynamic Tables",
+      "lessons": [
+        {
+          "slug": "streams-metadata-action",
+          "title": "Streams (Standard, Append-Only, Insert-Only) & METADATA$ACTION",
+          "file": "15-streams-metadata-action.md"
+        },
+        {
+          "slug": "tasks-dags-serverless",
+          "title": "Tasks, Task DAGs & Serverless Tasks",
+          "file": "16-tasks-dags-serverless.md"
+        },
+        {
+          "slug": "dynamic-tables-vs-streams-tasks",
+          "title": "Dynamic Tables (TARGET_LAG, Incremental vs Full Refresh) vs Streams+Tasks",
+          "file": "17-dynamic-tables-vs-streams-tasks.md"
+        }
+      ]
+    },
+    {
+      "id": "sf-mod-8",
+      "order": 8,
+      "title": "Storage Internals, Caching, Clustering & Pruning",
+      "lessons": [
+        {
+          "slug": "micro-partitions-zone-maps",
+          "title": "Micro-Partitions (50–500MB Compressed Columns) & Zone Maps (Min/Max)",
+          "file": "18-micro-partitions-zone-maps.md"
+        },
+        {
+          "slug": "three-tier-caching",
+          "title": "Result Cache, Local SSD Warehouse Cache & Metadata Cache",
+          "file": "19-three-tier-caching.md"
+        },
+        {
+          "slug": "clustering-search-optimization",
+          "title": "Clustering Keys, Automatic Clustering & Search Optimization Service",
+          "file": "20-clustering-search-optimization.md"
+        }
+      ]
+    },
+    {
+      "id": "sf-mod-9",
+      "order": 9,
+      "title": "Security, Governance & Data Sharing",
+      "lessons": [
+        {
+          "slug": "rbac-hierarchy-least-privilege",
+          "title": "RBAC Hierarchy, Custom Roles & Least-Privilege Access Design",
+          "file": "21-rbac-hierarchy-least-privilege.md"
+        },
+        {
+          "slug": "masking-row-access-tagging",
+          "title": "Dynamic Data Masking, Row Access Policies & Object Tagging",
+          "file": "22-masking-row-access-tagging.md"
+        },
+        {
+          "slug": "data-sharing-reader-clean-rooms",
+          "title": "Secure Data Sharing, Reader Accounts & Clean Rooms",
+          "file": "23-data-sharing-reader-clean-rooms.md"
+        }
+      ]
+    },
+    {
+      "id": "sf-mod-10",
+      "order": 10,
+      "title": "Query Profile Diagnostics, FinOps, Snowpark & Iceberg",
+      "lessons": [
+        {
+          "slug": "query-profile-finops-monitors",
+          "title": "Query Profile Diagnostics (Spill, Pruning, Join Explosion) & Resource Monitors",
+          "file": "24-query-profile-finops-monitors.md"
+        },
+        {
+          "slug": "snowpark-iceberg-cortex",
+          "title": "Snowpark Python, Iceberg Tables on Snowflake & Cortex Overview",
+          "file": "25-snowpark-iceberg-cortex.md"
+        }
+      ]
+    }
+  ]
+}

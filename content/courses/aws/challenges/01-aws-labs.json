@@ -1,0 +1,785 @@
+[
+  {
+    "id": "aws-ch-1",
+    "title": "IAM JSON Policy Evaluator (Explicit Deny vs Allow Precedence)",
+    "difficulty": "Easy",
+    "pattern": "Storage & Security",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Evaluate an AWS IAM authorization request `(action, resource, context)` against a list of IAM `policies` (`{\"Statement\": [...]}`) using AWS's deny-overrides-allow precedence.\n\n- Normalize each statement's `Action` and `Resource` (single string or list of strings) and match `action` and `resource` using case-sensitive `*` wildcards.\n- If a statement includes a `Condition` block, require all specified operators to pass against `context`: `StringEquals` requires `context.get(key)` to match the expected string (or any string in a list), while `StringNotEquals` requires it not to match.\n- Count all matching `Allow` and `Deny` statements across every policy; return `\"EXPLICIT_DENY\"` (`allowed=False`) if any `Deny` matched, else `\"ALLOW\"` (`allowed=True`) if any `Allow` matched, else `\"IMPLICIT_DENY\"` (`allowed=False`).\n- Return `{\"allowed\": bool, \"decision\": str, \"matched_allow_count\": int, \"matched_deny_count\": int}`.",
+    "sampleInput": [
+      {
+        "name": "policies (action='s3:GetObject', resource='arn:aws:s3:::lake/silver/pii/users.parquet')",
+        "columns": [
+          "policy_id",
+          "effect",
+          "action",
+          "resource",
+          "condition"
+        ],
+        "rows": [
+          [
+            "p1",
+            "Allow",
+            "s3:Get*",
+            "arn:aws:s3:::lake/silver/*",
+            "{}"
+          ],
+          [
+            "p2",
+            "Deny",
+            "s3:*",
+            "arn:aws:s3:::lake/silver/pii/*",
+            "{}"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "iam_decision",
+      "columns": [
+        "allowed",
+        "decision",
+        "matched_allow_count",
+        "matched_deny_count"
+      ],
+      "rows": [
+        [
+          false,
+          "EXPLICIT_DENY",
+          1,
+          1
+        ]
+      ]
+    },
+    "hint": "Use Python's `fnmatch.fnmatchcase(value, pattern)` to match `*` wildcards in `Action` and `Resource`, and normalize single-string fields into 1-element lists before checking.",
+    "hints": [
+      "Normalize `Action` and `Resource` with `[val] if isinstance(val, str) else val`, then check `any(fnmatchcase(target, pat) for pat in patterns)`.",
+      "Count matching `Allow` and `Deny` statements separately across all policies; return `EXPLICIT_DENY` whenever `matched_deny_count > 0`, regardless of how many `Allow` statements matched."
+    ],
+    "starterCode": "from fnmatch import fnmatchcase\n\ndef evaluate_iam_policies(\n    policies: list[dict],\n    action: str,\n    resource: str,\n    context: dict[str, str],\n) -> dict:\n    # Evaluate IAM statements with wildcard and Condition matching\n    pass\n",
+    "solutionCode": "from fnmatch import fnmatchcase\nfrom typing import Optional\n\ndef _as_list(val) -> list[str]:\n    return [val] if isinstance(val, str) else list(val)\n\ndef _matches_condition(condition: Optional[dict], context: dict[str, str]) -> bool:\n    if not condition:\n        return True\n    for op, pairs in condition.items():\n        for key, expected in pairs.items():\n            actual = context.get(key)\n            exp_list = _as_list(expected)\n            if op == \"StringEquals\":\n                if actual not in exp_list:\n                    return False\n            elif op == \"StringNotEquals\":\n                if actual in exp_list:\n                    return False\n    return True\n\ndef evaluate_iam_policies(\n    policies: list[dict],\n    action: str,\n    resource: str,\n    context: dict[str, str],\n) -> dict:\n    allow_count = 0\n    deny_count = 0\n    for pol in policies:\n        for stmt in pol.get(\"Statement\", []):\n            actions = _as_list(stmt[\"Action\"])\n            resources = _as_list(stmt[\"Resource\"])\n            act_ok = any(fnmatchcase(action, pat) for pat in actions)\n            res_ok = any(fnmatchcase(resource, pat) for pat in resources)\n            cond_ok = _matches_condition(stmt.get(\"Condition\"), context)\n            if act_ok and res_ok and cond_ok:\n                if stmt[\"Effect\"] == \"Deny\":\n                    deny_count += 1\n                elif stmt[\"Effect\"] == \"Allow\":\n                    allow_count += 1\n\n    if deny_count > 0:\n        decision = \"EXPLICIT_DENY\"\n        allowed = False\n    elif allow_count > 0:\n        decision = \"ALLOW\"\n        allowed = True\n    else:\n        decision = \"IMPLICIT_DENY\"\n        allowed = False\n\n    return {\n        \"allowed\": allowed,\n        \"decision\": decision,\n        \"matched_allow_count\": allow_count,\n        \"matched_deny_count\": deny_count,\n    }\n",
+    "solutionExplanation": "AWS IAM combines every applicable Identity, Resource, and Guardrail policy and enforces `Explicit Deny > Explicit Allow > Implicit Deny`. Even a single matching `Deny` statement overrides any number of `Allow` statements.",
+    "entryFn": "evaluate_iam_policies",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Explicit Deny overrides Allow on PII subpath",
+        "isHidden": false,
+        "argsJson": "[ [{\"Statement\":[{\"Effect\":\"Allow\",\"Action\":\"s3:Get*\",\"Resource\":\"arn:aws:s3:::lake/silver/*\"},{\"Effect\":\"Deny\",\"Action\":\"s3:*\",\"Resource\":\"arn:aws:s3:::lake/silver/pii/*\"}]}], \"s3:GetObject\", \"arn:aws:s3:::lake/silver/pii/users.parquet\", {} ]",
+        "expected": {
+          "allowed": false,
+          "decision": "EXPLICIT_DENY",
+          "matched_allow_count": 1,
+          "matched_deny_count": 1
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Condition StringEquals grants Allow and StringNotEquals triggers Deny on http",
+        "isHidden": true,
+        "argsJson": "[ [{\"Statement\":[{\"Effect\":\"Allow\",\"Action\":[\"s3:GetObject\",\"s3:ListBucket\"],\"Resource\":\"arn:aws:s3:::lake/gold/*\",\"Condition\":{\"StringEquals\":{\"aws:PrincipalOrgID\":\"o-prod99\"}}},{\"Effect\":\"Deny\",\"Action\":\"s3:*\",\"Resource\":\"*\",\"Condition\":{\"StringNotEquals\":{\"aws:SecureTransport\":\"true\"}}}]}], \"s3:GetObject\", \"arn:aws:s3:::lake/gold/rev.parquet\", {\"aws:PrincipalOrgID\":\"o-prod99\",\"aws:SecureTransport\":\"true\"} ]",
+        "expected": {
+          "allowed": true,
+          "decision": "ALLOW",
+          "matched_allow_count": 1,
+          "matched_deny_count": 0
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Unmatched action results in IMPLICIT_DENY",
+        "isHidden": true,
+        "argsJson": "[ [{\"Statement\":[{\"Effect\":\"Allow\",\"Action\":\"s3:GetObject\",\"Resource\":\"arn:aws:s3:::lake/gold/*\"}]}], \"s3:PutObject\", \"arn:aws:s3:::lake/gold/rev.parquet\", {} ]",
+        "expected": {
+          "allowed": false,
+          "decision": "IMPLICIT_DENY",
+          "matched_allow_count": 0,
+          "matched_deny_count": 0
+        }
+      }
+    ]
+  },
+  {
+    "id": "aws-ch-2",
+    "title": "S3 Storage Class Lifecycle TCO Calculator",
+    "difficulty": "Medium",
+    "pattern": "Storage & Security",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Model monthly Amazon S3 storage costs before and after applying an S3 Lifecycle transition policy across `objects` (`{\"key\", \"size_kb\", \"age_days\"}`) using binary gigabytes (`1 GB = 1_048_576 KB`).\n\n- Assign each object to the oldest matching tier in `rules`: `age_days >= deep_archive_after_days` -> `\"DEEP_ARCHIVE\"`, `>= glacier_after_days` -> `\"GLACIER_IR\"`, `>= ia_after_days` -> `\"STANDARD_IA\"`, otherwise `\"STANDARD\"`.\n- Enforce S3's 128 KB minimum billable object size for `\"STANDARD_IA\"` and `\"GLACIER_IR\"` (`max(size_kb, 128.0)`), while billing exact `size_kb` for `\"STANDARD\"` and `\"DEEP_ARCHIVE\"`.\n- Compute `baseline_standard_usd` (all objects priced at `rates_per_gb[\"STANDARD\"]`) and `lifecycle_usd` (priced by assigned tier), each rounded to 4 decimal places, and compute `monthly_savings_usd` as `round(baseline_standard_usd - lifecycle_usd, 4)`.\n- Return `{\"baseline_standard_usd\": float, \"lifecycle_usd\": float, \"monthly_savings_usd\": float, \"tier_counts\": dict}` with counts for all four tiers.",
+    "sampleInput": [
+      {
+        "name": "objects (ia=30, glacier=90, deep_archive=365)",
+        "columns": [
+          "key",
+          "size_kb",
+          "age_days"
+        ],
+        "rows": [
+          [
+            "hot.parquet",
+            1048576.0,
+            10
+          ],
+          [
+            "warm.parquet",
+            1048576.0,
+            45
+          ],
+          [
+            "small.json",
+            16.0,
+            60
+          ],
+          [
+            "cold.parquet",
+            2097152.0,
+            400
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "tco_summary",
+      "columns": [
+        "baseline_standard_usd",
+        "lifecycle_usd",
+        "monthly_savings_usd",
+        "tier_counts"
+      ],
+      "rows": [
+        [
+          0.092,
+          0.0375,
+          0.0545,
+          "{\"STANDARD\":1,\"STANDARD_IA\":2,\"GLACIER_IR\":0,\"DEEP_ARCHIVE\":1}"
+        ]
+      ]
+    },
+    "hint": "Check thresholds from oldest (`deep_archive_after_days`) down to newest (`ia_after_days`), apply `max(size_kb, 128.0)` for `STANDARD_IA` and `GLACIER_IR`, and divide KB by `1_048_576.0` for GB.",
+    "hints": [
+      "Evaluate `if age >= deep_archive` first, then `glacier`, then `ia`, else `STANDARD`.",
+      "Notice that 16 KB files in `STANDARD_IA` get billed as `128 KB`, which illustrates why compacting small files before lifecycle tiering is critical."
+    ],
+    "starterCode": "def calculate_s3_lifecycle_tco(\n    objects: list[dict],\n    rules: dict,\n    rates_per_gb: dict,\n) -> dict:\n    # Calculate baseline Standard cost vs lifecycle-tiered cost with 128 KB min fee\n    pass\n",
+    "solutionCode": "def calculate_s3_lifecycle_tco(\n    objects: list[dict],\n    rules: dict,\n    rates_per_gb: dict,\n) -> dict:\n    kb_per_gb = 1_048_576.0\n    tier_counts = {\n        \"STANDARD\": 0,\n        \"STANDARD_IA\": 0,\n        \"GLACIER_IR\": 0,\n        \"DEEP_ARCHIVE\": 0,\n    }\n    baseline = 0.0\n    lifecycle = 0.0\n\n    for obj in objects:\n        size_kb = float(obj[\"size_kb\"])\n        age = int(obj[\"age_days\"])\n        baseline += (size_kb / kb_per_gb) * rates_per_gb[\"STANDARD\"]\n\n        if age >= rules[\"deep_archive_after_days\"]:\n            tier = \"DEEP_ARCHIVE\"\n            billable_kb = size_kb\n        elif age >= rules[\"glacier_after_days\"]:\n            tier = \"GLACIER_IR\"\n            billable_kb = max(size_kb, 128.0)\n        elif age >= rules[\"ia_after_days\"]:\n            tier = \"STANDARD_IA\"\n            billable_kb = max(size_kb, 128.0)\n        else:\n            tier = \"STANDARD\"\n            billable_kb = size_kb\n\n        tier_counts[tier] += 1\n        lifecycle += (billable_kb / kb_per_gb) * rates_per_gb[tier]\n\n    baseline_r = round(baseline, 4)\n    lifecycle_r = round(lifecycle, 4)\n    return {\n        \"baseline_standard_usd\": baseline_r,\n        \"lifecycle_usd\": lifecycle_r,\n        \"monthly_savings_usd\": round(baseline_r - lifecycle_r, 4),\n        \"tier_counts\": tier_counts,\n    }\n",
+    "solutionExplanation": "S3 Lifecycle Policies transition cold data into cheaper tiers automatically, while the 128 KB minimum billable object size on `STANDARD_IA` and `GLACIER_IR` penalizes uncompacted small files.",
+    "entryFn": "calculate_s3_lifecycle_tco",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Mixed object ages across Standard, IA, and Deep Archive",
+        "isHidden": false,
+        "argsJson": "[ [{\"key\":\"hot.parquet\",\"size_kb\":1048576.0,\"age_days\":10},{\"key\":\"warm.parquet\",\"size_kb\":1048576.0,\"age_days\":45},{\"key\":\"small.json\",\"size_kb\":16.0,\"age_days\":60},{\"key\":\"cold.parquet\",\"size_kb\":2097152.0,\"age_days\":400}], {\"ia_after_days\":30,\"glacier_after_days\":90,\"deep_archive_after_days\":365}, {\"STANDARD\":0.023,\"STANDARD_IA\":0.0125,\"GLACIER_IR\":0.004,\"DEEP_ARCHIVE\":0.00099} ]",
+        "expected": {
+          "baseline_standard_usd": 0.092,
+          "lifecycle_usd": 0.0375,
+          "monthly_savings_usd": 0.0545,
+          "tier_counts": {
+            "STANDARD": 1,
+            "STANDARD_IA": 2,
+            "GLACIER_IR": 0,
+            "DEEP_ARCHIVE": 1
+          }
+        }
+      },
+      {
+        "id": "t2",
+        "name": "100,000 tiny 8 KB files penalized by 128 KB minimum in GLACIER_IR",
+        "isHidden": true,
+        "argsJson": "[ [{\"key\":\"t1\",\"size_kb\":8.0,\"age_days\":120},{\"key\":\"t2\",\"size_kb\":8.0,\"age_days\":120},{\"key\":\"t3\",\"size_kb\":5242880.0,\"age_days\":120}], {\"ia_after_days\":30,\"glacier_after_days\":90,\"deep_archive_after_days\":365}, {\"STANDARD\":0.023,\"STANDARD_IA\":0.0125,\"GLACIER_IR\":0.004,\"DEEP_ARCHIVE\":0.00099} ]",
+        "expected": {
+          "baseline_standard_usd": 0.115,
+          "lifecycle_usd": 0.02,
+          "monthly_savings_usd": 0.095,
+          "tier_counts": {
+            "STANDARD": 0,
+            "STANDARD_IA": 0,
+            "GLACIER_IR": 3,
+            "DEEP_ARCHIVE": 0
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "aws-ch-3",
+    "title": "Athena Partition-Pruning Byte-Scanned & Cost Estimator",
+    "difficulty": "Easy",
+    "pattern": "Compute & Analytics",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Estimate partitions scanned, billable data volume, and Amazon Athena query cost ($5.00 per TB, where `1 TB = 1048576.0 MB`) for each entry in `athena_queries` against `athena_partitions`.\n\n- Match each query to partitions where `table_name` matches, `dt` falls within `[start_dt, end_dt]` inclusive, and either `target_region = 'ALL'` or `region = target_region`.\n- Sum scanned MB across matched partitions: `'PARQUET'` partitions scan `parquet_size_mb * col_projection_ratio`, whereas non-Parquet formats scan the full `raw_size_mb`.\n- Enforce Athena's 10.0 MB minimum billable scan per query so `billable_mb` is the larger of `10.0` and total scanned MB, and compute `estimated_cost_usd` as `(billable_mb / 1048576.0) * 5.0` rounded to 6 decimal places (rounding `raw_scanned_mb` and `billable_mb` to 2 decimal places).\n- Return `query_id`, `pruned_partitions`, `raw_scanned_mb`, `billable_mb`, and `estimated_cost_usd`, ordered by `query_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "athena_partitions",
+        "columns": [
+          "table_name",
+          "dt",
+          "region",
+          "file_format",
+          "raw_size_mb",
+          "parquet_size_mb"
+        ],
+        "rows": [
+          [
+            "orders",
+            "2025-03-01",
+            "us-east-1",
+            "PARQUET",
+            1200.0,
+            200.0
+          ],
+          [
+            "orders",
+            "2025-03-01",
+            "eu-west-1",
+            "PARQUET",
+            800.0,
+            120.0
+          ],
+          [
+            "orders",
+            "2025-03-02",
+            "us-east-1",
+            "PARQUET",
+            1400.0,
+            240.0
+          ],
+          [
+            "raw_events",
+            "2025-03-01",
+            "us-east-1",
+            "JSON",
+            2000.0,
+            2000.0
+          ]
+        ]
+      },
+      {
+        "name": "athena_queries",
+        "columns": [
+          "query_id",
+          "table_name",
+          "start_dt",
+          "end_dt",
+          "target_region",
+          "col_projection_ratio"
+        ],
+        "rows": [
+          [
+            "Q1",
+            "orders",
+            "2025-03-01",
+            "2025-03-02",
+            "us-east-1",
+            0.25
+          ],
+          [
+            "Q2",
+            "orders",
+            "2025-03-02",
+            "2025-03-02",
+            "us-east-1",
+            0.01
+          ],
+          [
+            "Q3",
+            "raw_events",
+            "2025-03-01",
+            "2025-03-01",
+            "ALL",
+            0.25
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "athena_cost_estimates",
+      "columns": [
+        "query_id",
+        "pruned_partitions",
+        "raw_scanned_mb",
+        "billable_mb",
+        "estimated_cost_usd"
+      ],
+      "rows": [
+        [
+          "Q1",
+          2,
+          110.0,
+          110.0,
+          0.000525
+        ],
+        [
+          "Q2",
+          1,
+          2.4,
+          10.0,
+          4.8e-05
+        ],
+        [
+          "Q3",
+          1,
+          2000.0,
+          2000.0,
+          0.009537
+        ]
+      ]
+    },
+    "hint": "Use `CASE WHEN p.file_format = 'PARQUET' THEN p.parquet_size_mb * q.col_projection_ratio ELSE p.raw_size_mb END` inside `SUM(...)`, then wrap with `GREATEST(10.0, ...)` for Athena's 10 MB minimum scan.",
+    "hints": [
+      "Join on `p.table_name = q.table_name AND p.dt BETWEEN q.start_dt AND q.end_dt AND (q.target_region = 'ALL' OR p.region = q.target_region)`.",
+      "Compute `raw_scanned_mb` in a CTE or subquery first so `billable_mb` and `estimated_cost_usd` reuse the rounded or unrounded scan value cleanly—check `ROUND(GREATEST(10.0, raw_scanned), 2)`."
+    ],
+    "starterCode": "SELECT\n  q.query_id,\n  COUNT(*) AS pruned_partitions,\n  0.0 AS raw_scanned_mb,\n  10.0 AS billable_mb,\n  0.0 AS estimated_cost_usd\nFROM athena_queries q\nJOIN athena_partitions p\n  ON p.table_name = q.table_name\nGROUP BY q.query_id\nORDER BY q.query_id;\n",
+    "solutionCode": "WITH query_scans AS (\n  SELECT\n    q.query_id,\n    COUNT(*) AS pruned_partitions,\n    SUM(\n      CASE\n        WHEN p.file_format = 'PARQUET' THEN p.parquet_size_mb * q.col_projection_ratio\n        ELSE p.raw_size_mb\n      END\n    ) AS scanned_mb\n  FROM athena_queries q\n  JOIN athena_partitions p\n    ON p.table_name = q.table_name\n   AND p.dt BETWEEN q.start_dt AND q.end_dt\n   AND (q.target_region = 'ALL' OR p.region = q.target_region)\n  GROUP BY q.query_id\n)\nSELECT\n  query_id,\n  pruned_partitions,\n  ROUND(scanned_mb, 2) AS raw_scanned_mb,\n  ROUND(GREATEST(10.0, scanned_mb), 2) AS billable_mb,\n  ROUND(GREATEST(10.0, scanned_mb) / 1048576.0 * 5.0, 6) AS estimated_cost_usd\nFROM query_scans\nORDER BY query_id ASC;\n",
+    "solutionExplanation": "Athena saves bytes in three layers: partition pruning (`dt`, `region`), columnar storage compression (`parquet_size_mb`), and column projection (`col_projection_ratio`—which only works on Parquet/ORC, not JSON). Any query scanning under 10 MB still pays Athena's 10 MB minimum.",
+    "setupSql": "CREATE TABLE athena_partitions (table_name VARCHAR, dt VARCHAR, region VARCHAR, file_format VARCHAR, raw_size_mb DOUBLE, parquet_size_mb DOUBLE);\nINSERT INTO athena_partitions VALUES\n  ('orders', '2025-03-01', 'us-east-1', 'PARQUET', 1200.0, 200.0),\n  ('orders', '2025-03-01', 'eu-west-1', 'PARQUET', 800.0, 120.0),\n  ('orders', '2025-03-02', 'us-east-1', 'PARQUET', 1400.0, 240.0),\n  ('raw_events', '2025-03-01', 'us-east-1', 'JSON', 2000.0, 2000.0);\nCREATE TABLE athena_queries (query_id VARCHAR, table_name VARCHAR, start_dt VARCHAR, end_dt VARCHAR, target_region VARCHAR, col_projection_ratio DOUBLE);\nINSERT INTO athena_queries VALUES\n  ('Q1', 'orders', '2025-03-01', '2025-03-02', 'us-east-1', 0.25),\n  ('Q2', 'orders', '2025-03-02', '2025-03-02', 'us-east-1', 0.01),\n  ('Q3', 'raw_events', '2025-03-01', '2025-03-01', 'ALL', 0.25);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-05
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Parquet pruning, 10 MB minimum floor, and JSON full-row scan",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "query_id",
+            "pruned_partitions",
+            "raw_scanned_mb",
+            "billable_mb",
+            "estimated_cost_usd"
+          ],
+          "rows": [
+            [
+              "Q1",
+              2,
+              110.0,
+              110.0,
+              0.000525
+            ],
+            [
+              "Q2",
+              1,
+              2.4,
+              10.0,
+              4.8e-05
+            ],
+            [
+              "Q3",
+              1,
+              2000.0,
+              2000.0,
+              0.009537
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Multi-region ALL scan over large Parquet vs JSON partitions",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE athena_partitions (table_name VARCHAR, dt VARCHAR, region VARCHAR, file_format VARCHAR, raw_size_mb DOUBLE, parquet_size_mb DOUBLE);\nINSERT INTO athena_partitions VALUES\n  ('sales', '2025-04-01', 'us-east-1', 'PARQUET', 10000.0, 1500.0),\n  ('sales', '2025-04-01', 'eu-west-1', 'PARQUET', 8000.0, 1200.0),\n  ('sales', '2025-04-02', 'us-east-1', 'PARQUET', 12000.0, 1800.0);\nCREATE TABLE athena_queries (query_id VARCHAR, table_name VARCHAR, start_dt VARCHAR, end_dt VARCHAR, target_region VARCHAR, col_projection_ratio DOUBLE);\nINSERT INTO athena_queries VALUES\n  ('QA', 'sales', '2025-04-01', '2025-04-01', 'ALL', 0.2),\n  ('QB', 'sales', '2025-04-02', '2025-04-02', 'us-east-1', 0.5);",
+        "expected": {
+          "columns": [
+            "query_id",
+            "pruned_partitions",
+            "raw_scanned_mb",
+            "billable_mb",
+            "estimated_cost_usd"
+          ],
+          "rows": [
+            [
+              "QA",
+              2,
+              540.0,
+              540.0,
+              0.002575
+            ],
+            [
+              "QB",
+              1,
+              900.0,
+              900.0,
+              0.004292
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "aws-ch-4",
+    "title": "Glue Job Bookmark Incremental File Tracker",
+    "difficulty": "Medium",
+    "pattern": "Compute & Analytics",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Simulate AWS Glue Job Bookmark incremental S3 file selection and watermark progression across `s3_files` (`{\"key\", \"last_modified_ts\", \"size_mb\"}`), given `bookmark_state` (`{\"high_watermark_ts\", \"processed_keys_at_watermark\"}`) and `bookmark_option`.\n\n- Under `\"job-bookmark-disable\"`, select all files in `s3_files` and keep `high_watermark_ts` and `processed_keys_at_watermark` (sorted) unchanged.\n- Under `\"job-bookmark-enable\"` or `\"job-bookmark-pause\"`, select only files with `last_modified_ts > high_watermark_ts`, or with `last_modified_ts == high_watermark_ts` and `key` absent from `processed_keys_at_watermark`.\n- Advance state only under `\"job-bookmark-enable\"` when at least one file is selected: if the maximum selected timestamp exceeds `high_watermark_ts`, update `new_high_watermark_ts` to that maximum and store its sorted keys; if equal, union the newly selected keys at that timestamp into `new_processed_keys_at_watermark`.\n- Return `{\"files_to_process\": list[str], \"total_mb\": float, \"new_high_watermark_ts\": int, \"new_processed_keys_at_watermark\": list[str]}` with both key lists sorted ascending and `total_mb` rounded to 2 decimal places.",
+    "sampleInput": [
+      {
+        "name": "s3_files (hw=200, seen=['b.parquet'], option='job-bookmark-enable')",
+        "columns": [
+          "key",
+          "last_modified_ts",
+          "size_mb"
+        ],
+        "rows": [
+          [
+            "a.parquet",
+            100,
+            12.0
+          ],
+          [
+            "b.parquet",
+            200,
+            18.0
+          ],
+          [
+            "c.parquet",
+            200,
+            20.5
+          ],
+          [
+            "d.parquet",
+            300,
+            45.25
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "bookmark_result",
+      "columns": [
+        "files_to_process",
+        "total_mb",
+        "new_high_watermark_ts",
+        "new_processed_keys_at_watermark"
+      ],
+      "rows": [
+        [
+          "[\"c.parquet\", \"d.parquet\"]",
+          65.75,
+          300,
+          "[\"d.parquet\"]"
+        ]
+      ]
+    },
+    "hint": "Track both `high_watermark_ts` and `processed_keys_at_watermark` so files arriving within the same second as the prior watermark are never skipped.",
+    "hints": [
+      "Separate `job-bookmark-disable` (processes all files, keeps bookmark state untouched) from `enable`/`pause` (incremental filter).",
+      "On `job-bookmark-enable`, handle the case where `selected` is empty (nothing advances) and where `max_selected_ts == high_watermark_ts` (union keys)."
+    ],
+    "starterCode": "def track_glue_bookmark(\n    s3_files: list[dict],\n    bookmark_state: dict,\n    bookmark_option: str,\n) -> dict:\n    # Implement Glue job bookmark incremental tracking\n    pass\n",
+    "solutionCode": "def track_glue_bookmark(\n    s3_files: list[dict],\n    bookmark_state: dict,\n    bookmark_option: str,\n) -> dict:\n    hw = int(bookmark_state[\"high_watermark_ts\"])\n    seen_at_hw = set(bookmark_state.get(\"processed_keys_at_watermark\", []))\n\n    if bookmark_option == \"job-bookmark-disable\":\n        selected = list(s3_files)\n        new_hw = hw\n        new_seen = sorted(seen_at_hw)\n    else:\n        selected = [\n            f for f in s3_files\n            if f[\"last_modified_ts\"] > hw\n            or (f[\"last_modified_ts\"] == hw and f[\"key\"] not in seen_at_hw)\n        ]\n        if bookmark_option == \"job-bookmark-pause\" or not selected:\n            new_hw = hw\n            new_seen = sorted(seen_at_hw)\n        else:\n            max_ts = max(f[\"last_modified_ts\"] for f in selected)\n            if max_ts > hw:\n                new_hw = max_ts\n                new_seen = sorted(f[\"key\"] for f in selected if f[\"last_modified_ts\"] == max_ts)\n            else:\n                new_hw = hw\n                new_seen = sorted(seen_at_hw | {f[\"key\"] for f in selected if f[\"last_modified_ts\"] == hw})\n\n    return {\n        \"files_to_process\": sorted(f[\"key\"] for f in selected),\n        \"total_mb\": round(sum(float(f[\"size_mb\"]) for f in selected), 2),\n        \"new_high_watermark_ts\": new_hw,\n        \"new_processed_keys_at_watermark\": new_seen,\n    }\n",
+    "solutionExplanation": "Glue Job Bookmarks track S3 object modification timestamps plus processed keys at the watermark boundary. Using `job-bookmark-pause` lets engineers test incremental reads without advancing production bookmark state.",
+    "entryFn": "track_glue_bookmark",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Enable mode processes same-timestamp unseen key and advances watermark",
+        "isHidden": false,
+        "argsJson": "[ [{\"key\":\"a.parquet\",\"last_modified_ts\":100,\"size_mb\":12.0},{\"key\":\"b.parquet\",\"last_modified_ts\":200,\"size_mb\":18.0},{\"key\":\"c.parquet\",\"last_modified_ts\":200,\"size_mb\":20.5},{\"key\":\"d.parquet\",\"last_modified_ts\":300,\"size_mb\":45.25}], {\"high_watermark_ts\":200,\"processed_keys_at_watermark\":[\"b.parquet\"]}, \"job-bookmark-enable\" ]",
+        "expected": {
+          "files_to_process": [
+            "c.parquet",
+            "d.parquet"
+          ],
+          "total_mb": 65.75,
+          "new_high_watermark_ts": 300,
+          "new_processed_keys_at_watermark": [
+            "d.parquet"
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Pause mode reads incrementally without advancing bookmark",
+        "isHidden": true,
+        "argsJson": "[ [{\"key\":\"f1\",\"last_modified_ts\":100,\"size_mb\":5.0},{\"key\":\"f2\",\"last_modified_ts\":250,\"size_mb\":10.0}], {\"high_watermark_ts\":100,\"processed_keys_at_watermark\":[\"f1\"]}, \"job-bookmark-pause\" ]",
+        "expected": {
+          "files_to_process": [
+            "f2"
+          ],
+          "total_mb": 10.0,
+          "new_high_watermark_ts": 100,
+          "new_processed_keys_at_watermark": [
+            "f1"
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Disable mode processes all files and same-ts union on enable",
+        "isHidden": true,
+        "argsJson": "[ [{\"key\":\"f1\",\"last_modified_ts\":100,\"size_mb\":5.0},{\"key\":\"f2\",\"last_modified_ts\":100,\"size_mb\":7.5}], {\"high_watermark_ts\":100,\"processed_keys_at_watermark\":[\"f1\"]}, \"job-bookmark-disable\" ]",
+        "expected": {
+          "files_to_process": [
+            "f1",
+            "f2"
+          ],
+          "total_mb": 12.5,
+          "new_high_watermark_ts": 100,
+          "new_processed_keys_at_watermark": [
+            "f1"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "aws-ch-5",
+    "title": "Kinesis Shard Capacity & Hot-Partition Skew Calculator",
+    "difficulty": "Medium",
+    "pattern": "Compute & Analytics",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Evaluate Amazon Kinesis Data Streams shard utilization, hot-partition skew, and Enhanced Fan-Out (EFO) capacity for `events` (`{\"partition_key\", \"payload_bytes\"}`) arriving over `window_seconds` across `num_shards` shards and `num_consumers` consumers.\n\n- Map each event's `partition_key` to shard index `(MD5 integer digest of UTF-8 partition_key) % num_shards` and accumulate per-shard byte and record totals (`shard_bytes`).\n- Flag a shard in `throttled_shards` (sorted ascending) if its write rate exceeds `1_048_576` bytes/sec or `1000` records/sec, or if its byte rate exceeds the per-consumer read limit (`2_097_152` bytes/sec when `enhanced_fanout` is `True`, otherwise `2_097_152 / max(1, num_consumers)` bytes/sec).\n- Compute `max_skew_ratio` as `max(shard_bytes) / avg_shard_bytes` rounded to 2 decimal places (`0.0` if no events arrived), and `recommended_shards` as the smallest integer `>= 1` that satisfies aggregate stream write byte, write record, and read byte limits.\n- Return `{\"throttled_shards\": list[int], \"max_skew_ratio\": float, \"recommended_shards\": int, \"shard_bytes\": list[int]}`.",
+    "sampleInput": [
+      {
+        "name": "events (window=1s, shards=2, consumers=2, efo=false)",
+        "columns": [
+          "partition_key",
+          "payload_bytes"
+        ],
+        "rows": [
+          [
+            "hot-tenant",
+            700000
+          ],
+          [
+            "hot-tenant",
+            700000
+          ],
+          [
+            "cold-tenant",
+            100000
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "kinesis_analysis",
+      "columns": [
+        "throttled_shards",
+        "max_skew_ratio",
+        "recommended_shards",
+        "shard_bytes"
+      ],
+      "rows": [
+        [
+          "[1]",
+          1.87,
+          2,
+          "[100000, 1400000]"
+        ]
+      ]
+    },
+    "hint": "Use `hashlib.md5(key.encode('utf-8')).hexdigest()` to map each key deterministically, and check both write limits (1 MB/s, 1000 rec/s) and consumer read limits (2 MB/s shared vs EFO).",
+    "hints": [
+      "Remember that without Enhanced Fan-Out, `num_consumers` share the `2_097_152` B/s shard egress pipe, effectively lowering per-consumer read capacity to `2_097_152 / num_consumers`.",
+      "Take `max(1, ceil(total_bps / 1_048_576), ceil(total_rps / 1000), ceil(total_bps / read_limit))` for `recommended_shards`."
+    ],
+    "starterCode": "import hashlib\nimport math\n\ndef analyze_kinesis_shards(\n    events: list[dict],\n    window_seconds: int,\n    num_shards: int,\n    num_consumers: int,\n    enhanced_fanout: bool,\n) -> dict:\n    # Map events via MD5 to shards, detect throttles, skew ratio, and recommended shards\n    pass\n",
+    "solutionCode": "import hashlib\nimport math\n\ndef analyze_kinesis_shards(\n    events: list[dict],\n    window_seconds: int,\n    num_shards: int,\n    num_consumers: int,\n    enhanced_fanout: bool,\n) -> dict:\n    write_bps_limit = 1_048_576\n    write_rps_limit = 1000\n    read_bps_limit = 2_097_152 if enhanced_fanout else 2_097_152 / max(1, num_consumers)\n\n    shard_bytes = [0] * num_shards\n    shard_counts = [0] * num_shards\n\n    for ev in events:\n        idx = int(hashlib.md5(ev[\"partition_key\"].encode(\"utf-8\")).hexdigest(), 16) % num_shards\n        shard_bytes[idx] += int(ev[\"payload_bytes\"])\n        shard_counts[idx] += 1\n\n    throttled = []\n    for i in range(num_shards):\n        bps = shard_bytes[i] / window_seconds\n        rps = shard_counts[i] / window_seconds\n        if bps > write_bps_limit or rps > write_rps_limit or bps > read_bps_limit:\n            throttled.append(i)\n\n    total_bytes = sum(shard_bytes)\n    total_count = sum(shard_counts)\n    avg_bytes = total_bytes / num_shards\n    max_skew = round(max(shard_bytes) / avg_bytes, 2) if avg_bytes > 0 else 0.0\n\n    total_bps = total_bytes / window_seconds\n    total_rps = total_count / window_seconds\n    rec_shards = max(\n        1,\n        math.ceil(total_bps / write_bps_limit),\n        math.ceil(total_rps / write_rps_limit),\n        math.ceil(total_bps / read_bps_limit),\n    )\n\n    return {\n        \"throttled_shards\": throttled,\n        \"max_skew_ratio\": max_skew,\n        \"recommended_shards\": rec_shards,\n        \"shard_bytes\": shard_bytes,\n    }\n",
+    "solutionExplanation": "Even when aggregate stream throughput fits within 2 shards (`1.5 MB/s < 2 MB/s`), a skewed `partition_key` sends 1.4 MB/s to Shard 1 alone—exceeding the 1 MB/s per-shard write cap and causing `ProvisionedThroughputExceededException`.",
+    "entryFn": "analyze_kinesis_shards",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Hot partition key throttles Shard 1 despite aggregate capacity fitting 2 shards",
+        "isHidden": false,
+        "argsJson": "[ [{\"partition_key\":\"hot-tenant\",\"payload_bytes\":700000},{\"partition_key\":\"hot-tenant\",\"payload_bytes\":700000},{\"partition_key\":\"cold-tenant\",\"payload_bytes\":100000}], 1, 2, 2, false ]",
+        "expected": {
+          "throttled_shards": [
+            1
+          ],
+          "max_skew_ratio": 1.87,
+          "recommended_shards": 2,
+          "shard_bytes": [
+            100000,
+            1400000
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "4 consumers without EFO halve per-consumer read capacity and recommend more shards",
+        "isHidden": true,
+        "argsJson": "[ [{\"partition_key\":\"user-1\",\"payload_bytes\":800000},{\"partition_key\":\"user-2\",\"payload_bytes\":800000}], 1, 2, 4, false ]",
+        "expected": {
+          "throttled_shards": [
+            0,
+            1
+          ],
+          "max_skew_ratio": 1.0,
+          "recommended_shards": 4,
+          "shard_bytes": [
+            800000,
+            800000
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Enabling EFO restores 2 MB/s per consumer and removes read throttling",
+        "isHidden": true,
+        "argsJson": "[ [{\"partition_key\":\"user-1\",\"payload_bytes\":800000},{\"partition_key\":\"user-2\",\"payload_bytes\":800000}], 1, 2, 4, true ]",
+        "expected": {
+          "throttled_shards": [],
+          "max_skew_ratio": 1.0,
+          "recommended_shards": 2,
+          "shard_bytes": [
+            800000,
+            800000
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "aws-ch-6",
+    "title": "Redshift DISTKEY/SORTKEY Bytes-Transferred & Zone-Map Analyzer",
+    "difficulty": "Hard",
+    "pattern": "Compute & Analytics",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Estimate Amazon Redshift block I/O after Sort Key Zone-Map pruning and cross-node network shuffle for an MPP join between `fact_blocks` (`{\"block_id\", \"min_date\", \"max_date\", \"size_mb\"}`) and a dimension table of size `dim_size_mb` across `num_nodes` nodes.\n\n- Prune `fact_blocks` by scanning only blocks whose `[min_date, max_date]` range overlaps `[query_start_date, query_end_date]` inclusive; compute `blocks_scanned`, `blocks_skipped`, and `fact_scanned_mb` (rounded to 2 decimals).\n- Select `join_plan = \"DS_DIST_NONE\"` (`network_shuffle_mb = 0.0`) if both tables use `\"KEY\"` distribution on `join_key` or if either table uses `\"ALL\"` distribution.\n- Otherwise, if `dim_size_mb <= fact_scanned_mb`, choose `\"DS_BCAST_INNER\"` with `network_shuffle_mb = dim_size_mb * max(0, num_nodes - 1)`; else choose `\"DS_DIST_BOTH\"` with `network_shuffle_mb = (fact_scanned_mb + dim_size_mb) * ((num_nodes - 1) / num_nodes)` (both rounded to 2 decimals).\n- Return `{\"blocks_scanned\": int, \"blocks_skipped\": int, \"fact_scanned_mb\": float, \"join_plan\": str, \"network_shuffle_mb\": float}`.",
+    "sampleInput": [
+      {
+        "name": "fact_blocks (EVEN vs KEY, dim_size_mb=50.0, nodes=4, filter=2025-03-01..2025-03-31)",
+        "columns": [
+          "block_id",
+          "min_date",
+          "max_date",
+          "size_mb"
+        ],
+        "rows": [
+          [
+            1,
+            "2025-01-01",
+            "2025-01-31",
+            100.0
+          ],
+          [
+            2,
+            "2025-02-01",
+            "2025-02-28",
+            100.0
+          ],
+          [
+            3,
+            "2025-03-01",
+            "2025-03-15",
+            100.0
+          ],
+          [
+            4,
+            "2025-03-16",
+            "2025-03-31",
+            100.0
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "redshift_plan",
+      "columns": [
+        "blocks_scanned",
+        "blocks_skipped",
+        "fact_scanned_mb",
+        "join_plan",
+        "network_shuffle_mb"
+      ],
+      "rows": [
+        [
+          2,
+          2,
+          200.0,
+          "DS_BCAST_INNER",
+          150.0
+        ]
+      ]
+    },
+    "hint": "Check interval overlap `not (b['max_date'] < start or b['min_date'] > end)` for Zone Maps first, then evaluate `DS_DIST_NONE` vs `DS_BCAST_INNER` vs `DS_DIST_BOTH`.",
+    "hints": [
+      "`DS_DIST_NONE` triggers when both tables are `KEY`-distributed on `join_key`, OR either table uses `DISTSTYLE ALL`.",
+      "When broadcasting the inner dimension (`DS_BCAST_INNER`), `dim_size_mb` is sent to `(num_nodes - 1)` peer nodes."
+    ],
+    "starterCode": "from typing import Optional\n\ndef analyze_redshift_query_plan(\n    fact_blocks: list[dict],\n    dim_size_mb: float,\n    fact_diststyle: str,\n    fact_distkey: Optional[str],\n    dim_diststyle: str,\n    dim_distkey: Optional[str],\n    join_key: str,\n    num_nodes: int,\n    query_start_date: str,\n    query_end_date: str,\n) -> dict:\n    # Evaluate Zone-Map block skipping and Redshift MPP join redistribution\n    pass\n",
+    "solutionCode": "from typing import Optional\n\ndef analyze_redshift_query_plan(\n    fact_blocks: list[dict],\n    dim_size_mb: float,\n    fact_diststyle: str,\n    fact_distkey: Optional[str],\n    dim_diststyle: str,\n    dim_distkey: Optional[str],\n    join_key: str,\n    num_nodes: int,\n    query_start_date: str,\n    query_end_date: str,\n) -> dict:\n    scanned = [\n        b for b in fact_blocks\n        if not (b[\"max_date\"] < query_start_date or b[\"min_date\"] > query_end_date)\n    ]\n    blocks_scanned = len(scanned)\n    blocks_skipped = len(fact_blocks) - blocks_scanned\n    fact_scanned_mb = round(sum(float(b[\"size_mb\"]) for b in scanned), 2)\n\n    colocated_key = (\n        fact_diststyle == \"KEY\"\n        and dim_diststyle == \"KEY\"\n        and fact_distkey == join_key\n        and dim_distkey == join_key\n    )\n    if colocated_key or dim_diststyle == \"ALL\" or fact_diststyle == \"ALL\":\n        join_plan = \"DS_DIST_NONE\"\n        shuffle_mb = 0.0\n    elif dim_size_mb <= fact_scanned_mb:\n        join_plan = \"DS_BCAST_INNER\"\n        shuffle_mb = round(dim_size_mb * max(0, num_nodes - 1), 2)\n    else:\n        join_plan = \"DS_DIST_BOTH\"\n        shuffle_mb = round((fact_scanned_mb + dim_size_mb) * ((num_nodes - 1) / num_nodes), 2)\n\n    return {\n        \"blocks_scanned\": blocks_scanned,\n        \"blocks_skipped\": blocks_skipped,\n        \"fact_scanned_mb\": fact_scanned_mb,\n        \"join_plan\": join_plan,\n        \"network_shuffle_mb\": shuffle_mb,\n    }\n",
+    "solutionExplanation": "Pairing a date `SORTKEY` (skipping non-overlapping Zone-Map blocks) with matching `DISTKEY(join_key)` or `DISTSTYLE ALL` on small dimensions drops network redistribution to `0.0 MB` (`DS_DIST_NONE`).",
+    "entryFn": "analyze_redshift_query_plan",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "EVEN fact + EVEN dim triggers DS_BCAST_INNER after Zone-Map pruning",
+        "isHidden": false,
+        "argsJson": "[ [{\"block_id\":1,\"min_date\":\"2025-01-01\",\"max_date\":\"2025-01-31\",\"size_mb\":100.0},{\"block_id\":2,\"min_date\":\"2025-02-01\",\"max_date\":\"2025-02-28\",\"size_mb\":100.0},{\"block_id\":3,\"min_date\":\"2025-03-01\",\"max_date\":\"2025-03-15\",\"size_mb\":100.0},{\"block_id\":4,\"min_date\":\"2025-03-16\",\"max_date\":\"2025-03-31\",\"size_mb\":100.0}], 50.0, \"EVEN\", null, \"EVEN\", null, \"customer_id\", 4, \"2025-03-01\", \"2025-03-31\" ]",
+        "expected": {
+          "blocks_scanned": 2,
+          "blocks_skipped": 2,
+          "fact_scanned_mb": 200.0,
+          "join_plan": "DS_BCAST_INNER",
+          "network_shuffle_mb": 150.0
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Matching DISTKEY achieves DS_DIST_NONE with zero network shuffle",
+        "isHidden": true,
+        "argsJson": "[ [{\"block_id\":1,\"min_date\":\"2025-01-01\",\"max_date\":\"2025-02-15\",\"size_mb\":120.0},{\"block_id\":2,\"min_date\":\"2025-02-16\",\"max_date\":\"2025-03-31\",\"size_mb\":120.0}], 80.0, \"KEY\", \"customer_id\", \"KEY\", \"customer_id\", \"customer_id\", 4, \"2025-03-01\", \"2025-03-31\" ]",
+        "expected": {
+          "blocks_scanned": 1,
+          "blocks_skipped": 1,
+          "fact_scanned_mb": 120.0,
+          "join_plan": "DS_DIST_NONE",
+          "network_shuffle_mb": 0.0
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Mismatched KEYs when dim > scanned fact triggers DS_DIST_BOTH",
+        "isHidden": true,
+        "argsJson": "[ [{\"block_id\":1,\"min_date\":\"2025-03-01\",\"max_date\":\"2025-03-10\",\"size_mb\":100.0}], 300.0, \"KEY\", \"order_id\", \"KEY\", \"customer_id\", \"customer_id\", 4, \"2025-03-01\", \"2025-03-10\" ]",
+        "expected": {
+          "blocks_scanned": 1,
+          "blocks_skipped": 0,
+          "fact_scanned_mb": 100.0,
+          "join_plan": "DS_DIST_BOTH",
+          "network_shuffle_mb": 300.0
+        }
+      }
+    ]
+  }
+]

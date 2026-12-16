@@ -1,0 +1,143 @@
+[
+  {
+    "id": "kafka-drill-9",
+    "difficulty": "Foundations",
+    "topic": "Commit Log vs. Queues",
+    "question": "Why does Kafka store messages in an append-only partitioned commit log instead of deleting them on read like RabbitMQ or Amazon SQS, and what does this unlock for data engineering pipelines?",
+    "interviewerLooksFor": "Clear contrast between destructive queue reads and consumer-tracked offsets in an immutable log, plus multi-consumer fan-out and historical replay.",
+    "modelAnswer": "### Commit Log vs. Traditional Queue\nTraditional queues (SQS, RabbitMQ) track per-message delivery state in broker memory and delete records once acknowledged. Kafka instead appends records sequentially to immutable partition segments (`offset = 0, 1, 2...`) and lets each consumer group track its own read cursor in `__consumer_offsets`.\n\n| Dimension | Traditional Queue | Kafka Commit Log |\n|---|---|---|\n| **Read behavior** | Destructive pop | Non-destructive offset seek |\n| **Multiple pipelines** | Needs fan-out exchanges/copies | Native: separate `group.id`s share one topic |\n| **Bug recovery / backfill** | Gone after ack | Reset offset to timestamp or `earliest` |\n| **I/O pattern** | Random deletes | Sequential disk append + OS page cache (`sendfile`) |\n\n### What This Unlocks for DE\n1. **Decoupled fan-out:** Fraud detection (real-time), Billing, and Lakehouse ingestion (hourly) all read the exact same `orders.v1` topic independently.\n2. **Time-travel replay:** If a transformation bug ships, fix the consumer and rewind offsets with `kafka-consumer-groups.sh --reset-offsets`.",
+    "rubric": [
+      "Explain that Kafka keeps records immutable until retention/compaction expires them rather than deleting on consumer ack.",
+      "Contrast broker-managed per-message state against consumer-managed monotonic offsets per partition.",
+      "Highlight independent multi-group fan-out and replay/backfill via offset resets, plus sequential OS page-cache performance."
+    ],
+    "relatedLesson": "kafka-batch-vs-streaming-commit-log"
+  },
+  {
+    "id": "kafka-drill-10",
+    "difficulty": "Foundations",
+    "topic": "KRaft & Log Compaction",
+    "question": "Explain how `cleanup.policy=compact` differs from `cleanup.policy=delete`, how deletions are represented in a compacted topic, and why modern Kafka replaced ZooKeeper with KRaft.",
+    "interviewerLooksFor": "Understanding of closed-segment compaction, null-value tombstones (`delete.retention.ms`), active-segment immunity, and KRaft's single-system metadata scaling.",
+    "modelAnswer": "### `delete` vs. `compact` Retention\n- **`cleanup.policy=delete`** (default): Drops whole closed log segments once their age exceeds `retention.ms` or partition size exceeds `retention.bytes`.\n- **`cleanup.policy=compact`**: Retains **at least the latest value per non-null key** in closed segments so state changelogs never grow unboundedly.\n\n### Handling Deletes with Tombstones\nTo delete a key in a compacted topic, producers publish a **tombstone** (`key=K, value=null`). Kafka retains the tombstone for `delete.retention.ms` (default 24h) so downstream consumers and replicas observe the delete before background cleaner threads purge the tombstone.\n\n> **Important caveat:** Compaction is asynchronous and **never touches the active tail segment**, so consumers still observe intermediate key updates before cleaning runs.\n\n### Why KRaft Replaced ZooKeeper\nLegacy ZooKeeper required operating two separate distributed systems and reloading thousands of znodes during controller failover. **KRaft** embeds a Raft consensus quorum directly inside Kafka over `__cluster_metadata`, enabling millisecond metadata recovery and scaling clusters to hundreds of thousands of partitions.",
+    "rubric": [
+      "Contrast time/size whole-segment deletion (`delete`) with per-key latest-value retention (`compact`).",
+      "Explain null-value tombstones and why `delete.retention.ms` keeps them temporarily for downstream consumers before purging.",
+      "Note that compaction never runs on the active segment and is asynchronous.",
+      "Explain KRaft removes the external ZooKeeper dependency by storing cluster metadata in an internal Raft-replicated `__cluster_metadata` log."
+    ],
+    "relatedLesson": "kafka-kraft-consensus-retention-compaction"
+  },
+  {
+    "id": "kafka-drill-1",
+    "difficulty": "Intermediate",
+    "topic": "Durability & ISR",
+    "question": "A payments topic has `replication.factor=3`, `min.insync.replicas=2`, and `unclean.leader.election.enable=false`, yet during a sudden broker crash an acknowledged payment record disappeared. Identify the root cause and specify the exact producer and broker settings required to prevent data loss.",
+    "interviewerLooksFor": "Spotting the missing producer `acks=all` link—`min.insync.replicas` does nothing if the producer uses `acks=1` or `acks=0`.",
+    "modelAnswer": "### Root Cause\n`min.insync.replicas=2` is **only enforced when the producer sends `acks=all` (`-1`)**. If the producer was configured with `acks=1` (or `acks=0`), the partition leader wrote the payment to its local OS page cache and immediately returned `ACK` to the producer before followers could replicate it via `FetchRequest`.\n\nWhen that leader crashed seconds later, a follower in the ISR—which never received the record—was cleanly elected as the new leader, and the acknowledged record vanished.\n\n### Required Durability Triad\n| Layer | Setting | Value |\n|---|---|---|\n| Topic / Broker | `replication.factor` | `>= 3` (spread across AZs via `broker.rack`) |\n| Topic / Broker | `min.insync.replicas` | `>= 2` (tolerates 1 broker outage) |\n| Topic / Broker | `unclean.leader.election.enable` | `false` |\n| Producer | `acks` + `enable.idempotence` | `all` + `true` |\n\n### Follow-Up Trap\nSetting `min.insync.replicas=3` with `replication.factor=3` leaves **zero** tolerance for rolling broker restarts—every `acks=all` produce fails with `NotEnoughReplicasException` whenever 1 broker restarts.",
+    "rubric": [
+      "Identify that `min.insync.replicas=2` is only enforced when the producer sends `acks=all` (`-1`); with `acks=1` (or `acks=0`), the leader acknowledges after writing only to its local OS page cache.",
+      "Explain that a leader crash before followers replicate (`FetchRequest`) loses the acknowledged record, and the newly elected ISR leader has no record of it.",
+      "Require `acks=all` alongside `enable.idempotence=true`, `replication.factor=3`, `min.insync.replicas=2`, `unclean.leader.election.enable=false`, and multi-AZ `broker.rack` placement."
+    ],
+    "relatedLesson": "kafka-leaders-followers-isr"
+  },
+  {
+    "id": "kafka-drill-2",
+    "difficulty": "Deep Dive",
+    "topic": "Hot Keys & Skew",
+    "question": "Your 32-partition `events.clickstream` topic is keyed by `tenant_id`. One enterprise tenant generates 70% of volume, pinning one broker's disk I/O at 95% and causing consumer lag on a single partition while 31 consumer pods sit idle. Walk through two remediation options and explain how each affects ordering and downstream aggregations.",
+    "interviewerLooksFor": "Practical hot-key mitigation strategies (compound key narrowing, salted keys + two-stage aggregation, or tenant isolation) with explicit analysis of ordering tradeoffs.",
+    "modelAnswer": "### Why It Happens\nKafka hashes `tenant_id` deterministically (`hash(key) % 32`), pinning 70% of all bytes onto **one** partition and therefore **one** broker leader and **one** consumer thread (since a partition can belong to only one consumer per group).\n\n### Remediation Options & Tradeoffs\n1. **Compound / Narrower Key (`(tenant_id, user_id)` or `session_id`):**\n   - *Effect:* Spreads the whale tenant across all 32 partitions.\n   - *Ordering:* Preserves strict ordering per user/session, relaxing only tenant-wide cross-user order (almost never needed for clickstreams).\n2. **Salted Keys (`tenant_id#{seq % K}`) + Two-Stage Aggregation:**\n   - *Effect:* Distributes a single hot key across `K` partitions (e.g., `K=8`).\n   - *Aggregation impact:* Breaks global per-key ordering and single-pass `GROUP BY tenant_id`. Downstream stream processors must perform a **two-stage aggregation**: partial windowed rollup per salted key, then strip `#salt` and merge by `tenant_id`.\n3. **Whale Tenant Topic Isolation:**\n   - Route enterprise noisy neighbors to a dedicated high-partition topic (`events.clickstream.enterprise`) so SMB tenant SLAs never suffer.\n\n| Option | Preserves Per-Tenant Order? | Aggregation Complexity |\n|---|---|---|\n| Compound `(tenant_id, user_id)` | Per user/session only | Standard `GROUP BY` |\n| Salting + 2-Stage Merge | No | Needs pre-agg + final merge |",
+    "rubric": [
+      "Option 1 (Key narrowing / compound key): replace `tenant_id` with `(tenant_id, user_id)` or `session_id` if strict ordering is only required per entity rather than globally across the whole tenant.",
+      "Option 2 (Salted keys + two-stage aggregation): salt hot keys (`tenant_id#{seq % K}`) to spread writes across K partitions, then compute partial windowed aggregates per salted key before re-keying by `tenant_id` for the final merge.",
+      "Option 3 (Tenant isolation): route whale tenants to a dedicated high-partition topic so noisy neighbors cannot starve SMB tenants' SLAs."
+    ],
+    "relatedLesson": "kafka-partitioning-keys-sticky-batching"
+  },
+  {
+    "id": "kafka-drill-3",
+    "difficulty": "Intermediate",
+    "topic": "Consumer Group Rebalance Storms",
+    "question": "Every time your enrichment consumer group processes a burst of slow external API calls, pods repeatedly drop out of the group and trigger stop-the-world rebalances across all 48 partitions, multiplying lag. Diagnose the mechanism and outline the complete fix.",
+    "interviewerLooksFor": "Distinguishing the background heartbeat timer (`session.timeout.ms`) from the poll-loop timer (`max.poll.interval.ms`), plus CooperativeStickyAssignor and pause/resume backpressure.",
+    "modelAnswer": "### Root Cause: Two-Timer Decoupling\nModern Kafka consumers run a **background heartbeat thread** (`heartbeat.interval.ms` / `session.timeout.ms`) independently of your main `poll()` loop (`max.poll.interval.ms`). During slow external API calls:\n- The background thread keeps sending healthy heartbeats.\n- The main thread stalls longer than `max.poll.interval.ms` (default `5 min`), so the Group Coordinator **evicts the pod** and triggers a rebalance.\n- Because the group uses an eager assignor (`RangeAssignor`), **all 48 partitions pause** while healthy pods revoke and re-acquire partitions—amplifying lag into a rebalance storm.\n\n### Complete Fix\n1. **Bound batch duration:** Lower `max.poll.records` (e.g., `500 -> 50`) or raise `max.poll.interval.ms` so worst-case batch time stays well under the limit.\n2. **Non-blocking backpressure:** On downstream timeouts/rate limits, call `consumer.pause(partitions)` and keep calling `poll()` (sending heartbeats with 0 records fetched) until ready to `resume()`, plus route permanent failures to a DLQ.\n3. **Incremental rebalancing:** Upgrade to `CooperativeStickyAssignor` (plus static membership `group.instance.id` for StatefulSet pods) so only moving partitions ever pause.",
+    "rubric": [
+      "Explain the two-timer decoupling: the background heartbeat thread (`session.timeout.ms`) stays healthy while the application thread stalls between `poll()` calls, breaching `max.poll.interval.ms` and causing the coordinator to evict the consumer.",
+      "Switch from eager `RangeAssignor` to `CooperativeStickyAssignor` (via a two-step rolling upgrade) and consider static membership (`group.instance.id`) for stateful restarts.",
+      "Fix the poll-loop bottleneck by lowering `max.poll.records`, applying `consumer.pause()`/`resume()` while continuing to `poll()` heartbeats on backpressure, or bounding per-record timeout + DLQ."
+    ],
+    "relatedLesson": "kafka-offset-commits-rebalancing-lag"
+  },
+  {
+    "id": "kafka-drill-4",
+    "difficulty": "Deep Dive",
+    "topic": "End-to-End Exactly-Once",
+    "question": "A product manager asks for '100% exactly-once delivery' from Kafka into Snowflake and Postgres. Why does enabling Kafka `transactional.id` and `isolation.level=read_committed` fail to guarantee exactly-once into those external sinks, and how do you architect true end-to-end idempotency?",
+    "interviewerLooksFor": "Clear boundary of Kafka transactions (Kafka-internal only, no distributed 2PC with Snowflake/Postgres) and concrete sink idempotency patterns (`MERGE`, `ON CONFLICT`, or co-located offset tables).",
+    "modelAnswer": "### Why Kafka Transactions Aren't End-to-End for External Sinks\nKafka's `transactional.id` + `send_offsets_to_transaction()` atomically commits records to **Kafka topics and `__consumer_offsets`** inside Kafka's Transaction Coordinator. There is **no distributed Two-Phase Commit (2PC)** spanning Kafka and Snowflake or Postgres.\n\nConsider the crash window:\n1. Consumer reads offsets `100..199` and `COMMIT`s them into Snowflake/Postgres.\n2. Consumer pod crashes **before** committing offset `199` back to Kafka.\n3. On restart, Kafka replays `100..199` (`at-least-once`), creating duplicate rows unless the sink handles retries.\n\n### True End-to-End Idempotency Architectures\n| Sink | Idempotent Pattern |\n|---|---|\n| **Snowflake / Delta / Iceberg** | Stage micro-batches and run atomic `MERGE INTO target USING stage ON target.event_id = stage.event_id WHEN NOT MATCHED THEN INSERT ...` (or deterministic partition overwrites). |\n| **Postgres (Option A)** | `INSERT INTO orders (...) VALUES (...) ON CONFLICT (event_id) DO NOTHING` (or `DO UPDATE WHERE excluded.ts > orders.ts`). |\n| **Postgres (Option B)** | Store `(topic, partition, offset)` in a `consumer_offsets` table **inside the exact same Postgres ACID transaction** as the business insert, and `seek()` to it on startup. |",
+    "rubric": [
+      "Explain that Kafka transactions atomically commit output topic records and `__consumer_offsets` inside Kafka only—there is no distributed 2PC across Kafka and Snowflake/Postgres.",
+      "Show the crash window: if a sink commits rows to Postgres/Snowflake and crashes before committing the Kafka offset, at-least-once replay writes duplicates on restart.",
+      "Architect end-to-end idempotency via natural/event-ID `MERGE INTO` / `INSERT ... ON CONFLICT DO NOTHING` (or storing the `(partition, offset)` high-watermark in the same Postgres transaction as the target write)."
+    ],
+    "relatedLesson": "kafka-at-most-at-least-exactly-once"
+  },
+  {
+    "id": "kafka-drill-5",
+    "difficulty": "Intermediate",
+    "topic": "Poison Pills & Backpressure",
+    "question": "A malformed JSON payload enters partition 7 of `orders.v1`, causing the consumer pod to throw `JSONDecodeError`, crash, and restart endlessly in a CrashLoopBackOff while healthy records behind it accumulate hours of lag. Design a resilient error-handling architecture.",
+    "interviewerLooksFor": "Safe deserializer wrapping, Dead Letter Queue with forensic metadata, separation of permanent vs. transient failures, and a DLQ rate circuit breaker.",
+    "modelAnswer": "### Why It Crashes Forever\nWith manual offset commits (`enable.auto.commit=false`), crashing on `JSONDecodeError` prevents offset `N` from ever committing, so every restarted pod re-fetches the exact same poison pill and stalls all healthy events behind it.\n\n### Resilient Error Architecture\n1. **Catch deserialization & schema errors safely:** Wrap payload parsing (`ErrorHandlingDeserializer` / `try-except`) inside the consumer loop so malformed bytes become an error object rather than an uncaught exception.\n2. **Route permanent errors to a DLQ (`orders.v1.dlq`):** Produce the raw bytes plus forensic headers (`x-original-topic`, `x-partition`, `x-offset`, `x-error`, `x-timestamp`), then **commit the offset** so healthy records proceed.\n3. **Handle transient errors separately:** For temporary downstream outages (`503`/timeouts), use `consumer.pause()` + `poll()` + exponential backoff (or bounded retry topics if cross-key order can relax).\n4. **Add a DLQ circuit breaker:** Alert/halt if `dlq_rate > 2%` over a 1-minute window—catching accidental upstream breaking deploys before millions of events silently land in `.dlq`.",
+    "rubric": [
+      "Wrap deserializers (`ErrorHandlingDeserializer`) and schema validation so corrupt payloads never crash the `poll()` loop before exception handling.",
+      "Route permanent deserialization/contract errors immediately to a Dead-Letter Queue (`orders.v1.dlq`) enriched with forensic headers (`x-original-topic`, `x-partition`, `x-offset`, `x-error`).",
+      "Separate transient errors via bounded retry topics or backoff + `pause()`/`resume()`, and add a DLQ-rate circuit breaker (e.g., alert/halt if `dlq_rate > 2%`) so upstream breaking changes don't silently drain traffic."
+    ],
+    "relatedLesson": "kafka-dlq-poison-pills-backpressure"
+  },
+  {
+    "id": "kafka-drill-6",
+    "difficulty": "Deep Dive",
+    "topic": "Event-Time Watermarks & Idle Shards",
+    "question": "Your Flink/Kafka Streams job computes 5-minute tumbling revenue windows over 16 partitions. Traffic drops to zero on partition 11 overnight, and suddenly *all* 5-minute windows stop emitting even though partitions 0–10 are actively receiving events. Why did this happen, and what happens if partition 11 receives a single event stamped year `2099`?",
+    "interviewerLooksFor": "Understanding `global_watermark = min(partition_watermarks)`, idle-partition starvation, idleness timeouts, and the inverse future-timestamp watermark jump trap.",
+    "modelAnswer": "### Problem 1: Idle Partition Freezes the Global Watermark\nA downstream stateful operator reading 16 partitions advances its operator watermark as **`min(wm_0, wm_1, ..., wm_15)`** so it waits for the slowest partition before closing windows.\n- When partition 11 stops receiving traffic, `wm_11` freezes at yesterday's timestamp.\n- Even though partitions 0–10 advance normally, `min(...)` stays pinned at `wm_11`, **stalling every 5-minute window across the entire job**.\n- **Fix:** Enable watermark **idleness detection** (`withIdleness(Duration.ofMinutes(2))` in Flink / idle timeout), which temporarily excludes silent partitions from `min()` until new traffic arrives.\n\n### Problem 2: Future-Dated Clock (`2099`) Drops Valid Traffic\nIf a single rogue device sends `event_ts = 2099-01-01` and it isn't clamped, `max_event_ts` jumps to `2099`—shooting the watermark into year `2099`! Every legitimate current-year event immediately fails `event_ts >= watermark` and gets **silently dropped as late**.\n- **Fix:** Validate/clamp event timestamps against a max future skew threshold (e.g., `processing_ts + 5 min`) and route anomalous timestamps to a quarantine/DLQ topic.",
+    "rubric": [
+      "Explain that a multi-partition task computes its global watermark as `min(partition_watermarks)`; an idle partition never advances its watermark, pinning `min()` in the past and stalling every window emission.",
+      "Fix idle-partition starvation by configuring watermark idleness detection (`withIdleness(Duration)` / idle timeout) so silent partitions are temporarily excluded from `min()`.",
+      "Explain the opposite failure mode for a `2099` timestamp: if not clamped/quarantined, `max_event_ts` jumps to `2099`, instantly advancing the watermark and causing all normal current-year events to be dropped as 'late'."
+    ],
+    "relatedLesson": "kafka-event-time-windows-watermarks"
+  },
+  {
+    "id": "kafka-drill-7",
+    "difficulty": "Intermediate",
+    "topic": "Schema Evolution & Compatibility",
+    "question": "A team plans to rename `user_id` to `account_id` and add a mandatory `region: string` field in `orders-value` registered in Schema Registry under `BACKWARD` compatibility. Will Schema Registry allow this, and how should the team roll out breaking schema changes safely?",
+    "interviewerLooksFor": "Knowing `BACKWARD` semantics (new consumer reads old records), spotting both breaking changes, and outlining a safe additive or dual-topic migration.",
+    "modelAnswer": "### Will Schema Registry Allow It?\n**No—Schema Registry rejects both changes under `BACKWARD` compatibility.**\nUnder `BACKWARD`, a **new consumer (`v2`) must be able to read old historical records (`v1`)**:\n1. **Adding mandatory `region` (no default):** A `v2` consumer reading `v1` events won't find `region` and will fail deserialization.\n2. **Renaming `user_id` -> `account_id`:** To Avro/Schema Registry, a rename looks like removing `user_id` and adding a brand-new required `account_id` with no default—breaking `v2` reads of `v1` data.\n\n### Safe Rollout Patterns\n- **Additive compatible change (`BACKWARD`):** Add `region` as optional/nullable (`[\"null\", \"string\"]` with `\"default\": null` or `\"UNKNOWN\"`). Deploy **consumers first**, then producers.\n- **Safe rename (multi-step deprecation):** Add `account_id` as optional (`default: null`), dual-populate both `user_id` and `account_id` in producers, migrate consumers to `account_id ?? user_id`, and drop `user_id` only after `v1` retention expires.\n- **Clean breaking cutover:** Publish to a new versioned topic (`orders.v2`) and migrate consumers cleanly.",
+    "rubric": [
+      "Explain that Schema Registry rejects both changes under `BACKWARD`: removing/renaming a required field without default or adding a required field without a default breaks new consumers reading historical messages.",
+      "For additive compatible changes under `BACKWARD`, add `region` as optional/nullable with a default value, deploy consumers first, then deploy producers.",
+      "For true breaking renames or type changes, either dual-write/version to a new topic (`orders.v2`) with consumer cutover, or evolve gradually via dual-field deprecation (`user_id` + optional `account_id`)."
+    ],
+    "relatedLesson": "kafka-schema-registry-compatibility-rules"
+  },
+  {
+    "id": "kafka-drill-8",
+    "difficulty": "Deep Dive",
+    "topic": "CDC, WAL Bloat & Outbox Pattern",
+    "question": "After deploying Debezium Postgres CDC on a high-write payments database, the connector is paused for 6 hours during maintenance and Postgres primary disk hits 100% and crashes. Meanwhile, a separate service complains of occasional phantom Kafka events when DB transactions roll back. Diagnose both issues.",
+    "interviewerLooksFor": "Understanding Postgres replication slot WAL pinning (`restart_lsn`), protective WAL limits + heartbeats, and eliminating dual-write phantom events with the Transactional Outbox Pattern.",
+    "modelAnswer": "### Issue 1: Replication Slot WAL Bloat Crashed Postgres\nDebezium uses a Postgres **logical replication slot** that tracks `restart_lsn` / `confirmed_flush_lsn`. Postgres is forbidden from recycling or deleting WAL segments newer than `restart_lsn` until Debezium reads and confirms them.\n- Pausing Debezium for 6 hours on a high-write database pinned 6 hours of WAL files on the primary disk until disk reached 100%.\n- **Fixes:**\n  1. Set **`max_slot_wal_keep_size`** in `postgresql.conf` so Postgres drops an abandoned slot instead of crashing the primary OLTP database (falling back to a Debezium snapshot if breached).\n  2. Alert aggressively on replication slot byte lag (`pg_wal_lsn_diff`).\n  3. Set **`heartbeat.interval.ms`** in Debezium so low-traffic tables still advance `confirmed_flush_lsn` when other DBs generate WAL.\n\n### Issue 2: Phantom Events from Non-Atomic Dual Writes\nThe second service is doing a **dual write** (`kafkaProducer.send()` + `db.commit()`). If it emits to Kafka before the DB transaction commits—and the DB transaction rolls back—downstream Kafka consumers receive a phantom event that never existed in Postgres.\n- **Fix (Transactional Outbox Pattern):** Write the domain state AND an `outbox` row inside **one local ACID Postgres transaction**, and let Debezium (`EventRouter` SMT) stream only committed WAL entries to Kafka.",
+    "rubric": [
+      "Explain that a paused Debezium Postgres replication slot pins the `restart_lsn`, preventing Postgres from recycling/deleting WAL segments until the slot consumes or is dropped—exhausting primary disk.",
+      "Mitigate WAL bloat by setting `max_slot_wal_keep_size` in Postgres, monitoring replication slot lag, and configuring `heartbeat.interval.ms` so low-traffic slots still advance `confirmed_flush_lsn`.",
+      "Fix phantom events caused by non-atomic dual writes (DB + `kafkaProducer.send()`) by adopting the **Transactional Outbox Pattern**: write domain state and an `outbox` row inside one local ACID DB transaction, and let Debezium stream the committed WAL."
+    ],
+    "relatedLesson": "kafka-debezium-cdc-outbox-pattern"
+  }
+]

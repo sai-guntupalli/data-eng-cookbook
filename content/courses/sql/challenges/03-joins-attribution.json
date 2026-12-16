@@ -1,0 +1,1047 @@
+[
+  {
+    "id": "sql-ch-17",
+    "title": "Multi-Table Order Financial Reconciliation",
+    "difficulty": "Medium",
+    "pattern": "Joins",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Reconcile each customer's total ordered amount, total line-item value, and total paid amount across `orders`, `order_items`, and `payments`.\n\n- Compute `total_order_amount` from `orders.order_amount`, `total_items_value` from `qty * unit_price` in `order_items`, and `total_paid_amount` from `payments.paid_amount`.\n- Ensure orders with multiple items and multiple payments are aggregated accurately without double-counting totals across tables.\n- Include customers whose orders have zero items or zero payments, defaulting missing item or payment totals to `0.0`.\n\nReturn `customer_id`, `total_order_amount`, `total_items_value`, and `total_paid_amount`, ordered by `customer_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "orders",
+        "columns": [
+          "order_id",
+          "customer_id",
+          "order_amount"
+        ],
+        "rows": [
+          [
+            101,
+            1,
+            250
+          ],
+          [
+            102,
+            1,
+            100
+          ],
+          [
+            103,
+            2,
+            100
+          ]
+        ]
+      },
+      {
+        "name": "order_items",
+        "columns": [
+          "item_id",
+          "order_id",
+          "qty",
+          "unit_price"
+        ],
+        "rows": [
+          [
+            1,
+            101,
+            2,
+            100
+          ],
+          [
+            2,
+            101,
+            1,
+            50
+          ],
+          [
+            3,
+            102,
+            1,
+            100
+          ],
+          [
+            4,
+            103,
+            2,
+            50
+          ]
+        ]
+      },
+      {
+        "name": "payments",
+        "columns": [
+          "payment_id",
+          "order_id",
+          "paid_amount"
+        ],
+        "rows": [
+          [
+            901,
+            101,
+            200
+          ],
+          [
+            902,
+            101,
+            50
+          ],
+          [
+            903,
+            102,
+            100
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "customer_id",
+        "total_order_amount",
+        "total_items_value",
+        "total_paid_amount"
+      ],
+      "rows": [
+        [
+          1,
+          350,
+          350,
+          350
+        ],
+        [
+          2,
+          100,
+          100,
+          0
+        ]
+      ]
+    },
+    "hint": "Pre-aggregate order_items and payments separately to order_id in CTEs before LEFT JOINing to orders.",
+    "starterCode": "SELECT\n  o.customer_id,\n  SUM(o.order_amount) AS total_order_amount,\n  0.0 AS total_items_value,\n  0.0 AS total_paid_amount\nFROM orders o\nGROUP BY o.customer_id;",
+    "solutionCode": "WITH items_agg AS (\n  SELECT order_id, SUM(qty * unit_price) AS items_val\n  FROM order_items\n  GROUP BY order_id\n),\npayments_agg AS (\n  SELECT order_id, SUM(paid_amount) AS paid_val\n  FROM payments\n  GROUP BY order_id\n)\nSELECT\n  o.customer_id,\n  SUM(o.order_amount) AS total_order_amount,\n  COALESCE(SUM(i.items_val), 0.0) AS total_items_value,\n  COALESCE(SUM(p.paid_val), 0.0) AS total_paid_amount\nFROM orders o\nLEFT JOIN items_agg i ON i.order_id = o.order_id\nLEFT JOIN payments_agg p ON p.order_id = o.order_id\nGROUP BY o.customer_id\nORDER BY o.customer_id ASC;",
+    "setupSql": "CREATE TABLE orders (order_id INT, customer_id INT, order_amount DOUBLE);\nINSERT INTO orders VALUES (101, 1, 250.0), (102, 1, 100.0), (103, 2, 100.0);\nCREATE TABLE order_items (item_id INT, order_id INT, qty INT, unit_price DOUBLE);\nINSERT INTO order_items VALUES (1, 101, 2, 100.0), (2, 101, 1, 50.0), (3, 102, 1, 100.0), (4, 103, 2, 50.0);\nCREATE TABLE payments (payment_id INT, order_id INT, paid_amount DOUBLE);\nINSERT INTO payments VALUES (901, 101, 200.0), (902, 101, 50.0), (903, 102, 100.0);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Multi-item multi-payment order plus unpaid order",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "customer_id",
+            "total_order_amount",
+            "total_items_value",
+            "total_paid_amount"
+          ],
+          "rows": [
+            [
+              1,
+              350,
+              350,
+              350
+            ],
+            [
+              2,
+              100,
+              100,
+              0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Identical order amounts across distinct orders (breaks SUM DISTINCT)",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE orders (order_id INT, customer_id INT, order_amount DOUBLE);\nINSERT INTO orders VALUES (1, 10, 100.0), (2, 10, 100.0);\nCREATE TABLE order_items (item_id INT, order_id INT, qty INT, unit_price DOUBLE);\nINSERT INTO order_items VALUES (1, 1, 1, 100.0), (2, 2, 2, 50.0);\nCREATE TABLE payments (payment_id INT, order_id INT, paid_amount DOUBLE);\nINSERT INTO payments VALUES (1, 1, 50.0), (2, 1, 50.0), (3, 2, 100.0);",
+        "expected": {
+          "columns": [
+            "customer_id",
+            "total_order_amount",
+            "total_items_value",
+            "total_paid_amount"
+          ],
+          "rows": [
+            [
+              10,
+              200,
+              200,
+              200
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "Joining orders, order_items, and payments directly creates an N x M chasm trap that multiplies order_amount and paid_amount.",
+      "Pre-aggregate order_items and payments separately to order_id in CTEs before LEFT JOINing both to orders."
+    ],
+    "solutionExplanation": "Pre-aggregating each 1:N child table to order_id makes both joins 1:1 with orders. Using LEFT JOIN + COALESCE(..., 0.0) preserves orders that have zero payments or items without inflating any sums."
+  },
+  {
+    "id": "sql-ch-18",
+    "title": "Unconverted Customers",
+    "difficulty": "Easy",
+    "pattern": "Joins",
+    "style": "leetcode",
+    "runtime": "sql",
+    "prompt": "Identify all customers in `customers` who have zero `'completed'` orders in `orders`.\n\n- Include customers who have only `'cancelled'` or `'pending'` orders, as well as customers with no orders at all.\n- `orders.customer_id` may be `NULL` for guest checkouts; those `NULL` rows must not suppress valid unconverted customers from the output.\n\nReturn `customer_id` and `customer_name`, ordered by `customer_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "customers",
+        "columns": [
+          "customer_id",
+          "customer_name"
+        ],
+        "rows": [
+          [
+            1,
+            "Alice"
+          ],
+          [
+            2,
+            "Bob"
+          ],
+          [
+            3,
+            "Carol"
+          ]
+        ]
+      },
+      {
+        "name": "orders",
+        "columns": [
+          "order_id",
+          "customer_id",
+          "status"
+        ],
+        "rows": [
+          [
+            10,
+            1,
+            "completed"
+          ],
+          [
+            11,
+            2,
+            "cancelled"
+          ],
+          [
+            12,
+            null,
+            "completed"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "customer_id",
+        "customer_name"
+      ],
+      "rows": [
+        [
+          2,
+          "Bob"
+        ],
+        [
+          3,
+          "Carol"
+        ]
+      ]
+    },
+    "hint": "Use WHERE NOT EXISTS (SELECT 1 FROM orders o WHERE o.customer_id = c.customer_id AND o.status = 'completed').",
+    "starterCode": "SELECT customer_id, customer_name\nFROM customers;",
+    "solutionCode": "SELECT c.customer_id, c.customer_name\nFROM customers c\nWHERE NOT EXISTS (\n  SELECT 1\n  FROM orders o\n  WHERE o.customer_id = c.customer_id\n    AND o.status = 'completed'\n)\nORDER BY c.customer_id ASC;",
+    "setupSql": "CREATE TABLE customers (customer_id INT, customer_name VARCHAR);\nINSERT INTO customers VALUES (1, 'Alice'), (2, 'Bob'), (3, 'Carol');\nCREATE TABLE orders (order_id INT, customer_id INT, status VARCHAR);\nINSERT INTO orders VALUES (10, 1, 'completed'), (11, 2, 'cancelled'), (12, NULL, 'completed');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Includes cancelled-only and no-order customers despite NULL in orders",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "customer_id",
+            "customer_name"
+          ],
+          "rows": [
+            [
+              2,
+              "Bob"
+            ],
+            [
+              3,
+              "Carol"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "All customers have completed orders returns empty table",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE customers (customer_id INT, customer_name VARCHAR);\nINSERT INTO customers VALUES (1, 'Alice');\nCREATE TABLE orders (order_id INT, customer_id INT, status VARCHAR);\nINSERT INTO orders VALUES (10, 1, 'completed'), (11, NULL, 'pending');",
+        "expected": {
+          "columns": [
+            "customer_id",
+            "customer_name"
+          ],
+          "rows": []
+        }
+      }
+    ],
+    "hints": [
+      "NOT IN (SELECT customer_id FROM orders ...) returns zero rows whenever orders contains a single NULL customer_id.",
+      "Use WHERE NOT EXISTS (SELECT 1 FROM orders o WHERE o.customer_id = c.customer_id AND o.status = 'completed')."
+    ],
+    "solutionExplanation": "NOT EXISTS performs a null-safe anti-join: NULL customer_ids in orders never match o.customer_id = c.customer_id, so unconverted customers (including those with only cancelled orders or no orders) are preserved cleanly."
+  },
+  {
+    "id": "sql-ch-19",
+    "title": "Monthly User Cohort Retention Matrix",
+    "difficulty": "Hard",
+    "pattern": "Analytics & Cohorts",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Build a monthly user retention matrix from `user_activity` tracking what percentage of each acquisition cohort returns in subsequent months.\n\n- Define each user's `cohort_month` as the calendar month of their earliest `activity_date` (formatted `'YYYY-MM'` `VARCHAR`), and count multiple activities by the same user within the same month at most once.\n- For every `(cohort_month, month_offset)` observed in the data (`month_offset >= 0`, measured in whole calendar months since `cohort_month`), compute `cohort_size` (total users in that cohort) and `retained_users`.\n- Compute `retention_pct` as `100.0 * retained_users / cohort_size`, rounded to 2 decimal places.\n\nReturn `cohort_month`, `month_offset`, `cohort_size`, `retained_users`, and `retention_pct`, ordered by `cohort_month ASC, month_offset ASC`.",
+    "sampleInput": [
+      {
+        "name": "user_activity",
+        "columns": [
+          "user_id",
+          "activity_date"
+        ],
+        "rows": [
+          [
+            1,
+            "2025-01-05"
+          ],
+          [
+            1,
+            "2025-02-10"
+          ],
+          [
+            1,
+            "2025-02-20"
+          ],
+          [
+            2,
+            "2025-01-12"
+          ],
+          [
+            2,
+            "2025-03-01"
+          ],
+          [
+            3,
+            "2025-02-02"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "cohort_month",
+        "month_offset",
+        "cohort_size",
+        "retained_users",
+        "retention_pct"
+      ],
+      "rows": [
+        [
+          "2025-01",
+          0,
+          2,
+          2,
+          100
+        ],
+        [
+          "2025-01",
+          1,
+          2,
+          1,
+          50
+        ],
+        [
+          "2025-01",
+          2,
+          2,
+          1,
+          50
+        ],
+        [
+          "2025-02",
+          0,
+          1,
+          1,
+          100
+        ]
+      ]
+    },
+    "hint": "Compute cohort_dt = MIN(DATE_TRUNC('month', activity_date)) per user, deduplicate (user_id, activity_month), compute DATE_DIFF('month', cohort_dt, activity_dt), and attach cohort_size via COUNT(DISTINCT user_id) or a separate cohort_sizes CTE.",
+    "starterCode": "SELECT '' AS cohort_month, 0 AS month_offset, 0 AS cohort_size, 0 AS retained_users, 0.0 AS retention_pct FROM user_activity LIMIT 1;",
+    "solutionCode": "WITH user_months AS (\n  SELECT DISTINCT\n    user_id,\n    CAST(DATE_TRUNC('month', activity_date) AS DATE) AS activity_dt\n  FROM user_activity\n),\ncohorts AS (\n  SELECT\n    user_id,\n    MIN(activity_dt) AS cohort_dt\n  FROM user_months\n  GROUP BY user_id\n),\ncohort_sizes AS (\n  SELECT cohort_dt, COUNT(*) AS cohort_size\n  FROM cohorts\n  GROUP BY cohort_dt\n)\nSELECT\n  strftime(c.cohort_dt, '%Y-%m') AS cohort_month,\n  CAST(DATE_DIFF('month', c.cohort_dt, um.activity_dt) AS INT) AS month_offset,\n  cs.cohort_size,\n  COUNT(DISTINCT um.user_id) AS retained_users,\n  ROUND(100.0 * COUNT(DISTINCT um.user_id) / cs.cohort_size, 2) AS retention_pct\nFROM cohorts c\nJOIN user_months um ON um.user_id = c.user_id\nJOIN cohort_sizes cs ON cs.cohort_dt = c.cohort_dt\nGROUP BY c.cohort_dt, month_offset, cs.cohort_size\nORDER BY cohort_month ASC, month_offset ASC;",
+    "setupSql": "CREATE TABLE user_activity (user_id INT, activity_date DATE);\nINSERT INTO user_activity VALUES (1, DATE '2025-01-05'), (1, DATE '2025-02-10'), (1, DATE '2025-02-20'), (2, DATE '2025-01-12'), (2, DATE '2025-03-01'), (3, DATE '2025-02-02');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Duplicate activity within same month counted once",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "cohort_month",
+            "month_offset",
+            "cohort_size",
+            "retained_users",
+            "retention_pct"
+          ],
+          "rows": [
+            [
+              "2025-01",
+              0,
+              2,
+              2,
+              100
+            ],
+            [
+              "2025-01",
+              1,
+              2,
+              1,
+              50
+            ],
+            [
+              "2025-01",
+              2,
+              2,
+              1,
+              50
+            ],
+            [
+              "2025-02",
+              0,
+              1,
+              1,
+              100
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Year boundary Dec 2024 -> Jan 2025",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE user_activity (user_id INT, activity_date DATE);\nINSERT INTO user_activity VALUES (10, DATE '2024-12-15'), (10, DATE '2025-01-10'), (11, DATE '2024-12-20'), (12, DATE '2024-12-22');",
+        "expected": {
+          "columns": [
+            "cohort_month",
+            "month_offset",
+            "cohort_size",
+            "retained_users",
+            "retention_pct"
+          ],
+          "rows": [
+            [
+              "2024-12",
+              0,
+              3,
+              3,
+              100
+            ],
+            [
+              "2024-12",
+              1,
+              3,
+              1,
+              33.33
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "Deduplicate (user_id, activity_month) first, compute cohort_dt = MIN(activity_dt) per user, and compute cohort_size per cohort_dt in its own CTE.",
+      "Join cohorts to user_months and cohort_sizes, computing DATE_DIFF('month', c.cohort_dt, um.activity_dt) as month_offset."
+    ],
+    "solutionExplanation": "Separating user_months deduplication, cohort assignment, and cohort_sizes guarantees duplicate monthly events never inflate retained_users and cohort_size remains exact across all offsets."
+  },
+  {
+    "id": "sql-ch-20",
+    "title": "Strict Ordered 3-Step E-Commerce Funnel",
+    "difficulty": "Medium",
+    "pattern": "Analytics & Cohorts",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Measure user progression through a strict sequential 3-step checkout funnel (`'view'` -> `'add_to_cart'` -> `'purchase'`) from `funnel_events`.\n\n- Evaluate sequence using each user's earliest `step_ts` per step (`t_view`, `t_cart`, `t_purch`).\n- Count a user in `view_users` if they have a `'view'` event, in `cart_users` only if `t_view <= t_cart`, and in `purchase_users` only if `t_view <= t_cart <= t_purch`.\n- Compute `overall_conv_pct` as `100.0 * purchase_users / view_users` rounded to 2 decimal places, returning `NULL` when `view_users = 0`.\n\nReturn a single row with `view_users`, `cart_users`, `purchase_users`, and `overall_conv_pct`.",
+    "sampleInput": [
+      {
+        "name": "funnel_events",
+        "columns": [
+          "user_id",
+          "step_name",
+          "step_ts"
+        ],
+        "rows": [
+          [
+            1,
+            "view",
+            "2025-01-01 10:00:00"
+          ],
+          [
+            1,
+            "add_to_cart",
+            "2025-01-01 10:05:00"
+          ],
+          [
+            1,
+            "purchase",
+            "2025-01-01 10:10:00"
+          ],
+          [
+            2,
+            "view",
+            "2025-01-01 11:00:00"
+          ],
+          [
+            2,
+            "purchase",
+            "2025-01-01 11:05:00"
+          ],
+          [
+            3,
+            "add_to_cart",
+            "2025-01-01 12:00:00"
+          ],
+          [
+            3,
+            "view",
+            "2025-01-01 12:05:00"
+          ],
+          [
+            4,
+            "view",
+            "2025-01-01 13:00:00"
+          ],
+          [
+            4,
+            "add_to_cart",
+            "2025-01-01 13:10:00"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "view_users",
+        "cart_users",
+        "purchase_users",
+        "overall_conv_pct"
+      ],
+      "rows": [
+        [
+          4,
+          2,
+          1,
+          25
+        ]
+      ]
+    },
+    "hint": "Pivot MIN(CASE WHEN step_name = ... THEN step_ts END) per user_id, then count monotonic timestamp conditions.",
+    "starterCode": "SELECT 0 AS view_users, 0 AS cart_users, 0 AS purchase_users, 0.0 AS overall_conv_pct;",
+    "solutionCode": "WITH pivoted AS (\n  SELECT\n    user_id,\n    MIN(CASE WHEN step_name = 'view' THEN step_ts END) AS t_view,\n    MIN(CASE WHEN step_name = 'add_to_cart' THEN step_ts END) AS t_cart,\n    MIN(CASE WHEN step_name = 'purchase' THEN step_ts END) AS t_purch\n  FROM funnel_events\n  GROUP BY user_id\n)\nSELECT\n  COUNT(t_view) AS view_users,\n  COUNT(CASE WHEN t_view <= t_cart THEN 1 END) AS cart_users,\n  COUNT(CASE WHEN t_view <= t_cart AND t_cart <= t_purch THEN 1 END) AS purchase_users,\n  ROUND(100.0 * COUNT(CASE WHEN t_view <= t_cart AND t_cart <= t_purch THEN 1 END) / NULLIF(COUNT(t_view), 0), 2) AS overall_conv_pct\nFROM pivoted;",
+    "setupSql": "CREATE TABLE funnel_events (user_id INT, step_name VARCHAR, step_ts TIMESTAMP);\nINSERT INTO funnel_events VALUES (1, 'view', TIMESTAMP '2025-01-01 10:00:00'), (1, 'add_to_cart', TIMESTAMP '2025-01-01 10:05:00'), (1, 'purchase', TIMESTAMP '2025-01-01 10:10:00'), (2, 'view', TIMESTAMP '2025-01-01 11:00:00'), (2, 'purchase', TIMESTAMP '2025-01-01 11:05:00'), (3, 'add_to_cart', TIMESTAMP '2025-01-01 12:00:00'), (3, 'view', TIMESTAMP '2025-01-01 12:05:00'), (4, 'view', TIMESTAMP '2025-01-01 13:00:00'), (4, 'add_to_cart', TIMESTAMP '2025-01-01 13:10:00');",
+    "comparison": {
+      "orderMatters": false,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Rejects skipped add_to_cart and reversed view/cart order",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "view_users",
+            "cart_users",
+            "purchase_users",
+            "overall_conv_pct"
+          ],
+          "rows": [
+            [
+              4,
+              2,
+              1,
+              25
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Zero views guards division by zero",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE funnel_events (user_id INT, step_name VARCHAR, step_ts TIMESTAMP);\nINSERT INTO funnel_events VALUES (9, 'purchase', TIMESTAMP '2025-01-01 10:00:00');",
+        "expected": {
+          "columns": [
+            "view_users",
+            "cart_users",
+            "purchase_users",
+            "overall_conv_pct"
+          ],
+          "rows": [
+            [
+              0,
+              0,
+              0,
+              null
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "Pivot each user's earliest timestamp per step using MIN(CASE WHEN step_name = ... THEN step_ts END) GROUP BY user_id.",
+      "Count users at purchase only when t_view <= t_cart AND t_cart <= t_purch, guarding division with NULLIF(COUNT(t_view), 0)."
+    ],
+    "solutionExplanation": "Pivoting earliest step timestamps to 1 row per user makes strict sequential order trivial to verify: if a user skipped add_to_cart (t_cart IS NULL) or performed view after add_to_cart, the timestamp inequalities evaluate FALSE/UNKNOWN and exclude them."
+  },
+  {
+    "id": "sql-ch-21",
+    "title": "First-Touch & Last-Touch 30-Day Attribution",
+    "difficulty": "Hard",
+    "pattern": "Analytics & Cohorts",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Attribute each conversion in `conversions` to the user's earliest and latest marketing `channel` in `touchpoints` within 30 days prior to conversion.\n\n- A touchpoint qualifies for a conversion if it shares the same `user_id` and occurred within the inclusive window from 30 days before `converted_ts` through `converted_ts`.\n- Break timestamp ties on `touch_ts` using `touch_id` ascending (smallest `touch_id` for `first_touch_channel`, largest `touch_id` for `last_touch_channel`).\n- Exclude conversions that have zero qualifying touchpoints.\n\nReturn `conversion_id`, `first_touch_channel`, `last_touch_channel`, and `revenue`, ordered by `conversion_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "touchpoints",
+        "columns": [
+          "touch_id",
+          "user_id",
+          "channel",
+          "touch_ts"
+        ],
+        "rows": [
+          [
+            1,
+            10,
+            "organic",
+            "2024-11-01 10:00:00"
+          ],
+          [
+            2,
+            10,
+            "paid_social",
+            "2025-01-01 10:00:00"
+          ],
+          [
+            3,
+            10,
+            "email",
+            "2025-01-05 09:00:00"
+          ],
+          [
+            4,
+            10,
+            "direct",
+            "2025-01-10 12:00:00"
+          ]
+        ]
+      },
+      {
+        "name": "conversions",
+        "columns": [
+          "conversion_id",
+          "user_id",
+          "converted_ts",
+          "revenue"
+        ],
+        "rows": [
+          [
+            100,
+            10,
+            "2025-01-06 12:00:00",
+            500
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "conversion_id",
+        "first_touch_channel",
+        "last_touch_channel",
+        "revenue"
+      ],
+      "rows": [
+        [
+          100,
+          "paid_social",
+          "email",
+          500
+        ]
+      ]
+    },
+    "hint": "Join conversions to touchpoints with the 30-day lookback guard, then use ARG_MIN(channel, (touch_ts, touch_id)) and ARG_MAX(channel, (touch_ts, touch_id)) grouped by conversion_id, revenue.",
+    "starterCode": "SELECT conversion_id, '' AS first_touch_channel, '' AS last_touch_channel, revenue\nFROM conversions;",
+    "solutionCode": "SELECT\n  c.conversion_id,\n  ARG_MIN(t.channel, (t.touch_ts, t.touch_id)) AS first_touch_channel,\n  ARG_MAX(t.channel, (t.touch_ts, t.touch_id)) AS last_touch_channel,\n  c.revenue\nFROM conversions c\nJOIN touchpoints t\n  ON t.user_id = c.user_id\n  AND t.touch_ts <= c.converted_ts\n  AND t.touch_ts >= c.converted_ts - INTERVAL 30 DAYS\nGROUP BY c.conversion_id, c.revenue\nORDER BY c.conversion_id ASC;",
+    "setupSql": "CREATE TABLE touchpoints (touch_id INT, user_id INT, channel VARCHAR, touch_ts TIMESTAMP);\nINSERT INTO touchpoints VALUES (1, 10, 'organic', TIMESTAMP '2024-11-01 10:00:00'), (2, 10, 'paid_social', TIMESTAMP '2025-01-01 10:00:00'), (3, 10, 'email', TIMESTAMP '2025-01-05 09:00:00'), (4, 10, 'direct', TIMESTAMP '2025-01-10 12:00:00');\nCREATE TABLE conversions (conversion_id INT, user_id INT, converted_ts TIMESTAMP, revenue DOUBLE);\nINSERT INTO conversions VALUES (100, 10, TIMESTAMP '2025-01-06 12:00:00', 500.0);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Excludes >30d old touch and post-conversion touch",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "conversion_id",
+            "first_touch_channel",
+            "last_touch_channel",
+            "revenue"
+          ],
+          "rows": [
+            [
+              100,
+              "paid_social",
+              "email",
+              500
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Multiple conversions with exact 30-day boundary",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE touchpoints (touch_id INT, user_id INT, channel VARCHAR, touch_ts TIMESTAMP);\nINSERT INTO touchpoints VALUES (1, 20, 'seo', TIMESTAMP '2025-01-01 12:00:00'), (2, 20, 'ads', TIMESTAMP '2025-01-20 12:00:00'), (3, 30, 'email', TIMESTAMP '2025-01-01 00:00:00');\nCREATE TABLE conversions (conversion_id INT, user_id INT, converted_ts TIMESTAMP, revenue DOUBLE);\nINSERT INTO conversions VALUES (201, 20, TIMESTAMP '2025-01-31 12:00:00', 200.0), (202, 30, TIMESTAMP '2025-02-15 00:00:00', 100.0);",
+        "expected": {
+          "columns": [
+            "conversion_id",
+            "first_touch_channel",
+            "last_touch_channel",
+            "revenue"
+          ],
+          "rows": [
+            [
+              201,
+              "seo",
+              "ads",
+              200
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "Join conversions to touchpoints with t.touch_ts <= c.converted_ts AND t.touch_ts >= c.converted_ts - INTERVAL 30 DAYS.",
+      "Group by conversion_id, revenue and pick earliest/latest channel deterministically with ARG_MIN/ARG_MAX(t.channel, (t.touch_ts, t.touch_id))."
+    ],
+    "solutionExplanation": "Filtering touchpoints inside the 30-day pre-conversion window prevents post-conversion or expired touches from leaking in. Tuple comparison (t.touch_ts, t.touch_id) breaks timestamp ties deterministically."
+  },
+  {
+    "id": "sql-ch-22",
+    "title": "Market Basket SKU Co-Occurrence Pairs",
+    "difficulty": "Medium",
+    "pattern": "Joins",
+    "style": "leetcode",
+    "runtime": "sql",
+    "prompt": "Find all pairs of distinct SKUs purchased together in the same order in `order_items`.\n\n- Deduplicate repeated occurrences of the same `sku` within a single `order_id`.\n- Output each unordered pair once as `(sku_a, sku_b)` with `sku_a < sku_b`, counting distinct orders containing both SKUs as `co_order_count` (single-SKU orders yield no pairs).\n\nReturn `sku_a`, `sku_b`, and `co_order_count`, ordered by `co_order_count DESC, sku_a ASC, sku_b ASC`.",
+    "sampleInput": [
+      {
+        "name": "order_items",
+        "columns": [
+          "order_id",
+          "sku"
+        ],
+        "rows": [
+          [
+            1,
+            "A"
+          ],
+          [
+            1,
+            "B"
+          ],
+          [
+            1,
+            "B"
+          ],
+          [
+            2,
+            "B"
+          ],
+          [
+            2,
+            "A"
+          ],
+          [
+            2,
+            "C"
+          ],
+          [
+            3,
+            "A"
+          ],
+          [
+            3,
+            "C"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "sku_a",
+        "sku_b",
+        "co_order_count"
+      ],
+      "rows": [
+        [
+          "A",
+          "B",
+          2
+        ],
+        [
+          "A",
+          "C",
+          2
+        ],
+        [
+          "B",
+          "C",
+          1
+        ]
+      ]
+    },
+    "hint": "Deduplicate (order_id, sku) first, then self-join on a.order_id = b.order_id AND a.sku < b.sku.",
+    "starterCode": "SELECT '' AS sku_a, '' AS sku_b, 0 AS co_order_count FROM order_items LIMIT 1;",
+    "solutionCode": "WITH dedup AS (\n  SELECT DISTINCT order_id, sku\n  FROM order_items\n)\nSELECT\n  a.sku AS sku_a,\n  b.sku AS sku_b,\n  COUNT(*) AS co_order_count\nFROM dedup a\nJOIN dedup b\n  ON a.order_id = b.order_id\n  AND a.sku < b.sku\nGROUP BY a.sku, b.sku\nORDER BY co_order_count DESC, sku_a ASC, sku_b ASC;",
+    "setupSql": "CREATE TABLE order_items (order_id INT, sku VARCHAR);\nINSERT INTO order_items VALUES (1, 'A'), (1, 'B'), (1, 'B'), (2, 'B'), (2, 'A'), (2, 'C'), (3, 'A'), (3, 'C');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Deduplicates repeated SKU inside same order",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "sku_a",
+            "sku_b",
+            "co_order_count"
+          ],
+          "rows": [
+            [
+              "A",
+              "B",
+              2
+            ],
+            [
+              "A",
+              "C",
+              2
+            ],
+            [
+              "B",
+              "C",
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Single-item orders yield zero pairs",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE order_items (order_id INT, sku VARCHAR);\nINSERT INTO order_items VALUES (1, 'X'), (1, 'X'), (2, 'Y');",
+        "expected": {
+          "columns": [
+            "sku_a",
+            "sku_b",
+            "co_order_count"
+          ],
+          "rows": []
+        }
+      }
+    ],
+    "hints": [
+      "Deduplicate (order_id, sku) in a CTE first so duplicate SKUs within the same order don't double-count.",
+      "Self-join on a.order_id = b.order_id AND a.sku < b.sku to emit each unordered pair once."
+    ],
+    "solutionExplanation": "Deduplicating (order_id, sku) first prevents an order with two 'B' items from producing multiple (A, B) pairs. The inequality a.sku < b.sku eliminates self-pairs (A, A) and reversed duplicates (B, A)."
+  },
+  {
+    "id": "sql-ch-23",
+    "title": "Monthly Customer Lifecycle: New, Retained, Reactivated",
+    "difficulty": "Hard",
+    "pattern": "Analytics & Cohorts",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Classify each user's monthly activity in `subscriptions` into `'new'`, `'retained'`, or `'reactivated'` and summarize user counts per month.\n\n- Deduplicate repeated rows for the same `(user_id, active_month)`.\n- A user-month is `'new'` if it is the user's first-ever active month, `'retained'` if the user was active in the immediately preceding calendar month, and `'reactivated'` if the user was active in an earlier month but absent in the immediately preceding month.\n- Format `month` as `'YYYY-MM'` (`VARCHAR`).\n\nReturn `month`, `new_users`, `retained_users`, and `reactivated_users`, ordered by `month ASC`.",
+    "sampleInput": [
+      {
+        "name": "subscriptions",
+        "columns": [
+          "user_id",
+          "active_month"
+        ],
+        "rows": [
+          [
+            1,
+            "2025-01-01"
+          ],
+          [
+            1,
+            "2025-02-01"
+          ],
+          [
+            1,
+            "2025-04-01"
+          ],
+          [
+            2,
+            "2025-01-01"
+          ],
+          [
+            3,
+            "2025-02-01"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "month",
+        "new_users",
+        "retained_users",
+        "reactivated_users"
+      ],
+      "rows": [
+        [
+          "2025-01",
+          2,
+          0,
+          0
+        ],
+        [
+          "2025-02",
+          1,
+          1,
+          0
+        ],
+        [
+          "2025-04",
+          0,
+          0,
+          1
+        ]
+      ]
+    },
+    "hint": "Deduplicate (user_id, active_month), compute prev_month = LAG(active_month) OVER (PARTITION BY user_id ORDER BY active_month), then classify based on prev_month IS NULL vs prev_month = active_month - INTERVAL 1 MONTH.",
+    "starterCode": "SELECT strftime(active_month, '%Y-%m') AS month, 0 AS new_users, 0 AS retained_users, 0 AS reactivated_users\nFROM subscriptions\nGROUP BY 1;",
+    "solutionCode": "WITH dedup AS (\n  SELECT DISTINCT user_id, active_month\n  FROM subscriptions\n),\nclassified AS (\n  SELECT\n    active_month,\n    LAG(active_month) OVER (PARTITION BY user_id ORDER BY active_month) AS prev_month\n  FROM dedup\n)\nSELECT\n  strftime(active_month, '%Y-%m') AS month,\n  COUNT(*) FILTER (WHERE prev_month IS NULL) AS new_users,\n  COUNT(*) FILTER (WHERE prev_month = active_month - INTERVAL 1 MONTH) AS retained_users,\n  COUNT(*) FILTER (WHERE prev_month IS NOT NULL AND prev_month < active_month - INTERVAL 1 MONTH) AS reactivated_users\nFROM classified\nGROUP BY active_month\nORDER BY month ASC;",
+    "setupSql": "CREATE TABLE subscriptions (user_id INT, active_month DATE);\nINSERT INTO subscriptions VALUES (1, DATE '2025-01-01'), (1, DATE '2025-02-01'), (1, DATE '2025-04-01'), (2, DATE '2025-01-01'), (3, DATE '2025-02-01');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "New, retained, and reactivated across gap",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "month",
+            "new_users",
+            "retained_users",
+            "reactivated_users"
+          ],
+          "rows": [
+            [
+              "2025-01",
+              2,
+              0,
+              0
+            ],
+            [
+              "2025-02",
+              1,
+              1,
+              0
+            ],
+            [
+              "2025-04",
+              0,
+              0,
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Duplicate rows per user-month and year wrap",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE subscriptions (user_id INT, active_month DATE);\nINSERT INTO subscriptions VALUES (10, DATE '2024-12-01'), (10, DATE '2024-12-01'), (10, DATE '2025-01-01'), (11, DATE '2024-11-01'), (11, DATE '2025-01-01');",
+        "expected": {
+          "columns": [
+            "month",
+            "new_users",
+            "retained_users",
+            "reactivated_users"
+          ],
+          "rows": [
+            [
+              "2024-11",
+              1,
+              0,
+              0
+            ],
+            [
+              "2024-12",
+              1,
+              0,
+              0
+            ],
+            [
+              "2025-01",
+              0,
+              1,
+              1
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "Deduplicate (user_id, active_month) first, then compute prev_month = LAG(active_month) OVER (PARTITION BY user_id ORDER BY active_month).",
+      "Classify prev_month IS NULL as 'new', prev_month = active_month - INTERVAL 1 MONTH as 'retained', and older prev_month as 'reactivated'."
+    ],
+    "solutionExplanation": "After deduplicating user-months, comparing LAG(active_month) against active_month - INTERVAL 1 MONTH classifies every active user-month into mutually exclusive lifecycle states in a single pass."
+  }
+]

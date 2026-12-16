@@ -1,0 +1,1138 @@
+[
+  {
+    "id": "spark-explode-vs-outer",
+    "title": "User Tag Count Summary",
+    "difficulty": "Easy",
+    "pattern": "Complex Types & Pivot",
+    "style": "leetcode",
+    "runtime": "pyspark",
+    "prompt": "Given `users_df(user_id, tags)` where `tags` is an array of strings, count how many tags each user has.\n\n- Count every element in `tags` per user (including duplicate tag strings if present in the array).\n- Retain users whose `tags` array is empty (`[]`) or `NULL`, reporting `tag_count = 0` for them.\n\nReturn columns `[\"user_id\", \"tag_count\"]` ordered by `user_id` ascending.",
+    "sampleInput": [
+      {
+        "name": "users_df",
+        "columns": [
+          "user_id",
+          "tags"
+        ],
+        "rows": [
+          [
+            "u1",
+            "['spark', 'sql']"
+          ],
+          [
+            "u2",
+            "[]"
+          ],
+          [
+            "u3",
+            null
+          ],
+          [
+            "u4",
+            "['python']"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "user_id",
+        "tag_count"
+      ],
+      "rows": [
+        [
+          "u1",
+          2
+        ],
+        [
+          "u2",
+          0
+        ],
+        [
+          "u3",
+          0
+        ],
+        [
+          "u4",
+          1
+        ]
+      ]
+    },
+    "hint": "Use F.explode_outer('tags').alias('tag') and aggregate with F.count('tag') (not F.count('*'), which would count the null placeholder row as 1).",
+    "starterCode": "from pyspark.sql import functions as F\n\ndef count_user_tags(users_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\n\ndef count_user_tags(users_df):\n    return (\n        users_df\n        .select(\"user_id\", F.explode_outer(\"tags\").alias(\"tag\"))\n        .groupBy(\"user_id\")\n        .agg(F.count(\"tag\").alias(\"tag_count\"))\n        .orderBy(\"user_id\")\n    )\n",
+    "entryFn": "count_user_tags",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Populated, empty, and null tag arrays",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"user_id\",\"tags\"],\"rows\":[[\"u1\",[\"spark\",\"sql\"]],[\"u2\",[]],[\"u3\",null],[\"u4\",[\"python\"]]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "user_id",
+            "tag_count"
+          ],
+          "rows": [
+            [
+              "u1",
+              2
+            ],
+            [
+              "u2",
+              0
+            ],
+            [
+              "u3",
+              0
+            ],
+            [
+              "u4",
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Duplicate tags within array",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"user_id\",\"tags\"],\"rows\":[[\"u9\",[\"a\",\"a\",\"b\"]],[\"u10\",null]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "user_id",
+            "tag_count"
+          ],
+          "rows": [
+            [
+              "u10",
+              0
+            ],
+            [
+              "u9",
+              3
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "`F.explode('tags')` drops rows where `tags` is `[]` or `None`—use `F.explode_outer('tags').alias('tag')` instead.",
+      "Aggregate with `F.count('tag')` (NOT `F.count('*')`, which would count the null placeholder row as 1!)."
+    ],
+    "solutionExplanation": "`explode_outer` emits one row with `tag = None` for empty or null arrays so every user survives, and `F.count('tag')` ignores `None` values to produce `0`."
+  },
+  {
+    "id": "spark-posexplode-steps",
+    "title": "Ordered Workflow Step Extraction",
+    "difficulty": "Medium",
+    "pattern": "Complex Types & Pivot",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given `workflows_df(workflow_id, steps)` where `steps` is an ordered array of step names, expand each workflow into individual step rows while preserving each step's original position.\n\n- Emit one row per step with its original 0-based array index `step_idx` (`0, 1, 2, ...`) and `step_name`.\n- Exclude rows where `step_name == 'SKIP'` without renumbering the remaining steps' `step_idx` values.\n- Workflows with empty (`[]`) or `NULL` `steps`, or where every step is `'SKIP'`, produce no output rows.\n\nReturn columns `[\"workflow_id\", \"step_idx\", \"step_name\"]` ordered by `workflow_id` ascending, `step_idx` ascending.",
+    "sampleInput": [
+      {
+        "name": "workflows_df",
+        "columns": [
+          "workflow_id",
+          "steps"
+        ],
+        "rows": [
+          [
+            "wf1",
+            "['ingest', 'SKIP', 'publish']"
+          ],
+          [
+            "wf2",
+            "['validate', 'enrich']"
+          ],
+          [
+            "wf3",
+            "[]"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "workflow_id",
+        "step_idx",
+        "step_name"
+      ],
+      "rows": [
+        [
+          "wf1",
+          0,
+          "ingest"
+        ],
+        [
+          "wf1",
+          2,
+          "publish"
+        ],
+        [
+          "wf2",
+          0,
+          "validate"
+        ],
+        [
+          "wf2",
+          1,
+          "enrich"
+        ]
+      ]
+    },
+    "hint": "Use select('workflow_id', F.posexplode('steps').alias('step_idx', 'step_name')) BEFORE filtering out 'SKIP'.",
+    "starterCode": "from pyspark.sql import functions as F\n\ndef extract_step_positions(workflows_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\n\ndef extract_step_positions(workflows_df):\n    return (\n        workflows_df\n        .select(\"workflow_id\", F.posexplode(\"steps\").alias(\"step_idx\", \"step_name\"))\n        .filter(F.col(\"step_name\") != \"SKIP\")\n        .orderBy(\"workflow_id\", \"step_idx\")\n    )\n",
+    "entryFn": "extract_step_positions",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Preserves original index 2 after filtering SKIP at index 1",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"workflow_id\",\"steps\"],\"rows\":[[\"wf1\",[\"ingest\",\"SKIP\",\"publish\"]],[\"wf2\",[\"validate\",\"enrich\"]],[\"wf3\",[]]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "workflow_id",
+            "step_idx",
+            "step_name"
+          ],
+          "rows": [
+            [
+              "wf1",
+              0,
+              "ingest"
+            ],
+            [
+              "wf1",
+              2,
+              "publish"
+            ],
+            [
+              "wf2",
+              0,
+              "validate"
+            ],
+            [
+              "wf2",
+              1,
+              "enrich"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "All steps SKIP or null array",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"workflow_id\",\"steps\"],\"rows\":[[\"wf4\",[\"SKIP\",\"SKIP\"]],[\"wf5\",null],[\"wf6\",[\"SKIP\",\"load\"]]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "workflow_id",
+            "step_idx",
+            "step_name"
+          ],
+          "rows": [
+            [
+              "wf6",
+              1,
+              "load"
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "Use `F.posexplode('steps').alias('step_idx', 'step_name')` inside `.select(...)` to unpack both 0-based index and value.",
+      "Filter `step_name != 'SKIP'` AFTER `posexplode` so surviving steps keep their original array positions."
+    ],
+    "solutionExplanation": "`posexplode` emits `(0, 'ingest'), (1, 'SKIP'), (2, 'publish')`. Filtering `'SKIP'` afterward preserves `step_idx = 2` for `'publish'`, while empty/null arrays are naturally excluded."
+  },
+  {
+    "id": "spark-union-by-name-evolution",
+    "title": "Evolving Schema Batch Consolidation",
+    "difficulty": "Easy",
+    "pattern": "CDC & SCD",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given two event batches `v1_df` and `v2_df` with differently ordered and partially overlapping schemas, plus a `defaults_map` dictionary (for example, `{\"currency\": \"USD\", \"discount\": 0.0}`), combine both batches into a single unified table.\n\n- Align columns by column name rather than column position, preserving all columns that appear in either `v1_df` or `v2_df` (missing columns in a batch start as `NULL`).\n- Fill `NULL` values (both from missing schema columns and existing `NULL` cells) using the fallback values in `defaults_map`.\n\nReturn the consolidated DataFrame (preserving `v1_df`'s column order followed by any new columns from `v2_df`) ordered by `event_id` ascending.",
+    "sampleInput": [
+      {
+        "name": "v1_df",
+        "columns": [
+          "event_id",
+          "country",
+          "amount"
+        ],
+        "rows": [
+          [
+            1,
+            "US",
+            100.0
+          ],
+          [
+            2,
+            "DE",
+            50.0
+          ]
+        ]
+      },
+      {
+        "name": "v2_df",
+        "columns": [
+          "event_id",
+          "amount",
+          "country",
+          "currency",
+          "discount"
+        ],
+        "rows": [
+          [
+            3,
+            80.0,
+            "IN",
+            "INR",
+            null
+          ],
+          [
+            4,
+            40.0,
+            "US",
+            null,
+            5.0
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "event_id",
+        "country",
+        "amount",
+        "currency",
+        "discount"
+      ],
+      "rows": [
+        [
+          1,
+          "US",
+          100.0,
+          "USD",
+          0.0
+        ],
+        [
+          2,
+          "DE",
+          50.0,
+          "USD",
+          0.0
+        ],
+        [
+          3,
+          "IN",
+          80.0,
+          "INR",
+          0.0
+        ],
+        [
+          4,
+          "US",
+          40.0,
+          "USD",
+          5.0
+        ]
+      ]
+    },
+    "hint": "Use v1_df.unionByName(v2_df, allowMissingColumns=True).fillna(defaults_map).",
+    "starterCode": "from pyspark.sql import functions as F\n\ndef merge_schema_batches(v1_df, v2_df, defaults_map):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\n\ndef merge_schema_batches(v1_df, v2_df, defaults_map):\n    return (\n        v1_df\n        .unionByName(v2_df, allowMissingColumns=True)\n        .fillna(defaults_map)\n        .orderBy(\"event_id\")\n    )\n",
+    "entryFn": "merge_schema_batches",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Reordered columns plus two evolved columns",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"event_id\",\"country\",\"amount\"],\"rows\":[[1,\"US\",100.0],[2,\"DE\",50.0]]},{\"columns\":[\"event_id\",\"amount\",\"country\",\"currency\",\"discount\"],\"rows\":[[3,80.0,\"IN\",\"INR\",null],[4,40.0,\"US\",null,5.0]]}],\"args\":[{\"currency\":\"USD\",\"discount\":0.0}]}",
+        "expected": {
+          "columns": [
+            "event_id",
+            "country",
+            "amount",
+            "currency",
+            "discount"
+          ],
+          "rows": [
+            [
+              1,
+              "US",
+              100.0,
+              "USD",
+              0.0
+            ],
+            [
+              2,
+              "DE",
+              50.0,
+              "USD",
+              0.0
+            ],
+            [
+              3,
+              "IN",
+              80.0,
+              "INR",
+              0.0
+            ],
+            [
+              4,
+              "US",
+              40.0,
+              "USD",
+              5.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "v1 has extra column absent from v2",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"event_id\",\"country\",\"source\"],\"rows\":[[10,\"FR\",\"web\"]]},{\"columns\":[\"country\",\"event_id\"],\"rows\":[[\"UK\",11]]}],\"args\":[{\"source\":\"unknown\"}]}",
+        "expected": {
+          "columns": [
+            "event_id",
+            "country",
+            "source"
+          ],
+          "rows": [
+            [
+              10,
+              "FR",
+              "web"
+            ],
+            [
+              11,
+              "UK",
+              "unknown"
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "Use `v1_df.unionByName(v2_df, allowMissingColumns=True)` so columns align by name regardless of order or schema additions.",
+      "Chain `.fillna(defaults_map)` to backfill missing or null fields cleanly."
+    ],
+    "solutionExplanation": "Unlike positional `union()`, `unionByName(..., allowMissingColumns=True)` matches columns by name and pads absent columns with `None`, which `.fillna(defaults_map)` populates in one pass."
+  },
+  {
+    "id": "spark-split-pivot-matrix",
+    "title": "Team Role Count Matrix",
+    "difficulty": "Medium",
+    "pattern": "Complex Types & Pivot",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given `logs_df(team, roles_csv)` where `roles_csv` is a comma-separated string of role codes (such as `'DE,SWE,DE'`) and a list `roles_list` (such as `['DE', 'SWE', 'ML']`), build a summary matrix showing how many times each role appears per team.\n\n- Parse every comma-separated token in `roles_csv` for each team (counting repeated role codes multiple times).\n- Produce one row per `team` and one column for each role in `roles_list`, ignoring any role codes not present in `roles_list`.\n- Fill any missing team-role combinations with `0`.\n\nReturn columns `team` followed by the fixed columns from `roles_list`, ordered by `team` ascending.",
+    "sampleInput": [
+      {
+        "name": "logs_df",
+        "columns": [
+          "team",
+          "roles_csv"
+        ],
+        "rows": [
+          [
+            "core",
+            "DE,SWE,DE"
+          ],
+          [
+            "ai",
+            "ML,DE"
+          ],
+          [
+            "platform",
+            "SWE"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "team",
+        "DE",
+        "SWE",
+        "ML"
+      ],
+      "rows": [
+        [
+          "ai",
+          1,
+          0,
+          1
+        ],
+        [
+          "core",
+          2,
+          1,
+          0
+        ],
+        [
+          "platform",
+          0,
+          1,
+          0
+        ]
+      ]
+    },
+    "hint": "Use F.split('roles_csv', ','), F.explode(...), then groupBy('team').pivot('role', roles_list).agg(F.count('*')).fillna(0).",
+    "starterCode": "from pyspark.sql import functions as F\n\ndef pivot_role_counts(logs_df, roles_list):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\n\ndef pivot_role_counts(logs_df, roles_list):\n    return (\n        logs_df\n        .select(\"team\", F.explode(F.split(\"roles_csv\", \",\")).alias(\"role\"))\n        .groupBy(\"team\")\n        .pivot(\"role\", roles_list)\n        .agg(F.count(\"*\"))\n        .fillna(0)\n        .orderBy(\"team\")\n    )\n",
+    "entryFn": "pivot_role_counts",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Multi-team role split and fixed pivot columns",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"team\",\"roles_csv\"],\"rows\":[[\"core\",\"DE,SWE,DE\"],[\"ai\",\"ML,DE\"],[\"platform\",\"SWE\"]]}],\"args\":[[\"DE\",\"SWE\",\"ML\"]]}",
+        "expected": {
+          "columns": [
+            "team",
+            "DE",
+            "SWE",
+            "ML"
+          ],
+          "rows": [
+            [
+              "ai",
+              1,
+              0,
+              1
+            ],
+            [
+              "core",
+              2,
+              1,
+              0
+            ],
+            [
+              "platform",
+              0,
+              1,
+              0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Role outside roles_list ignored; missing role gets 0",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"team\",\"roles_csv\"],\"rows\":[[\"infra\",\"SRE,DE,SRE\"]]}],\"args\":[[\"DE\",\"SRE\",\"PM\"]]}",
+        "expected": {
+          "columns": [
+            "team",
+            "DE",
+            "SRE",
+            "PM"
+          ],
+          "rows": [
+            [
+              "infra",
+              1,
+              2,
+              0
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "First split `roles_csv` with `F.split('roles_csv', ',')` and expand with `F.explode(...).alias('role')`.",
+      "Then call `.groupBy('team').pivot('role', roles_list).agg(F.count('*')).fillna(0)`."
+    ],
+    "solutionExplanation": "Splitting and exploding turns comma-separated strings into one row per role occurrence. Passing `roles_list` explicitly to `.pivot()` fixes output columns and order while `.fillna(0)` replaces missing role counts."
+  },
+  {
+    "id": "spark-cohort-retention",
+    "title": "Day-1 and Day-7 Cohort Retention",
+    "difficulty": "Hard",
+    "pattern": "Analytics & Cohorts",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given `signups_df(user_id, signup_date)` and `activity_df(user_id, active_date)`, measure Day-1 and Day-7 user retention percentages for each daily signup cohort.\n\n- Group users by `signup_date` and compute `cohort_size` as the number of distinct users who signed up on that date.\n- Count distinct users in each cohort who were active exactly 1 day after signup (`d1_users`) and exactly 7 days after signup (`d7_users`); ignore duplicate same-day rows in `activity_df` and activity before `signup_date`.\n- Compute `d1_pct` as `(d1_users * 100.0 / cohort_size)` and `d7_pct` as `(d7_users * 100.0 / cohort_size)`, each rounded to 2 decimal places (`0.0` for cohorts with no Day-1 or Day-7 activity).\n\nReturn columns `[\"signup_date\", \"cohort_size\", \"d1_pct\", \"d7_pct\"]` ordered by `signup_date` ascending.",
+    "sampleInput": [
+      {
+        "name": "signups_df",
+        "columns": [
+          "user_id",
+          "signup_date"
+        ],
+        "rows": [
+          [
+            "u1",
+            "2025-01-01"
+          ],
+          [
+            "u2",
+            "2025-01-01"
+          ],
+          [
+            "u3",
+            "2025-01-01"
+          ],
+          [
+            "u4",
+            "2025-01-02"
+          ]
+        ]
+      },
+      {
+        "name": "activity_df",
+        "columns": [
+          "user_id",
+          "active_date"
+        ],
+        "rows": [
+          [
+            "u1",
+            "2025-01-02"
+          ],
+          [
+            "u1",
+            "2025-01-02"
+          ],
+          [
+            "u2",
+            "2025-01-02"
+          ],
+          [
+            "u1",
+            "2025-01-08"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "signup_date",
+        "cohort_size",
+        "d1_pct",
+        "d7_pct"
+      ],
+      "rows": [
+        [
+          "2025-01-01",
+          3,
+          66.67,
+          33.33
+        ],
+        [
+          "2025-01-02",
+          1,
+          0.0,
+          0.0
+        ]
+      ]
+    },
+    "hint": "Compute cohort_size from signups_df first, left-join activity_df, compute datediff('active_date', 'signup_date'), and countDistinct conditionally for offset 1 and 7.",
+    "starterCode": "from pyspark.sql import functions as F\n\ndef compute_day_n_retention(signups_df, activity_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\n\ndef compute_day_n_retention(signups_df, activity_df):\n    cohorts = signups_df.groupBy(\"signup_date\").agg(F.countDistinct(\"user_id\").alias(\"cohort_size\"))\n    joined = (\n        signups_df\n        .join(activity_df, on=\"user_id\", how=\"left\")\n        .withColumn(\"day_offset\", F.datediff(\"active_date\", \"signup_date\"))\n    )\n    ret = (\n        joined\n        .groupBy(\"signup_date\")\n        .agg(\n            F.countDistinct(F.when(F.col(\"day_offset\") == 1, F.col(\"user_id\"))).alias(\"d1_users\"),\n            F.countDistinct(F.when(F.col(\"day_offset\") == 7, F.col(\"user_id\"))).alias(\"d7_users\"),\n        )\n    )\n    return (\n        cohorts\n        .join(ret, on=\"signup_date\", how=\"left\")\n        .withColumn(\"d1_pct\", F.round(F.coalesce(F.col(\"d1_users\"), F.lit(0)) * 100.0 / F.col(\"cohort_size\"), 2))\n        .withColumn(\"d7_pct\", F.round(F.coalesce(F.col(\"d7_users\"), F.lit(0)) * 100.0 / F.col(\"cohort_size\"), 2))\n        .select(\"signup_date\", \"cohort_size\", \"d1_pct\", \"d7_pct\")\n        .orderBy(\"signup_date\")\n    )\n",
+    "entryFn": "compute_day_n_retention",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Duplicate daily logins and zero-retention cohort",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"user_id\",\"signup_date\"],\"rows\":[[\"u1\",\"2025-01-01\"],[\"u2\",\"2025-01-01\"],[\"u3\",\"2025-01-01\"],[\"u4\",\"2025-01-02\"]]},{\"columns\":[\"user_id\",\"active_date\"],\"rows\":[[\"u1\",\"2025-01-02\"],[\"u1\",\"2025-01-02\"],[\"u2\",\"2025-01-02\"],[\"u1\",\"2025-01-08\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "signup_date",
+            "cohort_size",
+            "d1_pct",
+            "d7_pct"
+          ],
+          "rows": [
+            [
+              "2025-01-01",
+              3,
+              66.67,
+              33.33
+            ],
+            [
+              "2025-01-02",
+              1,
+              0.0,
+              0.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "100% D1 retention and pre-signup activity ignored",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"user_id\",\"signup_date\"],\"rows\":[[\"u1\",\"2025-02-02\"]]},{\"columns\":[\"user_id\",\"active_date\"],\"rows\":[[\"u1\",\"2025-02-01\"],[\"u1\",\"2025-02-03\"],[\"u1\",\"2025-02-09\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "signup_date",
+            "cohort_size",
+            "d1_pct",
+            "d7_pct"
+          ],
+          "rows": [
+            [
+              "2025-02-02",
+              1,
+              100.0,
+              100.0
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "Compute `cohort_size` per `signup_date` from `signups_df` first so zero-activity cohorts aren't lost.",
+      "Left-join `activity_df` on `user_id`, compute `datediff('active_date', 'signup_date')`, and count distinct `user_id` conditionally for offsets `1` and `7`."
+    ],
+    "solutionExplanation": "Aggregating `cohort_size` directly from `signups_df` preserves cohorts with zero logins. Conditional `countDistinct(when(day_offset == 1, user_id))` deduplicates multiple logins on the same day and isolates exact D1 and D7 retention."
+  },
+  {
+    "id": "spark-first-touch-attribution",
+    "title": "First-Touch Marketing Attribution",
+    "difficulty": "Medium",
+    "pattern": "Analytics & Cohorts",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given marketing interactions `touches_df(user_id, touch_ts, channel)` and purchases `conversions_df(conv_id, user_id, conv_ts, revenue)`, attribute each conversion's revenue to the user's first marketing touchpoint.\n\n- Attribute each conversion to the single earliest touchpoint (`touch_ts` ascending) for the same `user_id` that occurred on or before the conversion (`touch_ts <= conv_ts`).\n- Exclude conversions that have no eligible touchpoint at or before `conv_ts` (post-conversion touches do not qualify).\n- Aggregate per `channel` the count of attributed `conversions` and total `attributed_revenue`, rounded to 2 decimal places.\n\nReturn columns `[\"channel\", \"conversions\", \"attributed_revenue\"]` ordered by `attributed_revenue` descending, `channel` ascending.",
+    "sampleInput": [
+      {
+        "name": "touches_df",
+        "columns": [
+          "user_id",
+          "touch_ts",
+          "channel"
+        ],
+        "rows": [
+          [
+            "u1",
+            10,
+            "search"
+          ],
+          [
+            "u1",
+            50,
+            "email"
+          ],
+          [
+            "u2",
+            20,
+            "social"
+          ],
+          [
+            "u2",
+            90,
+            "search"
+          ],
+          [
+            "u3",
+            500,
+            "direct"
+          ]
+        ]
+      },
+      {
+        "name": "conversions_df",
+        "columns": [
+          "conv_id",
+          "user_id",
+          "conv_ts",
+          "revenue"
+        ],
+        "rows": [
+          [
+            1,
+            "u1",
+            100,
+            120.0
+          ],
+          [
+            2,
+            "u2",
+            100,
+            80.0
+          ],
+          [
+            3,
+            "u3",
+            200,
+            50.0
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "channel",
+        "conversions",
+        "attributed_revenue"
+      ],
+      "rows": [
+        [
+          "search",
+          1,
+          120.0
+        ],
+        [
+          "social",
+          1,
+          80.0
+        ]
+      ]
+    },
+    "hint": "Join on user_id, filter touch_ts <= conv_ts, rank per conv_id by touch_ts ascending, filter rn == 1, then aggregate by channel.",
+    "starterCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef first_touch_attribution(touches_df, conversions_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef first_touch_attribution(touches_df, conversions_df):\n    w = Window.partitionBy(\"conv_id\").orderBy(F.asc(\"touch_ts\"))\n    attributed = (\n        conversions_df\n        .join(touches_df, on=\"user_id\", how=\"inner\")\n        .filter(F.col(\"touch_ts\") <= F.col(\"conv_ts\"))\n        .withColumn(\"rn\", F.row_number().over(w))\n        .filter(F.col(\"rn\") == 1)\n    )\n    return (\n        attributed\n        .groupBy(\"channel\")\n        .agg(\n            F.count(\"*\").alias(\"conversions\"),\n            F.sum(\"revenue\").alias(\"raw_rev\"),\n        )\n        .withColumn(\"attributed_revenue\", F.round(\"raw_rev\", 2))\n        .select(\"channel\", \"conversions\", \"attributed_revenue\")\n        .orderBy(F.desc(\"attributed_revenue\"), F.asc(\"channel\"))\n    )\n",
+    "entryFn": "first_touch_attribution",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "First touch wins and post-conversion touches excluded",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"user_id\",\"touch_ts\",\"channel\"],\"rows\":[[\"u1\",10,\"search\"],[\"u1\",50,\"email\"],[\"u2\",20,\"social\"],[\"u2\",90,\"search\"],[\"u3\",500,\"direct\"]]},{\"columns\":[\"conv_id\",\"user_id\",\"conv_ts\",\"revenue\"],\"rows\":[[1,\"u1\",100,120.0],[2,\"u2\",100,80.0],[3,\"u3\",200,50.0]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "channel",
+            "conversions",
+            "attributed_revenue"
+          ],
+          "rows": [
+            [
+              "search",
+              1,
+              120.0
+            ],
+            [
+              "social",
+              1,
+              80.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Multiple conversions for same user",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"user_id\",\"touch_ts\",\"channel\"],\"rows\":[[\"u1\",5,\"ads\"],[\"u1\",15,\"email\"]]},{\"columns\":[\"conv_id\",\"user_id\",\"conv_ts\",\"revenue\"],\"rows\":[[10,\"u1\",10,30.0],[11,\"u1\",20,70.0]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "channel",
+            "conversions",
+            "attributed_revenue"
+          ],
+          "rows": [
+            [
+              "ads",
+              2,
+              100.0
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "Inner-join `conversions_df` with `touches_df` on `user_id` and filter `touch_ts <= conv_ts` to exclude post-conversion touches.",
+      "Rank per `conv_id` by `F.asc('touch_ts')`, keep `rn == 1`, then group by `channel` to count conversions and sum revenue."
+    ],
+    "solutionExplanation": "Filtering `touch_ts <= conv_ts` guarantees only prior touches qualify; `row_number()` ordered by `touch_ts` ascending picks the earliest touch per conversion without double-counting conversion revenue."
+  },
+  {
+    "id": "spark-funnel-dropoff",
+    "title": "E-Commerce Conversion Funnel Drop-Off",
+    "difficulty": "Medium",
+    "pattern": "Analytics & Cohorts",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given `events_df(session_id, step_name)` containing funnel events `'view'`, `'cart'`, and `'checkout'`, compute strict conversion counts and step-to-step conversion rates across all sessions.\n\n- A session counts toward `views` if it has a `'view'` event, toward `carts` only if it has both `'view'` and `'cart'`, and toward `checkouts` only if it has `'view'`, `'cart'`, and `'checkout'` (ignore orphan downstream events missing an earlier stage).\n- Compute `view_to_cart_pct` as `(carts * 100.0 / views)` and `cart_to_checkout_pct` as `(checkouts * 100.0 / carts)`, each rounded to 2 decimal places.\n- If a denominator is `0`, return `0.0` for that percentage instead of dividing by zero.\n\nReturn a single-row table with columns `[\"views\", \"carts\", \"checkouts\", \"view_to_cart_pct\", \"cart_to_checkout_pct\"]`.",
+    "sampleInput": [
+      {
+        "name": "events_df",
+        "columns": [
+          "session_id",
+          "step_name"
+        ],
+        "rows": [
+          [
+            "s1",
+            "view"
+          ],
+          [
+            "s1",
+            "cart"
+          ],
+          [
+            "s1",
+            "checkout"
+          ],
+          [
+            "s2",
+            "view"
+          ],
+          [
+            "s2",
+            "cart"
+          ],
+          [
+            "s3",
+            "view"
+          ],
+          [
+            "s4",
+            "checkout"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "views",
+        "carts",
+        "checkouts",
+        "view_to_cart_pct",
+        "cart_to_checkout_pct"
+      ],
+      "rows": [
+        [
+          3,
+          2,
+          1,
+          66.67,
+          50.0
+        ]
+      ]
+    },
+    "hint": "Aggregate per session_id first using max(when(step_name == ..., 1).otherwise(0)), gate cart on view and checkout on view & cart, then sum globally.",
+    "starterCode": "from pyspark.sql import functions as F\n\ndef funnel_conversion_rates(events_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\n\ndef funnel_conversion_rates(events_df):\n    per_sess = (\n        events_df\n        .groupBy(\"session_id\")\n        .agg(\n            F.max(F.when(F.col(\"step_name\") == \"view\", 1).otherwise(0)).alias(\"v\"),\n            F.max(F.when(F.col(\"step_name\") == \"cart\", 1).otherwise(0)).alias(\"c\"),\n            F.max(F.when(F.col(\"step_name\") == \"checkout\", 1).otherwise(0)).alias(\"o\"),\n        )\n        .withColumn(\"saw_view\", F.col(\"v\"))\n        .withColumn(\"saw_cart\", F.when((F.col(\"v\") == 1) & (F.col(\"c\") == 1), 1).otherwise(0))\n        .withColumn(\"saw_checkout\", F.when((F.col(\"v\") == 1) & (F.col(\"c\") == 1) & (F.col(\"o\") == 1), 1).otherwise(0))\n    )\n    totals = (\n        per_sess\n        .select(\n            F.sum(\"saw_view\").alias(\"views\"),\n            F.sum(\"saw_cart\").alias(\"carts\"),\n            F.sum(\"saw_checkout\").alias(\"checkouts\"),\n        )\n        .fillna(0)\n    )\n    return (\n        totals\n        .withColumn(\n            \"view_to_cart_pct\",\n            F.when(F.col(\"views\") == 0, F.lit(0.0))\n            .otherwise(F.round(F.col(\"carts\") * 100.0 / F.col(\"views\"), 2)),\n        )\n        .withColumn(\n            \"cart_to_checkout_pct\",\n            F.when(F.col(\"carts\") == 0, F.lit(0.0))\n            .otherwise(F.round(F.col(\"checkouts\") * 100.0 / F.col(\"carts\"), 2)),\n        )\n    )\n",
+    "entryFn": "funnel_conversion_rates",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Orphan checkout s4 excluded from strict funnel",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"session_id\",\"step_name\"],\"rows\":[[\"s1\",\"view\"],[\"s1\",\"cart\"],[\"s1\",\"checkout\"],[\"s2\",\"view\"],[\"s2\",\"cart\"],[\"s3\",\"view\"],[\"s4\",\"checkout\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "views",
+            "carts",
+            "checkouts",
+            "view_to_cart_pct",
+            "cart_to_checkout_pct"
+          ],
+          "rows": [
+            [
+              3,
+              2,
+              1,
+              66.67,
+              50.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Zero carts avoids division by zero",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"session_id\",\"step_name\"],\"rows\":[[\"s1\",\"view\"],[\"s1\",\"checkout\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "views",
+            "carts",
+            "checkouts",
+            "view_to_cart_pct",
+            "cart_to_checkout_pct"
+          ],
+          "rows": [
+            [
+              1,
+              0,
+              0,
+              0.0,
+              0.0
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "First collapse `events_df` to 1 row per `session_id` using `F.max(F.when(F.col('step_name') == ..., 1).otherwise(0))` for each step.",
+      "Gate `saw_cart` on `(v == 1) & (c == 1)` and `saw_checkout` on `(v == 1) & (c == 1) & (o == 1)`, then sum globally and guard denominators with `F.when(denom == 0, 0.0)`."
+    ],
+    "solutionExplanation": "Collapsing to session granularity prevents duplicate step events from skewing counts, while boolean gating enforces strict funnel progression (`view -> cart -> checkout`) before calculating rounded conversion percentages."
+  },
+  {
+    "id": "spark-market-basket-pairs",
+    "title": "Market Basket Co-Occurring Product Pairs",
+    "difficulty": "Hard",
+    "pattern": "Joins",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given `items_df(order_id, product_id)`, find all pairs of distinct products that are bought together in the same order and count how many orders contain each pair.\n\n- A product may appear multiple times within the same `order_id`; count each distinct `(order_id, product_id)` once per order.\n- Emit each unordered pair only once in canonical alphabetical order (`prod_a < prod_b`); single-item orders produce no pairs.\n- Count the number of distinct orders containing each pair as `pair_count`.\n\nReturn columns `[\"prod_a\", \"prod_b\", \"pair_count\"]` ordered by `pair_count` descending, `prod_a` ascending, `prod_b` ascending.",
+    "sampleInput": [
+      {
+        "name": "items_df",
+        "columns": [
+          "order_id",
+          "product_id"
+        ],
+        "rows": [
+          [
+            1,
+            "apple"
+          ],
+          [
+            1,
+            "apple"
+          ],
+          [
+            1,
+            "bread"
+          ],
+          [
+            1,
+            "milk"
+          ],
+          [
+            2,
+            "bread"
+          ],
+          [
+            2,
+            "milk"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "prod_a",
+        "prod_b",
+        "pair_count"
+      ],
+      "rows": [
+        [
+          "bread",
+          "milk",
+          2
+        ],
+        [
+          "apple",
+          "bread",
+          1
+        ],
+        [
+          "apple",
+          "milk",
+          1
+        ]
+      ]
+    },
+    "hint": "Deduplicate (order_id, product_id) first, create a renamed right DataFrame (r_order_id, prod_b), self-join with (order_id == r_order_id) & (prod_a < prod_b), then groupBy('prod_a', 'prod_b').count().",
+    "starterCode": "from pyspark.sql import functions as F\n\ndef top_co_occurring_pairs(items_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\n\ndef top_co_occurring_pairs(items_df):\n    dedup = items_df.select(\"order_id\", \"product_id\").distinct()\n    left_df = dedup.withColumnRenamed(\"product_id\", \"prod_a\")\n    right_df = (\n        dedup\n        .withColumnRenamed(\"order_id\", \"r_order_id\")\n        .withColumnRenamed(\"product_id\", \"prod_b\")\n    )\n    pairs = left_df.join(\n        right_df,\n        on=(left_df[\"order_id\"] == right_df[\"r_order_id\"]) & (left_df[\"prod_a\"] < right_df[\"prod_b\"]),\n        how=\"inner\",\n    )\n    return (\n        pairs\n        .groupBy(\"prod_a\", \"prod_b\")\n        .agg(F.count(\"*\").alias(\"pair_count\"))\n        .orderBy(F.desc(\"pair_count\"), F.asc(\"prod_a\"), F.asc(\"prod_b\"))\n    )\n",
+    "entryFn": "top_co_occurring_pairs",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Duplicate item in order 1 deduplicated before pairing",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"order_id\",\"product_id\"],\"rows\":[[1,\"apple\"],[1,\"apple\"],[1,\"bread\"],[1,\"milk\"],[2,\"bread\"],[2,\"milk\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "prod_a",
+            "prod_b",
+            "pair_count"
+          ],
+          "rows": [
+            [
+              "bread",
+              "milk",
+              2
+            ],
+            [
+              "apple",
+              "bread",
+              1
+            ],
+            [
+              "apple",
+              "milk",
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Single-item orders produce no pairs",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"order_id\",\"product_id\"],\"rows\":[[10,\"tea\"],[11,\"coffee\"],[11,\"coffee\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "prod_a",
+            "prod_b",
+            "pair_count"
+          ],
+          "rows": []
+        }
+      }
+    ],
+    "hints": [
+      "Deduplicate `(order_id, product_id)` first so repeated items in the same order don't form self-pairs or inflate counts.",
+      "Self-join on `(left['order_id'] == right['r_order_id']) & (left['prod_a'] < right['prod_b'])` to emit each canonical pair once."
+    ],
+    "solutionExplanation": "Deduplicating `(order_id, product_id)` eliminates duplicate line items, and the inequality `prod_a < prod_b` ensures each unordered pair `(apple, bread)` is counted once per order rather than twice (`(apple, bread)` and `(bread, apple)`)."
+  }
+]

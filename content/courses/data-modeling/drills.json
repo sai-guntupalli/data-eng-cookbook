@@ -1,0 +1,180 @@
+[
+  {
+    "id": "dm-drill-1",
+    "difficulty": "Deep Dive",
+    "topic": "Grain & Multi-Fact Fan-Out",
+    "question": "An executive dashboard joins `fct_order_headers` (1M rows, contains `shipping_usd`) directly to `fct_order_lines` (3M rows) and `fct_shipments` (1.5M rows) on `order_id`, then runs `SUM(DISTINCT shipping_usd)` to 'fix' inflated totals. Why is this broken, and how do you architecturally fix it?",
+    "interviewerLooksFor": "Clear diagnosis of both the M:N Cartesian chasm trap and why SUM(DISTINCT) silently undercounts real revenue, paired with a conformed drill-across architecture.",
+    "modelAnswer": "### Why It Breaks\n1. **Cartesian Chasm Trap:** Joining two independent `1:N` child tables (`fct_order_lines` and `fct_shipments`) through `order_id` creates an `M:N` cross-product. An order with 2 lines and 2 shipments multiplies to **4 rows**, inflating `SUM(shipping_usd)` 4×.\n2. **`SUM(DISTINCT shipping_usd)` Under-Counts:** If Order A (`$15.00`) and Order B (`$15.00`) have the exact same shipping charge, `SUM(DISTINCT ...)` collapses them into a single `$15.00`—silently losing half the revenue.\n\n### Canonical Fix: Conformed Drill-Across\nPre-aggregate each fact table to the shared conformed grain (`order_id`) inside separate CTEs (or mart tables) **before** joining:\n\n```sql\nWITH lines_agg AS (\n  SELECT order_id, SUM(qty * unit_price_usd) AS line_gross_usd\n  FROM fct_order_lines GROUP BY order_id\n),\nship_agg AS (\n  SELECT order_id, SUM(ship_cost_usd) AS carrier_cost_usd\n  FROM fct_shipments GROUP BY order_id\n)\nSELECT h.order_id, l.line_gross_usd, h.shipping_usd, COALESCE(s.carrier_cost_usd, 0) AS carrier_cost_usd\nFROM fct_order_headers h\nLEFT JOIN lines_agg l ON h.order_id = l.order_id\nLEFT JOIN ship_agg s ON h.order_id = s.order_id;\n```\n\n### Follow-Up Trap\nIf stakeholders insist on one flat line-item table, allocate `shipping_usd` pro-rata down to line items with largest-remainder penny reconciliation—never repeat the header value identically on every line.",
+    "rubric": [
+      "Identify why `SUM(DISTINCT shipping_usd)` silently drops legitimate duplicate shipping fees across separate orders.",
+      "Explain the M:N Cartesian fan-out between line items and split shipments on `order_id`.",
+      "Propose pre-aggregating each fact table to the common conformed grain (`order_id`) before joining (conformed drill-across).",
+      "Discuss pro-rata allocation with penny reconciliation if header metrics must live on line-grain tables."
+    ],
+    "relatedLesson": "dm-modeling-checklists-and-antipatterns"
+  },
+  {
+    "id": "dm-drill-2",
+    "difficulty": "Intermediate",
+    "topic": "Fact Table Selection & Semi-Additivity",
+    "question": "Finance asks for a single table that answers: (1) daily MRR run-rate per account, (2) monthly MRR waterfall movements, and (3) invoice cash collection lag (`issued -> paid`). Can one fact table cleanly serve all three?",
+    "interviewerLooksFor": "Refusal to mix incompatible grains in one table, plus correct assignment of Periodic Snapshot vs. Accumulating Snapshot and semi-additive handling.",
+    "modelAnswer": "**No.** Combining these three requirements into a single table mixes incompatible grains and update lifecycles.\n\n| Question | Fact Table Type | Declared Grain | Key Measures & Additivity |\n| :--- | :--- | :--- | :--- |\n| **Daily / Monthly MRR & Waterfall** | **Periodic Snapshot** (`fct_mrr_monthly`) | 1 row per `(account_id, month_start)` | `eop_mrr_cents` (**semi-additive** — never sum across months!), `new/expansion/churn_mrr_cents` (**additive**) |\n| **Invoice Collection Lag** | **Accumulating Snapshot** (`fct_invoices`) | 1 row per `invoice_id` | Milestone date FKs (`issued_date`, `sent_date`, `paid_date`, `voided_date`) updated in place + `days_to_pay` |\n\n### Key Distinction\nRecognized recurring run-rate (**MRR**) tracks contract state over a calendar spine (even in months with zero events), whereas cash collection tracks a discrete **invoice lifecycle**. Keep them as separate Gold fact tables sharing `dim_account` and `dim_date`.",
+    "rubric": [
+      "Reject stuffing all three into one table due to incompatible grains and update lifecycles.",
+      "Model MRR run-rate and waterfall movements via a Periodic Snapshot (`account_id x month_start`), noting `eop_mrr` is semi-additive while movement deltas are additive.",
+      "Model invoice collection lag via an Accumulating Snapshot (`invoice_id` grain) with milestone date columns.",
+      "Distinguish recognized recurring revenue (MRR) from cash invoice billings."
+    ],
+    "relatedLesson": "dm-bus-matrix-grain-and-fact-types"
+  },
+  {
+    "id": "dm-drill-3",
+    "difficulty": "Intermediate",
+    "topic": "SCD Type 2 & Hybrid Type 6",
+    "question": "Your VP of Sales wants to slice historical 2024 revenue BOTH by the customer's tier *at the time of purchase* AND by the customer's *current* 2025 tier, without analysts writing complex self-joins. How do you model `dim_customer`?",
+    "interviewerLooksFor": "Knowledge of SCD Type 6 (1+2+3 hybrid), half-open [valid_from, valid_to) intervals, and downstream BI cache implications.",
+    "modelAnswer": "Model `dim_customer` using **SCD Type 6 (Hybrid = Type 1 + Type 2 + Type 3)**:\n\n- **Type 2 (Row Versioning):** Keep immutable historical rows with unique `customer_sk` and half-open `[valid_from, valid_to)` bounds so facts stamp the exact `customer_sk` active at purchase time (`historical_tier`).\n- **Type 1 (Overwrite Propagation):** Maintain a `current_tier` column updated across **all** historical rows of that `customer_id` whenever the customer upgrades.\n- **Type 3 (Prior Column):** Optionally include `prior_tier` for instant side-by-side cohort transitions.\n\n```sql\nSELECT\n  d.historical_tier AS tier_at_order,\n  d.current_tier    AS tier_today,\n  SUM(f.amount_usd) AS revenue_usd\nFROM fct_orders f\nJOIN dim_customer d ON f.customer_sk = d.customer_sk\nGROUP BY 1, 2;\n```\n\n### Production Tradeoff\nUpdating `current_tier` mutates historical dimension partitions, so incremental BI caches or Iceberg/Delta partitions on `dim_customer` must refresh cleanly (small dimension cost, zero fact-table rewrites).",
+    "rubric": [
+      "Recommend SCD Type 6 (Hybrid 1+2+3) propagating Type 1 `current_tier` across all Type 2 versions.",
+      "Contrast `historical_tier` (immutable per version) vs. `current_tier` (overwritten across all rows for that natural key) and `prior_tier`.",
+      "Explain half-open `[valid_from, valid_to)` bounds so facts stamp exact historical `customer_sk`.",
+      "Note downstream BI cache/refresh impact when `current_tier` updates historical dimension rows."
+    ],
+    "relatedLesson": "dm-scd-types-4-6-and-late-arriving"
+  },
+  {
+    "id": "dm-drill-4",
+    "difficulty": "Deep Dive",
+    "topic": "Late-Arriving Dimensions & Idempotency",
+    "question": "Checkout Kafka events land in your warehouse in 30 seconds, while CRM customer CDC lags by up to 4 hours. How do you avoid dropping revenue or mapping unrelated early orders to a single `-1` Unknown key?",
+    "interviewerLooksFor": "Per-natural-key inferred dimension stubs with deterministic surrogate keys and in-place backfill so fact tables never require rewrites.",
+    "modelAnswer": "### Why a Single Shared `-1` Fails\nMapping 500 early-arriving customers to one shared `-1` (`UNKNOWN`) row merges distinct people together and forces expensive multi-TB updates on `fct_orders` once CRM data arrives.\n\n### Canonical Pattern: Per-Entity Inferred Dimension Stubs\n1. **Fact Ingestion:** When `customer_id = 'C-404'` is missing from `dim_customer`, deterministically generate its own surrogate key `customer_sk = MD5('C-404|1900-01-01')` (or negative sequence stub) and insert an inferred row:\n   - `valid_from = '1900-01-01'`, `valid_to = '9999-12-31'`, `tier = 'UNKNOWN'`, `is_inferred = true`.\n2. **Fact Remains Immutable:** `fct_orders` writes once with `C-404`'s permanent `customer_sk`—never dropped, never rewritten.\n3. **CRM Arrival (Backfill in Place):** When CRM CDC lands 4 hours later, update that stub row in place (Type 1 overwrite of `tier`, `region`, and set `is_inferred = false`) while keeping `customer_sk` intact.\n\nMonitor `% of revenue with is_inferred = true` as a pipeline SLA alert.",
+    "rubric": [
+      "Reject mapping distinct unknown `customer_id`s to a single shared `-1` row.",
+      "Generate per-natural-key inferred dimension stubs (`is_inferred = true`, `valid_from = '1900-01-01'`) during fact ingestion.",
+      "Back-populate the inferred stub in place (preserving `customer_sk` and setting `is_inferred = false`) when CRM CDC arrives.",
+      "Track `is_inferred` ratio as an operational data quality SLA."
+    ],
+    "relatedLesson": "dm-scd-types-4-6-and-late-arriving"
+  },
+  {
+    "id": "dm-drill-5",
+    "difficulty": "Deep Dive",
+    "topic": "Bridge Tables & Dynamic Hierarchies",
+    "question": "Enterprise deals are co-owned by multiple sales reps with split percentages that change quarterly, and reps roll up into a ragged 3-to-6-level territory hierarchy. Design the dimensional schema so Finance revenue reconciles 100%.",
+    "interviewerLooksFor": "Versioned M:N Bridge Table with SUM(weight) = 1.0 enforcement + Closure Table for variable-depth ragged hierarchies.",
+    "modelAnswer": "### 1. M:N Co-Ownership via Versioned Bridge Table\nKey `fct_sales` to an `account_group_sk` (not `rep_id`), linked to `dim_rep` through `bridge_account_rep(account_group_sk, rep_sk, allocation_weight)`:\n- **Integrity rule:** Enforce `SUM(allocation_weight) = 1.0` per `account_group_sk`.\n- **Quarterly Changes:** Version `account_group_sk` (SCD2) so Q2 split changes never alter Q1 commissions.\n- **Two Metrics:** Expose `allocated_revenue = SUM(rev * allocation_weight)` (reconciles 100% for Finance) and `impact_revenue = SUM(rev)` (shared deal influence).\n\n### 2. Ragged Territory Hierarchy via Closure Table\nAvoid fixed `level_1..level_6` columns or runtime recursive CTEs. Pre-materialize a **Closure Table** `bridge_territory_closure(ancestor_id, descendant_id, depth, is_leaf)` in ETL (including `depth = 0` self-rows). Any subtree rollup becomes a single fast equi-join:\n\n```sql\nSELECT c.ancestor_id, SUM(f.revenue_usd * b.allocation_weight) AS allocated_rev\nFROM fct_sales f\nJOIN bridge_account_rep b ON f.account_group_sk = b.account_group_sk\nJOIN dim_rep r ON b.rep_sk = r.rep_sk\nJOIN bridge_territory_closure c ON r.territory_id = c.descendant_id\nGROUP BY c.ancestor_id;\n```",
+    "rubric": [
+      "Model deal-to-rep co-ownership with a Bridge Table enforcing `SUM(allocation_weight) = 1.0` per group.",
+      "Version the bridge group key (SCD2) so quarterly split changes never rewrite prior quarters.",
+      "Distinguish weighted allocation (`SUM(rev * weight)`) from unweighted impact (`SUM(rev)`).",
+      "Pre-materialize a Closure Table `(ancestor_id, descendant_id, depth)` for ragged variable-depth hierarchies."
+    ],
+    "relatedLesson": "dm-bridge-tables-and-allocations"
+  },
+  {
+    "id": "dm-drill-6",
+    "difficulty": "Intermediate",
+    "topic": "Star Schema vs. OBT Tradeoffs",
+    "question": "A staff engineer proposes replacing your entire Star Schema with a single One Big Table (OBT) on a cloud warehouse because 'columnar engines compress repeated strings and joins are obsolete.' How do you respond?",
+    "interviewerLooksFor": "Nuanced engineering tradeoff: acknowledging OBT read speed/pruning benefits while highlighting dimension-update write amplification and mixed-grain hazards.",
+    "modelAnswer": "### Where OBT Shines\n- Zero join overhead for BI dashboards and strong columnar micro-partition min/max pruning on pre-joined columns (`customer_region`, `product_category`).\n\n### Why OBT Fails as Your Primary Layer\n1. **Write Amplification on Dimension Changes:** Updating a single `product_category` or `account_owner` (SCD Type 1 or Type 6) forces rewriting terabytes of historical fact partitions, blowing up compute spend.\n2. **Baked-In Grain Traps:** Repeating order-header fields (`shipping_usd`, `order_discount`) on every line-item row creates silent double-counting for self-serve users.\n3. **Redundant Storage & Governance Drift:** Every fact mart duplicates customer attributes independently.\n\n### Recommended Architecture\nKeep a governed **Star Schema** as your Gold source of truth, and publish **OBT** selectively as downstream derived marts for frozen event-time snapshots or ML feature tables.",
+    "rubric": [
+      "Acknowledge OBT benefits: zero-join BI scans and micro-partition pruning on pre-joined dimension columns.",
+      "Explain write amplification: mutable dimensions force multi-TB rewrites across historical fact partitions.",
+      "Identify multi-grain fan-out traps when header metrics are flattened onto line rows.",
+      "Recommend Star Schema as governed Gold truth with OBT published selectively as downstream derived marts."
+    ],
+    "relatedLesson": "dm-one-big-table-and-activity-schema"
+  },
+  {
+    "id": "dm-drill-7",
+    "difficulty": "Deep Dive",
+    "topic": "Data Vault 2.0 & Medallion Architecture",
+    "question": "When does Data Vault 2.0 justify its 3x table count over a direct Bronze-to-Kimball Medallion pipeline, and how do you prevent BI queries from timing out on Hub-Link-Satellite joins?",
+    "interviewerLooksFor": "Clear criteria for when Data Vault pays off vs. over-engineering, strict Raw vs. Business Vault separation, and PIT/Bridge optimization.",
+    "modelAnswer": "### When Data Vault 2.0 Justifies Its Overhead\n- Integrating **10+ heterogeneous source systems** in regulated industries (banking, healthcare, insurance) requiring 100% lossless auditability.\n- **Parallel, insert-only loading** via deterministic hash keys (`MD5`/`SHA256`), which eliminates sequence locks and updates on append-only lakehouse storage.\n- Avoid Data Vault for small teams or 2–3 source domains where Medallion → Kimball delivers value 3× faster.\n\n### Preventing BI Timeouts\nRaw Vault (Hubs, Links, Satellites) is **never** a BI presentation layer:\n1. Keep **Raw Vault** 100% lossless (source-aligned, zero business filtering).\n2. Isolate rules/calculations in the **Business Vault**.\n3. Build **PIT (Point-in-Time)** and **Bridge** tables that pre-align Satellite timestamps to snapshot keys—turning `N` costly range joins into simple equality joins feeding **Gold Kimball Star Schemas**.",
+    "rubric": [
+      "Identify Data Vault sweet spots: regulated enterprises, 10+ sources, full auditability, parallel insert-only hash-key loads.",
+      "Reject Data Vault for small teams or low-source-count domains where Kimball Medallion is faster.",
+      "Keep Raw Vault 100% lossless and isolate business rules in the Business Vault.",
+      "Bridge Silver Data Vault to Gold Star Schemas using PIT and Bridge tables to eliminate BI range-join timeouts."
+    ],
+    "relatedLesson": "dm-inmon-cif-and-data-vault-2"
+  },
+  {
+    "id": "dm-drill-8",
+    "difficulty": "Intermediate",
+    "topic": "Dimension Sprawl & Junk Dimensions",
+    "question": "Your `fct_checkout` table has accumulated 18 low-cardinality boolean and enum columns (`is_gift`, `is_expedited`, `payment_type`, `device_os`, `promo_applied`, etc.) plus `order_id`. How do you clean up the schema?",
+    "interviewerLooksFor": "Consolidating low-cardinality flags into a Junk Dimension while keeping high-cardinality transaction IDs as a Degenerate Dimension.",
+    "modelAnswer": "### 1. Consolidate Flags into a Junk Dimension\nMove the 18 low-cardinality booleans and enums into a single **`dim_checkout_flags`** table keyed by a deterministic surrogate hash (`checkout_flags_sk = MD5(is_gift || '|' || payment_type || ...)`). Materialize only *observed* combinations (or bounded Cartesian combinations `< 100K` rows).\n\n### 2. Guardrails on What Stays Out\nNever put high-cardinality fields like `promo_code`, `ip_address`, or `session_id` inside a Junk Dimension—they cause combinatorial explosion.\n\n### 3. Keep `order_id` as a Degenerate Dimension\nKeep `order_id` directly on `fct_checkout` (no 1:1 `dim_order` table needed) so analysts still run `COUNT(DISTINCT order_id)` and drill through to operational orders.\n\nThis shrinks fact row width dramatically and improves columnar scan and star-join performance.",
+    "rubric": [
+      "Consolidate low-cardinality operational flags into a single Junk Dimension (`dim_checkout_flags`) with a deterministic surrogate key.",
+      "Ensure cardinality stays bounded by excluding high-cardinality fields like `promo_code` or `ip_address`.",
+      "Keep `order_id` directly on the fact table as a Degenerate Dimension.",
+      "Note fact row-width savings and faster columnar scans."
+    ],
+    "relatedLesson": "dm-modeling-checklists-and-antipatterns"
+  },
+  {
+    "id": "dm-drill-9",
+    "difficulty": "Deep Dive",
+    "topic": "Ridesharing Marketplace Case Study",
+    "question": "In a ridesharing warehouse, riders request trips, drivers accept/cancel, and surge pricing changes every 2 minutes by city zone. Why does `AVG(surge_multiplier)` over `fct_completed_trips` mislead Pricing teams, and what schema fixes it?",
+    "interviewerLooksFor": "Survivorship/selection bias diagnosis + Accumulating Snapshot funnel + dense spatial Periodic Snapshot using H3 hexagons.",
+    "modelAnswer": "### Why `fct_completed_trips` Misleads Pricing\n- **Selection / Survivorship Bias:** At `3.0×` surge, many riders abandon the quote or no drivers accept. Completed trips exclude those unfulfilled requests, artificially lowering `AVG(surge_multiplier)` and masking lost demand.\n- **Non-Additivity:** Even among requests, `surge_multiplier` is non-additive and unweighted by trip duration/volume.\n\n### Schema Fix\n1. **Accumulating Funnel (`fct_trip_requests`):** One row per `trip_request_id` tracking `requested_ts`, `matched_ts`, `pickup_ts`, `completed_ts`, `canceled_ts`, and `quoted_surge_mult`—capturing abandoned and canceled demand.\n2. **Dense Spatial Periodic Snapshot (`fct_supply_demand_5m`):** Grain `(h3_hex_id, bucket_5m_ts)` capturing `idle_drivers_cnt`, `open_requests_cnt`, and `avg_quoted_surge` even during zero-trip intervals.\n3. **Role-Playing `dim_h3_hex`:** Join `pickup_h3` and `dropoff_h3` directly via pre-computed H3 hex IDs, avoiding slow runtime polygon joins.",
+    "rubric": [
+      "Identify survivorship/selection bias: completed trips exclude high-surge abandoned or unfulfilled requests.",
+      "Model the full funnel (`requested -> matched -> pickup -> completed/canceled`) in an Accumulating Snapshot at `trip_request_id` grain.",
+      "Add a dense spatial Periodic Snapshot `(h3_hex_id, bucket_5m)` capturing idle drivers, open requests, and quoted surge even with zero trips.",
+      "Use `dim_h3_hex` as a role-playing spatial dimension (`pickup_h3`, `dropoff_h3`)."
+    ],
+    "relatedLesson": "dm-case-study-saas-billing-rideshare"
+  },
+  {
+    "id": "dm-drill-10",
+    "difficulty": "Deep Dive",
+    "topic": "Clickstream Sessionization & CDC / Attribution",
+    "question": "A daily pipeline runs `WHERE event_date = '{{ ds }}'` to sessionize clickstream events using a 30-minute inactivity gap and stamps `last_touch_utm` directly onto `fct_orders`. Identify both architectural flaws.",
+    "interviewerLooksFor": "Midnight boundary session-splitting bug + lookback buffer fix, plus hardcoding attribution onto orders instead of decoupling sessions via a weighted bridge.",
+    "modelAnswer": "### Flaw 1: Midnight Boundary Session Splitting\nFiltering strictly on `event_date = '{{ ds }}'` slices active sessions crossing `00:00 UTC` (e.g., clicks at `23:50` and `00:05`) into two disconnected sessions.\n- **Fix:** Process with a **lookback overlap buffer** (e.g., load `ds - 2 hours` through `ds`), detect session boundaries using `LAG(event_ts)`, and merge deterministically via `MERGE` on `(user_id, session_start_ts)`.\n\n### Flaw 2: Hardcoding `last_touch_utm` on `fct_orders`\nBaking one attribution model directly onto `fct_orders` prevents Marketing from comparing **First-Touch**, **Linear**, or **Time-Decay** attribution—or changing the 7-day vs. 30-day lookback window—without rewriting `fct_orders`.\n- **Fix:** Keep `fct_sessions` independent and link pre-conversion sessions to orders via a weighted **`bridge_order_attribution(order_id, session_id, attribution_model, weight)`** table (plus an `identity_graph` bridge for anonymous-to-logged-in stitching).",
+    "rubric": [
+      "Identify Midnight Boundary Split: daily `event_date` filters split sessions crossing `00:00 UTC`.",
+      "Propose a lookback overlap buffer (e.g., 2 hours) with deterministic session merging.",
+      "Explain why storing `last_touch_utm` directly on `fct_orders` blocks Multi-Touch (Linear/Time-Decay) and variable lookback windows.",
+      "Model `fct_sessions` separately and link to `fct_orders` via a weighted `bridge_order_attribution` table."
+    ],
+    "relatedLesson": "dm-semi-structured-events-and-cdc"
+  },
+  {
+    "id": "dm-drill-11",
+    "difficulty": "Foundations",
+    "topic": "Normalization (1NF–3NF) vs. Dimensional Modeling",
+    "question": "Why do we normalize an application database to 3NF/BCNF, yet intentionally denormalize dimension tables when building a Kimball Star Schema in the data warehouse?",
+    "interviewerLooksFor": "Clear explanation of update anomalies in OLTP vs. columnar read-scan simplicity and history preservation in OLAP.",
+    "modelAnswer": "### Why OLTP Normalizes to 3NF/BCNF\nTransactional apps perform thousands of small concurrent writes (`UPDATE customer SET city = 'Portland'`). In 3NF, every non-key attribute depends only on the primary key (*\"the key, the whole key, and nothing but the key\"*), so each fact lives in **one place**—eliminating **insert, update, and delete anomalies**.\n\n### Why OLAP Denormalizes Dimensions (Star Schema)\nAnalytical warehouses execute broad columnar scans (`GROUP BY category, region`) rather than single-row updates:\n1. **Fewer Joins:** Collapsing `product -> subcategory -> category` into one `dim_product` turns 6-hop queries into 1-hop star joins.\n2. **Cheap String Repetition:** Columnar dictionary/RLE compression stores repeated `'Accessories'` strings at near-zero extra cost.\n3. **Human Readability:** Analysts write simpler SQL with fewer join bugs.\n\n**Rule of thumb:** Normalize **facts** to a strict atomic grain, and denormalize **dimensions** into a clean Star Schema.",
+    "rubric": [
+      "Explain 3NF's role in preventing insert, update, and delete anomalies for OLTP write workloads.",
+      "State the 3NF rule clearly (key, whole key, nothing but the key).",
+      "Explain why OLAP warehouses denormalize dimensions into Star Schemas (1-hop joins, analyst usability, columnar dictionary compression)."
+    ],
+    "relatedLesson": "dm-normalization-1nf-to-bcnf"
+  },
+  {
+    "id": "dm-drill-12",
+    "difficulty": "Foundations",
+    "topic": "Measure Additivity & Null Foreign Keys",
+    "question": "What are the three types of fact measures (additive, semi-additive, non-additive), and why should you avoid leaving `NULL` foreign keys on a fact table?",
+    "interviewerLooksFor": "Accurate definitions with concrete examples of each additivity class, plus understanding how NULL FKs silently drop rows in INNER JOINs.",
+    "modelAnswer": "### Three Fact Measure Classes\n1. **Additive (`revenue_usd`, `qty`):** Can be safely `SUM()`med across **all** dimensions (time, store, product).\n2. **Semi-Additive (`inventory_on_hand`, `account_balance`, `eop_mrr`):** Can be `SUM()`med across entities/stores, **never across time** (use `LAST_VALUE` or `AVG` across dates).\n3. **Non-Additive (`gross_margin_pct`, `unit_price`):** Cannot be `SUM()`med across any dimension; store the additive numerator and denominator (`gross_profit`, `revenue`) and compute `SUM(num) / SUM(denom)` at query time.\n\n### Why `NULL` Foreign Keys Are Dangerous\nIf an order has `promo_sk = NULL` and a BI tool generates `INNER JOIN dim_promo ON f.promo_sk = d.promo_sk`, that order **silently disappears** from revenue totals (`NULL = ...` is `UNKNOWN`). Always default missing/inapplicable foreign keys to an explicit **`-1` (`UNKNOWN` / `N/A`)** seeded dimension row.",
+    "rubric": [
+      "Define additive, semi-additive (cannot SUM across time), and non-additive measures with concrete examples.",
+      "Explain storing additive numerators/denominators for ratios (`SUM(profit) / SUM(revenue)` instead of `AVG(margin_pct)`).",
+      "Explain how `NULL` foreign keys silently drop fact rows during `INNER JOIN`s and recommend `-1` (`UNKNOWN`/`N/A`) seeded rows."
+    ],
+    "relatedLesson": "dm-fact-additivity-and-measures"
+  }
+]

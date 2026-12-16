@@ -1,0 +1,2331 @@
+[
+  {
+    "id": "spark-abandoned-carts-24h",
+    "title": "24-Hour Shopping Cart Abandonment Detector",
+    "difficulty": "Medium",
+    "pattern": "Joins",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given `cart_events_df(user_id, product_id, event_type, event_ts)` where `event_type` is `'add_to_cart'` or `'purchase'` and `event_ts` is `'YYYY-MM-DD HH:MM:SS'`, identify every add-to-cart event that was not followed by a purchase within 24 hours.\n\n- An `'add_to_cart'` event is NOT abandoned if there is a `'purchase'` event for the same `user_id` and `product_id` within `[add_ts, add_ts + 24 hours]` inclusive (`0 <= purchase_sec - add_sec <= 86400`).\n- Purchases occurring before `add_ts` or strictly more than 86,400 seconds after `add_ts` do not prevent that `'add_to_cart'` event from being flagged as abandoned.\n- Output each abandoned `'add_to_cart'` event's timestamp as `add_ts`.\n\nReturn columns `[\"user_id\", \"product_id\", \"add_ts\"]` ordered by `user_id` ascending, `add_ts` ascending, `product_id` ascending.",
+    "sampleInput": [
+      {
+        "name": "cart_events_df",
+        "columns": [
+          "user_id",
+          "product_id",
+          "event_type",
+          "event_ts"
+        ],
+        "rows": [
+          [
+            "u1",
+            "p1",
+            "add_to_cart",
+            "2025-03-01 10:00:00"
+          ],
+          [
+            "u1",
+            "p1",
+            "purchase",
+            "2025-03-02 10:00:00"
+          ],
+          [
+            "u1",
+            "p2",
+            "add_to_cart",
+            "2025-03-01 10:00:00"
+          ],
+          [
+            "u1",
+            "p2",
+            "purchase",
+            "2025-03-02 10:00:01"
+          ],
+          [
+            "u2",
+            "p3",
+            "add_to_cart",
+            "2025-03-01 12:00:00"
+          ],
+          [
+            "u2",
+            "p3",
+            "purchase",
+            "2025-03-01 11:00:00"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "user_id",
+        "product_id",
+        "add_ts"
+      ],
+      "rows": [
+        [
+          "u1",
+          "p2",
+          "2025-03-01 10:00:00"
+        ],
+        [
+          "u2",
+          "p3",
+          "2025-03-01 12:00:00"
+        ]
+      ]
+    },
+    "hint": "Split into adds and purchases with unix_timestamp, rename purchase columns to avoid collisions, and apply a left_anti join matching user_id, product_id, and 0 <= buy_sec - add_sec <= 86400.",
+    "hints": [
+      "A purchase **before** `add_to_cart` (like `u2` buying at `11:00` and re-adding at `12:00`) must NOT satisfy the later `add_to_cart`—enforce `buy_sec >= add_sec` as well as `buy_sec - add_sec <= 86400`.",
+      "Rename purchase columns (`b_uid`, `b_pid`, `buy_sec`) before calling `.join(buys, on=cond, how='left_anti')`."
+    ],
+    "starterCode": "from pyspark.sql import functions as F\n\ndef abandoned_carts_24h(cart_events_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\n\ndef abandoned_carts_24h(cart_events_df):\n    adds = (\n        cart_events_df\n        .filter(F.col(\"event_type\") == \"add_to_cart\")\n        .select(\n            \"user_id\",\n            \"product_id\",\n            F.col(\"event_ts\").alias(\"add_ts\"),\n            F.unix_timestamp(\"event_ts\").alias(\"add_sec\"),\n        )\n    )\n    buys = (\n        cart_events_df\n        .filter(F.col(\"event_type\") == \"purchase\")\n        .select(\n            F.col(\"user_id\").alias(\"b_uid\"),\n            F.col(\"product_id\").alias(\"b_pid\"),\n            F.unix_timestamp(\"event_ts\").alias(\"buy_sec\"),\n        )\n    )\n    cond = (\n        (adds[\"user_id\"] == buys[\"b_uid\"])\n        & (adds[\"product_id\"] == buys[\"b_pid\"])\n        & (buys[\"buy_sec\"] >= adds[\"add_sec\"])\n        & ((buys[\"buy_sec\"] - adds[\"add_sec\"]) <= 86400)\n    )\n    return (\n        adds\n        .join(buys, on=cond, how=\"left_anti\")\n        .select(\"user_id\", \"product_id\", \"add_ts\")\n        .orderBy(\"user_id\", \"add_ts\", \"product_id\")\n    )\n",
+    "solutionExplanation": "Splitting `add_to_cart` and `purchase` into two DataFrames and performing a temporal `left_anti` join on `(user_id, product_id)` with `0 <= buy_sec - add_sec <= 86400` cleanly handles exact 24-hour boundaries, prior purchases that shouldn't clear later cart adds, and multiple adds per user.",
+    "entryFn": "abandoned_carts_24h",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Exact 86400s boundary, 86401s abandoned, and prior purchase ignored",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"user_id\",\"product_id\",\"event_type\",\"event_ts\"],\"rows\":[[\"u1\",\"p1\",\"add_to_cart\",\"2025-03-01 10:00:00\"],[\"u1\",\"p1\",\"purchase\",\"2025-03-02 10:00:00\"],[\"u1\",\"p2\",\"add_to_cart\",\"2025-03-01 10:00:00\"],[\"u1\",\"p2\",\"purchase\",\"2025-03-02 10:00:01\"],[\"u2\",\"p3\",\"add_to_cart\",\"2025-03-01 12:00:00\"],[\"u2\",\"p3\",\"purchase\",\"2025-03-01 11:00:00\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "user_id",
+            "product_id",
+            "add_ts"
+          ],
+          "rows": [
+            [
+              "u1",
+              "p2",
+              "2025-03-01 10:00:00"
+            ],
+            [
+              "u2",
+              "p3",
+              "2025-03-01 12:00:00"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Same user adds same product twice, only second add is abandoned",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"user_id\",\"product_id\",\"event_type\",\"event_ts\"],\"rows\":[[\"u5\",\"sku1\",\"add_to_cart\",\"2025-04-01 08:00:00\"],[\"u5\",\"sku1\",\"purchase\",\"2025-04-01 09:00:00\"],[\"u5\",\"sku1\",\"add_to_cart\",\"2025-04-03 08:00:00\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "user_id",
+            "product_id",
+            "add_ts"
+          ],
+          "rows": [
+            [
+              "u5",
+              "sku1",
+              "2025-04-03 08:00:00"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "No purchases at all means all adds are abandoned",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"user_id\",\"product_id\",\"event_type\",\"event_ts\"],\"rows\":[[\"u9\",\"p9\",\"add_to_cart\",\"2025-05-01 00:00:00\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "user_id",
+            "product_id",
+            "add_ts"
+          ],
+          "rows": [
+            [
+              "u9",
+              "p9",
+              "2025-05-01 00:00:00"
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "spark-dau-wau-stickiness",
+    "title": "Daily DAU, Rolling 7-Day WAU & Stickiness Ratio",
+    "difficulty": "Hard",
+    "pattern": "Gaps & Sessions",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given `logins_df(user_id, login_date)` where `login_date` is `'YYYY-MM-DD'`, calculate Daily Active Users (`dau`), rolling 7-day Weekly Active Users (`wau`), and user `stickiness` for every date present in the dataset.\n\n- Evaluate metrics for each distinct `login_date` (`dt`) present in `logins_df`, ignoring duplicate logins by the same user on the same date.\n- `dau`: distinct users active on `dt`.\n- `wau`: distinct users active on any date within the 7-day inclusive period `[dt - 6 days, dt]`.\n- `stickiness`: `dau / wau`, rounded to 4 decimal places.\n\nReturn columns `[\"dt\", \"dau\", \"wau\", \"stickiness\"]` ordered by `dt` ascending.",
+    "sampleInput": [
+      {
+        "name": "logins_df",
+        "columns": [
+          "user_id",
+          "login_date"
+        ],
+        "rows": [
+          [
+            "u1",
+            "2025-01-01"
+          ],
+          [
+            "u2",
+            "2025-01-01"
+          ],
+          [
+            "u1",
+            "2025-01-03"
+          ],
+          [
+            "u3",
+            "2025-01-07"
+          ],
+          [
+            "u1",
+            "2025-01-08"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "dt",
+        "dau",
+        "wau",
+        "stickiness"
+      ],
+      "rows": [
+        [
+          "2025-01-01",
+          2,
+          2,
+          1.0
+        ],
+        [
+          "2025-01-03",
+          1,
+          2,
+          0.5
+        ],
+        [
+          "2025-01-07",
+          1,
+          3,
+          0.3333
+        ],
+        [
+          "2025-01-08",
+          1,
+          2,
+          0.5
+        ]
+      ]
+    },
+    "hint": "Spark does not allow COUNT(DISTINCT ...) over a rolling window frame—instead, join distinct dates (dt) with deduplicated (user_id, login_date) where 0 <= datediff(dt, login_date) <= 6, then groupBy('dt').",
+    "hints": [
+      "Build `dates = logins_df.select(F.col('login_date').alias('dt')).distinct()` and `dedup = logins_df.select('user_id', 'login_date').distinct()`.",
+      "Inside `groupBy('dt').agg(...)`, compute `dau = F.countDistinct(F.when(F.col('login_date') == F.col('dt'), F.col('user_id')).otherwise(F.lit(None)))` and `wau = F.countDistinct('user_id')`."
+    ],
+    "starterCode": "from pyspark.sql import functions as F\n\ndef dau_wau_stickiness(logins_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\n\ndef dau_wau_stickiness(logins_df):\n    dates = logins_df.select(F.col(\"login_date\").alias(\"dt\")).distinct()\n    dedup = logins_df.select(\"user_id\", \"login_date\").distinct()\n    cond = (F.datediff(dates[\"dt\"], dedup[\"login_date\"]) >= 0) & (F.datediff(dates[\"dt\"], dedup[\"login_date\"]) <= 6)\n    joined = dates.join(dedup, on=cond, how=\"inner\")\n    return (\n        joined\n        .groupBy(\"dt\")\n        .agg(\n            F.countDistinct(F.when(F.col(\"login_date\") == F.col(\"dt\"), F.col(\"user_id\")).otherwise(F.lit(None))).alias(\"dau\"),\n            F.countDistinct(\"user_id\").alias(\"wau\"),\n        )\n        .withColumn(\"stickiness\", F.round(F.col(\"dau\") / F.col(\"wau\"), 4))\n        .select(\"dt\", \"dau\", \"wau\", \"stickiness\")\n        .orderBy(\"dt\")\n    )\n",
+    "solutionExplanation": "Because Spark forbids `countDistinct` inside a sliding window frame, the canonical PySpark pattern joins each reporting date `dt` against deduplicated `(user_id, login_date)` pairs falling in `[dt - 6, dt]`, then computes conditional `dau` and rolling `wau` in one `groupBy('dt')`.",
+    "entryFn": "dau_wau_stickiness",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "7-day boundary drops 2025-01-01 users by 2025-01-08",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"user_id\",\"login_date\"],\"rows\":[[\"u1\",\"2025-01-01\"],[\"u2\",\"2025-01-01\"],[\"u1\",\"2025-01-03\"],[\"u3\",\"2025-01-07\"],[\"u1\",\"2025-01-08\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "dt",
+            "dau",
+            "wau",
+            "stickiness"
+          ],
+          "rows": [
+            [
+              "2025-01-01",
+              2,
+              2,
+              1.0
+            ],
+            [
+              "2025-01-03",
+              1,
+              2,
+              0.5
+            ],
+            [
+              "2025-01-07",
+              1,
+              3,
+              0.3333
+            ],
+            [
+              "2025-01-08",
+              1,
+              2,
+              0.5
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Duplicate same-day logins don't inflate DAU or WAU",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"user_id\",\"login_date\"],\"rows\":[[\"u1\",\"2025-02-01\"],[\"u1\",\"2025-02-01\"],[\"u2\",\"2025-02-02\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "dt",
+            "dau",
+            "wau",
+            "stickiness"
+          ],
+          "rows": [
+            [
+              "2025-02-01",
+              1,
+              1,
+              1.0
+            ],
+            [
+              "2025-02-02",
+              1,
+              2,
+              0.5
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Empty logins DataFrame",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"user_id\",\"login_date\"],\"rows\":[]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "dt",
+            "dau",
+            "wau",
+            "stickiness"
+          ],
+          "rows": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "spark-top2-category-share",
+    "title": "Top-2 Products per Category with Revenue Share (%)",
+    "difficulty": "Medium",
+    "pattern": "Window Functions",
+    "style": "leetcode",
+    "runtime": "pyspark",
+    "prompt": "Given `sales_df(category, product_id, revenue)` (which may contain multiple rows per product), find the top 2 products by total revenue in each category along with their share of total category revenue.\n\n- Sum `revenue` per `(category, product_id)` (`total_revenue`, rounded to 2 decimal places).\n- Compute `category_share_pct` as `(product_total / entire_category_total) * 100`, rounded to 2 decimal places (the denominator must include all products in the category, not just the top 2).\n- Rank products within each `category` by total revenue descending, breaking ties by `product_id` ascending, and keep only the top 2 (`rn <= 2`).\n\nReturn columns `[\"category\", \"product_id\", \"total_revenue\", \"category_share_pct\", \"rn\"]` ordered by `category` ascending, `rn` ascending.",
+    "sampleInput": [
+      {
+        "name": "sales_df",
+        "columns": [
+          "category",
+          "product_id",
+          "revenue"
+        ],
+        "rows": [
+          [
+            "books",
+            "b1",
+            100.0
+          ],
+          [
+            "books",
+            "b1",
+            50.0
+          ],
+          [
+            "books",
+            "b2",
+            100.0
+          ],
+          [
+            "books",
+            "b3",
+            50.0
+          ],
+          [
+            "games",
+            "g1",
+            80.0
+          ],
+          [
+            "games",
+            "g2",
+            80.0
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "category",
+        "product_id",
+        "total_revenue",
+        "category_share_pct",
+        "rn"
+      ],
+      "rows": [
+        [
+          "books",
+          "b1",
+          150.0,
+          50.0,
+          1
+        ],
+        [
+          "books",
+          "b2",
+          100.0,
+          33.33,
+          2
+        ],
+        [
+          "games",
+          "g1",
+          80.0,
+          50.0,
+          1
+        ],
+        [
+          "games",
+          "g2",
+          80.0,
+          50.0,
+          2
+        ]
+      ]
+    },
+    "hint": "Aggregate per (category, product_id) first, compute category total via F.sum('prod_rev').over(Window.partitionBy('category')) BEFORE filtering rn <= 2.",
+    "hints": [
+      "Sum `revenue` per `(category, product_id)` before applying window functions.",
+      "Compute `cat_rev = F.sum('prod_rev').over(Window.partitionBy('category'))` before filtering `rn <= 2`, otherwise excluded products won't count toward `category_total`."
+    ],
+    "starterCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef top2_category_share(sales_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef top2_category_share(sales_df):\n    prod = sales_df.groupBy(\"category\", \"product_id\").agg(F.sum(\"revenue\").alias(\"prod_rev\"))\n    w_cat = Window.partitionBy(\"category\")\n    w_rank = Window.partitionBy(\"category\").orderBy(F.desc(\"prod_rev\"), F.asc(\"product_id\"))\n    return (\n        prod\n        .withColumn(\"cat_rev\", F.sum(\"prod_rev\").over(w_cat))\n        .withColumn(\"rn\", F.row_number().over(w_rank))\n        .filter(F.col(\"rn\") <= 2)\n        .withColumn(\"total_revenue\", F.round(\"prod_rev\", 2))\n        .withColumn(\"category_share_pct\", F.round((F.col(\"prod_rev\") / F.col(\"cat_rev\")) * 100.0, 2))\n        .select(\"category\", \"product_id\", \"total_revenue\", \"category_share_pct\", \"rn\")\n        .orderBy(\"category\", \"rn\")\n    )\n",
+    "solutionExplanation": "Aggregating to `(category, product_id)` first consolidates duplicate product sales. Computing `cat_rev` over the unpartitioned-order category window before filtering `rn <= 2` preserves the full category denominator when calculating `category_share_pct`.",
+    "entryFn": "top2_category_share",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Duplicate product rows, 3rd product excluded from output but included in share denominator, tie-break",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"category\",\"product_id\",\"revenue\"],\"rows\":[[\"books\",\"b1\",100.0],[\"books\",\"b1\",50.0],[\"books\",\"b2\",100.0],[\"books\",\"b3\",50.0],[\"games\",\"g1\",80.0],[\"games\",\"g2\",80.0]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "category",
+            "product_id",
+            "total_revenue",
+            "category_share_pct",
+            "rn"
+          ],
+          "rows": [
+            [
+              "books",
+              "b1",
+              150.0,
+              50.0,
+              1
+            ],
+            [
+              "books",
+              "b2",
+              100.0,
+              33.33,
+              2
+            ],
+            [
+              "games",
+              "g1",
+              80.0,
+              50.0,
+              1
+            ],
+            [
+              "games",
+              "g2",
+              80.0,
+              50.0,
+              2
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Category with only 1 product gets 100% share",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"category\",\"product_id\",\"revenue\"],\"rows\":[[\"audio\",\"a1\",40.0],[\"audio\",\"a1\",60.0]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "category",
+            "product_id",
+            "total_revenue",
+            "category_share_pct",
+            "rn"
+          ],
+          "rows": [
+            [
+              "audio",
+              "a1",
+              100.0,
+              100.0,
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Empty sales DataFrame",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"category\",\"product_id\",\"revenue\"],\"rows\":[]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "category",
+            "product_id",
+            "total_revenue",
+            "category_share_pct",
+            "rn"
+          ],
+          "rows": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "spark-unpivot-quarterly-kpis",
+    "title": "Quarterly KPIs Long-Format Summary",
+    "difficulty": "Medium",
+    "pattern": "Complex Types & Pivot",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given `kpis_df(metric_name, q1, q2, q3, q4)` where any quarterly metric value may be `NULL`, reshape the wide quarterly columns into a tall `(metric_name, quarter, value)` table.\n\n- Map columns `q1`, `q2`, `q3`, `q4` to quarter labels `'Q1'`, `'Q2'`, `'Q3'`, `'Q4'` respectively.\n- Drop any row where `value` is `NULL`, while preserving valid numeric values including `0.0`.\n\nReturn columns `[\"metric_name\", \"quarter\", \"value\"]` ordered by `metric_name` ascending, `quarter` ascending.",
+    "sampleInput": [
+      {
+        "name": "kpis_df",
+        "columns": [
+          "metric_name",
+          "q1",
+          "q2",
+          "q3",
+          "q4"
+        ],
+        "rows": [
+          [
+            "arr",
+            100.0,
+            120.0,
+            null,
+            150.0
+          ],
+          [
+            "churn",
+            2.5,
+            null,
+            3.0,
+            null
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "metric_name",
+        "quarter",
+        "value"
+      ],
+      "rows": [
+        [
+          "arr",
+          "Q1",
+          100.0
+        ],
+        [
+          "arr",
+          "Q2",
+          120.0
+        ],
+        [
+          "arr",
+          "Q4",
+          150.0
+        ],
+        [
+          "churn",
+          "Q1",
+          2.5
+        ],
+        [
+          "churn",
+          "Q3",
+          3.0
+        ]
+      ]
+    },
+    "hint": "Project each quarter column with F.lit('Q1')..F.lit('Q4'), union the four DataFrames, filter out null values, and sort.",
+    "hints": [
+      "Project `kpis_df.select('metric_name', F.lit('Q1').alias('quarter'), F.col('q1').alias('value'))` for each of the four quarters and chain `.union(...)`.",
+      "Filter `.filter(F.col('value').isNotNull())` and order by `('metric_name', 'quarter')`."
+    ],
+    "starterCode": "from pyspark.sql import functions as F\n\ndef unpivot_quarterly_kpis(kpis_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\n\ndef unpivot_quarterly_kpis(kpis_df):\n    q1 = kpis_df.select(\"metric_name\", F.lit(\"Q1\").alias(\"quarter\"), F.col(\"q1\").alias(\"value\"))\n    q2 = kpis_df.select(\"metric_name\", F.lit(\"Q2\").alias(\"quarter\"), F.col(\"q2\").alias(\"value\"))\n    q3 = kpis_df.select(\"metric_name\", F.lit(\"Q3\").alias(\"quarter\"), F.col(\"q3\").alias(\"value\"))\n    q4 = kpis_df.select(\"metric_name\", F.lit(\"Q4\").alias(\"quarter\"), F.col(\"q4\").alias(\"value\"))\n    return (\n        q1.union(q2).union(q3).union(q4)\n        .filter(F.col(\"value\").isNotNull())\n        .orderBy(\"metric_name\", \"quarter\")\n    )\n",
+    "solutionExplanation": "Projecting each wide column into a uniform `(metric_name, quarter, value)` schema and chaining `.union()` is portable across all Spark versions (and avoids needing Spark 3.4+ `.melt()`). Filtering `value.isNotNull()` omits missing quarters cleanly.",
+    "entryFn": "unpivot_quarterly_kpis",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Wide KPIs with interspersed nulls",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"metric_name\",\"q1\",\"q2\",\"q3\",\"q4\"],\"rows\":[[\"arr\",100.0,120.0,null,150.0],[\"churn\",2.5,null,3.0,null]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "metric_name",
+            "quarter",
+            "value"
+          ],
+          "rows": [
+            [
+              "arr",
+              "Q1",
+              100.0
+            ],
+            [
+              "arr",
+              "Q2",
+              120.0
+            ],
+            [
+              "arr",
+              "Q4",
+              150.0
+            ],
+            [
+              "churn",
+              "Q1",
+              2.5
+            ],
+            [
+              "churn",
+              "Q3",
+              3.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Metric with all four quarters null is excluded; zero value preserved",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"metric_name\",\"q1\",\"q2\",\"q3\",\"q4\"],\"rows\":[[\"empty_kpi\",null,null,null,null],[\"nps\",0.0,null,null,10.0]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "metric_name",
+            "quarter",
+            "value"
+          ],
+          "rows": [
+            [
+              "nps",
+              "Q1",
+              0.0
+            ],
+            [
+              "nps",
+              "Q4",
+              10.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Empty kpis_df",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"metric_name\",\"q1\",\"q2\",\"q3\",\"q4\"],\"rows\":[]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "metric_name",
+            "quarter",
+            "value"
+          ],
+          "rows": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "spark-rolling-3-order-avg",
+    "title": "Rolling 3-Order Moving Average & Delta from Prior",
+    "difficulty": "Medium",
+    "pattern": "Window Functions",
+    "style": "leetcode",
+    "runtime": "pyspark",
+    "prompt": "Given `orders_df(customer_id, order_ts, order_id, amount)`, compute each customer's 3-order moving average spend and the change from their previous moving average.\n\n- Order each customer's orders chronologically by `order_ts` ascending, breaking timestamp ties by `order_id` ascending.\n- Compute `moving_avg_3` as the average `amount` of the current order and up to 2 preceding orders, rounded to 2 decimal places.\n- Compute `delta_from_prev_avg` as `moving_avg_3 - prev_moving_avg_3` (rounded to 2 decimal places), returning `NULL` on each customer's first order.\n\nReturn columns `[\"customer_id\", \"order_id\", \"amount\", \"moving_avg_3\", \"delta_from_prev_avg\"]` ordered by `customer_id` ascending, `order_ts` ascending, `order_id` ascending.",
+    "sampleInput": [
+      {
+        "name": "orders_df",
+        "columns": [
+          "customer_id",
+          "order_ts",
+          "order_id",
+          "amount"
+        ],
+        "rows": [
+          [
+            "c1",
+            "2025-01-01 09:00:00",
+            1,
+            10.0
+          ],
+          [
+            "c1",
+            "2025-01-02 09:00:00",
+            2,
+            20.0
+          ],
+          [
+            "c1",
+            "2025-01-03 09:00:00",
+            3,
+            30.0
+          ],
+          [
+            "c1",
+            "2025-01-04 09:00:00",
+            4,
+            40.0
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "customer_id",
+        "order_id",
+        "amount",
+        "moving_avg_3",
+        "delta_from_prev_avg"
+      ],
+      "rows": [
+        [
+          "c1",
+          1,
+          10.0,
+          10.0,
+          null
+        ],
+        [
+          "c1",
+          2,
+          20.0,
+          15.0,
+          5.0
+        ],
+        [
+          "c1",
+          3,
+          30.0,
+          20.0,
+          5.0
+        ],
+        [
+          "c1",
+          4,
+          40.0,
+          30.0,
+          10.0
+        ]
+      ]
+    },
+    "hint": "Compute moving_avg_3 with F.round(F.avg('amount').over(w.rowsBetween(-2, 0)), 2), then lag('moving_avg_3', 1) over the same ordered window, and orderBy before dropping order_ts in select().",
+    "hints": [
+      "Compute `moving_avg_3` first, then apply `F.lag('moving_avg_3', 1).over(w_ord)` in a second `.withColumn` step.",
+      "Apply `.orderBy('customer_id', 'order_ts', 'order_id')` BEFORE `.select(...)` so `order_ts` is still available for sorting."
+    ],
+    "starterCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef rolling_3_order_avg(orders_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef rolling_3_order_avg(orders_df):\n    w_ord = Window.partitionBy(\"customer_id\").orderBy(\"order_ts\", \"order_id\")\n    w_roll = w_ord.rowsBetween(-2, 0)\n    return (\n        orders_df\n        .withColumn(\"raw_avg\", F.avg(\"amount\").over(w_roll))\n        .withColumn(\"moving_avg_3\", F.round(\"raw_avg\", 2))\n        .withColumn(\"prev_avg\", F.lag(\"moving_avg_3\", 1).over(w_ord))\n        .withColumn(\n            \"delta_from_prev_avg\",\n            F.when(F.col(\"prev_avg\").isNull(), F.lit(None))\n            .otherwise(F.round(F.col(\"moving_avg_3\") - F.col(\"prev_avg\"), 2)),\n        )\n        .orderBy(\"customer_id\", \"order_ts\", \"order_id\")\n        .select(\"customer_id\", \"order_id\", \"amount\", \"moving_avg_3\", \"delta_from_prev_avg\")\n    )\n",
+    "solutionExplanation": "Using `rowsBetween(-2, 0)` evaluates a physical 3-order sliding window regardless of elapsed days between orders. Computing `lag('moving_avg_3', 1)` in a subsequent step and sorting before the final projection ensures chronological order is preserved even though `order_ts` is omitted from the output schema.",
+    "entryFn": "rolling_3_order_avg",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "4-order sliding average and delta shift",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"customer_id\",\"order_ts\",\"order_id\",\"amount\"],\"rows\":[[\"c1\",\"2025-01-01 09:00:00\",1,10.0],[\"c1\",\"2025-01-02 09:00:00\",2,20.0],[\"c1\",\"2025-01-03 09:00:00\",3,30.0],[\"c1\",\"2025-01-04 09:00:00\",4,40.0]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "customer_id",
+            "order_id",
+            "amount",
+            "moving_avg_3",
+            "delta_from_prev_avg"
+          ],
+          "rows": [
+            [
+              "c1",
+              1,
+              10.0,
+              10.0,
+              null
+            ],
+            [
+              "c1",
+              2,
+              20.0,
+              15.0,
+              5.0
+            ],
+            [
+              "c1",
+              3,
+              30.0,
+              20.0,
+              5.0
+            ],
+            [
+              "c1",
+              4,
+              40.0,
+              30.0,
+              10.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Same-timestamp tie broken by order_id and multiple customers",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"customer_id\",\"order_ts\",\"order_id\",\"amount\"],\"rows\":[[\"c2\",\"2025-01-01 10:00:00\",12,30.0],[\"c2\",\"2025-01-01 10:00:00\",11,10.0],[\"c3\",\"2025-01-05 10:00:00\",20,50.0]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "customer_id",
+            "order_id",
+            "amount",
+            "moving_avg_3",
+            "delta_from_prev_avg"
+          ],
+          "rows": [
+            [
+              "c2",
+              11,
+              10.0,
+              10.0,
+              null
+            ],
+            [
+              "c2",
+              12,
+              30.0,
+              20.0,
+              10.0
+            ],
+            [
+              "c3",
+              20,
+              50.0,
+              50.0,
+              null
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Empty orders DataFrame",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"customer_id\",\"order_ts\",\"order_id\",\"amount\"],\"rows\":[]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "customer_id",
+            "order_id",
+            "amount",
+            "moving_avg_3",
+            "delta_from_prev_avg"
+          ],
+          "rows": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "spark-fraud-velocity-alerts",
+    "title": "Fraud Velocity Detector (3+ High-Value Txns in 10 Mins)",
+    "difficulty": "Hard",
+    "pattern": "Gaps & Sessions",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given `tx_df(tx_id, card_id, tx_ts, amount)` where `tx_ts` is `'YYYY-MM-DD HH:MM:SS'`, flag high-value transactions that breach a 10-minute card velocity rule.\n\n- Only transactions with `amount >= 500.0` are considered high-value (smaller transactions do not count toward velocity and cannot trigger alerts).\n- For each high-value transaction, count `window_tx_count`: the number of high-value transactions on the same `card_id` occurring within the 10-minute lookback period ending at `tx_ts` (`0 <= tx_sec - prev_sec <= 600` seconds, inclusive of the transaction itself and any simultaneous transactions at the exact same `tx_ts`).\n- Return only high-value transactions where `window_tx_count >= 3`.\n\nReturn columns `[\"card_id\", \"tx_id\", \"tx_ts\", \"amount\", \"window_tx_count\"]` ordered by `card_id` ascending, `tx_ts` ascending, `tx_id` ascending.",
+    "sampleInput": [
+      {
+        "name": "tx_df",
+        "columns": [
+          "tx_id",
+          "card_id",
+          "tx_ts",
+          "amount"
+        ],
+        "rows": [
+          [
+            1,
+            "card_a",
+            "2025-03-01 10:00:00",
+            600.0
+          ],
+          [
+            2,
+            "card_a",
+            "2025-03-01 10:04:00",
+            100.0
+          ],
+          [
+            3,
+            "card_a",
+            "2025-03-01 10:05:00",
+            700.0
+          ],
+          [
+            4,
+            "card_a",
+            "2025-03-01 10:10:00",
+            500.0
+          ],
+          [
+            5,
+            "card_a",
+            "2025-03-01 10:11:00",
+            800.0
+          ],
+          [
+            6,
+            "card_b",
+            "2025-03-01 10:00:00",
+            900.0
+          ],
+          [
+            7,
+            "card_b",
+            "2025-03-01 10:05:00",
+            900.0
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "card_id",
+        "tx_id",
+        "tx_ts",
+        "amount",
+        "window_tx_count"
+      ],
+      "rows": [
+        [
+          "card_a",
+          4,
+          "2025-03-01 10:10:00",
+          500.0,
+          3
+        ],
+        [
+          "card_a",
+          5,
+          "2025-03-01 10:11:00",
+          800.0,
+          3
+        ]
+      ]
+    },
+    "hint": "Filter amount >= 500.0 first, compute unix_timestamp('tx_ts'), self-join on matching card_id and 0 <= a.ts_sec - b.ts_sec <= 600, group by transaction keys, and filter window_tx_count >= 3.",
+    "hints": [
+      "Filter `amount >= 500.0` BEFORE counting so small transactions (like `tx_id=2` for `$100`) don't trigger false velocity alerts.",
+      "Aliasing the right side of the self-join (`b_card`, `b_sec`) prevents column-name collisions during the range join `(a['card_id'] == b['b_card']) & (b['b_sec'] <= a['ts_sec']) & ((a['ts_sec'] - b['b_sec']) <= 600)`."
+    ],
+    "starterCode": "from pyspark.sql import functions as F\n\ndef fraud_velocity_alerts(tx_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\n\ndef fraud_velocity_alerts(tx_df):\n    hv = (\n        tx_df\n        .filter(F.col(\"amount\") >= 500.0)\n        .withColumn(\"ts_sec\", F.unix_timestamp(\"tx_ts\"))\n    )\n    b = hv.select(\n        F.col(\"card_id\").alias(\"b_card\"),\n        F.col(\"ts_sec\").alias(\"b_sec\"),\n    )\n    cond = (\n        (hv[\"card_id\"] == b[\"b_card\"])\n        & (b[\"b_sec\"] <= hv[\"ts_sec\"])\n        & ((hv[\"ts_sec\"] - b[\"b_sec\"]) <= 600)\n    )\n    return (\n        hv\n        .join(b, on=cond, how=\"inner\")\n        .groupBy(\"card_id\", \"tx_id\", \"tx_ts\", \"amount\")\n        .agg(F.count(\"*\").alias(\"window_tx_count\"))\n        .filter(F.col(\"window_tx_count\") >= 3)\n        .select(\"card_id\", \"tx_id\", \"tx_ts\", \"amount\", \"window_tx_count\")\n        .orderBy(\"card_id\", \"tx_ts\", \"tx_id\")\n    )\n",
+    "solutionExplanation": "Pre-filtering to `amount >= 500.0` removes benign low-value transactions immediately. A time-bounded self-join on `(card_id, 0 <= a.ts_sec - b.ts_sec <= 600)` counts every high-value event in the trailing 10-minute window, including exact 600-second boundaries and simultaneous timestamps.",
+    "entryFn": "fraud_velocity_alerts",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Exact 600s boundary triggers alert at tx 4 and rolls off tx 1 at tx 5",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"tx_id\",\"card_id\",\"tx_ts\",\"amount\"],\"rows\":[[1,\"card_a\",\"2025-03-01 10:00:00\",600.0],[2,\"card_a\",\"2025-03-01 10:04:00\",100.0],[3,\"card_a\",\"2025-03-01 10:05:00\",700.0],[4,\"card_a\",\"2025-03-01 10:10:00\",500.0],[5,\"card_a\",\"2025-03-01 10:11:00\",800.0],[6,\"card_b\",\"2025-03-01 10:00:00\",900.0],[7,\"card_b\",\"2025-03-01 10:05:00\",900.0]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "card_id",
+            "tx_id",
+            "tx_ts",
+            "amount",
+            "window_tx_count"
+          ],
+          "rows": [
+            [
+              "card_a",
+              4,
+              "2025-03-01 10:10:00",
+              500.0,
+              3
+            ],
+            [
+              "card_a",
+              5,
+              "2025-03-01 10:11:00",
+              800.0,
+              3
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Simultaneous timestamps at identical tx_ts all see count=3",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"tx_id\",\"card_id\",\"tx_ts\",\"amount\"],\"rows\":[[10,\"c1\",\"2025-04-01 12:00:00\",500.0],[11,\"c1\",\"2025-04-01 12:00:00\",550.0],[12,\"c1\",\"2025-04-01 12:00:00\",600.0]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "card_id",
+            "tx_id",
+            "tx_ts",
+            "amount",
+            "window_tx_count"
+          ],
+          "rows": [
+            [
+              "c1",
+              10,
+              "2025-04-01 12:00:00",
+              500.0,
+              3
+            ],
+            [
+              "c1",
+              11,
+              "2025-04-01 12:00:00",
+              550.0,
+              3
+            ],
+            [
+              "c1",
+              12,
+              "2025-04-01 12:00:00",
+              600.0,
+              3
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Transactions spaced 601s apart never reach 3 in window",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"tx_id\",\"card_id\",\"tx_ts\",\"amount\"],\"rows\":[[20,\"c2\",\"2025-04-01 10:00:00\",999.0],[21,\"c2\",\"2025-04-01 10:10:01\",999.0],[22,\"c2\",\"2025-04-01 10:20:02\",999.0]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "card_id",
+            "tx_id",
+            "tx_ts",
+            "amount",
+            "window_tx_count"
+          ],
+          "rows": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "spark-dag-sla-breach-summary",
+    "title": "Pipeline DAG SLA Breach Rate & Max Latency",
+    "difficulty": "Easy",
+    "pattern": "Aggregations",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given `runs_df(dag_id, run_id, start_ts, end_ts, sla_seconds, status)` where timestamps are `'YYYY-MM-DD HH:MM:SS'`, summarize SLA breach rates and peak durations per DAG for completed runs.\n\n- Include only runs with `status == 'SUCCESS'` and a non-null `end_ts` (DAGs with no qualifying runs are excluded).\n- Compute `duration_sec` as `end_ts - start_ts` in seconds; a run breaches its SLA only when `duration_sec > sla_seconds` (exact `duration_sec == sla_seconds` is not a breach).\n- Aggregate per `dag_id`: `total_runs`, `breached_runs`, `breach_rate_pct` (`(breached_runs / total_runs) * 100` rounded to 2 decimal places), and `max_duration_sec`.\n\nReturn columns `[\"dag_id\", \"total_runs\", \"breached_runs\", \"breach_rate_pct\", \"max_duration_sec\"]` ordered by `dag_id` ascending.",
+    "sampleInput": [
+      {
+        "name": "runs_df",
+        "columns": [
+          "dag_id",
+          "run_id",
+          "start_ts",
+          "end_ts",
+          "sla_seconds",
+          "status"
+        ],
+        "rows": [
+          [
+            "etl_orders",
+            1,
+            "2025-03-01 00:00:00",
+            "2025-03-01 00:05:00",
+            300,
+            "SUCCESS"
+          ],
+          [
+            "etl_orders",
+            2,
+            "2025-03-02 00:00:00",
+            "2025-03-02 00:06:00",
+            300,
+            "SUCCESS"
+          ],
+          [
+            "etl_orders",
+            3,
+            "2025-03-03 00:00:00",
+            null,
+            300,
+            "FAILED"
+          ],
+          [
+            "ml_features",
+            4,
+            "2025-03-01 01:00:00",
+            "2025-03-01 01:02:00",
+            600,
+            "SUCCESS"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "dag_id",
+        "total_runs",
+        "breached_runs",
+        "breach_rate_pct",
+        "max_duration_sec"
+      ],
+      "rows": [
+        [
+          "etl_orders",
+          2,
+          1,
+          50.0,
+          360
+        ],
+        [
+          "ml_features",
+          1,
+          0,
+          0.0,
+          120
+        ]
+      ]
+    },
+    "hint": "Filter status == 'SUCCESS' & end_ts.isNotNull() first, compute duration_sec with unix_timestamp(), flag breaches with F.when(duration_sec > sla_seconds, 1).otherwise(0), and groupBy('dag_id').",
+    "hints": [
+      "Strictly `>` (`duration_sec > sla_seconds`) ensures a run finishing in exact `sla_seconds` (`300s`) does NOT count as a breach.",
+      "Use `F.sum('is_breach')` for `breached_runs` and compute `breach_rate_pct` with `F.round((F.col('breached_runs') / F.col('total_runs')) * 100.0, 2)`."
+    ],
+    "starterCode": "from pyspark.sql import functions as F\n\ndef dag_sla_breach_summary(runs_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\n\ndef dag_sla_breach_summary(runs_df):\n    ok = (\n        runs_df\n        .filter((F.col(\"status\") == \"SUCCESS\") & F.col(\"end_ts\").isNotNull())\n        .withColumn(\"duration_sec\", F.unix_timestamp(\"end_ts\") - F.unix_timestamp(\"start_ts\"))\n        .withColumn(\"is_breach\", F.when(F.col(\"duration_sec\") > F.col(\"sla_seconds\"), 1).otherwise(0))\n    )\n    return (\n        ok\n        .groupBy(\"dag_id\")\n        .agg(\n            F.count(\"*\").alias(\"total_runs\"),\n            F.sum(\"is_breach\").alias(\"breached_runs\"),\n            F.max(\"duration_sec\").alias(\"max_duration_sec\"),\n        )\n        .withColumn(\"breach_rate_pct\", F.round((F.col(\"breached_runs\") / F.col(\"total_runs\")) * 100.0, 2))\n        .select(\"dag_id\", \"total_runs\", \"breached_runs\", \"breach_rate_pct\", \"max_duration_sec\")\n        .orderBy(\"dag_id\")\n    )\n",
+    "solutionExplanation": "Filtering to `'SUCCESS'` runs with non-null `end_ts` prevents failed/in-flight jobs from skewing SLA latency statistics. Computing `duration_sec` via `unix_timestamp` differences and summing a binary `is_breach` flag yields exact breach counts, percentage rates, and peak runtime per DAG.",
+    "entryFn": "dag_sla_breach_summary",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Exact 300s not breached, 360s breached, FAILED run excluded",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"dag_id\",\"run_id\",\"start_ts\",\"end_ts\",\"sla_seconds\",\"status\"],\"rows\":[[\"etl_orders\",1,\"2025-03-01 00:00:00\",\"2025-03-01 00:05:00\",300,\"SUCCESS\"],[\"etl_orders\",2,\"2025-03-02 00:00:00\",\"2025-03-02 00:06:00\",300,\"SUCCESS\"],[\"etl_orders\",3,\"2025-03-03 00:00:00\",null,300,\"FAILED\"],[\"ml_features\",4,\"2025-03-01 01:00:00\",\"2025-03-01 01:02:00\",600,\"SUCCESS\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "dag_id",
+            "total_runs",
+            "breached_runs",
+            "breach_rate_pct",
+            "max_duration_sec"
+          ],
+          "rows": [
+            [
+              "etl_orders",
+              2,
+              1,
+              50.0,
+              360
+            ],
+            [
+              "ml_features",
+              1,
+              0,
+              0.0,
+              120
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "DAG with only FAILED/RUNNING runs is excluded; 100% breach rate",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"dag_id\",\"run_id\",\"start_ts\",\"end_ts\",\"sla_seconds\",\"status\"],\"rows\":[[\"bad_dag\",1,\"2025-03-01 00:00:00\",\"2025-03-01 00:10:00\",100,\"FAILED\"],[\"slow_dag\",2,\"2025-03-01 00:00:00\",\"2025-03-01 00:01:01\",60,\"SUCCESS\"],[\"slow_dag\",3,\"2025-03-01 01:00:00\",\"2025-03-01 01:02:00\",60,\"SUCCESS\"],[\"slow_dag\",4,\"2025-03-01 02:00:00\",\"2025-03-01 02:01:00\",60,\"SUCCESS\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "dag_id",
+            "total_runs",
+            "breached_runs",
+            "breach_rate_pct",
+            "max_duration_sec"
+          ],
+          "rows": [
+            [
+              "slow_dag",
+              3,
+              2,
+              66.67,
+              120
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Empty runs_df",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"dag_id\",\"run_id\",\"start_ts\",\"end_ts\",\"sla_seconds\",\"status\"],\"rows\":[]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "dag_id",
+            "total_runs",
+            "breached_runs",
+            "breach_rate_pct",
+            "max_duration_sec"
+          ],
+          "rows": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "spark-reconcile-source-target",
+    "title": "Source vs Target Reconciliation Audit",
+    "difficulty": "Medium",
+    "pattern": "Joins",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given `source_df(record_id, status, amount)` and `target_df(record_id, status, amount)`, reconcile every record across both systems and classify discrepancies.\n\n- Include every `record_id` present in `source_df`, `target_df`, or both.\n- Classify `recon_status` as `'MISSING_IN_TARGET'` (in `source_df` only), `'MISSING_IN_SOURCE'` (in `target_df` only), `'MATCH'` (in both with matching `status` and `amount`, treating `NULL` vs `NULL` as equal), or `'MISMATCH'` (in both, but `status` or `amount` differs, including `NULL` vs non-null).\n- Expose `source_amount` (`NULL` if missing in source) and `target_amount` (`NULL` if missing in target).\n\nReturn columns `[\"record_id\", \"recon_status\", \"source_amount\", \"target_amount\"]` ordered by `record_id` ascending.",
+    "sampleInput": [
+      {
+        "name": "source_df",
+        "columns": [
+          "record_id",
+          "status",
+          "amount"
+        ],
+        "rows": [
+          [
+            1,
+            "paid",
+            100.0
+          ],
+          [
+            2,
+            "paid",
+            50.0
+          ],
+          [
+            3,
+            null,
+            null
+          ],
+          [
+            4,
+            "pending",
+            25.0
+          ]
+        ]
+      },
+      {
+        "name": "target_df",
+        "columns": [
+          "record_id",
+          "status",
+          "amount"
+        ],
+        "rows": [
+          [
+            1,
+            "paid",
+            100.0
+          ],
+          [
+            2,
+            "paid",
+            60.0
+          ],
+          [
+            3,
+            null,
+            null
+          ],
+          [
+            5,
+            "paid",
+            80.0
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "record_id",
+        "recon_status",
+        "source_amount",
+        "target_amount"
+      ],
+      "rows": [
+        [
+          1,
+          "MATCH",
+          100.0,
+          100.0
+        ],
+        [
+          2,
+          "MISMATCH",
+          50.0,
+          60.0
+        ],
+        [
+          3,
+          "MATCH",
+          null,
+          null
+        ],
+        [
+          4,
+          "MISSING_IN_TARGET",
+          25.0,
+          null
+        ],
+        [
+          5,
+          "MISSING_IN_SOURCE",
+          null,
+          80.0
+        ]
+      ]
+    },
+    "hint": "Add presence flags (in_src=1, in_tgt=1) and alias status/amount columns before full_outer join, then check null-safe equality ((a.isNull() & b.isNull()) | (a == b)).",
+    "hints": [
+      "Checking `s_amount.isNull()` fails when a record legitimately has `amount = None` (like `record_id=3`)—attach `F.lit(1).alias('in_src')` and `F.lit(1).alias('in_tgt')` before joining!",
+      "Use null-safe equality `(col_a.isNull() & col_b.isNull()) | (col_a == col_b)` so `None == None` yields `'MATCH'` rather than falling into `.otherwise('MISMATCH')`."
+    ],
+    "starterCode": "from pyspark.sql import functions as F\n\ndef reconcile_source_target(source_df, target_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\n\ndef reconcile_source_target(source_df, target_df):\n    src = source_df.select(\n        \"record_id\",\n        F.col(\"status\").alias(\"s_status\"),\n        F.col(\"amount\").alias(\"s_amount\"),\n        F.lit(1).alias(\"in_src\"),\n    )\n    tgt = target_df.select(\n        \"record_id\",\n        F.col(\"status\").alias(\"t_status\"),\n        F.col(\"amount\").alias(\"t_amount\"),\n        F.lit(1).alias(\"in_tgt\"),\n    )\n    joined = src.join(tgt, on=\"record_id\", how=\"full_outer\")\n    eq_status = (F.col(\"s_status\").isNull() & F.col(\"t_status\").isNull()) | (F.col(\"s_status\") == F.col(\"t_status\"))\n    eq_amount = (F.col(\"s_amount\").isNull() & F.col(\"t_amount\").isNull()) | (F.col(\"s_amount\") == F.col(\"t_amount\"))\n    return (\n        joined\n        .withColumn(\n            \"recon_status\",\n            F.when(F.col(\"in_tgt\").isNull(), \"MISSING_IN_TARGET\")\n            .when(F.col(\"in_src\").isNull(), \"MISSING_IN_SOURCE\")\n            .when(eq_status & eq_amount, \"MATCH\")\n            .otherwise(\"MISMATCH\"),\n        )\n        .select(\n            \"record_id\",\n            \"recon_status\",\n            F.col(\"s_amount\").alias(\"source_amount\"),\n            F.col(\"t_amount\").alias(\"target_amount\"),\n        )\n        .orderBy(\"record_id\")\n    )\n",
+    "solutionExplanation": "Adding explicit `in_src` / `in_tgt` sentinel flags distinguishes missing rows from matched rows that happen to have `None` attributes. Combining explicit null-safe equality checks for `status` and `amount` prevents `NULL == NULL` from collapsing to unknown.",
+    "entryFn": "reconcile_source_target",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "All 4 recon_status categories including null-null MATCH",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"record_id\",\"status\",\"amount\"],\"rows\":[[1,\"paid\",100.0],[2,\"paid\",50.0],[3,null,null],[4,\"pending\",25.0]]},{\"columns\":[\"record_id\",\"status\",\"amount\"],\"rows\":[[1,\"paid\",100.0],[2,\"paid\",60.0],[3,null,null],[5,\"paid\",80.0]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "record_id",
+            "recon_status",
+            "source_amount",
+            "target_amount"
+          ],
+          "rows": [
+            [
+              1,
+              "MATCH",
+              100.0,
+              100.0
+            ],
+            [
+              2,
+              "MISMATCH",
+              50.0,
+              60.0
+            ],
+            [
+              3,
+              "MATCH",
+              null,
+              null
+            ],
+            [
+              4,
+              "MISSING_IN_TARGET",
+              25.0,
+              null
+            ],
+            [
+              5,
+              "MISSING_IN_SOURCE",
+              null,
+              80.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Status mismatch only and null vs non-null mismatch",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"record_id\",\"status\",\"amount\"],\"rows\":[[10,\"paid\",10.0],[11,\"paid\",null]]},{\"columns\":[\"record_id\",\"status\",\"amount\"],\"rows\":[[10,\"refund\",10.0],[11,\"paid\",0.0]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "record_id",
+            "recon_status",
+            "source_amount",
+            "target_amount"
+          ],
+          "rows": [
+            [
+              10,
+              "MISMATCH",
+              10.0,
+              10.0
+            ],
+            [
+              11,
+              "MISMATCH",
+              null,
+              0.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Empty source and target DataFrames",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"record_id\",\"status\",\"amount\"],\"rows\":[]},{\"columns\":[\"record_id\",\"status\",\"amount\"],\"rows\":[]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "record_id",
+            "recon_status",
+            "source_amount",
+            "target_amount"
+          ],
+          "rows": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "spark-flatten-order-events",
+    "title": "Order Line-Item Revenue Extraction",
+    "difficulty": "Medium",
+    "pattern": "Complex Types & Pivot",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given `raw_events_df(event_id, payload_json)` where `payload_json` is a JSON event string containing `order_id`, an optional `customer.tier`, and an `items` array of objects (`sku`, `qty`, `price`), extract valid line-item revenues.\n\n- Extract `order_id` and `customer_tier` (`customer.tier`), defaulting `customer_tier` to `'standard'` when `customer` or `tier` is missing or `NULL`.\n- Expand the `items` array into one row per line item, keeping only items with `qty > 0` (drop events with empty or missing `items`, `NULL` payloads, or non-positive quantities).\n- Compute `line_total` as `qty * price`, rounded to 2 decimal places.\n\nReturn columns `[\"event_id\", \"order_id\", \"customer_tier\", \"sku\", \"qty\", \"line_total\"]` ordered by `event_id` ascending, `sku` ascending.",
+    "sampleInput": [
+      {
+        "name": "raw_events_df",
+        "columns": [
+          "event_id",
+          "payload_json"
+        ],
+        "rows": [
+          [
+            1,
+            "{\"order_id\":\"o1\",\"customer\":{\"tier\":\"gold\"},\"items\":[{\"sku\":\"A1\",\"qty\":2,\"price\":15.0},{\"sku\":\"B2\",\"qty\":0,\"price\":10.0}]}"
+          ],
+          [
+            2,
+            "{\"order_id\":\"o2\",\"customer\":{},\"items\":[{\"sku\":\"C3\",\"qty\":3,\"price\":5.5}]}"
+          ],
+          [
+            3,
+            "{\"order_id\":\"o3\",\"customer\":{\"tier\":\"vip\"},\"items\":[]}"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "event_id",
+        "order_id",
+        "customer_tier",
+        "sku",
+        "qty",
+        "line_total"
+      ],
+      "rows": [
+        [
+          1,
+          "o1",
+          "gold",
+          "A1",
+          2,
+          30.0
+        ],
+        [
+          2,
+          "o2",
+          "standard",
+          "C3",
+          3,
+          16.5
+        ]
+      ]
+    },
+    "hint": "Extract scalar fields and $.items with F.get_json_object, parse the items array with F.from_json, explode it, convert each exploded item back via F.to_json('item') + F.get_json_object (or struct field access), cast qty/price, and filter qty > 0.",
+    "hints": [
+      "Use `F.coalesce(F.get_json_object('payload_json', '$.customer.tier'), F.lit('standard'))` to default missing customer tiers.",
+      "After `F.explode(F.from_json(F.get_json_object('payload_json', '$.items'))).alias('item')`, extracting via `F.to_json('item')` + `F.get_json_object(..., '$.sku')` / `.cast('int')` / `.cast('double')` works cleanly across both Spark and local evaluation."
+    ],
+    "starterCode": "from pyspark.sql import functions as F\n\ndef flatten_order_events(raw_events_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\n\ndef flatten_order_events(raw_events_df):\n    parsed = (\n        raw_events_df\n        .withColumn(\"order_id\", F.get_json_object(\"payload_json\", \"$.order_id\"))\n        .withColumn(\n            \"customer_tier\",\n            F.coalesce(F.get_json_object(\"payload_json\", \"$.customer.tier\"), F.lit(\"standard\")),\n        )\n        .withColumn(\"items_arr\", F.from_json(F.get_json_object(\"payload_json\", \"$.items\")))\n    )\n    exploded = parsed.select(\"event_id\", \"order_id\", \"customer_tier\", F.explode(\"items_arr\").alias(\"item\"))\n    return (\n        exploded\n        .withColumn(\"item_json\", F.to_json(\"item\"))\n        .withColumn(\"sku\", F.get_json_object(\"item_json\", \"$.sku\"))\n        .withColumn(\"qty\", F.get_json_object(\"item_json\", \"$.qty\").cast(\"int\"))\n        .withColumn(\"price\", F.get_json_object(\"item_json\", \"$.price\").cast(\"double\"))\n        .filter(F.col(\"qty\") > 0)\n        .withColumn(\"line_total\", F.round(F.col(\"qty\") * F.col(\"price\"), 2))\n        .select(\"event_id\", \"order_id\", \"customer_tier\", \"sku\", \"qty\", \"line_total\")\n        .orderBy(\"event_id\", \"sku\")\n    )\n",
+    "solutionExplanation": "We extract top-level and nested scalars with `get_json_object`, default absent customer tiers with `coalesce`, parse and explode the nested `items` array (`F.explode` automatically drops empty/null item arrays), and cast numeric fields before filtering `qty > 0` and calculating `line_total`.",
+    "entryFn": "flatten_order_events",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Nested tier default, zero-qty item dropped, empty items dropped",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"event_id\",\"payload_json\"],\"rows\":[[1,\"{\\\"order_id\\\":\\\"o1\\\",\\\"customer\\\":{\\\"tier\\\":\\\"gold\\\"},\\\"items\\\":[{\\\"sku\\\":\\\"A1\\\",\\\"qty\\\":2,\\\"price\\\":15.0},{\\\"sku\\\":\\\"B2\\\",\\\"qty\\\":0,\\\"price\\\":10.0}]}\"],[2,\"{\\\"order_id\\\":\\\"o2\\\",\\\"customer\\\":{},\\\"items\\\":[{\\\"sku\\\":\\\"C3\\\",\\\"qty\\\":3,\\\"price\\\":5.5}]}\"],[3,\"{\\\"order_id\\\":\\\"o3\\\",\\\"customer\\\":{\\\"tier\\\":\\\"vip\\\"},\\\"items\\\":[]}\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "event_id",
+            "order_id",
+            "customer_tier",
+            "sku",
+            "qty",
+            "line_total"
+          ],
+          "rows": [
+            [
+              1,
+              "o1",
+              "gold",
+              "A1",
+              2,
+              30.0
+            ],
+            [
+              2,
+              "o2",
+              "standard",
+              "C3",
+              3,
+              16.5
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Multiple valid items sorted by sku and null payload ignored",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"event_id\",\"payload_json\"],\"rows\":[[10,\"{\\\"order_id\\\":\\\"o10\\\",\\\"items\\\":[{\\\"sku\\\":\\\"Z9\\\",\\\"qty\\\":1,\\\"price\\\":12.34},{\\\"sku\\\":\\\"A0\\\",\\\"qty\\\":2,\\\"price\\\":4.0}]}\"],[11,null]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "event_id",
+            "order_id",
+            "customer_tier",
+            "sku",
+            "qty",
+            "line_total"
+          ],
+          "rows": [
+            [
+              10,
+              "o10",
+              "standard",
+              "A0",
+              2,
+              8.0
+            ],
+            [
+              10,
+              "o10",
+              "standard",
+              "Z9",
+              1,
+              12.34
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Negative qty cancellation item excluded",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"event_id\",\"payload_json\"],\"rows\":[[20,\"{\\\"order_id\\\":\\\"o20\\\",\\\"customer\\\":{\\\"tier\\\":\\\"vip\\\"},\\\"items\\\":[{\\\"sku\\\":\\\"X1\\\",\\\"qty\\\":-1,\\\"price\\\":50.0}]}\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "event_id",
+            "order_id",
+            "customer_tier",
+            "sku",
+            "qty",
+            "line_total"
+          ],
+          "rows": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "spark-linear-attribution",
+    "title": "Linear Multi-Touch Attribution Credit (30-Day Lookback)",
+    "difficulty": "Hard",
+    "pattern": "Analytics & Cohorts",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given `touches_df(user_id, channel, touch_ts)` and `conversions_df(conversion_id, user_id, conv_ts, revenue)` where timestamps are `'YYYY-MM-DD HH:MM:SS'`, distribute conversion revenue evenly across eligible marketing touchpoints.\n\n- A touchpoint is eligible for a conversion if it belongs to the same `user_id` and occurred within the 30-day lookback period ending at `conv_ts` (`0 <= conv_sec - touch_sec <= 2592000` seconds inclusive; post-conversion and expired touches are excluded).\n- Split each conversion's `revenue` equally across all `N` eligible touchpoints for that conversion (`revenue / N`); conversions with zero eligible touchpoints contribute nothing.\n- Sum attributed credit per `channel` into `attributed_revenue`, rounded to 2 decimal places (include only channels with at least one attributed touchpoint).\n\nReturn columns `[\"channel\", \"attributed_revenue\"]` ordered by `channel` ascending.",
+    "sampleInput": [
+      {
+        "name": "touches_df",
+        "columns": [
+          "user_id",
+          "channel",
+          "touch_ts"
+        ],
+        "rows": [
+          [
+            "u1",
+            "search",
+            "2025-02-01 10:00:00"
+          ],
+          [
+            "u1",
+            "email",
+            "2025-02-10 10:00:00"
+          ],
+          [
+            "u1",
+            "social",
+            "2025-01-01 10:00:00"
+          ],
+          [
+            "u2",
+            "email",
+            "2025-02-15 12:00:00"
+          ]
+        ]
+      },
+      {
+        "name": "conversions_df",
+        "columns": [
+          "conversion_id",
+          "user_id",
+          "conv_ts",
+          "revenue"
+        ],
+        "rows": [
+          [
+            101,
+            "u1",
+            "2025-02-20 10:00:00",
+            100.0
+          ],
+          [
+            102,
+            "u2",
+            "2025-02-16 12:00:00",
+            60.0
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "channel",
+        "attributed_revenue"
+      ],
+      "rows": [
+        [
+          "email",
+          110.0
+        ],
+        [
+          "search",
+          50.0
+        ]
+      ]
+    },
+    "hint": "Join conversions_df with touches_df on user_id and 0 <= conv_sec - touch_sec <= 2592000, compute F.count('*').over(Window.partitionBy('conversion_id')) to split revenue evenly, then groupBy('channel').",
+    "hints": [
+      "Rename `touches_df.user_id` to `t_uid` before joining with a Column condition so column references stay unambiguous.",
+      "Using `F.count('*').over(Window.partitionBy('conversion_id'))` avoids an extra `groupBy` + `join` before dividing `revenue` across eligible touches."
+    ],
+    "starterCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef linear_attribution(touches_df, conversions_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef linear_attribution(touches_df, conversions_df):\n    c = conversions_df.withColumn(\"conv_sec\", F.unix_timestamp(\"conv_ts\"))\n    t = touches_df.select(\n        F.col(\"user_id\").alias(\"t_uid\"),\n        \"channel\",\n        F.unix_timestamp(\"touch_ts\").alias(\"touch_sec\"),\n    )\n    cond = (\n        (c[\"user_id\"] == t[\"t_uid\"])\n        & (t[\"touch_sec\"] <= c[\"conv_sec\"])\n        & ((c[\"conv_sec\"] - t[\"touch_sec\"]) <= 2592000)\n    )\n    joined = c.join(t, on=cond, how=\"inner\")\n    w_conv = Window.partitionBy(\"conversion_id\")\n    return (\n        joined\n        .withColumn(\"n_touches\", F.count(\"*\").over(w_conv))\n        .withColumn(\"credit\", F.col(\"revenue\") / F.col(\"n_touches\"))\n        .groupBy(\"channel\")\n        .agg(F.sum(\"credit\").alias(\"raw_rev\"))\n        .withColumn(\"attributed_revenue\", F.round(\"raw_rev\", 2))\n        .select(\"channel\", \"attributed_revenue\")\n        .orderBy(\"channel\")\n    )\n",
+    "solutionExplanation": "Joining conversions to touches within the 30-day (`2,592,000`s) pre-conversion window filters out expired and post-conversion touches. Applying `F.count('*').over(Window.partitionBy('conversion_id'))` computes each conversion's denominator inline so revenue splits evenly across all qualifying touchpoints before grouping by `channel`.",
+    "entryFn": "linear_attribution",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Expired >30d social touch excluded; u1 splits 100 across 2 touches",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"user_id\",\"channel\",\"touch_ts\"],\"rows\":[[\"u1\",\"search\",\"2025-02-01 10:00:00\"],[\"u1\",\"email\",\"2025-02-10 10:00:00\"],[\"u1\",\"social\",\"2025-01-01 10:00:00\"],[\"u2\",\"email\",\"2025-02-15 12:00:00\"]]},{\"columns\":[\"conversion_id\",\"user_id\",\"conv_ts\",\"revenue\"],\"rows\":[[101,\"u1\",\"2025-02-20 10:00:00\",100.0],[102,\"u2\",\"2025-02-16 12:00:00\",60.0]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "channel",
+            "attributed_revenue"
+          ],
+          "rows": [
+            [
+              "email",
+              110.0
+            ],
+            [
+              "search",
+              50.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Exact 30-day (2592000s) boundary included; post-conversion touch excluded",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"user_id\",\"channel\",\"touch_ts\"],\"rows\":[[\"u3\",\"ads\",\"2025-03-01 00:00:00\"],[\"u3\",\"organic\",\"2025-03-15 00:00:00\"],[\"u3\",\"direct\",\"2025-03-31 00:00:00\"],[\"u3\",\"later\",\"2025-04-01 00:00:00\"]]},{\"columns\":[\"conversion_id\",\"user_id\",\"conv_ts\",\"revenue\"],\"rows\":[[201,\"u3\",\"2025-03-31 00:00:00\",90.0]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "channel",
+            "attributed_revenue"
+          ],
+          "rows": [
+            [
+              "ads",
+              30.0
+            ],
+            [
+              "direct",
+              30.0
+            ],
+            [
+              "organic",
+              30.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Conversion with no eligible touches emits empty result",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"user_id\",\"channel\",\"touch_ts\"],\"rows\":[[\"u9\",\"ads\",\"2025-01-01 00:00:00\"]]},{\"columns\":[\"conversion_id\",\"user_id\",\"conv_ts\",\"revenue\"],\"rows\":[[301,\"u9\",\"2025-05-01 00:00:00\",100.0]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "channel",
+            "attributed_revenue"
+          ],
+          "rows": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "spark-sla-met-streaks",
+    "title": "Consecutive SLA-Met Pipeline Runs (3+ Streak)",
+    "difficulty": "Medium",
+    "pattern": "Gaps & Sessions",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given `pipeline_runs_df(pipeline_id, run_seq, sla_met)`, find every run of 3 or more consecutive successful SLA runs for each pipeline.\n\n- Order each pipeline's runs by integer `run_seq` ascending (`run_seq` values may have gaps such as `10, 20, 30, 40`, and input rows may be unsorted).\n- A streak is broken only by a run where `sla_met == False`, not by gaps in `run_seq` numbering.\n- Emit every streak of 3 or more consecutive runs (`streak_len >= 3`) where `sla_met == True`, recording `streak_start_seq`, `streak_end_seq`, and `streak_len`.\n\nReturn columns `[\"pipeline_id\", \"streak_start_seq\", \"streak_end_seq\", \"streak_len\"]` ordered by `pipeline_id` ascending, `streak_start_seq` ascending.",
+    "sampleInput": [
+      {
+        "name": "pipeline_runs_df",
+        "columns": [
+          "pipeline_id",
+          "run_seq",
+          "sla_met"
+        ],
+        "rows": [
+          [
+            "dag_a",
+            1,
+            true
+          ],
+          [
+            "dag_a",
+            2,
+            true
+          ],
+          [
+            "dag_a",
+            3,
+            true
+          ],
+          [
+            "dag_a",
+            4,
+            false
+          ],
+          [
+            "dag_a",
+            5,
+            true
+          ],
+          [
+            "dag_a",
+            6,
+            true
+          ],
+          [
+            "dag_b",
+            10,
+            true
+          ],
+          [
+            "dag_b",
+            20,
+            true
+          ],
+          [
+            "dag_b",
+            30,
+            true
+          ],
+          [
+            "dag_b",
+            40,
+            true
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "pipeline_id",
+        "streak_start_seq",
+        "streak_end_seq",
+        "streak_len"
+      ],
+      "rows": [
+        [
+          "dag_a",
+          1,
+          3,
+          3
+        ],
+        [
+          "dag_b",
+          10,
+          40,
+          4
+        ]
+      ]
+    },
+    "hint": "Compute a cumulative count of (sla_met == False) per pipeline_id ordered by run_seq to act as an island ID, then filter sla_met == True, group by (pipeline_id, island), and filter streak_len >= 3.",
+    "hints": [
+      "Counting failures (`F.sum(F.when(F.col('sla_met') == False, 1).otherwise(0)).over(w_cum)`) keeps the same island ID across all consecutive `True` runs—even when `run_seq` increments by `10` (like `dag_b`).",
+      "After filtering `sla_met == True`, aggregate `min('run_seq')`, `max('run_seq')`, and `count('*')` and keep `streak_len >= 3`."
+    ],
+    "starterCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef sla_met_streaks(pipeline_runs_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef sla_met_streaks(pipeline_runs_df):\n    w_ord = Window.partitionBy(\"pipeline_id\").orderBy(\"run_seq\")\n    w_cum = w_ord.rowsBetween(Window.unboundedPreceding, Window.currentRow)\n    with_island = (\n        pipeline_runs_df\n        .withColumn(\"fail_flag\", F.when(F.col(\"sla_met\") == False, 1).otherwise(0))\n        .withColumn(\"island\", F.sum(\"fail_flag\").over(w_cum))\n    )\n    return (\n        with_island\n        .filter(F.col(\"sla_met\") == True)\n        .groupBy(\"pipeline_id\", \"island\")\n        .agg(\n            F.min(\"run_seq\").alias(\"streak_start_seq\"),\n            F.max(\"run_seq\").alias(\"streak_end_seq\"),\n            F.count(\"*\").alias(\"streak_len\"),\n        )\n        .filter(F.col(\"streak_len\") >= 3)\n        .select(\"pipeline_id\", \"streak_start_seq\", \"streak_end_seq\", \"streak_len\")\n        .orderBy(\"pipeline_id\", \"streak_start_seq\")\n    )\n",
+    "solutionExplanation": "Accumulating a failure counter (`fail_flag = 1` whenever `sla_met == False`) partitions consecutive passing runs into shared `island` buckets regardless of `run_seq` step size (`1` vs `10`). Filtering to `sla_met == True` and `streak_len >= 3` returns every qualifying run streak.",
+    "entryFn": "sla_met_streaks",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "3-run streak in dag_a and non-unit run_seq streak in dag_b",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"pipeline_id\",\"run_seq\",\"sla_met\"],\"rows\":[[\"dag_a\",1,true],[\"dag_a\",2,true],[\"dag_a\",3,true],[\"dag_a\",4,false],[\"dag_a\",5,true],[\"dag_a\",6,true],[\"dag_b\",10,true],[\"dag_b\",20,true],[\"dag_b\",30,true],[\"dag_b\",40,true]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "pipeline_id",
+            "streak_start_seq",
+            "streak_end_seq",
+            "streak_len"
+          ],
+          "rows": [
+            [
+              "dag_a",
+              1,
+              3,
+              3
+            ],
+            [
+              "dag_b",
+              10,
+              40,
+              4
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Multiple qualifying streaks separated by failures and unsorted rows",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"pipeline_id\",\"run_seq\",\"sla_met\"],\"rows\":[[\"p1\",7,true],[\"p1\",1,true],[\"p1\",4,false],[\"p1\",2,true],[\"p1\",3,true],[\"p1\",5,true],[\"p1\",6,true]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "pipeline_id",
+            "streak_start_seq",
+            "streak_end_seq",
+            "streak_len"
+          ],
+          "rows": [
+            [
+              "p1",
+              1,
+              3,
+              3
+            ],
+            [
+              "p1",
+              5,
+              7,
+              3
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "All runs failed returns empty",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"pipeline_id\",\"run_seq\",\"sla_met\"],\"rows\":[[\"p9\",1,false],[\"p9\",2,false]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "pipeline_id",
+            "streak_start_seq",
+            "streak_end_seq",
+            "streak_len"
+          ],
+          "rows": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "spark-stock-drawdown-window",
+    "title": "Stock Running Peak & Max Drawdown Percentage",
+    "difficulty": "Medium",
+    "pattern": "Window Functions",
+    "style": "leetcode",
+    "runtime": "pyspark",
+    "prompt": "Given `prices_df(ticker, trade_date, close_price)` where `trade_date` is `'YYYY-MM-DD'`, track each stock's all-time-to-date peak price and daily percentage drawdown.\n\n- For each `ticker` ordered by `trade_date` ascending (input rows may be unsorted), compute `running_peak` as the highest `close_price` seen from the ticker's first date up to and including `trade_date`.\n- Compute `drawdown_pct` as `((close_price - running_peak) / running_peak) * 100`, rounded to 2 decimal places (`0.0` when at a peak and negative when below the peak).\n\nReturn columns `[\"ticker\", \"trade_date\", \"close_price\", \"running_peak\", \"drawdown_pct\"]` ordered by `ticker` ascending, `trade_date` ascending.",
+    "sampleInput": [
+      {
+        "name": "prices_df",
+        "columns": [
+          "ticker",
+          "trade_date",
+          "close_price"
+        ],
+        "rows": [
+          [
+            "ACME",
+            "2025-01-01",
+            100.0
+          ],
+          [
+            "ACME",
+            "2025-01-02",
+            120.0
+          ],
+          [
+            "ACME",
+            "2025-01-03",
+            90.0
+          ],
+          [
+            "ACME",
+            "2025-01-04",
+            150.0
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "ticker",
+        "trade_date",
+        "close_price",
+        "running_peak",
+        "drawdown_pct"
+      ],
+      "rows": [
+        [
+          "ACME",
+          "2025-01-01",
+          100.0,
+          100.0,
+          0.0
+        ],
+        [
+          "ACME",
+          "2025-01-02",
+          120.0,
+          120.0,
+          0.0
+        ],
+        [
+          "ACME",
+          "2025-01-03",
+          90.0,
+          120.0,
+          -25.0
+        ],
+        [
+          "ACME",
+          "2025-01-04",
+          150.0,
+          150.0,
+          0.0
+        ]
+      ]
+    },
+    "hint": "Use F.max('close_price').over(Window.partitionBy('ticker').orderBy('trade_date').rowsBetween(Window.unboundedPreceding, Window.currentRow)) for running_peak.",
+    "hints": [
+      "Compute `running_peak` with `F.max('close_price')` over `rowsBetween(Window.unboundedPreceding, Window.currentRow)`.",
+      "Calculate `drawdown_pct = F.round(((F.col('close_price') - F.col('running_peak')) / F.col('running_peak')) * 100.0, 2)`."
+    ],
+    "starterCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef stock_drawdown_window(prices_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef stock_drawdown_window(prices_df):\n    w = (\n        Window.partitionBy(\"ticker\")\n        .orderBy(\"trade_date\")\n        .rowsBetween(Window.unboundedPreceding, Window.currentRow)\n    )\n    return (\n        prices_df\n        .withColumn(\"running_peak\", F.max(\"close_price\").over(w))\n        .withColumn(\n            \"drawdown_pct\",\n            F.round(((F.col(\"close_price\") - F.col(\"running_peak\")) / F.col(\"running_peak\")) * 100.0, 2),\n        )\n        .select(\"ticker\", \"trade_date\", \"close_price\", \"running_peak\", \"drawdown_pct\")\n        .orderBy(\"ticker\", \"trade_date\")\n    )\n",
+    "solutionExplanation": "A cumulative `max(close_price)` window frame (`unboundedPreceding` to `currentRow`) tracks the high-water mark per ticker in a single sort pass, letting drawdown percentage compute directly row-by-row.",
+    "entryFn": "stock_drawdown_window",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Peak, -25% drawdown, and recovery to new peak",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"ticker\",\"trade_date\",\"close_price\"],\"rows\":[[\"ACME\",\"2025-01-01\",100.0],[\"ACME\",\"2025-01-02\",120.0],[\"ACME\",\"2025-01-03\",90.0],[\"ACME\",\"2025-01-04\",150.0]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "ticker",
+            "trade_date",
+            "close_price",
+            "running_peak",
+            "drawdown_pct"
+          ],
+          "rows": [
+            [
+              "ACME",
+              "2025-01-01",
+              100.0,
+              100.0,
+              0.0
+            ],
+            [
+              "ACME",
+              "2025-01-02",
+              120.0,
+              120.0,
+              0.0
+            ],
+            [
+              "ACME",
+              "2025-01-03",
+              90.0,
+              120.0,
+              -25.0
+            ],
+            [
+              "ACME",
+              "2025-01-04",
+              150.0,
+              150.0,
+              0.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Multi-ticker unsorted input with fractional drawdown",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"ticker\",\"trade_date\",\"close_price\"],\"rows\":[[\"BETA\",\"2025-02-02\",20.0],[\"BETA\",\"2025-02-01\",30.0],[\"ALFA\",\"2025-02-01\",50.0]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "ticker",
+            "trade_date",
+            "close_price",
+            "running_peak",
+            "drawdown_pct"
+          ],
+          "rows": [
+            [
+              "ALFA",
+              "2025-02-01",
+              50.0,
+              50.0,
+              0.0
+            ],
+            [
+              "BETA",
+              "2025-02-01",
+              30.0,
+              30.0,
+              0.0
+            ],
+            [
+              "BETA",
+              "2025-02-02",
+              20.0,
+              30.0,
+              -33.33
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Empty prices_df",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"ticker\",\"trade_date\",\"close_price\"],\"rows\":[]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "ticker",
+            "trade_date",
+            "close_price",
+            "running_peak",
+            "drawdown_pct"
+          ],
+          "rows": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "spark-net-order-revenue",
+    "title": "Duplicate Order & Partial Refund Netting",
+    "difficulty": "Medium",
+    "pattern": "Aggregations",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given `orders_df(order_id, customer_id, order_date, gross_amount, updated_at)` and `refunds_df(refund_id, order_id, refund_amount)`, compute each customer's gross revenue, refund total, and net revenue.\n\n- `orders_df` may contain duplicate ingestion rows for the same `order_id`; keep only the single latest record by `updated_at` descending per `order_id`.\n- An order may have `0`, `1`, or multiple partial refunds in `refunds_df`; sum refunds accurately without inflating `gross_amount`, and ignore orphan refunds whose `order_id` does not exist in `orders_df`.\n- Aggregate per `customer_id`: `gross_total`, `refund_total` (`0.0` if no refunds), and `net_revenue = gross_total - refund_total`, each rounded to 2 decimal places.\n\nReturn columns `[\"customer_id\", \"gross_total\", \"refund_total\", \"net_revenue\"]` ordered by `customer_id` ascending.",
+    "sampleInput": [
+      {
+        "name": "orders_df",
+        "columns": [
+          "order_id",
+          "customer_id",
+          "order_date",
+          "gross_amount",
+          "updated_at"
+        ],
+        "rows": [
+          [
+            1,
+            "c1",
+            "2025-01-01",
+            100.0,
+            "2025-01-01 10:00:00"
+          ],
+          [
+            1,
+            "c1",
+            "2025-01-01",
+            120.0,
+            "2025-01-02 10:00:00"
+          ],
+          [
+            2,
+            "c1",
+            "2025-01-03",
+            80.0,
+            "2025-01-03 10:00:00"
+          ],
+          [
+            3,
+            "c2",
+            "2025-01-04",
+            50.0,
+            "2025-01-04 10:00:00"
+          ]
+        ]
+      },
+      {
+        "name": "refunds_df",
+        "columns": [
+          "refund_id",
+          "order_id",
+          "refund_amount"
+        ],
+        "rows": [
+          [
+            10,
+            1,
+            20.0
+          ],
+          [
+            11,
+            1,
+            15.0
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "customer_id",
+        "gross_total",
+        "refund_total",
+        "net_revenue"
+      ],
+      "rows": [
+        [
+          "c1",
+          200.0,
+          35.0,
+          165.0
+        ],
+        [
+          "c2",
+          50.0,
+          0.0,
+          50.0
+        ]
+      ]
+    },
+    "hint": "Deduplicate orders_df via row_number() over partitionBy('order_id').orderBy(desc('updated_at')) == 1, pre-aggregate refunds_df by order_id, left-join and fillna(0.0), then groupBy('customer_id').",
+    "hints": [
+      "Always aggregate `refunds_df.groupBy('order_id').agg(F.sum('refund_amount'))` BEFORE joining to deduplicated orders—otherwise joining 2 refunds duplicates `gross_amount`!",
+      "Use `.fillna(0.0, subset=['order_refund'])` after the left join so orders without refunds contribute `0.0` to `refund_total`."
+    ],
+    "starterCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef net_order_revenue(orders_df, refunds_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef net_order_revenue(orders_df, refunds_df):\n    w = Window.partitionBy(\"order_id\").orderBy(F.desc(\"updated_at\"))\n    dedup_orders = (\n        orders_df\n        .withColumn(\"rn\", F.row_number().over(w))\n        .filter(F.col(\"rn\") == 1)\n    )\n    agg_refunds = refunds_df.groupBy(\"order_id\").agg(F.sum(\"refund_amount\").alias(\"order_refund\"))\n    return (\n        dedup_orders\n        .join(agg_refunds, on=\"order_id\", how=\"left\")\n        .fillna(0.0, subset=[\"order_refund\"])\n        .groupBy(\"customer_id\")\n        .agg(\n            F.sum(\"gross_amount\").alias(\"g_raw\"),\n            F.sum(\"order_refund\").alias(\"r_raw\"),\n        )\n        .withColumn(\"gross_total\", F.round(\"g_raw\", 2))\n        .withColumn(\"refund_total\", F.round(\"r_raw\", 2))\n        .withColumn(\"net_revenue\", F.round(F.col(\"g_raw\") - F.col(\"r_raw\"), 2))\n        .select(\"customer_id\", \"gross_total\", \"refund_total\", \"net_revenue\")\n        .orderBy(\"customer_id\")\n    )\n",
+    "solutionExplanation": "Deduplicating `orders_df` per `order_id` eliminates stale ingestion rows, while pre-aggregating `refunds_df` to `order_id` grain prevents 1-to-many join fanout from inflating `gross_amount` before netting per customer.",
+    "entryFn": "net_order_revenue",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Duplicate order updated, two partial refunds without fanout, no-refund customer",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"order_id\",\"customer_id\",\"order_date\",\"gross_amount\",\"updated_at\"],\"rows\":[[1,\"c1\",\"2025-01-01\",100.0,\"2025-01-01 10:00:00\"],[1,\"c1\",\"2025-01-01\",120.0,\"2025-01-02 10:00:00\"],[2,\"c1\",\"2025-01-03\",80.0,\"2025-01-03 10:00:00\"],[3,\"c2\",\"2025-01-04\",50.0,\"2025-01-04 10:00:00\"]]},{\"columns\":[\"refund_id\",\"order_id\",\"refund_amount\"],\"rows\":[[10,1,20.0],[11,1,15.0]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "customer_id",
+            "gross_total",
+            "refund_total",
+            "net_revenue"
+          ],
+          "rows": [
+            [
+              "c1",
+              200.0,
+              35.0,
+              165.0
+            ],
+            [
+              "c2",
+              50.0,
+              0.0,
+              50.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Full refund nets to 0.0 and orphan refund ignored",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"order_id\",\"customer_id\",\"order_date\",\"gross_amount\",\"updated_at\"],\"rows\":[[5,\"c5\",\"2025-02-01\",75.25,\"2025-02-01 00:00:00\"]]},{\"columns\":[\"refund_id\",\"order_id\",\"refund_amount\"],\"rows\":[[20,5,75.25],[21,999,10.0]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "customer_id",
+            "gross_total",
+            "refund_total",
+            "net_revenue"
+          ],
+          "rows": [
+            [
+              "c5",
+              75.25,
+              75.25,
+              0.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Empty orders DataFrame",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"order_id\",\"customer_id\",\"order_date\",\"gross_amount\",\"updated_at\"],\"rows\":[]},{\"columns\":[\"refund_id\",\"order_id\",\"refund_amount\"],\"rows\":[]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "customer_id",
+            "gross_total",
+            "refund_total",
+            "net_revenue"
+          ],
+          "rows": []
+        }
+      }
+    ]
+  }
+]

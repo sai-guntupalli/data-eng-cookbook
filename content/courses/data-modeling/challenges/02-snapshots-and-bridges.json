@@ -1,0 +1,1062 @@
+[
+  {
+    "id": "dm-accumulating-milestone-lag",
+    "title": "Accumulating Snapshot Milestone Lag",
+    "difficulty": "Easy",
+    "pattern": "SCD & Snapshots",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Consolidate raw invoice lifecycle events from `invoice_stage_events(invoice_id, account_id, stage, event_date, amount_cents)`—where `stage` is one of `'ISSUED'`, `'SENT'`, `'PAID'`, or `'VOIDED'`—into a one-row-per-invoice accumulating snapshot for finance SLA reporting.\n\n- Pivot milestone dates per `invoice_id` into `issued_date`, `sent_date`, `paid_date`, and `voided_date` (`YYYY-MM-DD` strings, or `NULL` if that stage did not occur).\n- Compute `days_to_send` as integer calendar days from `issued_date` to `sent_date` (`NULL` if unsent) and `days_to_pay` as integer calendar days from `sent_date` to `paid_date` (`NULL` if unpaid), returning `0` for same-day transitions.\n- Set `lifecycle_status` to `'PAID'` if `paid_date` is present, else `'VOIDED'` if `voided_date` is present, else `'OPEN'`.\n- Return `invoice_id`, `account_id`, `amount_cents`, `issued_date`, `sent_date`, `paid_date`, `voided_date`, `days_to_send`, `days_to_pay`, and `lifecycle_status`, ordered by `invoice_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "invoice_stage_events",
+        "columns": [
+          "invoice_id",
+          "account_id",
+          "stage",
+          "event_date",
+          "amount_cents"
+        ],
+        "rows": [
+          [
+            "INV-1",
+            "A-10",
+            "ISSUED",
+            "2025-01-05",
+            10000
+          ],
+          [
+            "INV-1",
+            "A-10",
+            "SENT",
+            "2025-01-06",
+            10000
+          ],
+          [
+            "INV-1",
+            "A-10",
+            "PAID",
+            "2025-01-10",
+            10000
+          ],
+          [
+            "INV-2",
+            "A-20",
+            "ISSUED",
+            "2025-02-01",
+            25000
+          ],
+          [
+            "INV-2",
+            "A-20",
+            "SENT",
+            "2025-02-02",
+            25000
+          ],
+          [
+            "INV-2",
+            "A-20",
+            "VOIDED",
+            "2025-02-10",
+            25000
+          ],
+          [
+            "INV-3",
+            "A-30",
+            "ISSUED",
+            "2025-03-01",
+            15000
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "invoice_id",
+        "account_id",
+        "amount_cents",
+        "issued_date",
+        "sent_date",
+        "paid_date",
+        "voided_date",
+        "days_to_send",
+        "days_to_pay",
+        "lifecycle_status"
+      ],
+      "rows": [
+        [
+          "INV-1",
+          "A-10",
+          10000,
+          "2025-01-05",
+          "2025-01-06",
+          "2025-01-10",
+          null,
+          1,
+          4,
+          "PAID"
+        ],
+        [
+          "INV-2",
+          "A-20",
+          25000,
+          "2025-02-01",
+          "2025-02-02",
+          null,
+          "2025-02-10",
+          1,
+          null,
+          "VOIDED"
+        ],
+        [
+          "INV-3",
+          "A-30",
+          15000,
+          "2025-03-01",
+          null,
+          null,
+          null,
+          null,
+          null,
+          "OPEN"
+        ]
+      ]
+    },
+    "hint": "Use conditional aggregation `MIN(CASE WHEN stage = 'ISSUED' THEN event_date END)` per `invoice_id` and DuckDB `DATE_DIFF('day', d1, d2)` (or `d2 - d1`).",
+    "hints": [
+      "Group `invoice_stage_events` by `invoice_id` and pivot each stage date using `MIN(CASE WHEN stage = '...' THEN event_date END)`.",
+      "Compute `DATE_DIFF('day', issued_dt, sent_dt)` and `DATE_DIFF('day', sent_dt, paid_dt)`, then derive `lifecycle_status` checking `paid_dt IS NOT NULL` before `voided_dt IS NOT NULL`."
+    ],
+    "solutionExplanation": "Pivoting lifecycle stage timestamps into columns at `invoice_id` grain constructs an Accumulating Snapshot where cycle-time metrics become simple `DATE_DIFF` subtractions instead of slow self-joins across raw event rows.",
+    "starterCode": "SELECT\n  invoice_id,\n  MAX(account_id) AS account_id,\n  MAX(amount_cents) AS amount_cents\nFROM invoice_stage_events\nGROUP BY invoice_id\nORDER BY invoice_id;",
+    "solutionCode": "WITH pivoted AS (\n  SELECT\n    invoice_id,\n    MAX(account_id) AS account_id,\n    MAX(amount_cents) AS amount_cents,\n    MIN(CASE WHEN stage = 'ISSUED' THEN event_date END) AS issued_dt,\n    MIN(CASE WHEN stage = 'SENT' THEN event_date END) AS sent_dt,\n    MIN(CASE WHEN stage = 'PAID' THEN event_date END) AS paid_dt,\n    MIN(CASE WHEN stage = 'VOIDED' THEN event_date END) AS voided_dt\n  FROM invoice_stage_events\n  GROUP BY invoice_id\n)\nSELECT\n  invoice_id,\n  account_id,\n  amount_cents,\n  CAST(issued_dt AS VARCHAR) AS issued_date,\n  CAST(sent_dt AS VARCHAR) AS sent_date,\n  CAST(paid_dt AS VARCHAR) AS paid_date,\n  CAST(voided_dt AS VARCHAR) AS voided_date,\n  CAST(DATE_DIFF('day', issued_dt, sent_dt) AS INTEGER) AS days_to_send,\n  CAST(DATE_DIFF('day', sent_dt, paid_dt) AS INTEGER) AS days_to_pay,\n  CASE\n    WHEN paid_dt IS NOT NULL THEN 'PAID'\n    WHEN voided_dt IS NOT NULL THEN 'VOIDED'\n    ELSE 'OPEN'\n  END AS lifecycle_status\nFROM pivoted\nORDER BY invoice_id ASC;",
+    "setupSql": "CREATE TABLE invoice_stage_events (invoice_id VARCHAR, account_id VARCHAR, stage VARCHAR, event_date DATE, amount_cents BIGINT); INSERT INTO invoice_stage_events VALUES ('INV-1', 'A-10', 'ISSUED', DATE '2025-01-05', 10000), ('INV-1', 'A-10', 'SENT', DATE '2025-01-06', 10000), ('INV-1', 'A-10', 'PAID', DATE '2025-01-10', 10000), ('INV-2', 'A-20', 'ISSUED', DATE '2025-02-01', 25000), ('INV-2', 'A-20', 'SENT', DATE '2025-02-02', 25000), ('INV-2', 'A-20', 'VOIDED', DATE '2025-02-10', 25000), ('INV-3', 'A-30', 'ISSUED', DATE '2025-03-01', 15000);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1-sample",
+        "name": "Pivots PAID, VOIDED, and OPEN invoices with milestone lags",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "invoice_id",
+            "account_id",
+            "amount_cents",
+            "issued_date",
+            "sent_date",
+            "paid_date",
+            "voided_date",
+            "days_to_send",
+            "days_to_pay",
+            "lifecycle_status"
+          ],
+          "rows": [
+            [
+              "INV-1",
+              "A-10",
+              10000,
+              "2025-01-05",
+              "2025-01-06",
+              "2025-01-10",
+              null,
+              1,
+              4,
+              "PAID"
+            ],
+            [
+              "INV-2",
+              "A-20",
+              25000,
+              "2025-02-01",
+              "2025-02-02",
+              null,
+              "2025-02-10",
+              1,
+              null,
+              "VOIDED"
+            ],
+            [
+              "INV-3",
+              "A-30",
+              15000,
+              "2025-03-01",
+              null,
+              null,
+              null,
+              null,
+              null,
+              "OPEN"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2-same-day-send-and-pay",
+        "name": "Same-day milestone transitions yield 0 day lag",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE invoice_stage_events (invoice_id VARCHAR, account_id VARCHAR, stage VARCHAR, event_date DATE, amount_cents BIGINT); INSERT INTO invoice_stage_events VALUES ('INV-9', 'A-99', 'ISSUED', DATE '2025-04-01', 5000), ('INV-9', 'A-99', 'SENT', DATE '2025-04-01', 5000), ('INV-9', 'A-99', 'PAID', DATE '2025-04-01', 5000);",
+        "expected": {
+          "columns": [
+            "invoice_id",
+            "account_id",
+            "amount_cents",
+            "issued_date",
+            "sent_date",
+            "paid_date",
+            "voided_date",
+            "days_to_send",
+            "days_to_pay",
+            "lifecycle_status"
+          ],
+          "rows": [
+            [
+              "INV-9",
+              "A-99",
+              5000,
+              "2025-04-01",
+              "2025-04-01",
+              "2025-04-01",
+              null,
+              0,
+              0,
+              "PAID"
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "dm-periodic-monthly-snapshot",
+    "title": "Periodic Monthly Balance & MRR Snapshot",
+    "difficulty": "Hard",
+    "pattern": "SCD & Snapshots",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Generate a dense monthly recurring revenue (MRR) snapshot at one row per `(account_id, month_start)` across `dim_month(month_start, month_end)` from sparse subscription change events in `fact_sub_events(event_id, account_id, event_date, mrr_cents)`.\n\n- For each account and calendar month, derive end-of-period MRR (`eop_mrr_cents`) from the account's latest event on or before `month_end` (breaking same-day ties by `event_id DESC`), and omit months prior to the account's first recorded event.\n- Set beginning-of-period MRR (`bop_mrr_cents`) to the prior month's `eop_mrr_cents`, or `0` for the account's first active month.\n- Classify `movement_type` as `'NEW'` (`bop = 0`, `eop > 0`, no prior positive MRR month), `'REACTIVATION'` (`bop = 0`, `eop > 0`, with an earlier positive MRR month), `'EXPANSION'` (`0 < bop < eop`), `'CONTRACTION'` (`0 < eop < bop`), `'CHURN'` (`bop > 0`, `eop = 0`), or `'FLAT'` otherwise.\n- Return `account_id`, `month_start` (`YYYY-MM-DD` string), `bop_mrr_cents`, `eop_mrr_cents`, and `movement_type`, ordered by `account_id ASC, month_start ASC`.",
+    "sampleInput": [
+      {
+        "name": "fact_sub_events",
+        "columns": [
+          "event_id",
+          "account_id",
+          "event_date",
+          "mrr_cents"
+        ],
+        "rows": [
+          [
+            "E-1",
+            "A-10",
+            "2025-01-05",
+            10000
+          ],
+          [
+            "E-2",
+            "A-10",
+            "2025-02-14",
+            25000
+          ],
+          [
+            "E-3",
+            "A-10",
+            "2025-04-20",
+            0
+          ],
+          [
+            "E-4",
+            "A-20",
+            "2025-02-10",
+            5000
+          ]
+        ]
+      },
+      {
+        "name": "dim_month",
+        "columns": [
+          "month_start",
+          "month_end"
+        ],
+        "rows": [
+          [
+            "2025-01-01",
+            "2025-01-31"
+          ],
+          [
+            "2025-02-01",
+            "2025-02-28"
+          ],
+          [
+            "2025-03-01",
+            "2025-03-31"
+          ],
+          [
+            "2025-04-01",
+            "2025-04-30"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "account_id",
+        "month_start",
+        "bop_mrr_cents",
+        "eop_mrr_cents",
+        "movement_type"
+      ],
+      "rows": [
+        [
+          "A-10",
+          "2025-01-01",
+          0,
+          10000,
+          "NEW"
+        ],
+        [
+          "A-10",
+          "2025-02-01",
+          10000,
+          25000,
+          "EXPANSION"
+        ],
+        [
+          "A-10",
+          "2025-03-01",
+          25000,
+          25000,
+          "FLAT"
+        ],
+        [
+          "A-10",
+          "2025-04-01",
+          25000,
+          0,
+          "CHURN"
+        ],
+        [
+          "A-20",
+          "2025-02-01",
+          0,
+          5000,
+          "NEW"
+        ],
+        [
+          "A-20",
+          "2025-03-01",
+          5000,
+          5000,
+          "FLAT"
+        ],
+        [
+          "A-20",
+          "2025-04-01",
+          5000,
+          5000,
+          "FLAT"
+        ]
+      ]
+    },
+    "hint": "Cross-join distinct accounts with `dim_month`, join `fact_sub_events` with `event_date <= month_end`, pick `ROW_NUMBER() = 1`, filter out rows where `eop_mrr_cents IS NULL`, then compute `LAG(eop_mrr_cents)` and running `MAX(eop_mrr_cents) OVER (... 1 PRECEDING)`.",
+    "hints": [
+      "Build an `(account_id, month_start, month_end)` spine by cross-joining distinct accounts with `dim_month`, then `LEFT JOIN fact_sub_events` on `e.event_date <= s.month_end` and keep `ROW_NUMBER() = 1` ordered by `event_date DESC, event_id DESC`.",
+      "Exclude leading pre-signup months (`eop_mrr_cents IS NOT NULL`), then use `LAG(eop_mrr_cents)` for `bop_mrr_cents` and `MAX(eop_mrr_cents) OVER (PARTITION BY account_id ORDER BY month_start ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)` to distinguish `'NEW'` from `'REACTIVATION'`."
+    ],
+    "solutionExplanation": "A Periodic Monthly Snapshot requires a dense calendar spine so months with zero events (like March for `A-10` and `A-20`) still carry forward the latest `eop_mrr_cents`. Comparing `bop_mrr_cents`, `eop_mrr_cents`, and `max_prior_mrr` classifies every MRR waterfall movement cleanly.",
+    "starterCode": "WITH accounts AS (\n  SELECT DISTINCT account_id FROM fact_sub_events\n),\nspine AS (\n  SELECT a.account_id, m.month_start, m.month_end\n  FROM accounts a CROSS JOIN dim_month m\n)\nSELECT\n  account_id,\n  CAST(month_start AS VARCHAR) AS month_start,\n  0 AS bop_mrr_cents,\n  0 AS eop_mrr_cents,\n  'TODO' AS movement_type\nFROM spine\nORDER BY account_id, month_start;",
+    "solutionCode": "WITH accounts AS (\n  SELECT DISTINCT account_id FROM fact_sub_events\n),\nspine AS (\n  SELECT a.account_id, m.month_start, m.month_end\n  FROM accounts a\n  CROSS JOIN dim_month m\n),\neom_ranked AS (\n  SELECT\n    s.account_id,\n    s.month_start,\n    e.mrr_cents AS eop_mrr_cents,\n    ROW_NUMBER() OVER (\n      PARTITION BY s.account_id, s.month_start\n      ORDER BY e.event_date DESC, e.event_id DESC\n    ) AS rn\n  FROM spine s\n  LEFT JOIN fact_sub_events e\n    ON s.account_id = e.account_id\n   AND e.event_date <= s.month_end\n),\nactive_months AS (\n  SELECT account_id, month_start, eop_mrr_cents\n  FROM eom_ranked\n  WHERE rn = 1 AND eop_mrr_cents IS NOT NULL\n),\nwith_history AS (\n  SELECT\n    account_id,\n    month_start,\n    COALESCE(\n      LAG(eop_mrr_cents) OVER (PARTITION BY account_id ORDER BY month_start),\n      0\n    ) AS bop_mrr_cents,\n    eop_mrr_cents,\n    COALESCE(\n      MAX(eop_mrr_cents) OVER (\n        PARTITION BY account_id\n        ORDER BY month_start\n        ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING\n      ),\n      0\n    ) AS max_prior_mrr\n  FROM active_months\n)\nSELECT\n  account_id,\n  CAST(month_start AS VARCHAR) AS month_start,\n  bop_mrr_cents,\n  eop_mrr_cents,\n  CASE\n    WHEN bop_mrr_cents = 0 AND eop_mrr_cents > 0 AND max_prior_mrr = 0 THEN 'NEW'\n    WHEN bop_mrr_cents = 0 AND eop_mrr_cents > 0 AND max_prior_mrr > 0 THEN 'REACTIVATION'\n    WHEN bop_mrr_cents > 0 AND eop_mrr_cents > bop_mrr_cents THEN 'EXPANSION'\n    WHEN bop_mrr_cents > 0 AND eop_mrr_cents > 0 AND eop_mrr_cents < bop_mrr_cents THEN 'CONTRACTION'\n    WHEN bop_mrr_cents > 0 AND eop_mrr_cents = 0 THEN 'CHURN'\n    ELSE 'FLAT'\n  END AS movement_type\nFROM with_history\nORDER BY account_id ASC, month_start ASC;",
+    "setupSql": "CREATE TABLE fact_sub_events (event_id VARCHAR, account_id VARCHAR, event_date DATE, mrr_cents BIGINT); INSERT INTO fact_sub_events VALUES ('E-1', 'A-10', DATE '2025-01-05', 10000), ('E-2', 'A-10', DATE '2025-02-14', 25000), ('E-3', 'A-10', DATE '2025-04-20', 0), ('E-4', 'A-20', DATE '2025-02-10', 5000); CREATE TABLE dim_month (month_start DATE, month_end DATE); INSERT INTO dim_month VALUES (DATE '2025-01-01', DATE '2025-01-31'), (DATE '2025-02-01', DATE '2025-02-28'), (DATE '2025-03-01', DATE '2025-03-31'), (DATE '2025-04-01', DATE '2025-04-30');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1-sample",
+        "name": "Synthesizes FLAT March row and tracks NEW/EXPANSION/CHURN",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "account_id",
+            "month_start",
+            "bop_mrr_cents",
+            "eop_mrr_cents",
+            "movement_type"
+          ],
+          "rows": [
+            [
+              "A-10",
+              "2025-01-01",
+              0,
+              10000,
+              "NEW"
+            ],
+            [
+              "A-10",
+              "2025-02-01",
+              10000,
+              25000,
+              "EXPANSION"
+            ],
+            [
+              "A-10",
+              "2025-03-01",
+              25000,
+              25000,
+              "FLAT"
+            ],
+            [
+              "A-10",
+              "2025-04-01",
+              25000,
+              0,
+              "CHURN"
+            ],
+            [
+              "A-20",
+              "2025-02-01",
+              0,
+              5000,
+              "NEW"
+            ],
+            [
+              "A-20",
+              "2025-03-01",
+              5000,
+              5000,
+              "FLAT"
+            ],
+            [
+              "A-20",
+              "2025-04-01",
+              5000,
+              5000,
+              "FLAT"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2-contraction-and-reactivation",
+        "name": "Handles CONTRACTION, CHURN, and REACTIVATION cleanly",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE fact_sub_events (event_id VARCHAR, account_id VARCHAR, event_date DATE, mrr_cents BIGINT); INSERT INTO fact_sub_events VALUES ('E-1', 'A-99', DATE '2025-01-10', 20000), ('E-2', 'A-99', DATE '2025-02-05', 12000), ('E-3', 'A-99', DATE '2025-03-15', 0), ('E-4', 'A-99', DATE '2025-04-02', 15000); CREATE TABLE dim_month (month_start DATE, month_end DATE); INSERT INTO dim_month VALUES (DATE '2025-01-01', DATE '2025-01-31'), (DATE '2025-02-01', DATE '2025-02-28'), (DATE '2025-03-01', DATE '2025-03-31'), (DATE '2025-04-01', DATE '2025-04-30');",
+        "expected": {
+          "columns": [
+            "account_id",
+            "month_start",
+            "bop_mrr_cents",
+            "eop_mrr_cents",
+            "movement_type"
+          ],
+          "rows": [
+            [
+              "A-99",
+              "2025-01-01",
+              0,
+              20000,
+              "NEW"
+            ],
+            [
+              "A-99",
+              "2025-02-01",
+              20000,
+              12000,
+              "CONTRACTION"
+            ],
+            [
+              "A-99",
+              "2025-03-01",
+              12000,
+              0,
+              "CHURN"
+            ],
+            [
+              "A-99",
+              "2025-04-01",
+              0,
+              15000,
+              "REACTIVATION"
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "dm-bridge-weighted-allocation",
+    "title": "Bridge Table Weighted Revenue Allocation",
+    "difficulty": "Medium",
+    "pattern": "Dimensional Design",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Attribute multi-rep enterprise sales in `fact_sales_group(sale_id, account_group_id, revenue_usd)` to individual sales reps in `dim_rep(rep_id, rep_name)` using the many-to-many weighting table `bridge_account_rep(account_group_id, rep_id, allocation_weight)`.\n\n- Include every rep in `dim_rep`, defaulting all metrics to `0` (`0.0` for dollar totals) when a rep has no attributed sales.\n- For each rep, compute `allocated_revenue_usd` (sum of `revenue_usd * allocation_weight`, rounded to 2 decimal places), `impact_revenue_usd` (unweighted sum of `revenue_usd` across all sales on account groups the rep touches, rounded to 2 decimal places), and `touched_sale_count` (integer count of distinct `sale_id` values touched).\n- Return `rep_id`, `rep_name`, `allocated_revenue_usd`, `impact_revenue_usd`, and `touched_sale_count`, ordered by `allocated_revenue_usd DESC, rep_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "fact_sales_group",
+        "columns": [
+          "sale_id",
+          "account_group_id",
+          "revenue_usd"
+        ],
+        "rows": [
+          [
+            "S-10",
+            "AG-1",
+            1000.0
+          ],
+          [
+            "S-11",
+            "AG-1",
+            500.0
+          ],
+          [
+            "S-12",
+            "AG-2",
+            800.0
+          ]
+        ]
+      },
+      {
+        "name": "bridge_account_rep",
+        "columns": [
+          "account_group_id",
+          "rep_id",
+          "allocation_weight"
+        ],
+        "rows": [
+          [
+            "AG-1",
+            "REP-1",
+            0.6
+          ],
+          [
+            "AG-1",
+            "REP-2",
+            0.4
+          ],
+          [
+            "AG-2",
+            "REP-2",
+            0.25
+          ],
+          [
+            "AG-2",
+            "REP-3",
+            0.75
+          ]
+        ]
+      },
+      {
+        "name": "dim_rep",
+        "columns": [
+          "rep_id",
+          "rep_name"
+        ],
+        "rows": [
+          [
+            "REP-1",
+            "Alice Chen"
+          ],
+          [
+            "REP-2",
+            "Bob Patel"
+          ],
+          [
+            "REP-3",
+            "Cara Diaz"
+          ],
+          [
+            "REP-4",
+            "Dan Kim"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "rep_id",
+        "rep_name",
+        "allocated_revenue_usd",
+        "impact_revenue_usd",
+        "touched_sale_count"
+      ],
+      "rows": [
+        [
+          "REP-1",
+          "Alice Chen",
+          900.0,
+          1500.0,
+          2
+        ],
+        [
+          "REP-2",
+          "Bob Patel",
+          800.0,
+          2300.0,
+          3
+        ],
+        [
+          "REP-3",
+          "Cara Diaz",
+          600.0,
+          800.0,
+          1
+        ],
+        [
+          "REP-4",
+          "Dan Kim",
+          0.0,
+          0.0,
+          0
+        ]
+      ]
+    },
+    "hint": "Start from `dim_rep` with `LEFT JOIN bridge_account_rep` and `LEFT JOIN fact_sales_group`, then use `COUNT(DISTINCT f.sale_id)`.",
+    "hints": [
+      "Anchor the query on `dim_rep` with `LEFT JOIN bridge_account_rep` and `LEFT JOIN fact_sales_group` so reps with zero deals stay in the output.",
+      "Multiply `f.revenue_usd * b.allocation_weight` for `allocated_revenue_usd`, sum `f.revenue_usd` directly for `impact_revenue_usd`, and count `DISTINCT f.sale_id`."
+    ],
+    "solutionExplanation": "Starting from `dim_rep` preserves reps with zero attributed sales (`Dan Kim`). Multiplying by `allocation_weight` ensures total `allocated_revenue_usd` reconciles 100% (`$2,300`) with `fact_sales_group`, while `impact_revenue_usd` tracks unweighted deal touch volume.",
+    "starterCode": "SELECT\n  r.rep_id,\n  r.rep_name,\n  0.0 AS allocated_revenue_usd,\n  0.0 AS impact_revenue_usd,\n  0 AS touched_sale_count\nFROM dim_rep r\nORDER BY r.rep_id;",
+    "solutionCode": "SELECT\n  r.rep_id,\n  r.rep_name,\n  ROUND(SUM(COALESCE(f.revenue_usd * b.allocation_weight, 0.0)), 2) AS allocated_revenue_usd,\n  ROUND(SUM(COALESCE(f.revenue_usd, 0.0)), 2) AS impact_revenue_usd,\n  CAST(COUNT(DISTINCT f.sale_id) AS INTEGER) AS touched_sale_count\nFROM dim_rep r\nLEFT JOIN bridge_account_rep b\n  ON r.rep_id = b.rep_id\nLEFT JOIN fact_sales_group f\n  ON b.account_group_id = f.account_group_id\nGROUP BY r.rep_id, r.rep_name\nORDER BY allocated_revenue_usd DESC, r.rep_id ASC;",
+    "setupSql": "CREATE TABLE fact_sales_group (sale_id VARCHAR, account_group_id VARCHAR, revenue_usd DOUBLE); INSERT INTO fact_sales_group VALUES ('S-10', 'AG-1', 1000.0), ('S-11', 'AG-1', 500.0), ('S-12', 'AG-2', 800.0); CREATE TABLE bridge_account_rep (account_group_id VARCHAR, rep_id VARCHAR, allocation_weight DOUBLE); INSERT INTO bridge_account_rep VALUES ('AG-1', 'REP-1', 0.6), ('AG-1', 'REP-2', 0.4), ('AG-2', 'REP-2', 0.25), ('AG-2', 'REP-3', 0.75); CREATE TABLE dim_rep (rep_id VARCHAR, rep_name VARCHAR); INSERT INTO dim_rep VALUES ('REP-1', 'Alice Chen'), ('REP-2', 'Bob Patel'), ('REP-3', 'Cara Diaz'), ('REP-4', 'Dan Kim');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1-sample",
+        "name": "Weighted sum equals $2,300 total while impact and zero-sale rep are accurate",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "rep_id",
+            "rep_name",
+            "allocated_revenue_usd",
+            "impact_revenue_usd",
+            "touched_sale_count"
+          ],
+          "rows": [
+            [
+              "REP-1",
+              "Alice Chen",
+              900.0,
+              1500.0,
+              2
+            ],
+            [
+              "REP-2",
+              "Bob Patel",
+              800.0,
+              2300.0,
+              3
+            ],
+            [
+              "REP-3",
+              "Cara Diaz",
+              600.0,
+              800.0,
+              1
+            ],
+            [
+              "REP-4",
+              "Dan Kim",
+              0.0,
+              0.0,
+              0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2-three-way-split",
+        "name": "Handles 3-way split on one account group",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE fact_sales_group (sale_id VARCHAR, account_group_id VARCHAR, revenue_usd DOUBLE); INSERT INTO fact_sales_group VALUES ('S-1', 'AG-9', 900.0); CREATE TABLE bridge_account_rep (account_group_id VARCHAR, rep_id VARCHAR, allocation_weight DOUBLE); INSERT INTO bridge_account_rep VALUES ('AG-9', 'R-1', 0.5), ('AG-9', 'R-2', 0.3), ('AG-9', 'R-3', 0.2); CREATE TABLE dim_rep (rep_id VARCHAR, rep_name VARCHAR); INSERT INTO dim_rep VALUES ('R-1', 'Rep One'), ('R-2', 'Rep Two'), ('R-3', 'Rep Three');",
+        "expected": {
+          "columns": [
+            "rep_id",
+            "rep_name",
+            "allocated_revenue_usd",
+            "impact_revenue_usd",
+            "touched_sale_count"
+          ],
+          "rows": [
+            [
+              "R-1",
+              "Rep One",
+              450.0,
+              900.0,
+              1
+            ],
+            [
+              "R-2",
+              "Rep Two",
+              270.0,
+              900.0,
+              1
+            ],
+            [
+              "R-3",
+              "Rep Three",
+              180.0,
+              900.0,
+              1
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "dm-conformed-drill-across",
+    "title": "Conformed Multi-Fact Drill-Across",
+    "difficulty": "Medium",
+    "pattern": "Dimensional Design",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Combine customer order revenue from `fact_order_lines(line_id, customer_id, line_revenue_usd)` and refunds from `fact_refunds(refund_id, customer_id, refund_usd)` into a segment-level net revenue report using the conformed dimension `dim_customer(customer_id, segment)`.\n\n- Aggregate each fact table independently before combining so customers with multiple order lines and multiple refunds never produce Cartesian fan-out.\n- Include every segment present in `dim_customer`, even when customers have orders without refunds or refunds without orders.\n- Compute per `segment`: `active_customers` (integer count of customers in that segment with total `gross_usd > 0`), `gross_usd` (sum of `line_revenue_usd`), `refund_usd` (sum of `refund_usd`), and `net_usd` (`gross_usd - refund_usd`), rounding all dollar totals to 2 decimal places.\n- Return `segment`, `active_customers`, `gross_usd`, `refund_usd`, and `net_usd`, ordered by `segment ASC`.",
+    "sampleInput": [
+      {
+        "name": "dim_customer",
+        "columns": [
+          "customer_id",
+          "segment"
+        ],
+        "rows": [
+          [
+            "C-1",
+            "ENTERPRISE"
+          ],
+          [
+            "C-2",
+            "ENTERPRISE"
+          ],
+          [
+            "C-3",
+            "SMB"
+          ]
+        ]
+      },
+      {
+        "name": "fact_order_lines",
+        "columns": [
+          "line_id",
+          "customer_id",
+          "line_revenue_usd"
+        ],
+        "rows": [
+          [
+            "L-1",
+            "C-1",
+            500.0
+          ],
+          [
+            "L-2",
+            "C-1",
+            300.0
+          ],
+          [
+            "L-3",
+            "C-2",
+            200.0
+          ],
+          [
+            "L-4",
+            "C-3",
+            100.0
+          ]
+        ]
+      },
+      {
+        "name": "fact_refunds",
+        "columns": [
+          "refund_id",
+          "customer_id",
+          "refund_usd"
+        ],
+        "rows": [
+          [
+            "R-1",
+            "C-1",
+            50.0
+          ],
+          [
+            "R-2",
+            "C-1",
+            25.0
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "segment",
+        "active_customers",
+        "gross_usd",
+        "refund_usd",
+        "net_usd"
+      ],
+      "rows": [
+        [
+          "ENTERPRISE",
+          2,
+          1000.0,
+          75.0,
+          925.0
+        ],
+        [
+          "SMB",
+          1,
+          100.0,
+          0.0,
+          100.0
+        ]
+      ]
+    },
+    "hint": "Aggregate `fact_order_lines` and `fact_refunds` independently by `segment` (joining `dim_customer` inside each CTE), or by `customer_id` first, then `FULL OUTER JOIN` / `LEFT JOIN` against distinct segments.",
+    "hints": [
+      "Pre-aggregate `fact_order_lines` by `customer_id` in one CTE and `fact_refunds` by `customer_id` in a second CTE—never join the two fact tables directly.",
+      "Join both CTEs onto `dim_customer` with `LEFT JOIN`, then `GROUP BY segment` and count `active_customers` using `COUNT(*) FILTER (WHERE gross_usd > 0)`."
+    ],
+    "solutionExplanation": "Pre-aggregating each fact table independently to the conformed `customer_id` grain eliminates the `2 × 2` Cartesian fan-out for `C-1`, while anchoring on `dim_customer` ensures customers with refunds and zero current orders are still counted accurately.",
+    "starterCode": "SELECT\n  segment,\n  0 AS active_customers,\n  0.0 AS gross_usd,\n  0.0 AS refund_usd,\n  0.0 AS net_usd\nFROM dim_customer\nGROUP BY segment\nORDER BY segment;",
+    "solutionCode": "WITH orders_by_cust AS (\n  SELECT customer_id, SUM(line_revenue_usd) AS gross_usd\n  FROM fact_order_lines\n  GROUP BY customer_id\n),\nrefunds_by_cust AS (\n  SELECT customer_id, SUM(refund_usd) AS refund_usd\n  FROM fact_refunds\n  GROUP BY customer_id\n),\ncust_combined AS (\n  SELECT\n    c.customer_id,\n    c.segment,\n    COALESCE(o.gross_usd, 0.0) AS gross_usd,\n    COALESCE(r.refund_usd, 0.0) AS refund_usd\n  FROM dim_customer c\n  LEFT JOIN orders_by_cust o ON c.customer_id = o.customer_id\n  LEFT JOIN refunds_by_cust r ON c.customer_id = r.customer_id\n)\nSELECT\n  segment,\n  CAST(COUNT(*) FILTER (WHERE gross_usd > 0) AS INTEGER) AS active_customers,\n  ROUND(SUM(gross_usd), 2) AS gross_usd,\n  ROUND(SUM(refund_usd), 2) AS refund_usd,\n  ROUND(SUM(gross_usd - refund_usd), 2) AS net_usd\nFROM cust_combined\nGROUP BY segment\nORDER BY segment ASC;",
+    "setupSql": "CREATE TABLE dim_customer (customer_id VARCHAR, segment VARCHAR); INSERT INTO dim_customer VALUES ('C-1', 'ENTERPRISE'), ('C-2', 'ENTERPRISE'), ('C-3', 'SMB'); CREATE TABLE fact_order_lines (line_id VARCHAR, customer_id VARCHAR, line_revenue_usd DOUBLE); INSERT INTO fact_order_lines VALUES ('L-1', 'C-1', 500.0), ('L-2', 'C-1', 300.0), ('L-3', 'C-2', 200.0), ('L-4', 'C-3', 100.0); CREATE TABLE fact_refunds (refund_id VARCHAR, customer_id VARCHAR, refund_usd DOUBLE); INSERT INTO fact_refunds VALUES ('R-1', 'C-1', 50.0), ('R-2', 'C-1', 25.0);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1-sample",
+        "name": "No 2x2 fan-out on C-1 with 2 lines and 2 refunds",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "segment",
+            "active_customers",
+            "gross_usd",
+            "refund_usd",
+            "net_usd"
+          ],
+          "rows": [
+            [
+              "ENTERPRISE",
+              2,
+              1000.0,
+              75.0,
+              925.0
+            ],
+            [
+              "SMB",
+              1,
+              100.0,
+              0.0,
+              100.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2-refund-only-customer",
+        "name": "Customer with prior-period refund and 0 current orders included cleanly",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE dim_customer (customer_id VARCHAR, segment VARCHAR); INSERT INTO dim_customer VALUES ('C-1', 'MIDMARKET'), ('C-2', 'MIDMARKET'); CREATE TABLE fact_order_lines (line_id VARCHAR, customer_id VARCHAR, line_revenue_usd DOUBLE); INSERT INTO fact_order_lines VALUES ('L-1', 'C-1', 400.0); CREATE TABLE fact_refunds (refund_id VARCHAR, customer_id VARCHAR, refund_usd DOUBLE); INSERT INTO fact_refunds VALUES ('R-1', 'C-2', 120.0);",
+        "expected": {
+          "columns": [
+            "segment",
+            "active_customers",
+            "gross_usd",
+            "refund_usd",
+            "net_usd"
+          ],
+          "rows": [
+            [
+              "MIDMARKET",
+              1,
+              400.0,
+              120.0,
+              280.0
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "dm-degenerate-dim-order-rollup",
+    "title": "Degenerate Dimension Order Rollup",
+    "difficulty": "Easy",
+    "pattern": "Dimensional Design",
+    "style": "leetcode",
+    "runtime": "sql",
+    "prompt": "Calculate customer-tier order KPIs from line-level transactions in `fct_order_lines(order_id, line_number, customer_sk, qty, line_net_usd)` joined to `dim_customer(customer_sk, tier)`, treating `order_id` as a degenerate dimension on the fact lines.\n\n- Count multi-line orders once per unique `order_id` when computing `distinct_orders`, and exclude tiers with zero orders.\n- Compute per `tier`: `distinct_orders` (integer), `total_units` (integer sum of `qty`), `total_revenue_usd` (sum of `line_net_usd` rounded to 2 decimal places), and `avg_order_value_usd` (`total_revenue_usd / distinct_orders` rounded to 2 decimal places).\n- Return `tier`, `distinct_orders`, `total_units`, `total_revenue_usd`, and `avg_order_value_usd`, ordered by `total_revenue_usd DESC, tier ASC`.",
+    "sampleInput": [
+      {
+        "name": "fct_order_lines",
+        "columns": [
+          "order_id",
+          "line_number",
+          "customer_sk",
+          "qty",
+          "line_net_usd"
+        ],
+        "rows": [
+          [
+            "ORD-10",
+            1,
+            101,
+            2,
+            100.0
+          ],
+          [
+            "ORD-10",
+            2,
+            101,
+            1,
+            50.0
+          ],
+          [
+            "ORD-11",
+            1,
+            101,
+            3,
+            90.0
+          ],
+          [
+            "ORD-12",
+            1,
+            102,
+            1,
+            300.0
+          ]
+        ]
+      },
+      {
+        "name": "dim_customer",
+        "columns": [
+          "customer_sk",
+          "tier"
+        ],
+        "rows": [
+          [
+            101,
+            "PRO"
+          ],
+          [
+            102,
+            "ENTERPRISE"
+          ],
+          [
+            103,
+            "FREE"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "tier",
+        "distinct_orders",
+        "total_units",
+        "total_revenue_usd",
+        "avg_order_value_usd"
+      ],
+      "rows": [
+        [
+          "ENTERPRISE",
+          1,
+          1,
+          300.0,
+          300.0
+        ],
+        [
+          "PRO",
+          2,
+          6,
+          240.0,
+          120.0
+        ]
+      ]
+    },
+    "hint": "Group `fct_order_lines INNER JOIN dim_customer` by `tier`, and use the degenerate dimension `order_id` inside `COUNT(DISTINCT f.order_id)`.",
+    "hints": [
+      "`INNER JOIN` `fct_order_lines` to `dim_customer` on `customer_sk` (which naturally excludes tiers with 0 orders) and `GROUP BY c.tier`.",
+      "Use `COUNT(DISTINCT f.order_id)` for `distinct_orders` and divide `SUM(f.line_net_usd) / COUNT(DISTINCT f.order_id)` for `avg_order_value_usd`."
+    ],
+    "solutionExplanation": "Storing `order_id` directly on `fct_order_lines` as a Degenerate Dimension avoids creating a bloated 1:1 `dim_order` table while still supporting exact `COUNT(DISTINCT order_id)` and Average Order Value calculations.",
+    "starterCode": "SELECT\n  c.tier,\n  COUNT(DISTINCT f.order_id) AS distinct_orders\nFROM fct_order_lines f\nJOIN dim_customer c ON f.customer_sk = c.customer_sk\nGROUP BY c.tier;",
+    "solutionCode": "SELECT\n  c.tier,\n  CAST(COUNT(DISTINCT f.order_id) AS INTEGER) AS distinct_orders,\n  CAST(SUM(f.qty) AS INTEGER) AS total_units,\n  ROUND(SUM(f.line_net_usd), 2) AS total_revenue_usd,\n  ROUND(SUM(f.line_net_usd) / COUNT(DISTINCT f.order_id), 2) AS avg_order_value_usd\nFROM fct_order_lines f\nJOIN dim_customer c\n  ON f.customer_sk = c.customer_sk\nGROUP BY c.tier\nORDER BY total_revenue_usd DESC, c.tier ASC;",
+    "setupSql": "CREATE TABLE fct_order_lines (order_id VARCHAR, line_number INTEGER, customer_sk INTEGER, qty INTEGER, line_net_usd DOUBLE); INSERT INTO fct_order_lines VALUES ('ORD-10', 1, 101, 2, 100.0), ('ORD-10', 2, 101, 1, 50.0), ('ORD-11', 1, 101, 3, 90.0), ('ORD-12', 1, 102, 1, 300.0); CREATE TABLE dim_customer (customer_sk INTEGER, tier VARCHAR); INSERT INTO dim_customer VALUES (101, 'PRO'), (102, 'ENTERPRISE'), (103, 'FREE');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1-sample",
+        "name": "Computes distinct orders and AOV via degenerate order_id",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "tier",
+            "distinct_orders",
+            "total_units",
+            "total_revenue_usd",
+            "avg_order_value_usd"
+          ],
+          "rows": [
+            [
+              "ENTERPRISE",
+              1,
+              1,
+              300.0,
+              300.0
+            ],
+            [
+              "PRO",
+              2,
+              6,
+              240.0,
+              120.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2-multi-line-single-order",
+        "name": "Single order split across 3 lines counts as 1 order",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE fct_order_lines (order_id VARCHAR, line_number INTEGER, customer_sk INTEGER, qty INTEGER, line_net_usd DOUBLE); INSERT INTO fct_order_lines VALUES ('ORD-99', 1, 201, 1, 10.0), ('ORD-99', 2, 201, 2, 20.0), ('ORD-99', 3, 201, 3, 30.0); CREATE TABLE dim_customer (customer_sk INTEGER, tier VARCHAR); INSERT INTO dim_customer VALUES (201, 'FREE');",
+        "expected": {
+          "columns": [
+            "tier",
+            "distinct_orders",
+            "total_units",
+            "total_revenue_usd",
+            "avg_order_value_usd"
+          ],
+          "rows": [
+            [
+              "FREE",
+              1,
+              6,
+              60.0,
+              60.0
+            ]
+          ]
+        }
+      }
+    ]
+  }
+]

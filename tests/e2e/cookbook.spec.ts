@@ -1,0 +1,160 @@
+import { expect, test } from '@playwright/test';
+
+const BANNED_UI_STRINGS = [
+  'DuckDB-Wasm',
+  'Pyodide',
+  'PySpark Shim',
+  'WASM Ready',
+  'Senior Prep',
+  '5-Min Brush-Up',
+  'IN-BROWSER RUNTIMES',
+  '5-MIN WARMUP DRILL',
+];
+
+test.describe('Data Engineering Cookbook V2 E2E', () => {
+  test('renders 15 ordered courses without internal jargon, persists Light/Dark theme, and supports global search', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+
+    // Ordered Stage headings + sample key courses
+    await expect(page.getByText('Stage 1')).toBeVisible();
+    await expect(page.getByText('Stage 6')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'SQL', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Delta Lake & Parquet' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Apache Iceberg' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Databricks' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'AWS for Data Engineering' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Terraform & IaC' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Data Engineering System Design' })).toBeVisible();
+    await expect(page.getByText('Track 01')).toBeVisible();
+    await expect(page.getByText('Track 15')).toBeVisible();
+
+    const bodyText = await page.locator('body').innerText();
+    for (const banned of BANNED_UI_STRINGS) {
+      expect(bodyText).not.toContain(banned);
+    }
+
+    // Toggle to Dark Mode and reload to verify persistence
+    await page.getByRole('button', { name: 'Switch to dark mode' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+
+    // Toggle back to Light Mode
+    await page.getByRole('button', { name: 'Switch to light mode' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+
+    // Search for Dynamic Tables and jump to Snowflake Learn tab
+    const search = page.getByLabel('Global search');
+    await search.fill('Dynamic Tables');
+    const dropdown = page.getByTestId('search-results');
+    await expect(dropdown).toBeVisible();
+    await dropdown.locator('button').filter({ hasText: 'lesson' }).first().click();
+
+    await expect(page).toHaveURL(/#\/course\/snowflake\/learn/);
+    await expect(page.getByRole('button', { name: /1\. Learn/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /copy/i }).first()).toBeVisible();
+    const lessonBody = await page.locator('article').innerText();
+    expect(lessonBody).not.toContain('What It Is & Why It Matters');
+
+    // Verify collapsible curriculum sidebar toggles cleanly
+    await expect(page.getByTestId('learn-sidebar')).toBeVisible();
+    await page.getByRole('button', { name: 'Collapse curriculum sidebar' }).click();
+    await expect(page.getByTestId('learn-sidebar')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Expand curriculum sidebar' }).click();
+    await expect(page.getByTestId('learn-sidebar')).toBeVisible();
+
+    // Check DiagramBlock renders cleanly without TEXT badge or Copy button inside diagram figure
+    const diagram = page.getByTestId('diagram-block').first();
+    if ((await diagram.count()) > 0) {
+      await expect(diagram).toBeVisible();
+      await expect(diagram.getByRole('button', { name: /copy/i })).toHaveCount(0);
+    }
+  });
+
+  test('executes SQL challenge (fail on starter, pass after Show Solution -> Load into Editor)', async ({
+    page,
+  }) => {
+    await page.goto('/#/course/sql/lab');
+    await expect(page.getByText('0 / 70 solved')).toBeVisible();
+    await expect(page.getByTestId('lab-horizontal-resizer')).toBeVisible();
+    await expect(page.getByTestId('lab-editor-resizer')).toBeVisible();
+    await expect(page.getByTestId('lab-output-resizer')).toBeVisible();
+
+    // Verify fullscreen Problem Bank modal opens, filters by category (Easy -> Hard), sorts, and closes cleanly
+    await page.getByRole('button', { name: 'Open problem list' }).click();
+    const modal = page.getByTestId('problem-list-modal');
+    await expect(modal).toBeVisible();
+    await modal.getByRole('button', { name: /^Window Functions/i }).click();
+    await expect(modal.locator('th[aria-sort="ascending"]')).toContainText('Level');
+    await modal.getByRole('button', { name: /Reset/i }).click();
+    await page.getByLabel('Filter challenges').fill('Login');
+    await page.getByRole('button', { name: 'Close problem list' }).click();
+    await expect(page.getByTestId('problem-list-modal')).toHaveCount(0);
+
+    // Verify Focus Mode collapses problem & challenge list so editor expands
+    await page.getByRole('button', { name: 'Enter focus mode' }).click();
+    await expect(page.getByTestId('lab-problem-panel')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Exit focus mode' }).click();
+    await expect(page.getByTestId('lab-problem-panel')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Check Tests' }).click();
+    await expect(page.getByText(/0 \/ \d+ tests passed/)).toBeVisible({ timeout: 30_000 });
+
+    await page.getByRole('button', { name: 'Show Solution' }).click();
+    await page.getByRole('button', { name: 'Load into Editor' }).click();
+    await page.getByRole('button', { name: 'Check Tests' }).click();
+    await expect(page.getByText(/1 \/ 70 solved/)).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText(/\d+ \/ \d+ tests passed/)).toBeVisible();
+  });
+
+  test('blocks abusive SQL and Python execution via pre-flight guardrails', async ({ page }) => {
+    await page.goto('/#/course/sql/lab');
+    const sqlEditor = page.getByTestId('code-editor').locator('.cm-content');
+    await sqlEditor.click();
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+a' : 'Control+a');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.type("ATTACH '/tmp/evil.db' AS evil;");
+    await page.getByRole('button', { name: 'Run', exact: true }).click();
+    await expect(page.getByText(/disabled in the sandbox/i)).toBeVisible();
+  });
+
+  test('executes PySpark challenge and browses Interview Q&A tab cleanly', async ({ page }) => {
+    await page.goto('/#/course/pyspark/lab');
+    await expect(page.getByText('0 / 65 solved')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Show Solution' }).click();
+    await page.getByRole('button', { name: 'Load into Editor' }).click();
+    await page.getByRole('button', { name: 'Check Tests' }).click();
+    await expect(page.getByText(/1 \/ 65 solved/)).toBeVisible({ timeout: 45_000 });
+
+    await page.getByRole('button', { name: /3\. Interview Q&A/i }).click();
+    await expect(page.getByRole('heading', { name: 'Interview Q&A' })).toBeVisible();
+    await expect(page.getByText(/What interviewers look for:/i).first()).toBeVisible();
+  });
+
+  test('opens progress backup modal cleanly', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Backup progress' }).click();
+    await expect(page.getByText('Study Progress Backup')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Export JSON' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Import JSON' })).toBeVisible();
+    await page.getByRole('button', { name: 'Close backup modal' }).click();
+    await expect(page.getByText('Study Progress Backup')).not.toBeVisible();
+  });
+
+  test('browses global All Problems directory and launches selected problem', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await page.getByRole('link', { name: /Problems \(\d+\)/i }).click();
+    await expect(page).toHaveURL(/#\/problems/);
+    await expect(page.getByTestId('global-problem-table')).toBeVisible();
+
+    await page.getByLabel('Filter by track').selectOption('pyspark');
+    await page.getByTestId('global-problem-table').locator('a').first().click();
+    await expect(page).toHaveURL(/#\/course\/pyspark\/lab\//);
+  });
+});

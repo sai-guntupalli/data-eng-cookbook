@@ -1,0 +1,26 @@
+{
+  "ndjson_events": {
+    "description": "Simulated NDJSON event stream containing valid events, nested attributes, blank lines, and malformed rows.",
+    "setupPython": "NDJSON_LINES = [\n    '{\"event_id\": \"e1\", \"user_id\": \"u10\", \"ts\": 100, \"type\": \"click\", \"meta\": {\"device\": \"ios\", \"geo\": {\"country\": \"US\"}}}',\n    '',\n    '{\"event_id\": \"e2\", \"user_id\": \"u20\", \"ts\": 105, \"type\": \"purchase\", \"amount\": \"49.95\", \"meta\": {\"device\": \"web\", \"tags\": [\"promo\", \"vip\"]}}',\n    '{\"event_id\": \"e1\", \"user_id\": \"u10\", \"ts\": 100, \"type\": \"click\", \"meta\": {\"device\": \"ios\", \"geo\": {\"country\": \"US\"}}}',\n    '{\"broken_json\": true',\n    '{\"event_id\": \"e3\", \"user_id\": \"u10\", \"ts\": 120, \"type\": \"purchase\", \"amount\": 19.50, \"meta\": {\"device\": \"ios\"}}',\n    '{\"event_id\": \"e4\", \"user_id\": \"u30\", \"ts\": 112, \"type\": \"refund\", \"amount\": \"bad_num\", \"meta\": {}}'\n]\n"
+  },
+  "csv_orders_stream": {
+    "description": "Simulated dirty CSV payload as raw text for chunked I/O, parsing, and schema coercion examples.",
+    "setupPython": "CSV_TEXT = \"\"\"order_id,customer_id,amount,currency,created_at\n1001, c_10 , 120.50 ,usd,2026-01-10T00:00:00Z\n1002,c_20,N/A,USD,2026-01-10T00:05:00Z\n1003,c_10, 45.00,eur,2026-01-10T00:10:00Z\n1004,,89.99,USD,2026-01-10T00:15:00Z\n1005,c_30,210.25,USD,invalid-date\n1006,c_20,15.75,usd,2026-01-10T00:25:00Z\n\"\"\"\n"
+  },
+  "sorted_shard_streams": {
+    "description": "Pre-sorted Kafka/Parquet partition streams and source/target key-hash snapshots for merge and CDC lessons.",
+    "setupPython": "SHARD_STREAMS = [\n    [(10, 'e10', 'us-east'), (30, 'e30', 'us-east'), (70, 'e70', 'us-east')],\n    [(20, 'e20', 'eu-west'), (35, 'e35', 'eu-west'), (80, 'e80', 'eu-west')],\n    [(15, 'e15', 'ap-south'), (50, 'e50', 'ap-south')]\n]\nSOURCE_SNAPSHOT = [(1, 'h_a1'), (2, 'h_b2_new'), (4, 'h_d4'), (5, 'h_e5')]\nTARGET_SNAPSHOT = [(1, 'h_a1'), (2, 'h_b1_old'), (3, 'h_c3'), (5, 'h_e5')]\n"
+  },
+  "window_metrics_stream": {
+    "description": "Timestamped job intervals and latency metrics for sweep-line, sliding window, and vectorization benchmarks.",
+    "setupPython": "JOB_INTERVALS = [\n    ('etl_orders', 1, 5),\n    ('etl_users', 2, 6),\n    ('ml_features', 4, 8),\n    ('dq_checks', 7, 10),\n    ('compaction', 9, 12)\n]\nLATENCY_MS = [12, 14, 15, 13, 85, 16, 14, 15, 19, 120, 14, 13]\nBATCH_AMOUNTS = [100.0, 250.5, 80.25, 410.0, 55.75, 190.0, 320.4, 75.0]\n"
+  },
+  "pipeline_dag": {
+    "description": "Directed acyclic graph of ETL model dependencies for topological execution lessons.",
+    "setupPython": "DAG_EDGES = [\n    ('raw_orders', 'stg_orders'),\n    ('raw_users', 'stg_users'),\n    ('stg_orders', 'fct_sales'),\n    ('stg_users', 'dim_customers'),\n    ('stg_users', 'fct_sales'),\n    ('fct_sales', 'mart_revenue'),\n    ('dim_customers', 'mart_revenue')\n]\nDAG_NODES = ['raw_orders', 'raw_users', 'stg_orders', 'stg_users', 'fct_sales', 'dim_customers', 'mart_revenue']\n"
+  },
+  "paginated_api_pages": {
+    "description": "Deterministic mock cursor-paginated API server with overlapping boundary items and retryable errors.",
+    "setupPython": "API_PAGES = {\n    None: {'items': [{'id': 1, 'v': 1}, {'id': 2, 'v': 1}], 'next_cursor': 'cur_2'},\n    'cur_2': {'items': [{'id': 2, 'v': 2}, {'id': 3, 'v': 1}], 'next_cursor': 'cur_3'},\n    'cur_3': {'items': [{'id': 4, 'v': 1}], 'next_cursor': None}\n}\n"
+  }
+}

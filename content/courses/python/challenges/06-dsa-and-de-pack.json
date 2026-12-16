@@ -1,0 +1,1026 @@
+[
+  {
+    "id": "py-iv-first-unique-event",
+    "title": "First Non-Repeating Event Index",
+    "difficulty": "Easy",
+    "pattern": "Hash Maps & Sets",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given a list of event ID strings `events`, find the 0-based index of the first event ID that appears exactly once in the list.\n\n- Uniqueness is determined across the entire `events` list, not only elements seen up to index `i`.\n- Return `-1` if every event ID repeats at least once or if `events` is empty.\n- Target `O(N)` time complexity.\n\nReturn a single `int` (`0`-based index or `-1`).",
+    "sampleInput": [
+      {
+        "name": "events",
+        "columns": [
+          "idx",
+          "event_id"
+        ],
+        "rows": [
+          [
+            0,
+            "click"
+          ],
+          [
+            1,
+            "view"
+          ],
+          [
+            2,
+            "click"
+          ],
+          [
+            3,
+            "purchase"
+          ],
+          [
+            4,
+            "view"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "first_unique",
+      "columns": [
+        "index"
+      ],
+      "rows": [
+        [
+          3
+        ]
+      ]
+    },
+    "hint": "Perform two O(N) passes: first count frequencies with `collections.Counter`, then scan `enumerate(events)` for the first item with count `1`.",
+    "hints": [
+      "Using `events.count(ev)` inside a loop degrades to O(N^2); pre-counting into a hash map keeps runtime O(N).",
+      "Return the index on the very first `counts[ev] == 1` match, or `-1` after the loop."
+    ],
+    "starterCode": "def first_unique_event(events: list[str]) -> int:\n    pass\n",
+    "solutionCode": "from collections import Counter\n\ndef first_unique_event(events: list[str]) -> int:\n    counts = Counter(events)\n    for idx, ev in enumerate(events):\n        if counts[ev] == 1:\n            return idx\n    return -1\n",
+    "solutionExplanation": "Building the frequency map with `Counter(events)` takes O(N) time and O(U) space for U unique event IDs. A second linear pass preserves arrival order and returns the earliest index with count `1`.",
+    "entryFn": "first_unique_event",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "unique event in middle",
+        "isHidden": false,
+        "argsJson": "[[\"click\", \"view\", \"click\", \"purchase\", \"view\"]]",
+        "expected": 3
+      },
+      {
+        "id": "t2",
+        "name": "all repeating events",
+        "isHidden": true,
+        "argsJson": "[[\"a\", \"b\", \"a\", \"b\"]]",
+        "expected": -1
+      },
+      {
+        "id": "t3",
+        "name": "first element is unique",
+        "isHidden": true,
+        "argsJson": "[[\"unique_first\", \"dup\", \"dup\"]]",
+        "expected": 0
+      },
+      {
+        "id": "t4",
+        "name": "empty event list",
+        "isHidden": true,
+        "argsJson": "[[]]",
+        "expected": -1
+      }
+    ]
+  },
+  {
+    "id": "py-iv-min-window-required",
+    "title": "Minimum Window Containing Required Events",
+    "difficulty": "Hard",
+    "pattern": "Sliding Window & Two Pointers",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given an event `stream` list and a `required` list of event types, find the shortest contiguous slice of `stream` that contains every event in `required` with at least its required multiplicity.\n\n- Repeated entries in `required` specify minimum required counts (for example, `[\"a\", \"a\", \"b\"]` requires at least two `\"a\"`s and one `\"b\"`).\n- If multiple valid slices tie for the shortest length, return the earliest (leftmost) slice in `stream`.\n- Return `[]` if either `stream` or `required` is empty, or if no contiguous slice satisfies all required counts.\n\nReturn a `list[str]` representing the shortest qualifying slice of `stream`.",
+    "sampleInput": [
+      {
+        "name": "stream (required=['auth', 'pay'])",
+        "columns": [
+          "idx",
+          "event"
+        ],
+        "rows": [
+          [
+            0,
+            "view"
+          ],
+          [
+            1,
+            "auth"
+          ],
+          [
+            2,
+            "click"
+          ],
+          [
+            3,
+            "pay"
+          ],
+          [
+            4,
+            "auth"
+          ],
+          [
+            5,
+            "pay"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "min_window",
+      "columns": [
+        "idx",
+        "event"
+      ],
+      "rows": [
+        [
+          3,
+          "pay"
+        ],
+        [
+          4,
+          "auth"
+        ]
+      ]
+    },
+    "hint": "Expand `right` until all required counts are satisfied (`missing == 0`), then shrink `left` as far as possible while maintaining validity.",
+    "hints": [
+      "Track `need = Counter(required)` and `missing = len(need)` (number of distinct event types still below their target count).",
+      "Only decrement `missing` when `have[ev] == need[ev]` (not when `>=`), and update `(best_len, best_start)` inside the `while missing == 0` shrinking loop using strict `<` to keep the earliest tie."
+    ],
+    "starterCode": "def min_window_events(stream: list[str], required: list[str]) -> list[str]:\n    pass\n",
+    "solutionCode": "from collections import Counter, defaultdict\n\ndef min_window_events(stream: list[str], required: list[str]) -> list[str]:\n    if not stream or not required:\n        return []\n    need = Counter(required)\n    missing = len(need)\n    have = defaultdict(int)\n    best_start = 0\n    best_len = len(stream) + 1\n    left = 0\n\n    for right, ev in enumerate(stream):\n        if ev in need:\n            have[ev] += 1\n            if have[ev] == need[ev]:\n                missing -= 1\n        while missing == 0:\n            cur_len = right - left + 1\n            if cur_len < best_len:\n                best_len = cur_len\n                best_start = left\n            left_ev = stream[left]\n            if left_ev in need:\n                if have[left_ev] == need[left_ev]:\n                    missing += 1\n                have[left_ev] -= 1\n            left += 1\n\n    return [] if best_len > len(stream) else stream[best_start:best_start + best_len]\n",
+    "solutionExplanation": "Both `left` and `right` pointers advance monotonically across `stream` at most N times, yielding O(N + M) time. Tracking `missing` distinct satisfied keys avoids O(|need|) dictionary comparisons at every step, and strict `<` preserves the leftmost window on length ties.",
+    "entryFn": "min_window_events",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "finds earliest shortest window",
+        "isHidden": false,
+        "argsJson": "[[\"view\", \"auth\", \"click\", \"pay\", \"auth\", \"pay\"], [\"auth\", \"pay\"]]",
+        "expected": [
+          "pay",
+          "auth"
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "multiplicity requirement",
+        "isHidden": true,
+        "argsJson": "[[\"a\", \"b\", \"a\", \"c\", \"a\", \"b\"], [\"a\", \"a\", \"b\"]]",
+        "expected": [
+          "a",
+          "b",
+          "a"
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "tie-breaking selects leftmost window",
+        "isHidden": true,
+        "argsJson": "[[\"a\", \"b\", \"c\", \"b\", \"a\"], [\"a\", \"b\"]]",
+        "expected": [
+          "a",
+          "b"
+        ]
+      },
+      {
+        "id": "t4",
+        "name": "insufficient multiplicity returns empty",
+        "isHidden": true,
+        "argsJson": "[[\"auth\", \"pay\"], [\"auth\", \"auth\"]]",
+        "expected": []
+      },
+      {
+        "id": "t5",
+        "name": "empty stream or required",
+        "isHidden": true,
+        "argsJson": "[[], [\"auth\"]]",
+        "expected": []
+      }
+    ]
+  },
+  {
+    "id": "py-iv-fraud-velocity",
+    "title": "Sliding-Window Fraud Velocity Detector",
+    "difficulty": "Medium",
+    "pattern": "Sliding Window & Two Pointers",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Given transaction records `txns` formatted as `[account_id, \"YYYY-MM-DD HH:MM:SS\", amount]`, identify every account exhibiting a high-velocity, high-value transaction burst.\n\n- Consider only qualifying transactions with `amount >= min_amount`.\n- Input records may be unsorted; flag an `account_id` if at least `min_count` of its qualifying transactions occur inside any inclusive time window of `window_minutes` minutes (`(newest_ts - oldest_ts).total_seconds() <= window_minutes * 60`).\n- Return `[]` if `txns` is empty or `min_count <= 0`.\n\nReturn a sorted `list[str]` of unique flagged `account_id` strings.",
+    "sampleInput": [
+      {
+        "name": "txns (window=10m, min_amt=500, min_cnt=3)",
+        "columns": [
+          "account_id",
+          "txn_ts",
+          "amount"
+        ],
+        "rows": [
+          [
+            "a1",
+            "2024-01-01 10:05:00",
+            600
+          ],
+          [
+            "a1",
+            "2024-01-01 10:00:00",
+            500
+          ],
+          [
+            "a1",
+            "2024-01-01 10:09:00",
+            700
+          ],
+          [
+            "a2",
+            "2024-01-01 10:00:00",
+            100
+          ],
+          [
+            "a2",
+            "2024-01-01 10:01:00",
+            800
+          ],
+          [
+            "a2",
+            "2024-01-01 10:02:00",
+            900
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "flagged_accounts",
+      "columns": [
+        "account_id"
+      ],
+      "rows": [
+        [
+          "a1"
+        ]
+      ]
+    },
+    "hint": "Filter to `amount >= min_amount`, sort timestamps per account, and maintain a `collections.deque` evicting timestamps older than `window_minutes * 60` seconds.",
+    "hints": [
+      "Group qualifying timestamps (`amt >= min_amount`) by `account_id` and sort each account's list before sliding.",
+      "For each timestamp `ts`, append to `dq`, `while (ts - dq[0]).total_seconds() > window_minutes * 60: dq.popleft()`, and flag if `len(dq) >= min_count`."
+    ],
+    "starterCode": "def detect_velocity_alerts(txns: list[list], window_minutes: int, min_amount: float, min_count: int) -> list[str]:\n    pass\n",
+    "solutionCode": "from collections import defaultdict, deque\nfrom datetime import datetime\n\ndef detect_velocity_alerts(\n    txns: list[list],\n    window_minutes: int,\n    min_amount: float,\n    min_count: int,\n) -> list[str]:\n    if not txns or min_count <= 0:\n        return []\n    by_acct = defaultdict(list)\n    for acct, ts_str, amt in txns:\n        if amt >= min_amount:\n            by_acct[acct].append(datetime.strptime(ts_str, \"%Y-%m-%d %H:%M:%S\"))\n\n    limit_sec = window_minutes * 60\n    flagged = []\n    for acct in sorted(by_acct):\n        times = sorted(by_acct[acct])\n        dq = deque()\n        for ts in times:\n            dq.append(ts)\n            while (ts - dq[0]).total_seconds() > limit_sec:\n                dq.popleft()\n            if len(dq) >= min_count:\n                flagged.append(acct)\n                break\n    return flagged\n",
+    "solutionExplanation": "Filtering out sub-threshold transactions first reduces sorting work, and using `deque` gives O(1) amortized eviction per timestamp in the sliding window. Stopping (`break`) as soon as an account reaches `min_count` avoids duplicate alerts.",
+    "entryFn": "detect_velocity_alerts",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "filters sub-threshold amounts and flags burst",
+        "isHidden": false,
+        "argsJson": "[[[\"a1\", \"2024-01-01 10:05:00\", 600], [\"a1\", \"2024-01-01 10:00:00\", 500], [\"a1\", \"2024-01-01 10:09:00\", 700], [\"a2\", \"2024-01-01 10:00:00\", 100], [\"a2\", \"2024-01-01 10:01:00\", 800], [\"a2\", \"2024-01-01 10:02:00\", 900]], 10, 500, 3]",
+        "expected": [
+          "a1"
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "exact window boundary is inclusive",
+        "isHidden": true,
+        "argsJson": "[[[\"a1\", \"2024-01-01 10:00:00\", 100], [\"a1\", \"2024-01-01 10:10:00\", 100], [\"a2\", \"2024-01-01 10:00:00\", 100], [\"a2\", \"2024-01-01 10:10:01\", 100]], 10, 100, 2]",
+        "expected": [
+          "a1"
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "empty transactions",
+        "isHidden": true,
+        "argsJson": "[[], 10, 100, 2]",
+        "expected": []
+      }
+    ]
+  },
+  {
+    "id": "py-iv-token-bucket",
+    "title": "Token Bucket Rate Limiter Simulator",
+    "difficulty": "Medium",
+    "pattern": "Streaming & Watermarks",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Simulate a continuous-refill token-bucket rate limiter over a sequence of `[timestamp_sec, cost]` request `events` ordered by non-decreasing timestamp.\n\n- Initialize the bucket as completely full (`tokens = float(capacity)`).\n- For each event after the first, refill `(ts - prev_ts) * refill_per_sec` tokens before evaluating the request, capping the bucket level at `capacity`.\n- If `tokens >= cost` (within `1e-9` floating-point tolerance), deduct `cost` tokens and allow the request (`True`); otherwise leave `tokens` unchanged and deny (`False`).\n- Return `[]` if `events` is empty.\n\nReturn a `list[bool]` containing the allow/deny decision for each event in input order.",
+    "sampleInput": [
+      {
+        "name": "events (cap=5, rate=0.5/s)",
+        "columns": [
+          "timestamp_sec",
+          "cost"
+        ],
+        "rows": [
+          [
+            0,
+            3
+          ],
+          [
+            1,
+            3
+          ],
+          [
+            3,
+            2
+          ],
+          [
+            10,
+            5
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "decisions",
+      "columns": [
+        "allowed"
+      ],
+      "rows": [
+        [
+          true
+        ],
+        [
+          false
+        ],
+        [
+          true
+        ],
+        [
+          true
+        ]
+      ]
+    },
+    "hint": "Track `(tokens, prev_ts)` in O(1) space; update `tokens = min(float(capacity), tokens + (ts - prev_ts) * refill_per_sec)` before checking `tokens + 1e-9 >= cost`.",
+    "hints": [
+      "Denied requests must NOT deduct partial tokens—leave `tokens` intact so subsequent requests can accumulate enough refill.",
+      "Clamp `tokens = max(0.0, tokens - cost)` when allowing a request so tiny floating-point tolerance never leaves negative tokens."
+    ],
+    "starterCode": "def simulate_token_bucket(events: list[list], capacity: float, refill_per_sec: float) -> list[bool]:\n    pass\n",
+    "solutionCode": "def simulate_token_bucket(events: list[list], capacity: float, refill_per_sec: float) -> list[bool]:\n    tokens = float(capacity)\n    prev_ts = None\n    decisions = []\n    for ts, cost in events:\n        if prev_ts is not None:\n            tokens = min(float(capacity), tokens + (ts - prev_ts) * refill_per_sec)\n        prev_ts = ts\n        if tokens + 1e-9 >= cost:\n            tokens = max(0.0, tokens - cost)\n            decisions.append(True)\n        else:\n            decisions.append(False)\n    return decisions\n",
+    "solutionExplanation": "Token buckets use lazy continuous refill: instead of a background timer, we compute elapsed refill `(ts - prev_ts) * refill_per_sec` on demand in O(1) per request, capping at `capacity` and leaving tokens untouched on denials.",
+    "entryFn": "simulate_token_bucket",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "fractional refill and burst denial",
+        "isHidden": false,
+        "argsJson": "[[[0, 3], [1, 3], [3, 2], [10, 5]], 5, 0.5]",
+        "expected": [
+          true,
+          false,
+          true,
+          true
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "refill capped at capacity",
+        "isHidden": true,
+        "argsJson": "[[[0, 1], [100, 6], [100, 4]], 5, 1.0]",
+        "expected": [
+          true,
+          false,
+          true
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "empty events",
+        "isHidden": true,
+        "argsJson": "[[], 5, 1.0]",
+        "expected": []
+      }
+    ]
+  },
+  {
+    "id": "py-iv-deep-merge-tombstones",
+    "title": "Nested Config Merge with Tombstones",
+    "difficulty": "Medium",
+    "pattern": "Graphs & Trees",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Given two nested JSON-style configuration dictionaries `base` and `patch`, produce a merged configuration dictionary supporting nested overrides and key deletions.\n\n- Do not mutate `base` or `patch`, and avoid sharing mutable nested references with the inputs.\n- When `patch[k]` is `None`, delete key `k` from the merged output if present (tombstone; ignore if absent).\n- When both `base.get(k)` and `patch[k]` are `dict` instances, merge them at the nested level; otherwise overwrite `k` with `patch[k]`.\n\nReturn a new merged `dict`.",
+    "sampleInput": [
+      {
+        "name": "base & patch",
+        "columns": [
+          "source",
+          "json"
+        ],
+        "rows": [
+          [
+            "base",
+            "{\"db\": {\"host\": \"localhost\", \"port\": 5432, \"ssl\": true}, \"retries\": 3}"
+          ],
+          [
+            "patch",
+            "{\"db\": {\"port\": 5433, \"ssl\": null}, \"timeout\": 30}"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "merged",
+      "columns": [
+        "json"
+      ],
+      "rows": [
+        [
+          "{\"db\": {\"host\": \"localhost\", \"port\": 5433}, \"retries\": 3, \"timeout\": 30}"
+        ]
+      ]
+    },
+    "hint": "Start from `copy.deepcopy(base)` and recurse only when both `result.get(k)` and `patch[k]` are `dict`.",
+    "hints": [
+      "Check `if val is None: result.pop(key, None)` first so tombstones delete keys cleanly without raising `KeyError` on missing keys.",
+      "Use `copy.deepcopy` for `base` and non-merged `patch` values (such as nested lists/dicts) to guarantee zero shared mutable state."
+    ],
+    "starterCode": "def merge_configs(base: dict, patch: dict) -> dict:\n    pass\n",
+    "solutionCode": "from copy import deepcopy\n\ndef merge_configs(base: dict, patch: dict) -> dict:\n    result = deepcopy(base)\n    for key, val in patch.items():\n        if val is None:\n            result.pop(key, None)\n        elif isinstance(val, dict) and isinstance(result.get(key), dict):\n            result[key] = merge_configs(result[key], val)\n        else:\n            result[key] = deepcopy(val)\n    return result\n",
+    "solutionExplanation": "Deep-copying `base` and `deepcopy(val)` on scalar/list/new-dict replacements keeps both inputs immutable. Checking `val is None` before dict recursion implements RFC-7396 JSON Merge Patch tombstone semantics cleanly.",
+    "entryFn": "merge_configs",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "nested update and tombstone deletion",
+        "isHidden": false,
+        "argsJson": "[{\"db\": {\"host\": \"localhost\", \"port\": 5432, \"ssl\": true}, \"retries\": 3}, {\"db\": {\"port\": 5433, \"ssl\": null}, \"timeout\": 30}]",
+        "expected": {
+          "db": {
+            "host": "localhost",
+            "port": 5433
+          },
+          "retries": 3,
+          "timeout": 30
+        }
+      },
+      {
+        "id": "t2",
+        "name": "replace dict with scalar and ignore missing tombstone",
+        "isHidden": true,
+        "argsJson": "[{\"a\": {\"x\": 1}, \"b\": 2}, {\"a\": \"disabled\", \"missing\": null}]",
+        "expected": {
+          "a": "disabled",
+          "b": 2
+        }
+      },
+      {
+        "id": "t3",
+        "name": "empty configs",
+        "isHidden": true,
+        "argsJson": "[{}, {}]",
+        "expected": {}
+      }
+    ]
+  },
+  {
+    "id": "py-iv-record-reconciler",
+    "title": "Batch Record Amount Reconciler",
+    "difficulty": "Easy",
+    "pattern": "CDC & Reconciliation",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Given two record batches `source` and `target` formatted as `[id, amount]` lists (with unique `id`s inside each batch), reconcile missing and mismatched records between them.\n\n- Record IDs present in `source` only belong in `\"missing_in_target\"`; IDs present in `target` only belong in `\"missing_in_source\"`.\n- Record IDs present in both batches whose amounts differ by strictly more than `1e-9` (`abs(src_amt - tgt_amt) > 1e-9`) belong in `\"mismatched\"`.\n- Handle empty batches cleanly by returning empty lists for unaffected categories.\n\nReturn `{\"missing_in_target\": list, \"missing_in_source\": list, \"mismatched\": list}` with every ID list sorted ascending.",
+    "sampleInput": [
+      {
+        "name": "source & target",
+        "columns": [
+          "batch",
+          "id",
+          "amount"
+        ],
+        "rows": [
+          [
+            "source",
+            "r3",
+            10.0
+          ],
+          [
+            "source",
+            "r1",
+            25.0
+          ],
+          [
+            "source",
+            "r2",
+            50.0
+          ],
+          [
+            "target",
+            "r2",
+            55.0
+          ],
+          [
+            "target",
+            "r1",
+            25
+          ],
+          [
+            "target",
+            "r4",
+            12.0
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "reconciliation",
+      "columns": [
+        "bucket",
+        "ids"
+      ],
+      "rows": [
+        [
+          "missing_in_target",
+          "r3"
+        ],
+        [
+          "missing_in_source",
+          "r4"
+        ],
+        [
+          "mismatched",
+          "r2"
+        ]
+      ]
+    },
+    "hint": "Index both batches into `{id: amount}` dictionaries, then compute missing and mismatched keys sorted ascending.",
+    "hints": [
+      "Building `src_map` and `tgt_map` lets you reconcile in O(N + M + K log K) time instead of O(N * M) nested scans.",
+      "Compare amounts with `abs(float(src_map[k]) - float(tgt_map[k])) > 1e-9` so `25.0` and `25` match cleanly."
+    ],
+    "starterCode": "def reconcile_batches(source: list[list], target: list[list]) -> dict:\n    pass\n",
+    "solutionCode": "def reconcile_batches(source: list[list], target: list[list]) -> dict:\n    src_map = {rec_id: amt for rec_id, amt in source}\n    tgt_map = {rec_id: amt for rec_id, amt in target}\n\n    return {\n        \"missing_in_target\": sorted(k for k in src_map if k not in tgt_map),\n        \"missing_in_source\": sorted(k for k in tgt_map if k not in src_map),\n        \"mismatched\": sorted(\n            k for k in src_map\n            if k in tgt_map and abs(float(src_map[k]) - float(tgt_map[k])) > 1e-9\n        ),\n    }\n",
+    "solutionExplanation": "Converting both batches into hash maps gives O(1) lookup per record ID. Partitioning into `missing_in_target`, `missing_in_source`, and `mismatched` with float tolerance handles int/float equivalence (`25` vs `25.0`) accurately.",
+    "entryFn": "reconcile_batches",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "missing and mismatched records",
+        "isHidden": false,
+        "argsJson": "[[[\"r3\", 10.0], [\"r1\", 25.0], [\"r2\", 50.0]], [[\"r2\", 55.0], [\"r1\", 25], [\"r4\", 12.0]]]",
+        "expected": {
+          "missing_in_target": [
+            "r3"
+          ],
+          "missing_in_source": [
+            "r4"
+          ],
+          "mismatched": [
+            "r2"
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "identical batches",
+        "isHidden": true,
+        "argsJson": "[[[\"a\", 1.5], [\"b\", 2.5]], [[\"b\", 2.5], [\"a\", 1.5]]]",
+        "expected": {
+          "missing_in_target": [],
+          "missing_in_source": [],
+          "mismatched": []
+        }
+      },
+      {
+        "id": "t3",
+        "name": "both batches empty",
+        "isHidden": true,
+        "argsJson": "[[], []]",
+        "expected": {
+          "missing_in_target": [],
+          "missing_in_source": [],
+          "mismatched": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "py-iv-dag-cycle-detect",
+    "title": "Pipeline DAG Cycle Detection",
+    "difficulty": "Medium",
+    "pattern": "Graphs & Trees",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given `num_tasks` tasks labeled `0 .. num_tasks - 1` and directed dependency `edges` `[u, v]` (meaning task `u` must run before task `v`), determine whether the dependency graph contains any cycle.\n\n- Detect any directed cycle anywhere in the graph, including self-loops (`[u, u]`) and cycles within disconnected components.\n- Isolated tasks with no edges are valid; return `False` when `edges` is empty or `num_tasks <= 0`.\n- Handle duplicate `[u, v]` edges gracefully without breaking cycle detection.\n\nReturn a `bool` (`True` if any directed cycle exists, `False` if the graph is a valid DAG).",
+    "sampleInput": [
+      {
+        "name": "edges (num_tasks=4)",
+        "columns": [
+          "u",
+          "v"
+        ],
+        "rows": [
+          [
+            0,
+            1
+          ],
+          [
+            0,
+            2
+          ],
+          [
+            1,
+            3
+          ],
+          [
+            2,
+            3
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "cycle_check",
+      "columns": [
+        "has_cycle"
+      ],
+      "rows": [
+        [
+          false
+        ]
+      ]
+    },
+    "hint": "Use Kahn's BFS topological sort (track `indeg` and pop 0-indegree nodes) or iterative 3-color DFS (`0=unvisited, 1=visiting, 2=done`).",
+    "hints": [
+      "A diamond graph (`0->1, 0->2, 1->3, 2->3`) has two paths to node `3` but NO cycle—do not confuse visited nodes with active cycle ancestors.",
+      "With Kahn's algorithm, if `visited_count != num_tasks` after draining the 0-indegree queue, at least one cycle (or self-loop) blocks completion."
+    ],
+    "starterCode": "def has_cycle(num_tasks: int, edges: list[list[int]]) -> bool:\n    pass\n",
+    "solutionCode": "from collections import deque\n\ndef has_cycle(num_tasks: int, edges: list[list[int]]) -> bool:\n    if num_tasks <= 0:\n        return False\n    adj = [[] for _ in range(num_tasks)]\n    indeg = [0] * num_tasks\n    for u, v in edges:\n        adj[u].append(v)\n        indeg[v] += 1\n\n    q = deque(i for i in range(num_tasks) if indeg[i] == 0)\n    visited = 0\n    while q:\n        node = q.popleft()\n        visited += 1\n        for nxt in adj[node]:\n            indeg[nxt] -= 1\n            if indeg[nxt] == 0:\n                q.append(nxt)\n    return visited != num_tasks\n",
+    "solutionExplanation": "Kahn's algorithm peels off nodes with in-degree `0` in O(V + E) time without recursion-depth risk. Nodes in a cycle or self-loop never reach in-degree `0`, so `visited != num_tasks` detects cycles across all disconnected components.",
+    "entryFn": "has_cycle",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "diamond DAG has no cycle",
+        "isHidden": false,
+        "argsJson": "[4, [[0, 1], [0, 2], [1, 3], [2, 3]]]",
+        "expected": false
+      },
+      {
+        "id": "t2",
+        "name": "cycle in disconnected component",
+        "isHidden": true,
+        "argsJson": "[5, [[0, 1], [2, 3], [3, 4], [4, 2]]]",
+        "expected": true
+      },
+      {
+        "id": "t3",
+        "name": "self-loop cycle",
+        "isHidden": true,
+        "argsJson": "[3, [[0, 1], [1, 1]]]",
+        "expected": true
+      },
+      {
+        "id": "t4",
+        "name": "no edges",
+        "isHidden": true,
+        "argsJson": "[3, []]",
+        "expected": false
+      }
+    ]
+  },
+  {
+    "id": "py-iv-run-length-codec",
+    "title": "Lossless Run-Length Codec",
+    "difficulty": "Easy",
+    "pattern": "Strings & ETL Parsing",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Implement `rle_encode_decode(s, mode)` to losslessly compress and decompress strings using a length-prefixed run-length format (`<count>#<char>`).\n\n- When `mode == \"encode\"`, collapse consecutive identical characters into `<count>#<char>` runs (for example, `\"aaabbc\"` -> `\"3#a2#b1#c\"`).\n- When `mode == \"decode\"`, parse each `<count>#<char>` run (supporting multi-digit counts and literal digits or `#` characters inside `s`) to reconstruct the original string.\n- Return `\"\"` for empty input `\"\"` in both `\"encode\"` and `\"decode\"` modes.\n\nReturn the encoded or decoded `str`.",
+    "sampleInput": [
+      {
+        "name": "input",
+        "columns": [
+          "s",
+          "mode"
+        ],
+        "rows": [
+          [
+            "aaabbc",
+            "encode"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "encoded",
+      "columns": [
+        "output"
+      ],
+      "rows": [
+        [
+          "3#a2#b1#c"
+        ]
+      ]
+    },
+    "hint": "When decoding, find the next `'#'` with `s.index('#', i)`, parse `count = int(s[i:j])`, take the single character `s[j + 1]`, and advance `i = j + 2`.",
+    "hints": [
+      "Never write `3a` without a delimiter—digits in the original text (like `'111'`) would become ambiguous on decode.",
+      "Using `s.index('#', i)` handles multi-digit run counts (`11#a`) and literal `#` payloads (`2##`) cleanly because the payload is always the single char at `j + 1`."
+    ],
+    "starterCode": "def rle_encode_decode(s: str, mode: str) -> str:\n    pass\n",
+    "solutionCode": "def rle_encode_decode(s: str, mode: str) -> str:\n    if mode == \"encode\":\n        if not s:\n            return \"\"\n        out = []\n        cur = s[0]\n        count = 1\n        for ch in s[1:]:\n            if ch == cur:\n                count += 1\n            else:\n                out.append(f\"{count}#{cur}\")\n                cur = ch\n                count = 1\n        out.append(f\"{count}#{cur}\")\n        return \"\".join(out)\n    if mode == \"decode\":\n        if not s:\n            return \"\"\n        out = []\n        i = 0\n        n = len(s)\n        while i < n:\n            j = s.index(\"#\", i)\n            count = int(s[i:j])\n            out.append(s[j + 1] * count)\n            i = j + 2\n        return \"\".join(out)\n    raise ValueError(f\"Unsupported mode: {mode}\")\n",
+    "solutionExplanation": "Framing each run as `<count>#<char>` makes the boundary between run length and payload unambiguous in O(N) time, even when the input string contains digits, multi-digit counts, or `#` characters.",
+    "entryFn": "rle_encode_decode",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "encode basic string",
+        "isHidden": false,
+        "argsJson": "[\"aaabbc\", \"encode\"]",
+        "expected": "3#a2#b1#c"
+      },
+      {
+        "id": "t2",
+        "name": "decode digits, hashes, and multi-digit count",
+        "isHidden": true,
+        "argsJson": "[\"3#12##11#a\", \"decode\"]",
+        "expected": "111##aaaaaaaaaaa"
+      },
+      {
+        "id": "t3",
+        "name": "encode digits and hashes",
+        "isHidden": true,
+        "argsJson": "[\"111##\", \"encode\"]",
+        "expected": "3#12##"
+      },
+      {
+        "id": "t4",
+        "name": "empty string encode and decode",
+        "isHidden": true,
+        "argsJson": "[\"\", \"decode\"]",
+        "expected": ""
+      }
+    ]
+  },
+  {
+    "id": "py-iv-group-shifted",
+    "title": "Group Shifted Strings",
+    "difficulty": "Medium",
+    "pattern": "Hash Maps & Sets",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given a list of lowercase ASCII `strings`, group together all strings that belong to the same Caesar-shift equivalence class.\n\n- Two strings of the same length are equivalent if every character in one can be shifted by the same offset modulo 26 (wrapping `'z'` to `'a'`) to produce the other (for example, `\"abc\"` and `\"zab\"`).\n- Preserve duplicate strings within their group, and group all single-character strings together.\n- Return `[]` if `strings` is empty.\n\nReturn a `list[list[str]]` with strings inside each group sorted alphabetically and the outer list of groups sorted alphabetically.",
+    "sampleInput": [
+      {
+        "name": "strings",
+        "columns": [
+          "idx",
+          "value"
+        ],
+        "rows": [
+          [
+            0,
+            "abc"
+          ],
+          [
+            1,
+            "bcd"
+          ],
+          [
+            2,
+            "acef"
+          ],
+          [
+            3,
+            "xyz"
+          ],
+          [
+            4,
+            "az"
+          ],
+          [
+            5,
+            "ba"
+          ],
+          [
+            6,
+            "a"
+          ],
+          [
+            7,
+            "z"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "shifted_groups",
+      "columns": [
+        "group"
+      ],
+      "rows": [
+        [
+          "a, z"
+        ],
+        [
+          "abc, bcd, xyz"
+        ],
+        [
+          "acef"
+        ],
+        [
+          "az, ba"
+        ]
+      ]
+    },
+    "hint": "Normalize each string `s` by computing the tuple of offsets relative to its first character: `tuple((ord(c) - ord(s[0])) % 26 for c in s)`.",
+    "hints": [
+      "In Python, `(-1) % 26 == 25`, so `(ord(c) - ord(s[0])) % 26` automatically handles wrap-around from `'z'` to `'a'`.",
+      "Every single-character string maps to `(0,)`, grouping `'a'` and `'z'` together."
+    ],
+    "starterCode": "def group_shifted_strings(strings: list[str]) -> list[list[str]]:\n    pass\n",
+    "solutionCode": "from collections import defaultdict\n\ndef group_shifted_strings(strings: list[str]) -> list[list[str]]:\n    groups = defaultdict(list)\n    for s in strings:\n        if not s:\n            key = ()\n        else:\n            base = ord(s[0])\n            key = tuple((ord(ch) - base) % 26 for ch in s)\n        groups[key].append(s)\n    result = [sorted(group) for group in groups.values()]\n    result.sort()\n    return result\n",
+    "solutionExplanation": "Subtracting `ord(s[0])` modulo 26 canonicalizes every Caesar-shifted string to a zero-anchored offset tuple in O(K) time per string, allowing O(N * K) grouping before deterministic sorting.",
+    "entryFn": "group_shifted_strings",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "mixed lengths and wrap-around shifts",
+        "isHidden": false,
+        "argsJson": "[[\"abc\", \"bcd\", \"acef\", \"xyz\", \"az\", \"ba\", \"a\", \"z\"]]",
+        "expected": [
+          [
+            "a",
+            "z"
+          ],
+          [
+            "abc",
+            "bcd",
+            "xyz"
+          ],
+          [
+            "acef"
+          ],
+          [
+            "az",
+            "ba"
+          ]
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "wrap-around with duplicates",
+        "isHidden": true,
+        "argsJson": "[[\"zab\", \"abc\", \"abc\"]]",
+        "expected": [
+          [
+            "abc",
+            "abc",
+            "zab"
+          ]
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "empty list",
+        "isHidden": true,
+        "argsJson": "[[]]",
+        "expected": []
+      }
+    ]
+  },
+  {
+    "id": "py-iv-weighted-router",
+    "title": "Weighted Partition Router",
+    "difficulty": "Medium",
+    "pattern": "Heaps & Queues",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Given a list of positive integer partition `weights` (`[w_0, w_1, ..., w_{n-1}]`) and an integer `key_hash`, deterministically route `key_hash` to a 0-based partition index proportional to its weight.\n\n- Compute `target = key_hash % sum(weights)` and select the 0-based partition `i` whose contiguous weight bucket `[cumulative_before_i, cumulative_up_to_i)` contains `target` (for example, `weights = [1, 3, 2]` maps `0 -> 0`, `1..3 -> 1`, `4..5 -> 2`).\n- Support negative `key_hash` values and `key_hash` values exceeding `sum(weights)` via Python modulo wrap-around (`%`).\n- Return `-1` if `weights` is empty or `sum(weights) <= 0`.\n\nReturn the 0-based `int` partition index, or `-1` when no valid partitions exist.",
+    "sampleInput": [
+      {
+        "name": "weights (key_hash=1)",
+        "columns": [
+          "partition_idx",
+          "weight"
+        ],
+        "rows": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            3
+          ],
+          [
+            2,
+            2
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "routed",
+      "columns": [
+        "partition_idx"
+      ],
+      "rows": [
+        [
+          1
+        ]
+      ]
+    },
+    "hint": "Build inclusive prefix sums `prefix` and use `bisect.bisect_right(prefix, target)` to locate the first prefix sum strictly greater than `target` in O(log N) lookup.",
+    "hints": [
+      "Use `bisect_right` (NOT `bisect_left`): when `target == prefix[0]`, bucket `0` covers `[0, prefix[0])`, so `target` belongs to bucket `1`.",
+      "Python's `key_hash % total` returns a non-negative integer in `[0, total - 1]` even when `key_hash` is negative."
+    ],
+    "starterCode": "def route_partition(weights: list[int], key_hash: int) -> int:\n    pass\n",
+    "solutionCode": "from bisect import bisect_right\n\ndef route_partition(weights: list[int], key_hash: int) -> int:\n    if not weights:\n        return -1\n    prefix = []\n    running = 0\n    for w in weights:\n        running += w\n        prefix.append(running)\n    if running <= 0:\n        return -1\n    target = key_hash % running\n    return bisect_right(prefix, target)\n",
+    "solutionExplanation": "Building inclusive prefix sums takes O(N) time and maps each partition `i` to the half-open interval `[prev_prefix, prefix[i])`. Binary searching with `bisect_right(prefix, key_hash % total)` finds the exact bucket in O(log N) without materializing an expanded lookup array.",
+    "entryFn": "route_partition",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "exact prefix boundary routes to next bucket",
+        "isHidden": false,
+        "argsJson": "[[1, 3, 2], 1]",
+        "expected": 1
+      },
+      {
+        "id": "t2",
+        "name": "large hash wraps modulo total weight",
+        "isHidden": true,
+        "argsJson": "[[1, 3, 2], 11]",
+        "expected": 2
+      },
+      {
+        "id": "t3",
+        "name": "negative hash wraps cleanly",
+        "isHidden": true,
+        "argsJson": "[[1, 3, 2], -1]",
+        "expected": 2
+      },
+      {
+        "id": "t4",
+        "name": "empty weights returns -1",
+        "isHidden": true,
+        "argsJson": "[[], 42]",
+        "expected": -1
+      }
+    ]
+  }
+]

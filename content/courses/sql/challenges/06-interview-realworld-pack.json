@@ -1,0 +1,1977 @@
+[
+  {
+    "id": "sql-ch-41",
+    "title": "All Login Streaks of 3+ Consecutive Days (With Duplicate Same-Day Logins)",
+    "difficulty": "Medium",
+    "pattern": "Gaps & Sessions",
+    "style": "leetcode",
+    "runtime": "sql",
+    "prompt": "Find every contiguous streak of at least 3 consecutive calendar days on which a user logged in according to `auth_events`.\n\n- Collapse multiple login timestamps for the same user on the same calendar date into a single active day.\n- Group consecutive calendar days (including across month and leap-year boundaries) and keep only streaks with `streak_days >= 3`.\n- Format `streak_start` and `streak_end` as `'YYYY-MM-DD'` (`VARCHAR`).\n\nReturn `user_id`, `streak_start`, `streak_end`, and `streak_days`, ordered by `user_id ASC, streak_start ASC`.",
+    "sampleInput": [
+      {
+        "name": "auth_events",
+        "columns": [
+          "user_id",
+          "login_ts"
+        ],
+        "rows": [
+          [
+            101,
+            "2025-02-01 08:00:00"
+          ],
+          [
+            101,
+            "2025-02-01 22:15:00"
+          ],
+          [
+            101,
+            "2025-02-02 09:00:00"
+          ],
+          [
+            101,
+            "2025-02-03 14:30:00"
+          ],
+          [
+            101,
+            "2025-02-05 10:00:00"
+          ],
+          [
+            101,
+            "2025-02-06 11:00:00"
+          ],
+          [
+            101,
+            "2025-02-07 12:00:00"
+          ],
+          [
+            101,
+            "2025-02-08 13:00:00"
+          ],
+          [
+            102,
+            "2025-02-10 09:00:00"
+          ],
+          [
+            102,
+            "2025-02-11 09:00:00"
+          ],
+          [
+            102,
+            "2025-02-11 18:00:00"
+          ],
+          [
+            103,
+            "2025-02-27 23:50:00"
+          ],
+          [
+            103,
+            "2025-02-28 00:05:00"
+          ],
+          [
+            103,
+            "2025-03-01 12:00:00"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "user_id",
+        "streak_start",
+        "streak_end",
+        "streak_days"
+      ],
+      "rows": [
+        [
+          101,
+          "2025-02-01",
+          "2025-02-03",
+          3
+        ],
+        [
+          101,
+          "2025-02-05",
+          "2025-02-08",
+          4
+        ],
+        [
+          103,
+          "2025-02-27",
+          "2025-03-01",
+          3
+        ]
+      ]
+    },
+    "hint": "Cast login_ts to DATE and deduplicate (user_id, login_day) first, then group by (user_id, login_day - CAST(ROW_NUMBER() OVER (...) AS INT)) and filter HAVING COUNT(*) >= 3.",
+    "hints": [
+      "Multiple logins on the same calendar day shift ROW_NUMBER() without advancing the date, so always SELECT DISTINCT user_id, CAST(login_ts AS DATE) AS login_day first.",
+      "Subtract CAST(ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY login_day) AS INT) from login_day to get a constant anchor date per consecutive streak, then filter HAVING COUNT(*) >= 3."
+    ],
+    "starterCode": "SELECT\n  user_id,\n  CAST(MIN(login_ts) AS VARCHAR) AS streak_start,\n  CAST(MAX(login_ts) AS VARCHAR) AS streak_end,\n  COUNT(*) AS streak_days\nFROM auth_events\nGROUP BY user_id;",
+    "solutionCode": "WITH daily AS (\n  SELECT DISTINCT\n    user_id,\n    CAST(login_ts AS DATE) AS login_day\n  FROM auth_events\n),\nislands AS (\n  SELECT\n    user_id,\n    login_day,\n    login_day - CAST(ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY login_day ASC) AS INT) AS grp\n  FROM daily\n)\nSELECT\n  user_id,\n  CAST(MIN(login_day) AS VARCHAR) AS streak_start,\n  CAST(MAX(login_day) AS VARCHAR) AS streak_end,\n  COUNT(*) AS streak_days\nFROM islands\nGROUP BY user_id, grp\nHAVING COUNT(*) >= 3\nORDER BY user_id ASC, streak_start ASC;",
+    "solutionExplanation": "Casting login_ts to DATE and deduplicating per user eliminates same-day duplicates before numbering rows. Because login_day and ROW_NUMBER() both increase by 1 on consecutive days, their difference stays invariant within each contiguous streak, letting GROUP BY + HAVING COUNT(*) >= 3 isolate every qualifying streak.",
+    "setupSql": "CREATE TABLE auth_events (user_id INT, login_ts TIMESTAMP);\nINSERT INTO auth_events VALUES (101, TIMESTAMP '2025-02-01 08:00:00'), (101, TIMESTAMP '2025-02-01 22:15:00'), (101, TIMESTAMP '2025-02-02 09:00:00'), (101, TIMESTAMP '2025-02-03 14:30:00'), (101, TIMESTAMP '2025-02-05 10:00:00'), (101, TIMESTAMP '2025-02-06 11:00:00'), (101, TIMESTAMP '2025-02-07 12:00:00'), (101, TIMESTAMP '2025-02-08 13:00:00'), (102, TIMESTAMP '2025-02-10 09:00:00'), (102, TIMESTAMP '2025-02-11 09:00:00'), (102, TIMESTAMP '2025-02-11 18:00:00'), (103, TIMESTAMP '2025-02-27 23:50:00'), (103, TIMESTAMP '2025-02-28 00:05:00'), (103, TIMESTAMP '2025-03-01 12:00:00');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Multiple streaks, same-day duplicates, and month boundary",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "user_id",
+            "streak_start",
+            "streak_end",
+            "streak_days"
+          ],
+          "rows": [
+            [
+              101,
+              "2025-02-01",
+              "2025-02-03",
+              3
+            ],
+            [
+              101,
+              "2025-02-05",
+              "2025-02-08",
+              4
+            ],
+            [
+              103,
+              "2025-02-27",
+              "2025-03-01",
+              3
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Leap-year Feb 29 boundary and unsorted timestamps",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE auth_events (user_id INT, login_ts TIMESTAMP);\nINSERT INTO auth_events VALUES (7, TIMESTAMP '2024-03-01 01:00:00'), (7, TIMESTAMP '2024-02-28 23:59:59'), (7, TIMESTAMP '2024-02-29 00:00:01'), (7, TIMESTAMP '2024-02-29 12:00:00'), (7, TIMESTAMP '2024-02-29 19:00:00'), (8, TIMESTAMP '2024-02-28 10:00:00'), (8, TIMESTAMP '2024-03-01 10:00:00');",
+        "expected": {
+          "columns": [
+            "user_id",
+            "streak_start",
+            "streak_end",
+            "streak_days"
+          ],
+          "rows": [
+            [
+              7,
+              "2024-02-28",
+              "2024-03-01",
+              3
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "No user reaches 3 consecutive days",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE auth_events (user_id INT, login_ts TIMESTAMP);\nINSERT INTO auth_events VALUES (1, TIMESTAMP '2025-04-01 08:00:00'), (1, TIMESTAMP '2025-04-02 09:00:00'), (1, TIMESTAMP '2025-04-04 10:00:00'), (1, TIMESTAMP '2025-04-05 11:00:00'), (2, TIMESTAMP '2025-04-01 08:00:00'), (2, TIMESTAMP '2025-04-01 12:00:00'), (2, TIMESTAMP '2025-04-01 18:00:00');",
+        "expected": {
+          "columns": [
+            "user_id",
+            "streak_start",
+            "streak_end",
+            "streak_days"
+          ],
+          "rows": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-42",
+    "title": "Exact 30-Minute Clickstream Sessionization",
+    "difficulty": "Medium",
+    "pattern": "Gaps & Sessions",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Partition each user's events in `page_events` into browsing sessions using a 30-minute inactivity timeout.\n\n- Process each user's events chronologically by `event_ts` ascending, breaking ties by `event_id` ascending.\n- Start a new session on a user's first event or whenever the elapsed time since their immediately preceding event is strictly greater than 30 minutes (an exact 30-minute gap remains in the same session).\n- Assign a 1-indexed `session_id` per user, count `events` per session, and format `session_start` and `session_end` as `'YYYY-MM-DD HH:MM:SS'` (`VARCHAR`).\n\nReturn `user_id`, `session_id`, `session_start`, `session_end`, and `events`, ordered by `user_id ASC, session_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "page_events",
+        "columns": [
+          "event_id",
+          "user_id",
+          "event_ts"
+        ],
+        "rows": [
+          [
+            3,
+            1,
+            "2025-03-01 10:00:00"
+          ],
+          [
+            1,
+            1,
+            "2025-03-01 10:30:00"
+          ],
+          [
+            2,
+            1,
+            "2025-03-01 11:00:01"
+          ],
+          [
+            4,
+            2,
+            "2025-03-01 08:00:00"
+          ],
+          [
+            5,
+            2,
+            "2025-03-01 08:15:00"
+          ],
+          [
+            6,
+            2,
+            "2025-03-01 08:15:00"
+          ],
+          [
+            7,
+            2,
+            "2025-03-02 08:20:00"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "user_id",
+        "session_id",
+        "session_start",
+        "session_end",
+        "events"
+      ],
+      "rows": [
+        [
+          1,
+          1,
+          "2025-03-01 10:00:00",
+          "2025-03-01 10:30:00",
+          2
+        ],
+        [
+          1,
+          2,
+          "2025-03-01 11:00:01",
+          "2025-03-01 11:00:01",
+          1
+        ],
+        [
+          2,
+          1,
+          "2025-03-01 08:00:00",
+          "2025-03-01 08:15:00",
+          3
+        ],
+        [
+          2,
+          2,
+          "2025-03-02 08:20:00",
+          "2025-03-02 08:20:00",
+          1
+        ]
+      ]
+    },
+    "hint": "Use LAG(event_ts) OVER (PARTITION BY user_id ORDER BY event_ts ASC, event_id ASC) to flag session boundaries with 1/0, then take a running SUM() of that flag.",
+    "hints": [
+      "Compare full intervals directly (event_ts - prev_ts > INTERVAL 30 MINUTES) so 30m00s stays in the same session, 30m01s starts a new one, and 24h+ gaps are never misread.",
+      "Order both LAG() and the running SUM() identically by (event_ts ASC, event_id ASC) so out-of-order event_id ingestion still sessionizes chronologically."
+    ],
+    "starterCode": "SELECT\n  user_id,\n  1 AS session_id,\n  CAST(MIN(event_ts) AS VARCHAR) AS session_start,\n  CAST(MAX(event_ts) AS VARCHAR) AS session_end,\n  COUNT(*) AS events\nFROM page_events\nGROUP BY user_id;",
+    "solutionCode": "WITH boundaries AS (\n  SELECT\n    event_id,\n    user_id,\n    event_ts,\n    CASE\n      WHEN LAG(event_ts) OVER (PARTITION BY user_id ORDER BY event_ts ASC, event_id ASC) IS NULL\n        OR event_ts - LAG(event_ts) OVER (PARTITION BY user_id ORDER BY event_ts ASC, event_id ASC) > INTERVAL 30 MINUTES\n      THEN 1 ELSE 0\n    END AS is_new_session\n  FROM page_events\n),\nsessions AS (\n  SELECT\n    user_id,\n    event_ts,\n    CAST(SUM(is_new_session) OVER (\n      PARTITION BY user_id\n      ORDER BY event_ts ASC, event_id ASC\n      ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW\n    ) AS INT) AS session_id\n  FROM boundaries\n)\nSELECT\n  user_id,\n  session_id,\n  CAST(MIN(event_ts) AS VARCHAR) AS session_start,\n  CAST(MAX(event_ts) AS VARCHAR) AS session_end,\n  COUNT(*) AS events\nFROM sessions\nGROUP BY user_id, session_id\nORDER BY user_id ASC, session_id ASC;",
+    "solutionExplanation": "LAG(event_ts) inspects the previous chronological event per user; a NULL previous timestamp or an interval strictly exceeding 30 minutes emits 1. A running SUM() of that binary flag with ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW produces contiguous 1-based session IDs per user.",
+    "setupSql": "CREATE TABLE page_events (event_id INT, user_id INT, event_ts TIMESTAMP);\nINSERT INTO page_events VALUES (3, 1, TIMESTAMP '2025-03-01 10:00:00'), (1, 1, TIMESTAMP '2025-03-01 10:30:00'), (2, 1, TIMESTAMP '2025-03-01 11:00:01'), (4, 2, TIMESTAMP '2025-03-01 08:00:00'), (5, 2, TIMESTAMP '2025-03-01 08:15:00'), (6, 2, TIMESTAMP '2025-03-01 08:15:00'), (7, 2, TIMESTAMP '2025-03-02 08:20:00');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "30m00s vs 30m01s boundary, out-of-order IDs, and simultaneous events",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "user_id",
+            "session_id",
+            "session_start",
+            "session_end",
+            "events"
+          ],
+          "rows": [
+            [
+              1,
+              1,
+              "2025-03-01 10:00:00",
+              "2025-03-01 10:30:00",
+              2
+            ],
+            [
+              1,
+              2,
+              "2025-03-01 11:00:01",
+              "2025-03-01 11:00:01",
+              1
+            ],
+            [
+              2,
+              1,
+              "2025-03-01 08:00:00",
+              "2025-03-01 08:15:00",
+              3
+            ],
+            [
+              2,
+              2,
+              "2025-03-02 08:20:00",
+              "2025-03-02 08:20:00",
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Exact 24h00m gap and chained 30-minute hops",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE page_events (event_id INT, user_id INT, event_ts TIMESTAMP);\nINSERT INTO page_events VALUES (10, 5, TIMESTAMP '2025-03-01 09:00:00'), (11, 5, TIMESTAMP '2025-03-01 09:30:00'), (12, 5, TIMESTAMP '2025-03-01 10:00:00'), (13, 5, TIMESTAMP '2025-03-01 10:30:00'), (14, 5, TIMESTAMP '2025-03-02 10:30:00');",
+        "expected": {
+          "columns": [
+            "user_id",
+            "session_id",
+            "session_start",
+            "session_end",
+            "events"
+          ],
+          "rows": [
+            [
+              5,
+              1,
+              "2025-03-01 09:00:00",
+              "2025-03-01 10:30:00",
+              4
+            ],
+            [
+              5,
+              2,
+              "2025-03-02 10:30:00",
+              "2025-03-02 10:30:00",
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Single-event users and 30m01s split after tied timestamps",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE page_events (event_id INT, user_id INT, event_ts TIMESTAMP);\nINSERT INTO page_events VALUES (1, 9, TIMESTAMP '2025-03-05 12:00:00'), (2, 8, TIMESTAMP '2025-03-05 12:00:00'), (3, 8, TIMESTAMP '2025-03-05 12:00:00'), (4, 8, TIMESTAMP '2025-03-05 12:30:01');",
+        "expected": {
+          "columns": [
+            "user_id",
+            "session_id",
+            "session_start",
+            "session_end",
+            "events"
+          ],
+          "rows": [
+            [
+              8,
+              1,
+              "2025-03-05 12:00:00",
+              "2025-03-05 12:00:00",
+              2
+            ],
+            [
+              8,
+              2,
+              "2025-03-05 12:30:01",
+              "2025-03-05 12:30:01",
+              1
+            ],
+            [
+              9,
+              1,
+              "2025-03-05 12:00:00",
+              "2025-03-05 12:00:00",
+              1
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-43",
+    "title": "Current Customer State from I/U/D Partial-Update Change Feed",
+    "difficulty": "Hard",
+    "pattern": "CDC & SCD",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Reconstruct the current state of every active customer from the partial-update change feed `customer_cdc`.\n\n- Replay each customer's events chronologically by `updated_at` ascending, breaking same-timestamp ties by `event_id` ascending.\n- `'I'` starts a customer record, `'U'` updates only non-`NULL` attributes (`email`, `city`) while preserving prior values for `NULL` columns, and `'D'` deletes the customer.\n- If a customer is deleted (`'D'`) and later re-inserted (`'I'`), values from before the delete must not carry over into the new record; exclude customers whose latest operation is `'D'`.\n- Format `last_updated` as `'YYYY-MM-DD HH:MM:SS'` (`VARCHAR`).\n\nReturn `customer_id`, `email`, `city`, and `last_updated`, ordered by `customer_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "customer_cdc",
+        "columns": [
+          "event_id",
+          "customer_id",
+          "op",
+          "email",
+          "city",
+          "updated_at"
+        ],
+        "rows": [
+          [
+            1,
+            1,
+            "I",
+            "a@old.com",
+            "NYC",
+            "2025-01-01 10:00:00"
+          ],
+          [
+            2,
+            1,
+            "U",
+            "a@new.com",
+            null,
+            "2025-01-02 10:00:00"
+          ],
+          [
+            3,
+            1,
+            "U",
+            null,
+            "Boston",
+            "2025-01-03 10:00:00"
+          ],
+          [
+            4,
+            2,
+            "I",
+            "b@x.com",
+            "Austin",
+            "2025-01-01 09:00:00"
+          ],
+          [
+            5,
+            2,
+            "D",
+            null,
+            null,
+            "2025-01-02 09:00:00"
+          ],
+          [
+            6,
+            3,
+            "I",
+            "c@v1.com",
+            "Seattle",
+            "2025-01-01 08:00:00"
+          ],
+          [
+            7,
+            3,
+            "D",
+            null,
+            null,
+            "2025-01-02 08:00:00"
+          ],
+          [
+            8,
+            3,
+            "I",
+            "c@v2.com",
+            null,
+            "2025-01-03 08:00:00"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "customer_id",
+        "email",
+        "city",
+        "last_updated"
+      ],
+      "rows": [
+        [
+          1,
+          "a@new.com",
+          "Boston",
+          "2025-01-03 10:00:00"
+        ],
+        [
+          3,
+          "c@v2.com",
+          null,
+          "2025-01-03 08:00:00"
+        ]
+      ]
+    },
+    "hint": "Assign a lifecycle epoch per customer using a running SUM(CASE WHEN op IN ('I', 'D') THEN 1 ELSE 0 END), keep only customers whose latest op <> 'D' in their latest epoch, and take LAST_VALUE(col IGNORE NULLS) within that epoch.",
+    "hints": [
+      "Compute an epoch counter with SUM(CASE WHEN op IN ('I', 'D') THEN 1 ELSE 0 END) OVER (PARTITION BY customer_id ORDER BY updated_at ASC, event_id ASC) so any delete + re-insert starts a completely isolated partition.",
+      "Filter out customers whose latest row has op = 'D', restrict to rows in the customer's latest epoch, and apply LAST_VALUE(email IGNORE NULLS) and LAST_VALUE(city IGNORE NULLS) across the epoch."
+    ],
+    "starterCode": "SELECT\n  customer_id,\n  email,\n  city,\n  CAST(updated_at AS VARCHAR) AS last_updated\nFROM customer_cdc\nORDER BY customer_id ASC;",
+    "solutionCode": "WITH ordered AS (\n  SELECT\n    event_id,\n    customer_id,\n    op,\n    email,\n    city,\n    updated_at,\n    SUM(CASE WHEN op IN ('I', 'D') THEN 1 ELSE 0 END) OVER (\n      PARTITION BY customer_id\n      ORDER BY updated_at ASC, event_id ASC\n      ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW\n    ) AS epoch,\n    ROW_NUMBER() OVER (\n      PARTITION BY customer_id\n      ORDER BY updated_at DESC, event_id DESC\n    ) AS rn_latest\n  FROM customer_cdc\n),\nactive_cust AS (\n  SELECT\n    customer_id,\n    epoch AS target_epoch,\n    updated_at AS last_updated\n  FROM ordered\n  WHERE rn_latest = 1 AND op <> 'D'\n),\nscoped AS (\n  SELECT\n    o.customer_id,\n    o.email,\n    o.city,\n    o.updated_at,\n    o.event_id,\n    a.last_updated\n  FROM ordered o\n  JOIN active_cust a\n    ON a.customer_id = o.customer_id AND a.target_epoch = o.epoch\n)\nSELECT\n  customer_id,\n  LAST_VALUE(email IGNORE NULLS) OVER (\n    PARTITION BY customer_id\n    ORDER BY updated_at ASC, event_id ASC\n    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING\n  ) AS email,\n  LAST_VALUE(city IGNORE NULLS) OVER (\n    PARTITION BY customer_id\n    ORDER BY updated_at ASC, event_id ASC\n    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING\n  ) AS city,\n  CAST(last_updated AS VARCHAR) AS last_updated\nFROM scoped\nQUALIFY ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY updated_at DESC, event_id DESC) = 1\nORDER BY customer_id ASC;",
+    "solutionExplanation": "Marking every 'I' and 'D' as an epoch boundary isolates each active lifecycle of a customer. After excluding customers whose newest event is 'D' and filtering to the customer's final epoch, LAST_VALUE(... IGNORE NULLS) over the full epoch resolves the latest non-NULL value per column without ever leaking pre-delete attributes.",
+    "setupSql": "CREATE TABLE customer_cdc (event_id INT, customer_id INT, op VARCHAR, email VARCHAR, city VARCHAR, updated_at TIMESTAMP);\nINSERT INTO customer_cdc VALUES (1, 1, 'I', 'a@old.com', 'NYC', TIMESTAMP '2025-01-01 10:00:00'), (2, 1, 'U', 'a@new.com', NULL, TIMESTAMP '2025-01-02 10:00:00'), (3, 1, 'U', NULL, 'Boston', TIMESTAMP '2025-01-03 10:00:00'), (4, 2, 'I', 'b@x.com', 'Austin', TIMESTAMP '2025-01-01 09:00:00'), (5, 2, 'D', NULL, NULL, TIMESTAMP '2025-01-02 09:00:00'), (6, 3, 'I', 'c@v1.com', 'Seattle', TIMESTAMP '2025-01-01 08:00:00'), (7, 3, 'D', NULL, NULL, TIMESTAMP '2025-01-02 08:00:00'), (8, 3, 'I', 'c@v2.com', NULL, TIMESTAMP '2025-01-03 08:00:00');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Partial updates, tombstone delete, and delete + re-insert isolation",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "customer_id",
+            "email",
+            "city",
+            "last_updated"
+          ],
+          "rows": [
+            [
+              1,
+              "a@new.com",
+              "Boston",
+              "2025-01-03 10:00:00"
+            ],
+            [
+              3,
+              "c@v2.com",
+              null,
+              "2025-01-03 08:00:00"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Same-timestamp ties broken by event_id and multiple delete/re-insert cycles",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE customer_cdc (event_id INT, customer_id INT, op VARCHAR, email VARCHAR, city VARCHAR, updated_at TIMESTAMP);\nINSERT INTO customer_cdc VALUES (1, 10, 'I', 'x1@co.io', 'Denver', TIMESTAMP '2025-02-01 12:00:00'), (2, 10, 'D', NULL, NULL, TIMESTAMP '2025-02-01 12:00:00'), (3, 10, 'I', NULL, 'Chicago', TIMESTAMP '2025-02-01 12:00:00'), (4, 10, 'U', 'x2@co.io', NULL, TIMESTAMP '2025-02-02 12:00:00'), (5, 11, 'I', 'y@co.io', 'Miami', TIMESTAMP '2025-02-01 12:00:00'), (6, 11, 'D', NULL, NULL, TIMESTAMP '2025-02-02 12:00:00');",
+        "expected": {
+          "columns": [
+            "customer_id",
+            "email",
+            "city",
+            "last_updated"
+          ],
+          "rows": [
+            [
+              10,
+              "x2@co.io",
+              "Chicago",
+              "2025-02-02 12:00:00"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "All customers deleted or all-NULL fields after re-insert",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE customer_cdc (event_id INT, customer_id INT, op VARCHAR, email VARCHAR, city VARCHAR, updated_at TIMESTAMP);\nINSERT INTO customer_cdc VALUES (1, 20, 'I', 'old@a.com', 'LA', TIMESTAMP '2025-03-01 09:00:00'), (2, 20, 'D', NULL, NULL, TIMESTAMP '2025-03-02 09:00:00'), (3, 21, 'I', 'old@b.com', 'SF', TIMESTAMP '2025-03-01 09:00:00'), (4, 21, 'D', NULL, NULL, TIMESTAMP '2025-03-02 09:00:00'), (5, 21, 'I', NULL, NULL, TIMESTAMP '2025-03-03 09:00:00');",
+        "expected": {
+          "columns": [
+            "customer_id",
+            "email",
+            "city",
+            "last_updated"
+          ],
+          "rows": [
+            [
+              21,
+              null,
+              null,
+              "2025-03-03 09:00:00"
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-44",
+    "title": "Continuous Monthly Revenue Spine with Zero-Fill & MoM Growth %",
+    "difficulty": "Medium",
+    "pattern": "Analytics & Cohorts",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Report continuous monthly revenue from `'completed'` orders in `store_orders`, filling empty months with `0.0` and computing month-over-month growth.\n\n- Include only `status = 'completed'` orders and cover every calendar month from the earliest to latest completed order month (inclusive).\n- Fill months with no completed orders as `0.0` (rounded to 2 decimal places), and include `prev_revenue` (`NULL` for the first month).\n- Compute `growth_pct` as `100.0 * (revenue - prev_revenue) / prev_revenue` rounded to 1 decimal place, returning `NULL` when `prev_revenue` is `NULL` or `0.0`.\n- Format `month` as `'YYYY-MM'` (`VARCHAR`).\n\nReturn `month`, `revenue`, `prev_revenue`, and `growth_pct`, ordered by `month ASC`.",
+    "sampleInput": [
+      {
+        "name": "store_orders",
+        "columns": [
+          "order_id",
+          "order_date",
+          "amount",
+          "status"
+        ],
+        "rows": [
+          [
+            1,
+            "2025-01-05",
+            600.0,
+            "completed"
+          ],
+          [
+            2,
+            "2025-01-20",
+            400.0,
+            "completed"
+          ],
+          [
+            3,
+            "2025-02-14",
+            1250.0,
+            "completed"
+          ],
+          [
+            4,
+            "2025-03-10",
+            900.0,
+            "cancelled"
+          ],
+          [
+            5,
+            "2025-04-02",
+            500.0,
+            "completed"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "month",
+        "revenue",
+        "prev_revenue",
+        "growth_pct"
+      ],
+      "rows": [
+        [
+          "2025-01",
+          1000.0,
+          null,
+          null
+        ],
+        [
+          "2025-02",
+          1250.0,
+          1000.0,
+          25.0
+        ],
+        [
+          "2025-03",
+          0.0,
+          1250.0,
+          -100.0
+        ],
+        [
+          "2025-04",
+          500.0,
+          0.0,
+          null
+        ]
+      ]
+    },
+    "hint": "Build a continuous month spine between MIN(DATE_TRUNC('month', order_date)) and MAX(DATE_TRUNC('month', order_date)) using a recursive CTE or generate_series, LEFT JOIN monthly completed totals with COALESCE(..., 0.0), then apply LAG().",
+    "hints": [
+      "Filter status = 'completed' before building the spine bounds so cancelled-only tail months don't distort the range, and use a recursive CTE (or generate_series) to emit every 1st-of-month date.",
+      "After COALESCE(SUM(amount), 0.0) AS revenue, use LAG(revenue) OVER (ORDER BY m) for prev_revenue and NULLIF(prev_revenue, 0) in the growth_pct denominator."
+    ],
+    "starterCode": "SELECT\n  STRFTIME(DATE_TRUNC('month', order_date), '%Y-%m') AS month,\n  SUM(amount) AS revenue,\n  CAST(NULL AS DOUBLE) AS prev_revenue,\n  CAST(NULL AS DOUBLE) AS growth_pct\nFROM store_orders\nWHERE status = 'completed'\nGROUP BY 1\nORDER BY 1 ASC;",
+    "solutionCode": "WITH RECURSIVE completed AS (\n  SELECT\n    CAST(DATE_TRUNC('month', order_date) AS DATE) AS m,\n    SUM(amount) AS revenue\n  FROM store_orders\n  WHERE status = 'completed'\n  GROUP BY 1\n),\nbounds AS (\n  SELECT MIN(m) AS min_m, MAX(m) AS max_m FROM completed\n),\nspine AS (\n  SELECT min_m AS m, max_m FROM bounds WHERE min_m IS NOT NULL\n  UNION ALL\n  SELECT CAST(m + INTERVAL 1 MONTH AS DATE), max_m\n  FROM spine\n  WHERE m < max_m\n),\nfilled AS (\n  SELECT\n    s.m,\n    ROUND(COALESCE(c.revenue, 0.0), 2) AS revenue\n  FROM spine s\n  LEFT JOIN completed c ON c.m = s.m\n),\nwith_lag AS (\n  SELECT\n    m,\n    revenue,\n    LAG(revenue) OVER (ORDER BY m ASC) AS prev_revenue\n  FROM filled\n)\nSELECT\n  STRFTIME(m, '%Y-%m') AS month,\n  revenue,\n  prev_revenue,\n  ROUND((revenue - prev_revenue) * 100.0 / NULLIF(prev_revenue, 0.0), 1) AS growth_pct\nFROM with_lag\nORDER BY month ASC;",
+    "solutionExplanation": "Aggregating completed orders to month-start dates first establishes exact min/max bounds. A recursive CTE generates every calendar month in between, LEFT JOIN + COALESCE zero-fills missing months (like 2025-03 which only had a cancelled order), and LAG() + NULLIF(prev_revenue, 0.0) safely computes MoM growth without division-by-zero errors.",
+    "setupSql": "CREATE TABLE store_orders (order_id INT, order_date DATE, amount DOUBLE, status VARCHAR);\nINSERT INTO store_orders VALUES (1, DATE '2025-01-05', 600.0, 'completed'), (2, DATE '2025-01-20', 400.0, 'completed'), (3, DATE '2025-02-14', 1250.0, 'completed'), (4, DATE '2025-03-10', 900.0, 'cancelled'), (5, DATE '2025-04-02', 500.0, 'completed');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Cancelled-only month zero-fill and division-by-zero guard",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "month",
+            "revenue",
+            "prev_revenue",
+            "growth_pct"
+          ],
+          "rows": [
+            [
+              "2025-01",
+              1000.0,
+              null,
+              null
+            ],
+            [
+              "2025-02",
+              1250.0,
+              1000.0,
+              25.0
+            ],
+            [
+              "2025-03",
+              0.0,
+              1250.0,
+              -100.0
+            ],
+            [
+              "2025-04",
+              500.0,
+              0.0,
+              null
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Multi-month gap across year boundary",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE store_orders (order_id INT, order_date DATE, amount DOUBLE, status VARCHAR);\nINSERT INTO store_orders VALUES (1, DATE '2024-11-15', 200.0, 'completed'), (2, DATE '2025-02-01', 350.0, 'completed');",
+        "expected": {
+          "columns": [
+            "month",
+            "revenue",
+            "prev_revenue",
+            "growth_pct"
+          ],
+          "rows": [
+            [
+              "2024-11",
+              200.0,
+              null,
+              null
+            ],
+            [
+              "2024-12",
+              0.0,
+              200.0,
+              -100.0
+            ],
+            [
+              "2025-01",
+              0.0,
+              0.0,
+              null
+            ],
+            [
+              "2025-02",
+              350.0,
+              0.0,
+              null
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Single completed order month",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE store_orders (order_id INT, order_date DATE, amount DOUBLE, status VARCHAR);\nINSERT INTO store_orders VALUES (1, DATE '2025-05-09', 800.0, 'completed'), (2, DATE '2025-06-01', 999.0, 'refunded');",
+        "expected": {
+          "columns": [
+            "month",
+            "revenue",
+            "prev_revenue",
+            "growth_pct"
+          ],
+          "rows": [
+            [
+              "2025-05",
+              800.0,
+              null,
+              null
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-45",
+    "title": "Normalized Employee Skills Pivot Matrix",
+    "difficulty": "Medium",
+    "pattern": "Data Transformation",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Normalize comma-separated skills in `employee_skills` and count distinct employees per department for four tracked skills.\n\n- Split `skills_csv` on commas, trim whitespace, lowercase each token, ignore empty tokens or `NULL`/blank `skills_csv` values, and deduplicate repeated skills per employee.\n- Count distinct employees per `dept` for `javascript`, `python`, `spark`, and `sql`.\n- Retain departments whose employees have zero tracked skills (returning `0` for all four skill columns).\n\nReturn `dept`, `javascript`, `python`, `spark`, and `sql`, ordered by `dept ASC`.",
+    "sampleInput": [
+      {
+        "name": "employee_skills",
+        "columns": [
+          "emp_id",
+          "dept",
+          "skills_csv"
+        ],
+        "rows": [
+          [
+            1,
+            "Data",
+            " Python , sql, python, Spark "
+          ],
+          [
+            2,
+            "Data",
+            "SQL, docker"
+          ],
+          [
+            3,
+            "Engineering",
+            "JavaScript, python, JAVASCRIPT"
+          ],
+          [
+            4,
+            "Engineering",
+            "Spark, SQL"
+          ],
+          [
+            5,
+            "Ops",
+            "excel, bash"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "dept",
+        "javascript",
+        "python",
+        "spark",
+        "sql"
+      ],
+      "rows": [
+        [
+          "Data",
+          0,
+          1,
+          1,
+          2
+        ],
+        [
+          "Engineering",
+          1,
+          1,
+          1,
+          1
+        ],
+        [
+          "Ops",
+          0,
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    "hint": "Use UNNEST(STRING_SPLIT(COALESCE(skills_csv, ''), ',')) in a CTE (or LEFT JOIN), normalize with LOWER(TRIM(skill)), deduplicate per employee, and aggregate with COUNT(DISTINCT CASE WHEN skill = ... THEN emp_id END).",
+    "hints": [
+      "Keep all departments visible by starting from DISTINCT dept (or LEFT JOINing exploded skills onto employee_skills) so departments like Ops with 0 tracked skills are never dropped.",
+      "Using COUNT(DISTINCT CASE WHEN skill = 'python' THEN emp_id END) handles same-employee duplicate skills like 'Python, python' naturally without double-counting."
+    ],
+    "starterCode": "SELECT\n  dept,\n  0 AS javascript,\n  0 AS python,\n  0 AS spark,\n  0 AS sql\nFROM employee_skills\nGROUP BY dept\nORDER BY dept ASC;",
+    "solutionCode": "WITH exploded AS (\n  SELECT\n    e.emp_id,\n    e.dept,\n    LOWER(TRIM(t.raw_skill)) AS skill\n  FROM employee_skills e\n  LEFT JOIN UNNEST(STRING_SPLIT(COALESCE(e.skills_csv, ''), ',')) AS t(raw_skill) ON TRUE\n)\nSELECT\n  dept,\n  COUNT(DISTINCT CASE WHEN skill = 'javascript' THEN emp_id END) AS javascript,\n  COUNT(DISTINCT CASE WHEN skill = 'python' THEN emp_id END) AS python,\n  COUNT(DISTINCT CASE WHEN skill = 'spark' THEN emp_id END) AS spark,\n  COUNT(DISTINCT CASE WHEN skill = 'sql' THEN emp_id END) AS sql\nFROM exploded\nGROUP BY dept\nORDER BY dept ASC;",
+    "solutionExplanation": "LEFT JOINing UNNEST(STRING_SPLIT(COALESCE(skills_csv, ''), ',')) preserves employees whose skills_csv is NULL or empty so no department disappears. Normalizing via LOWER(TRIM(...)) and aggregating with COUNT(DISTINCT CASE WHEN ... THEN emp_id END) simultaneously deduplicates duplicate skills per employee and pivots the four target columns with zero-fill.",
+    "setupSql": "CREATE TABLE employee_skills (emp_id INT, dept VARCHAR, skills_csv VARCHAR);\nINSERT INTO employee_skills VALUES (1, 'Data', ' Python , sql, python, Spark '), (2, 'Data', 'SQL, docker'), (3, 'Engineering', 'JavaScript, python, JAVASCRIPT'), (4, 'Engineering', 'Spark, SQL'), (5, 'Ops', 'excel, bash');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Mixed casing, whitespace, duplicate skills, and zero-match dept",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "dept",
+            "javascript",
+            "python",
+            "spark",
+            "sql"
+          ],
+          "rows": [
+            [
+              "Data",
+              0,
+              1,
+              1,
+              2
+            ],
+            [
+              "Engineering",
+              1,
+              1,
+              1,
+              1
+            ],
+            [
+              "Ops",
+              0,
+              0,
+              0,
+              0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "NULL and blank skills_csv values",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE employee_skills (emp_id INT, dept VARCHAR, skills_csv VARCHAR);\nINSERT INTO employee_skills VALUES (10, 'Support', NULL), (11, 'Support', '   '), (12, 'Data', '  SQL  ');",
+        "expected": {
+          "columns": [
+            "dept",
+            "javascript",
+            "python",
+            "spark",
+            "sql"
+          ],
+          "rows": [
+            [
+              "Data",
+              0,
+              0,
+              0,
+              1
+            ],
+            [
+              "Support",
+              0,
+              0,
+              0,
+              0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Leading/trailing commas and repeated tokens",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE employee_skills (emp_id INT, dept VARCHAR, skills_csv VARCHAR);\nINSERT INTO employee_skills VALUES (1, 'Analytics', ', Python , , spark , PYTHON,'), (2, 'Analytics', 'sql, JavaScript, sql'), (3, 'Analytics', 'spark, Spark');",
+        "expected": {
+          "columns": [
+            "dept",
+            "javascript",
+            "python",
+            "spark",
+            "sql"
+          ],
+          "rows": [
+            [
+              "Analytics",
+              1,
+              1,
+              2,
+              1
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-46",
+    "title": "24-Hour Shopping Cart Abandonment Users",
+    "difficulty": "Medium",
+    "pattern": "Joins",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Identify every `'add_to_cart'` event in `cart_events` that did not convert into a purchase within 24 hours.\n\n- An `'add_to_cart'` event converts if a `'purchase'` event for the same `(user_id, product_id)` occurs between `add_ts` and 24 hours after `add_ts` (inclusive on both boundaries).\n- Purchases occurring before the `'add_to_cart'` event or more than 24 hours later do not convert that cart addition.\n- Format `abandoned_at` as `'YYYY-MM-DD HH:MM:SS'` (`VARCHAR`).\n\nReturn `user_id`, `product_id`, and `abandoned_at`, ordered by `user_id ASC, product_id ASC, abandoned_at ASC`.",
+    "sampleInput": [
+      {
+        "name": "cart_events",
+        "columns": [
+          "event_id",
+          "user_id",
+          "product_id",
+          "event_type",
+          "event_ts"
+        ],
+        "rows": [
+          [
+            1,
+            10,
+            501,
+            "add_to_cart",
+            "2025-04-01 10:00:00"
+          ],
+          [
+            2,
+            10,
+            501,
+            "purchase",
+            "2025-04-02 10:00:00"
+          ],
+          [
+            3,
+            10,
+            502,
+            "add_to_cart",
+            "2025-04-01 10:00:00"
+          ],
+          [
+            4,
+            10,
+            502,
+            "purchase",
+            "2025-04-02 10:00:01"
+          ],
+          [
+            5,
+            11,
+            501,
+            "purchase",
+            "2025-04-01 08:00:00"
+          ],
+          [
+            6,
+            11,
+            501,
+            "add_to_cart",
+            "2025-04-01 12:00:00"
+          ],
+          [
+            7,
+            12,
+            503,
+            "add_to_cart",
+            "2025-04-01 09:00:00"
+          ],
+          [
+            8,
+            12,
+            504,
+            "purchase",
+            "2025-04-01 09:05:00"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "user_id",
+        "product_id",
+        "abandoned_at"
+      ],
+      "rows": [
+        [
+          10,
+          502,
+          "2025-04-01 10:00:00"
+        ],
+        [
+          11,
+          501,
+          "2025-04-01 12:00:00"
+        ],
+        [
+          12,
+          503,
+          "2025-04-01 09:00:00"
+        ]
+      ]
+    },
+    "hint": "Filter to add_to_cart events and use NOT EXISTS against purchase events matching user_id, product_id, and BETWEEN add_ts AND add_ts + INTERVAL 24 HOURS.",
+    "hints": [
+      "An earlier purchase (before add_to_cart) or a purchase of a different product_id must NOT clear the abandonment.",
+      "Use NOT EXISTS (SELECT 1 FROM cart_events p WHERE p.event_type = 'purchase' AND p.user_id = a.user_id AND p.product_id = a.product_id AND p.event_ts >= a.event_ts AND p.event_ts <= a.event_ts + INTERVAL 24 HOURS)."
+    ],
+    "starterCode": "SELECT\n  user_id,\n  product_id,\n  CAST(event_ts AS VARCHAR) AS abandoned_at\nFROM cart_events\nWHERE event_type = 'add_to_cart'\nORDER BY user_id ASC, product_id ASC, abandoned_at ASC;",
+    "solutionCode": "SELECT\n  a.user_id,\n  a.product_id,\n  CAST(a.event_ts AS VARCHAR) AS abandoned_at\nFROM cart_events a\nWHERE a.event_type = 'add_to_cart'\n  AND NOT EXISTS (\n    SELECT 1\n    FROM cart_events p\n    WHERE p.event_type = 'purchase'\n      AND p.user_id = a.user_id\n      AND p.product_id = a.product_id\n      AND p.event_ts >= a.event_ts\n      AND p.event_ts <= a.event_ts + INTERVAL 24 HOURS\n  )\nORDER BY a.user_id ASC, a.product_id ASC, abandoned_at ASC;",
+    "solutionExplanation": "A correlated NOT EXISTS anti-join evaluates each add_to_cart event independently against purchases on the exact same (user_id, product_id) within [add_ts, add_ts + 24h]. Purchases prior to the cart addition, on other products, or even 1 second past 24 hours do not suppress the abandonment record.",
+    "setupSql": "CREATE TABLE cart_events (event_id INT, user_id INT, product_id INT, event_type VARCHAR, event_ts TIMESTAMP);\nINSERT INTO cart_events VALUES (1, 10, 501, 'add_to_cart', TIMESTAMP '2025-04-01 10:00:00'), (2, 10, 501, 'purchase', TIMESTAMP '2025-04-02 10:00:00'), (3, 10, 502, 'add_to_cart', TIMESTAMP '2025-04-01 10:00:00'), (4, 10, 502, 'purchase', TIMESTAMP '2025-04-02 10:00:01'), (5, 11, 501, 'purchase', TIMESTAMP '2025-04-01 08:00:00'), (6, 11, 501, 'add_to_cart', TIMESTAMP '2025-04-01 12:00:00'), (7, 12, 503, 'add_to_cart', TIMESTAMP '2025-04-01 09:00:00'), (8, 12, 504, 'purchase', TIMESTAMP '2025-04-01 09:05:00');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Exact 24h00s vs 24h01s, prior purchase, and wrong product",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "user_id",
+            "product_id",
+            "abandoned_at"
+          ],
+          "rows": [
+            [
+              10,
+              502,
+              "2025-04-01 10:00:00"
+            ],
+            [
+              11,
+              501,
+              "2025-04-01 12:00:00"
+            ],
+            [
+              12,
+              503,
+              "2025-04-01 09:00:00"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Repeat add_to_cart where first abandons and second converts",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE cart_events (event_id INT, user_id INT, product_id INT, event_type VARCHAR, event_ts TIMESTAMP);\nINSERT INTO cart_events VALUES (1, 20, 100, 'add_to_cart', TIMESTAMP '2025-04-01 08:00:00'), (2, 20, 100, 'add_to_cart', TIMESTAMP '2025-04-03 08:00:00'), (3, 20, 100, 'purchase', TIMESTAMP '2025-04-03 09:30:00');",
+        "expected": {
+          "columns": [
+            "user_id",
+            "product_id",
+            "abandoned_at"
+          ],
+          "rows": [
+            [
+              20,
+              100,
+              "2025-04-01 08:00:00"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Zero abandonments when all items convert instantaneously or within 24h",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE cart_events (event_id INT, user_id INT, product_id INT, event_type VARCHAR, event_ts TIMESTAMP);\nINSERT INTO cart_events VALUES (1, 30, 200, 'add_to_cart', TIMESTAMP '2025-04-05 15:00:00'), (2, 30, 200, 'purchase', TIMESTAMP '2025-04-05 15:00:00');",
+        "expected": {
+          "columns": [
+            "user_id",
+            "product_id",
+            "abandoned_at"
+          ],
+          "rows": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-47",
+    "title": "High-Value Card Fraud Velocity (3+ Txns >= $500 in 10 Minutes)",
+    "difficulty": "Hard",
+    "pattern": "Gaps & Sessions",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Flag high-value card transactions in `card_txns` that are part of a burst of 3 or more high-value transactions on the same card within 10 minutes.\n\n- Consider only high-value transactions (`amount >= 500.0`).\n- For each high-value transaction, count how many high-value transactions on the same `card_id` occurred in the inclusive 10-minute trailing window ending at `txn_ts` (including simultaneous transactions at the exact same timestamp).\n- Keep only transactions where `window_txn_count >= 3`, formatting `txn_ts` as `'YYYY-MM-DD HH:MM:SS'` (`VARCHAR`).\n\nReturn `txn_id`, `card_id`, `txn_ts`, `amount`, and `window_txn_count`, ordered by `card_id ASC, txn_ts ASC, txn_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "card_txns",
+        "columns": [
+          "txn_id",
+          "card_id",
+          "txn_ts",
+          "amount"
+        ],
+        "rows": [
+          [
+            1,
+            1001,
+            "2025-05-01 10:00:00",
+            500.0
+          ],
+          [
+            2,
+            1001,
+            "2025-05-01 10:02:00",
+            25.0
+          ],
+          [
+            3,
+            1001,
+            "2025-05-01 10:05:00",
+            600.0
+          ],
+          [
+            4,
+            1001,
+            "2025-05-01 10:10:00",
+            700.0
+          ],
+          [
+            5,
+            1001,
+            "2025-05-01 10:10:01",
+            800.0
+          ],
+          [
+            6,
+            1002,
+            "2025-05-01 12:00:00",
+            550.0
+          ],
+          [
+            7,
+            1002,
+            "2025-05-01 12:05:00",
+            550.0
+          ],
+          [
+            8,
+            1002,
+            "2025-05-01 12:10:01",
+            550.0
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "txn_id",
+        "card_id",
+        "txn_ts",
+        "amount",
+        "window_txn_count"
+      ],
+      "rows": [
+        [
+          4,
+          1001,
+          "2025-05-01 10:10:00",
+          700.0,
+          3
+        ],
+        [
+          5,
+          1001,
+          "2025-05-01 10:10:01",
+          800.0,
+          3
+        ]
+      ]
+    },
+    "hint": "Filter WHERE amount >= 500.0 first, then use COUNT(*) OVER (PARTITION BY card_id ORDER BY txn_ts RANGE BETWEEN INTERVAL 10 MINUTES PRECEDING AND CURRENT ROW).",
+    "hints": [
+      "Low-value transactions (< 500.0) must be filtered out before counting the rolling window so they neither trigger alerts nor inflate the count.",
+      "Using a RANGE frame (RANGE BETWEEN INTERVAL 10 MINUTES PRECEDING AND CURRENT ROW) handles exact 10-minute boundaries and simultaneous timestamps accurately."
+    ],
+    "starterCode": "SELECT\n  txn_id,\n  card_id,\n  CAST(txn_ts AS VARCHAR) AS txn_ts,\n  amount,\n  1 AS window_txn_count\nFROM card_txns\nWHERE amount >= 500.0;",
+    "solutionCode": "WITH hv AS (\n  SELECT\n    txn_id,\n    card_id,\n    txn_ts,\n    amount,\n    COUNT(*) OVER (\n      PARTITION BY card_id\n      ORDER BY txn_ts ASC\n      RANGE BETWEEN INTERVAL 10 MINUTES PRECEDING AND CURRENT ROW\n    ) AS window_txn_count\n  FROM card_txns\n  WHERE amount >= 500.0\n)\nSELECT\n  txn_id,\n  card_id,\n  CAST(txn_ts AS VARCHAR) AS txn_ts,\n  amount,\n  window_txn_count\nFROM hv\nWHERE window_txn_count >= 3\nORDER BY card_id ASC, txn_ts ASC, txn_id ASC;",
+    "solutionExplanation": "Filtering to amount >= 500.0 upfront ensures sub-$500 purchases are ignored. A RANGE window frame ordered by txn_ts with INTERVAL 10 MINUTES PRECEDING AND CURRENT ROW counts every high-value transaction on the same card within the exact 10-minute trailing window (inclusive of simultaneous timestamps).",
+    "setupSql": "CREATE TABLE card_txns (txn_id INT, card_id INT, txn_ts TIMESTAMP, amount DOUBLE);\nINSERT INTO card_txns VALUES (1, 1001, TIMESTAMP '2025-05-01 10:00:00', 500.0), (2, 1001, TIMESTAMP '2025-05-01 10:02:00', 25.0), (3, 1001, TIMESTAMP '2025-05-01 10:05:00', 600.0), (4, 1001, TIMESTAMP '2025-05-01 10:10:00', 700.0), (5, 1001, TIMESTAMP '2025-05-01 10:10:01', 800.0), (6, 1002, TIMESTAMP '2025-05-01 12:00:00', 550.0), (7, 1002, TIMESTAMP '2025-05-01 12:05:00', 550.0), (8, 1002, TIMESTAMP '2025-05-01 12:10:01', 550.0);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Exact 10m00s vs 10m01s window and small-txn exclusion",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "txn_id",
+            "card_id",
+            "txn_ts",
+            "amount",
+            "window_txn_count"
+          ],
+          "rows": [
+            [
+              4,
+              1001,
+              "2025-05-01 10:10:00",
+              700.0,
+              3
+            ],
+            [
+              5,
+              1001,
+              "2025-05-01 10:10:01",
+              800.0,
+              3
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Three simultaneous high-value transactions at identical timestamp",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE card_txns (txn_id INT, card_id INT, txn_ts TIMESTAMP, amount DOUBLE);\nINSERT INTO card_txns VALUES (10, 2001, TIMESTAMP '2025-05-02 14:00:00', 500.0), (11, 2001, TIMESTAMP '2025-05-02 14:00:00', 600.0), (12, 2001, TIMESTAMP '2025-05-02 14:00:00', 700.0), (13, 2001, TIMESTAMP '2025-05-02 14:05:00', 900.0);",
+        "expected": {
+          "columns": [
+            "txn_id",
+            "card_id",
+            "txn_ts",
+            "amount",
+            "window_txn_count"
+          ],
+          "rows": [
+            [
+              10,
+              2001,
+              "2025-05-02 14:00:00",
+              500.0,
+              3
+            ],
+            [
+              11,
+              2001,
+              "2025-05-02 14:00:00",
+              600.0,
+              3
+            ],
+            [
+              12,
+              2001,
+              "2025-05-02 14:00:00",
+              700.0,
+              3
+            ],
+            [
+              13,
+              2001,
+              "2025-05-02 14:05:00",
+              900.0,
+              4
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Transactions just below $500 threshold yield no alerts",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE card_txns (txn_id INT, card_id INT, txn_ts TIMESTAMP, amount DOUBLE);\nINSERT INTO card_txns VALUES (1, 3001, TIMESTAMP '2025-05-03 09:00:00', 499.99), (2, 3001, TIMESTAMP '2025-05-03 09:01:00', 499.99), (3, 3001, TIMESTAMP '2025-05-03 09:02:00', 499.99), (4, 3001, TIMESTAMP '2025-05-03 09:03:00', 500.0);",
+        "expected": {
+          "columns": [
+            "txn_id",
+            "card_id",
+            "txn_ts",
+            "amount",
+            "window_txn_count"
+          ],
+          "rows": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-48",
+    "title": "Consecutive Free Compute Nodes / Seats (>= 3 Adjacent IDs)",
+    "difficulty": "Medium",
+    "pattern": "Gaps & Sessions",
+    "style": "leetcode",
+    "runtime": "sql",
+    "prompt": "Find all contiguous blocks of at least 3 consecutive free compute nodes in `compute_nodes`.\n\n- Consider only nodes with `is_free = true`.\n- Nodes form a contiguous block only when their integer `node_id` values are strictly consecutive (`n, n+1, n+2, ...`); an absent `node_id` breaks adjacency just like an occupied node.\n- Return only blocks with `free_count >= 3`.\n\nReturn `start_node_id`, `end_node_id`, and `free_count`, ordered by `start_node_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "compute_nodes",
+        "columns": [
+          "node_id",
+          "is_free"
+        ],
+        "rows": [
+          [
+            1,
+            true
+          ],
+          [
+            2,
+            true
+          ],
+          [
+            3,
+            false
+          ],
+          [
+            4,
+            true
+          ],
+          [
+            5,
+            true
+          ],
+          [
+            6,
+            true
+          ],
+          [
+            7,
+            false
+          ],
+          [
+            8,
+            true
+          ],
+          [
+            9,
+            true
+          ],
+          [
+            10,
+            true
+          ],
+          [
+            11,
+            true
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "start_node_id",
+        "end_node_id",
+        "free_count"
+      ],
+      "rows": [
+        [
+          4,
+          6,
+          3
+        ],
+        [
+          8,
+          11,
+          4
+        ]
+      ]
+    },
+    "hint": "Filter WHERE is_free = true first, then subtract ROW_NUMBER() OVER (ORDER BY node_id ASC) from node_id to group adjacent IDs.",
+    "hints": [
+      "Subtracting ROW_NUMBER() OVER (ORDER BY node_id ASC) from node_id gives an identical key for consecutive integers and automatically splits across both occupied (is_free = false) and missing node_id gaps.",
+      "Group by that island key and keep only groups with HAVING COUNT(*) >= 3."
+    ],
+    "starterCode": "SELECT\n  MIN(node_id) AS start_node_id,\n  MAX(node_id) AS end_node_id,\n  COUNT(*) AS free_count\nFROM compute_nodes\nWHERE is_free = true;",
+    "solutionCode": "WITH free_islands AS (\n  SELECT\n    node_id,\n    node_id - ROW_NUMBER() OVER (ORDER BY node_id ASC) AS grp\n  FROM compute_nodes\n  WHERE is_free = true\n)\nSELECT\n  MIN(node_id) AS start_node_id,\n  MAX(node_id) AS end_node_id,\n  COUNT(*) AS free_count\nFROM free_islands\nGROUP BY grp\nHAVING COUNT(*) >= 3\nORDER BY start_node_id ASC;",
+    "solutionExplanation": "Filtering to is_free = true and computing node_id - ROW_NUMBER() OVER (ORDER BY node_id) produces a constant island identifier for every run of consecutive integer IDs. Any false node or missing node_id increments node_id by more than 1 while ROW_NUMBER() increments by 1, breaking the island cleanly.",
+    "setupSql": "CREATE TABLE compute_nodes (node_id INT, is_free BOOLEAN);\nINSERT INTO compute_nodes VALUES (1, true), (2, true), (3, false), (4, true), (5, true), (6, true), (7, false), (8, true), (9, true), (10, true), (11, true);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Excludes 2-node block, includes 3-node and 4-node blocks",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "start_node_id",
+            "end_node_id",
+            "free_count"
+          ],
+          "rows": [
+            [
+              4,
+              6,
+              3
+            ],
+            [
+              8,
+              11,
+              4
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Missing node_id in sequence breaks adjacency",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE compute_nodes (node_id INT, is_free BOOLEAN);\nINSERT INTO compute_nodes VALUES (1, true), (2, true), (4, true), (5, true), (20, true), (21, true), (22, true);",
+        "expected": {
+          "columns": [
+            "start_node_id",
+            "end_node_id",
+            "free_count"
+          ],
+          "rows": [
+            [
+              20,
+              22,
+              3
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "All nodes occupied",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE compute_nodes (node_id INT, is_free BOOLEAN);\nINSERT INTO compute_nodes VALUES (1, false), (2, false), (3, false), (4, false);",
+        "expected": {
+          "columns": [
+            "start_node_id",
+            "end_node_id",
+            "free_count"
+          ],
+          "rows": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-49",
+    "title": "Rolling 7-Day DAU & WAU Stickiness Ratio",
+    "difficulty": "Hard",
+    "pattern": "Gaps & Sessions",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Calculate daily active users (`dau`), trailing 7-day weekly active users (`wau`), and stickiness percentage for each active date in `app_activity`.\n\n- Produce one row per distinct `activity_date` present in `app_activity`, deduplicating repeated user rows on the same day.\n- `dau` is distinct users active on `activity_date`; `wau` is distinct users active on any date in the inclusive 7-day window from 6 days prior through `activity_date`.\n- Compute `stickiness_pct` as `100.0 * dau / wau` rounded to 1 decimal place, and format `activity_date` as `'YYYY-MM-DD'` (`VARCHAR`).\n\nReturn `activity_date`, `dau`, `wau`, and `stickiness_pct`, ordered by `activity_date ASC`.",
+    "sampleInput": [
+      {
+        "name": "app_activity",
+        "columns": [
+          "user_id",
+          "activity_date"
+        ],
+        "rows": [
+          [
+            1,
+            "2025-06-01"
+          ],
+          [
+            1,
+            "2025-06-01"
+          ],
+          [
+            2,
+            "2025-06-01"
+          ],
+          [
+            1,
+            "2025-06-02"
+          ],
+          [
+            3,
+            "2025-06-02"
+          ],
+          [
+            1,
+            "2025-06-08"
+          ],
+          [
+            4,
+            "2025-06-08"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "activity_date",
+        "dau",
+        "wau",
+        "stickiness_pct"
+      ],
+      "rows": [
+        [
+          "2025-06-01",
+          2,
+          2,
+          100.0
+        ],
+        [
+          "2025-06-02",
+          2,
+          3,
+          66.7
+        ],
+        [
+          "2025-06-08",
+          2,
+          3,
+          66.7
+        ]
+      ]
+    },
+    "hint": "Deduplicate (user_id, activity_date), then self-join distinct activity dates d to daily activity a where a.activity_date BETWEEN d.activity_date - INTERVAL 6 DAYS AND d.activity_date and aggregate COUNT(DISTINCT ...).",
+    "hints": [
+      "You cannot sum daily DAU to get WAU because repeat users across days would be double-counted; use COUNT(DISTINCT a.user_id) over a calendar range join.",
+      "Use a calendar date range BETWEEN d.activity_date - INTERVAL 6 DAYS AND d.activity_date (not ROWS BETWEEN 6 PRECEDING) so sparse dates still measure a true 7-day rolling window."
+    ],
+    "starterCode": "SELECT\n  CAST(activity_date AS VARCHAR) AS activity_date,\n  COUNT(DISTINCT user_id) AS dau,\n  COUNT(DISTINCT user_id) AS wau,\n  100.0 AS stickiness_pct\nFROM app_activity\nGROUP BY activity_date\nORDER BY activity_date ASC;",
+    "solutionCode": "WITH daily_users AS (\n  SELECT DISTINCT activity_date, user_id\n  FROM app_activity\n),\ndays AS (\n  SELECT DISTINCT activity_date\n  FROM daily_users\n),\nmetrics AS (\n  SELECT\n    d.activity_date,\n    COUNT(DISTINCT CASE WHEN a.activity_date = d.activity_date THEN a.user_id END) AS dau,\n    COUNT(DISTINCT a.user_id) AS wau\n  FROM days d\n  JOIN daily_users a\n    ON a.activity_date BETWEEN d.activity_date - INTERVAL 6 DAYS AND d.activity_date\n  GROUP BY d.activity_date\n)\nSELECT\n  CAST(activity_date AS VARCHAR) AS activity_date,\n  dau,\n  wau,\n  ROUND(dau * 100.0 / wau, 1) AS stickiness_pct\nFROM metrics\nORDER BY activity_date ASC;",
+    "solutionExplanation": "Joining each observed date d to all deduplicated user-day pairs inside [d - 6 days, d] lets COUNT(DISTINCT a.user_id) compute true 7-day rolling WAU without double-counting repeat users, while conditional COUNT(DISTINCT ...) on a.activity_date = d.activity_date yields DAU in the same pass.",
+    "setupSql": "CREATE TABLE app_activity (user_id INT, activity_date DATE);\nINSERT INTO app_activity VALUES (1, DATE '2025-06-01'), (1, DATE '2025-06-01'), (2, DATE '2025-06-01'), (1, DATE '2025-06-02'), (3, DATE '2025-06-02'), (1, DATE '2025-06-08'), (4, DATE '2025-06-08');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Duplicate logins, multi-day repeat user, and 7-day drop-off",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "activity_date",
+            "dau",
+            "wau",
+            "stickiness_pct"
+          ],
+          "rows": [
+            [
+              "2025-06-01",
+              2,
+              2,
+              100.0
+            ],
+            [
+              "2025-06-02",
+              2,
+              3,
+              66.7
+            ],
+            [
+              "2025-06-08",
+              2,
+              3,
+              66.7
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Sparse dates testing exact 6-day lookback boundary",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE app_activity (user_id INT, activity_date DATE);\nINSERT INTO app_activity VALUES (1, DATE '2025-07-01'), (2, DATE '2025-07-04'), (3, DATE '2025-07-07'), (4, DATE '2025-07-08');",
+        "expected": {
+          "columns": [
+            "activity_date",
+            "dau",
+            "wau",
+            "stickiness_pct"
+          ],
+          "rows": [
+            [
+              "2025-07-01",
+              1,
+              1,
+              100.0
+            ],
+            [
+              "2025-07-04",
+              1,
+              2,
+              50.0
+            ],
+            [
+              "2025-07-07",
+              1,
+              3,
+              33.3
+            ],
+            [
+              "2025-07-08",
+              1,
+              3,
+              33.3
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Single day with duplicate events for one user",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE app_activity (user_id INT, activity_date DATE);\nINSERT INTO app_activity VALUES (9, DATE '2025-08-15'), (9, DATE '2025-08-15'), (9, DATE '2025-08-15');",
+        "expected": {
+          "columns": [
+            "activity_date",
+            "dau",
+            "wau",
+            "stickiness_pct"
+          ],
+          "rows": [
+            [
+              "2025-08-15",
+              1,
+              1,
+              100.0
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-50",
+    "title": "Year-to-Date vs Prior-Year-to-Date Cumulative Revenue",
+    "difficulty": "Medium",
+    "pattern": "Window Functions",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Compute year-to-date cumulative revenue for each date in `daily_revenue` and compare it against the exact same calendar date one year earlier.\n\n- Accumulate `ytd_revenue` from January 1 through `rev_date` within each calendar year.\n- Match each row to the exact same calendar date one year earlier to obtain `prior_ytd_revenue` (`NULL` if no entry exists on that prior-year date) and `yoy_ytd_diff` (`ytd_revenue - prior_ytd_revenue`, or `NULL`).\n- Round `daily_revenue`, `ytd_revenue`, `prior_ytd_revenue`, and `yoy_ytd_diff` to 2 decimal places, and format `rev_date` as `'YYYY-MM-DD'` (`VARCHAR`).\n\nReturn `rev_date`, `daily_revenue`, `ytd_revenue`, `prior_ytd_revenue`, and `yoy_ytd_diff`, ordered by `rev_date ASC`.",
+    "sampleInput": [
+      {
+        "name": "daily_revenue",
+        "columns": [
+          "rev_date",
+          "revenue"
+        ],
+        "rows": [
+          [
+            "2024-01-05",
+            100.0
+          ],
+          [
+            "2024-01-10",
+            200.0
+          ],
+          [
+            "2024-02-01",
+            150.0
+          ],
+          [
+            "2025-01-05",
+            120.0
+          ],
+          [
+            "2025-01-10",
+            250.0
+          ],
+          [
+            "2025-02-15",
+            300.0
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "rev_date",
+        "daily_revenue",
+        "ytd_revenue",
+        "prior_ytd_revenue",
+        "yoy_ytd_diff"
+      ],
+      "rows": [
+        [
+          "2024-01-05",
+          100.0,
+          100.0,
+          null,
+          null
+        ],
+        [
+          "2024-01-10",
+          200.0,
+          300.0,
+          null,
+          null
+        ],
+        [
+          "2024-02-01",
+          150.0,
+          450.0,
+          null,
+          null
+        ],
+        [
+          "2025-01-05",
+          120.0,
+          120.0,
+          100.0,
+          20.0
+        ],
+        [
+          "2025-01-10",
+          250.0,
+          370.0,
+          300.0,
+          70.0
+        ],
+        [
+          "2025-02-15",
+          300.0,
+          670.0,
+          null,
+          null
+        ]
+      ]
+    },
+    "hint": "First compute ytd_revenue with SUM(revenue) OVER (PARTITION BY EXTRACT(YEAR FROM rev_date) ORDER BY rev_date ASC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW), then self-LEFT JOIN on prev.rev_date = curr.rev_date - INTERVAL 1 YEAR.",
+    "hints": [
+      "Partition the running sum by EXTRACT(YEAR FROM rev_date) so cumulative revenue resets cleanly every January 1.",
+      "Use a LEFT JOIN (not INNER JOIN) on prev.rev_date = curr.rev_date - INTERVAL 1 YEAR so first-year rows and unmatched dates keep NULL for prior_ytd_revenue and yoy_ytd_diff."
+    ],
+    "starterCode": "SELECT\n  CAST(rev_date AS VARCHAR) AS rev_date,\n  ROUND(revenue, 2) AS daily_revenue,\n  ROUND(revenue, 2) AS ytd_revenue,\n  CAST(NULL AS DOUBLE) AS prior_ytd_revenue,\n  CAST(NULL AS DOUBLE) AS yoy_ytd_diff\nFROM daily_revenue\nORDER BY rev_date ASC;",
+    "solutionCode": "WITH ytd AS (\n  SELECT\n    rev_date,\n    revenue,\n    SUM(revenue) OVER (\n      PARTITION BY EXTRACT(YEAR FROM rev_date)\n      ORDER BY rev_date ASC\n      ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW\n    ) AS ytd_revenue\n  FROM daily_revenue\n)\nSELECT\n  CAST(c.rev_date AS VARCHAR) AS rev_date,\n  ROUND(c.revenue, 2) AS daily_revenue,\n  ROUND(c.ytd_revenue, 2) AS ytd_revenue,\n  ROUND(p.ytd_revenue, 2) AS prior_ytd_revenue,\n  ROUND(c.ytd_revenue - p.ytd_revenue, 2) AS yoy_ytd_diff\nFROM ytd c\nLEFT JOIN ytd p\n  ON p.rev_date = CAST(c.rev_date - INTERVAL 1 YEAR AS DATE)\nORDER BY c.rev_date ASC;",
+    "solutionExplanation": "Partitioning the cumulative SUM by calendar year computes exact YTD revenue per day and resets each January. Self-left-joining the YTD CTE on prev.rev_date = curr.rev_date - INTERVAL 1 YEAR attaches prior-year YTD where present while returning NULL for unmatched dates.",
+    "setupSql": "CREATE TABLE daily_revenue (rev_date DATE, revenue DOUBLE);\nINSERT INTO daily_revenue VALUES (DATE '2024-01-05', 100.0), (DATE '2024-01-10', 200.0), (DATE '2024-02-01', 150.0), (DATE '2025-01-05', 120.0), (DATE '2025-01-10', 250.0), (DATE '2025-02-15', 300.0);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "YTD reset across 2024-2025 with matched and unmatched dates",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "rev_date",
+            "daily_revenue",
+            "ytd_revenue",
+            "prior_ytd_revenue",
+            "yoy_ytd_diff"
+          ],
+          "rows": [
+            [
+              "2024-01-05",
+              100.0,
+              100.0,
+              null,
+              null
+            ],
+            [
+              "2024-01-10",
+              200.0,
+              300.0,
+              null,
+              null
+            ],
+            [
+              "2024-02-01",
+              150.0,
+              450.0,
+              null,
+              null
+            ],
+            [
+              "2025-01-05",
+              120.0,
+              120.0,
+              100.0,
+              20.0
+            ],
+            [
+              "2025-01-10",
+              250.0,
+              370.0,
+              300.0,
+              70.0
+            ],
+            [
+              "2025-02-15",
+              300.0,
+              670.0,
+              null,
+              null
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Three-year chain with negative YoY delta",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE daily_revenue (rev_date DATE, revenue DOUBLE);\nINSERT INTO daily_revenue VALUES (DATE '2023-03-01', 500.0), (DATE '2024-03-01', 400.0), (DATE '2025-03-01', 650.0);",
+        "expected": {
+          "columns": [
+            "rev_date",
+            "daily_revenue",
+            "ytd_revenue",
+            "prior_ytd_revenue",
+            "yoy_ytd_diff"
+          ],
+          "rows": [
+            [
+              "2023-03-01",
+              500.0,
+              500.0,
+              null,
+              null
+            ],
+            [
+              "2024-03-01",
+              400.0,
+              400.0,
+              500.0,
+              -100.0
+            ],
+            [
+              "2025-03-01",
+              650.0,
+              650.0,
+              400.0,
+              250.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Single-year data with negative refund adjustment",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE daily_revenue (rev_date DATE, revenue DOUBLE);\nINSERT INTO daily_revenue VALUES (DATE '2025-01-01', 300.0), (DATE '2025-01-02', -50.0), (DATE '2025-01-03', 100.0);",
+        "expected": {
+          "columns": [
+            "rev_date",
+            "daily_revenue",
+            "ytd_revenue",
+            "prior_ytd_revenue",
+            "yoy_ytd_diff"
+          ],
+          "rows": [
+            [
+              "2025-01-01",
+              300.0,
+              300.0,
+              null,
+              null
+            ],
+            [
+              "2025-01-02",
+              -50.0,
+              250.0,
+              null,
+              null
+            ],
+            [
+              "2025-01-03",
+              100.0,
+              350.0,
+              null,
+              null
+            ]
+          ]
+        }
+      }
+    ]
+  }
+]

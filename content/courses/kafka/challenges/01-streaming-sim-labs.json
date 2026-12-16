@@ -1,0 +1,756 @@
+[
+  {
+    "id": "kafka-ch-1",
+    "title": "Partition Key Distribution & Hot-Key Skew Detector",
+    "difficulty": "Medium",
+    "pattern": "Streaming & Windows",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Simulate Kafka producer partition routing over `events` (`{\"key\": str | None, \"bytes\": int}`) across `num_partitions > 0` partitions and report hot-key skew exceeding `skew_threshold`.\n\n- Route keyless events (`key` is `None` or `\"\"`) sequentially round-robin across `0..num_partitions - 1` using a dedicated counter; route keyed events to partition `CRC32(UTF-8 key) % num_partitions`.\n- Accumulate `partition_counts` and `partition_bytes` (lists of length `num_partitions`), and if `events` is empty return `max_skew_ratio = 0.0`, `hot_partitions = []`, and `top_keys = []`.\n- Compute `avg = total_events / num_partitions`, `max_skew_ratio = round(max(partition_counts) / avg, 4)`, `hot_partitions` (sorted partition IDs where `count > avg * skew_threshold`), and `top_keys` (up to 3 non-empty keys ordered by count descending, then key ascending).\n- Return `{\"partition_counts\": list[int], \"partition_bytes\": list[int], \"max_skew_ratio\": float, \"hot_partitions\": list[int], \"top_keys\": list[str]}`.",
+    "sampleInput": [
+      {
+        "name": "events (num_partitions=4, skew_threshold=1.5)",
+        "columns": [
+          "key",
+          "bytes"
+        ],
+        "rows": [
+          [
+            "whale_corp",
+            1000
+          ],
+          [
+            "whale_corp",
+            1200
+          ],
+          [
+            "whale_corp",
+            1100
+          ],
+          [
+            "whale_corp",
+            900
+          ],
+          [
+            "smb_a",
+            200
+          ],
+          [
+            "smb_b",
+            250
+          ],
+          [
+            null,
+            150
+          ],
+          [
+            null,
+            150
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "skew_report",
+      "columns": [
+        "partition_counts",
+        "partition_bytes",
+        "max_skew_ratio",
+        "hot_partitions",
+        "top_keys"
+      ],
+      "rows": [
+        [
+          "[5, 2, 0, 1]",
+          "[4350, 400, 0, 200]",
+          2.5,
+          "[0]",
+          "[\"whale_corp\", \"smb_a\", \"smb_b\"]"
+        ]
+      ]
+    },
+    "hint": "Use `zlib.crc32(key.encode('utf-8')) % num_partitions` for deterministic cross-process hashing, maintain a separate `rr_idx` counter for `None`/empty keys, and break `top_keys` ties alphabetically via `(-count, key)`.",
+    "hints": [
+      "Track two accumulators (`partition_counts` and `partition_bytes`) of length `num_partitions`, plus a separate `rr_idx` that increments only when `key` is `None` or `\"\"`.",
+      "Hash non-empty keys deterministically with `zlib.crc32(key.encode('utf-8')) % num_partitions` and count key frequencies in a `Counter` (excluding empty/null keys).",
+      "Guard against empty streams (`total == 0 -> max_skew_ratio = 0.0`), compute `avg = total / num_partitions`, flag `count > avg * skew_threshold`, and sort `top_keys` by `(-count, key)`."
+    ],
+    "starterCode": "import zlib\nfrom collections import Counter\n\ndef analyze_partition_skew(events: list[dict], num_partitions: int, skew_threshold: float) -> dict:\n    pass\n",
+    "solutionCode": "import zlib\nfrom collections import Counter\n\ndef analyze_partition_skew(events: list[dict], num_partitions: int, skew_threshold: float) -> dict:\n    counts = [0] * num_partitions\n    byte_totals = [0] * num_partitions\n    key_counts = Counter()\n    rr_idx = 0\n\n    for ev in events:\n        key = ev.get(\"key\")\n        b = int(ev.get(\"bytes\", 0))\n        if key is None or key == \"\":\n            p = rr_idx % num_partitions\n            rr_idx += 1\n        else:\n            p = zlib.crc32(key.encode(\"utf-8\")) % num_partitions\n            key_counts[key] += 1\n        counts[p] += 1\n        byte_totals[p] += b\n\n    total = sum(counts)\n    if total == 0:\n        return {\n            \"partition_counts\": counts,\n            \"partition_bytes\": byte_totals,\n            \"max_skew_ratio\": 0.0,\n            \"hot_partitions\": [],\n            \"top_keys\": [],\n        }\n\n    avg = total / num_partitions\n    max_skew_ratio = round(max(counts) / avg, 4)\n    hot_partitions = [i for i, c in enumerate(counts) if c > avg * skew_threshold]\n    top_keys = [k for k, _ in sorted(key_counts.items(), key=lambda x: (-x[1], x[0]))[:3]]\n    return {\n        \"partition_counts\": counts,\n        \"partition_bytes\": byte_totals,\n        \"max_skew_ratio\": max_skew_ratio,\n        \"hot_partitions\": hot_partitions,\n        \"top_keys\": top_keys,\n    }\n",
+    "solutionExplanation": "Each keyed record hashes deterministically via `zlib.crc32(key.encode('utf-8')) % num_partitions`, mirroring how Kafka pins identical keys to one partition, while keyless records cycle round-robin via `rr_idx`. Comparing each partition's count against `avg * skew_threshold` surfaces overloaded partitions (`hot_partitions`), and sorting `key_counts` by `(-count, key)` pinpoints the exact hot keys responsible for broker skew.",
+    "entryFn": "analyze_partition_skew",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "whale hot key with round-robin keyless events",
+        "isHidden": false,
+        "argsJson": "[[{\"key\": \"whale_corp\", \"bytes\": 1000}, {\"key\": \"whale_corp\", \"bytes\": 1200}, {\"key\": \"whale_corp\", \"bytes\": 1100}, {\"key\": \"whale_corp\", \"bytes\": 900}, {\"key\": \"smb_a\", \"bytes\": 200}, {\"key\": \"smb_b\", \"bytes\": 250}, {\"key\": null, \"bytes\": 150}, {\"key\": null, \"bytes\": 150}], 4, 1.5]",
+        "expected": {
+          "partition_counts": [
+            5,
+            2,
+            0,
+            1
+          ],
+          "partition_bytes": [
+            4350,
+            400,
+            0,
+            200
+          ],
+          "max_skew_ratio": 2.5,
+          "hot_partitions": [
+            0
+          ],
+          "top_keys": [
+            "whale_corp",
+            "smb_a",
+            "smb_b"
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "empty event stream",
+        "isHidden": true,
+        "argsJson": "[[], 3, 1.5]",
+        "expected": {
+          "partition_counts": [
+            0,
+            0,
+            0
+          ],
+          "partition_bytes": [
+            0,
+            0,
+            0
+          ],
+          "max_skew_ratio": 0.0,
+          "hot_partitions": [],
+          "top_keys": []
+        }
+      },
+      {
+        "id": "t3",
+        "name": "threshold boundary (not strict >) and tied top_keys alphabetical order",
+        "isHidden": true,
+        "argsJson": "[[{\"key\": null, \"bytes\": 100}, {\"key\": null, \"bytes\": 100}, {\"key\": null, \"bytes\": 100}, {\"key\": \"beta\", \"bytes\": 200}, {\"key\": \"alpha\", \"bytes\": 200}, {\"key\": \"gamma\", \"bytes\": 200}], 3, 1.5]",
+        "expected": {
+          "partition_counts": [
+            1,
+            3,
+            2
+          ],
+          "partition_bytes": [
+            100,
+            500,
+            300
+          ],
+          "max_skew_ratio": 1.5,
+          "hot_partitions": [],
+          "top_keys": [
+            "alpha",
+            "beta",
+            "gamma"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "kafka-ch-2",
+    "title": "Tumbling Event-Time Window Aggregator with Watermark",
+    "difficulty": "Hard",
+    "pattern": "Streaming & Windows",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Aggregate an out-of-order event stream (`{\"event_id\", \"key\", \"event_ts\", \"amount\"}`) into fixed tumbling event-time windows of width `window_size > 0` while dropping events older than a sliding watermark (`max_event_ts - allowed_lateness`).\n\n- Process `events` in arrival order: before evaluating an event, compute the current watermark as `max_event_ts - allowed_lateness` if at least one event has been accepted.\n- If the watermark exists and `event_ts < watermark`, drop the event by appending its `event_id` to `dropped_late_ids` without advancing `max_event_ts`; events with `event_ts >= watermark` are accepted and advance `max_event_ts`.\n- Bucket each accepted event into `[window_start, window_start + window_size)` aligned to multiples of `window_size`, aggregating `count` and `total_amount` (rounded to 2 decimals) per `(window_start, window_end, key)`.\n- Return `{\"windows\": [...], \"dropped_late_ids\": list[str], \"final_watermark\": int | None}` with `windows` sorted ascending by `(window_start, key)` and `final_watermark` set to `None` if no events arrived.",
+    "sampleInput": [
+      {
+        "name": "events (window_size=10, allowed_lateness=10)",
+        "columns": [
+          "event_id",
+          "key",
+          "event_ts",
+          "amount"
+        ],
+        "rows": [
+          [
+            "e1",
+            "us",
+            100,
+            10.5
+          ],
+          [
+            "e2",
+            "us",
+            108,
+            15.25
+          ],
+          [
+            "e3",
+            "eu",
+            125,
+            20.0
+          ],
+          [
+            "e4",
+            "us",
+            115,
+            5.0
+          ],
+          [
+            "e5",
+            "us",
+            104,
+            99.0
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "window_aggregates",
+      "columns": [
+        "window_start",
+        "window_end",
+        "key",
+        "count",
+        "total_amount"
+      ],
+      "rows": [
+        [
+          100,
+          110,
+          "us",
+          2,
+          25.75
+        ],
+        [
+          110,
+          120,
+          "us",
+          1,
+          5.0
+        ],
+        [
+          120,
+          130,
+          "eu",
+          1,
+          20.0
+        ]
+      ]
+    },
+    "hint": "Check `event_ts < watermark` *before* updating `max_event_ts`, and compute `w_start = (event_ts // window_size) * window_size`.",
+    "hints": [
+      "Compute `watermark = max_ts - allowed_lateness` from the current `max_ts` before inspecting the incoming event; if `max_ts is None`, the first event is always accepted.",
+      "Events strictly older than the watermark (`event_ts < watermark`) go into `dropped_late_ids`, while `event_ts == watermark` is still on time.",
+      "Bucket accepted events using integer floor division `w_start = (event_ts // window_size) * window_size` and accumulate `[count, total_amount]` keyed by `(w_start, w_start + window_size, key)`."
+    ],
+    "starterCode": "def aggregate_tumbling_windows(events: list[dict], window_size: int, allowed_lateness: int) -> dict:\n    pass\n",
+    "solutionCode": "def aggregate_tumbling_windows(events: list[dict], window_size: int, allowed_lateness: int) -> dict:\n    max_ts = None\n    agg = {}\n    dropped = []\n\n    for ev in events:\n        ts = ev[\"event_ts\"]\n        watermark = (max_ts - allowed_lateness) if max_ts is not None else None\n        if watermark is not None and ts < watermark:\n            dropped.append(ev[\"event_id\"])\n            continue\n        max_ts = ts if max_ts is None else max(max_ts, ts)\n        w_start = (ts // window_size) * window_size\n        w_end = w_start + window_size\n        k = (w_start, w_end, ev[\"key\"])\n        if k not in agg:\n            agg[k] = [0, 0.0]\n        agg[k][0] += 1\n        agg[k][1] += float(ev[\"amount\"])\n\n    windows = [\n        {\n            \"window_start\": ws,\n            \"window_end\": we,\n            \"key\": key,\n            \"count\": cnt,\n            \"total_amount\": round(amt, 2),\n        }\n        for (ws, we, key), (cnt, amt) in sorted(agg.items())\n    ]\n    final_wm = (max_ts - allowed_lateness) if max_ts is not None else None\n    return {\n        \"windows\": windows,\n        \"dropped_late_ids\": dropped,\n        \"final_watermark\": final_wm,\n    }\n",
+    "solutionExplanation": "Streaming engines track `max_event_ts` over accepted events and advance the watermark to `max_event_ts - allowed_lateness`. Checking `event_ts < watermark` prior to updating `max_event_ts` ensures late arrivals are diverted cleanly to `dropped_late_ids`, while on-time out-of-order events still update their deterministic `(window_start, window_end, key)` tumbling bucket.",
+    "entryFn": "aggregate_tumbling_windows",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "out-of-order accepted vs late dropped",
+        "isHidden": false,
+        "argsJson": "[[{\"event_id\": \"e1\", \"key\": \"us\", \"event_ts\": 100, \"amount\": 10.5}, {\"event_id\": \"e2\", \"key\": \"us\", \"event_ts\": 108, \"amount\": 15.25}, {\"event_id\": \"e3\", \"key\": \"eu\", \"event_ts\": 125, \"amount\": 20.0}, {\"event_id\": \"e4\", \"key\": \"us\", \"event_ts\": 115, \"amount\": 5.0}, {\"event_id\": \"e5\", \"key\": \"us\", \"event_ts\": 104, \"amount\": 99.0}], 10, 10]",
+        "expected": {
+          "windows": [
+            {
+              "window_start": 100,
+              "window_end": 110,
+              "key": "us",
+              "count": 2,
+              "total_amount": 25.75
+            },
+            {
+              "window_start": 110,
+              "window_end": 120,
+              "key": "us",
+              "count": 1,
+              "total_amount": 5.0
+            },
+            {
+              "window_start": 120,
+              "window_end": 130,
+              "key": "eu",
+              "count": 1,
+              "total_amount": 20.0
+            }
+          ],
+          "dropped_late_ids": [
+            "e5"
+          ],
+          "final_watermark": 115
+        }
+      },
+      {
+        "id": "t2",
+        "name": "exact watermark equality accepted and strict < dropped",
+        "isHidden": true,
+        "argsJson": "[[{\"event_id\": \"a1\", \"key\": \"k1\", \"event_ts\": 20, \"amount\": 10.0}, {\"event_id\": \"a2\", \"key\": \"k1\", \"event_ts\": 10, \"amount\": 7.5}, {\"event_id\": \"a3\", \"key\": \"k1\", \"event_ts\": 9, \"amount\": 50.0}], 10, 10]",
+        "expected": {
+          "windows": [
+            {
+              "window_start": 10,
+              "window_end": 20,
+              "key": "k1",
+              "count": 1,
+              "total_amount": 7.5
+            },
+            {
+              "window_start": 20,
+              "window_end": 30,
+              "key": "k1",
+              "count": 1,
+              "total_amount": 10.0
+            }
+          ],
+          "dropped_late_ids": [
+            "a3"
+          ],
+          "final_watermark": 10
+        }
+      },
+      {
+        "id": "t3",
+        "name": "empty event list",
+        "isHidden": true,
+        "argsJson": "[[], 10, 5]",
+        "expected": {
+          "windows": [],
+          "dropped_late_ids": [],
+          "final_watermark": null
+        }
+      }
+    ]
+  },
+  {
+    "id": "kafka-ch-3",
+    "title": "Idempotent Consumer Offset & Business-Key Deduplicator",
+    "difficulty": "Medium",
+    "pattern": "Partitions & Reliability",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Implement an idempotent Kafka consumer batch processor (`records`, `committed_offsets`, `seen_event_ids`) that filters both uncommitted-offset replays and producer-retried business duplicates after crash recovery.\n\n- Process `records` (`{\"partition\", \"offset\", \"event_id\", \"payload\"}`) in arrival order, looking up each partition's prior checkpoint in `committed_offsets` by `str(partition)` (defaulting to `-1` for unseen partitions).\n- Skip any record with `offset <= prior_committed_offset` and increment `skipped_stale_offsets`.\n- For fresh offsets, advance `new_committed_offsets[str(partition)]` to the maximum seen offset even if the payload is a duplicate; if `event_id` is already in `seen_event_ids` (or seen earlier in the batch), skip it and increment `skipped_duplicates`, otherwise mark it seen and append the record to `accepted`.\n- Return `{\"accepted\": list[dict], \"skipped_stale_offsets\": int, \"skipped_duplicates\": int, \"new_committed_offsets\": dict}` with `new_committed_offsets` keys sorted ascending.",
+    "sampleInput": [
+      {
+        "name": "records (committed={'0':10, '1':4}, seen=['e10'])",
+        "columns": [
+          "partition",
+          "offset",
+          "event_id",
+          "payload"
+        ],
+        "rows": [
+          [
+            0,
+            9,
+            "e09",
+            "old"
+          ],
+          [
+            0,
+            10,
+            "e10",
+            "old_boundary"
+          ],
+          [
+            0,
+            11,
+            "e10",
+            "retry_dup"
+          ],
+          [
+            0,
+            12,
+            "e12",
+            "fresh_p0"
+          ],
+          [
+            1,
+            5,
+            "e15",
+            "fresh_p1"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "dedup_result",
+      "columns": [
+        "partition",
+        "offset",
+        "event_id",
+        "payload"
+      ],
+      "rows": [
+        [
+          0,
+          12,
+          "e12",
+          "fresh_p0"
+        ],
+        [
+          1,
+          5,
+          "e15",
+          "fresh_p1"
+        ]
+      ]
+    },
+    "hint": "Remember that JSON object keys in `committed_offsets` are strings (`str(partition)`), defaults for unseen partitions are `-1` so offset `0` is accepted, and duplicate `event_id`s at higher offsets must still advance `new_committed_offsets`.",
+    "hints": [
+      "Convert `seen_event_ids` into a `set` for O(1) lookups and copy `committed_offsets` into `new_offsets` without mutating the input dict used for stale-offset checks.",
+      "Compare `offset <= committed_offsets.get(str(partition), -1)` so unseen partitions default to `-1` and offset `0` is treated as fresh.",
+      "Update `new_offsets[p_str]` before checking `event_id in seen`—otherwise a producer-retried duplicate at offset 11 would leave the consumer stuck behind."
+    ],
+    "starterCode": "def process_idempotent_batch(records: list[dict], committed_offsets: dict[str, int], seen_event_ids: list[str]) -> dict:\n    pass\n",
+    "solutionCode": "def process_idempotent_batch(records: list[dict], committed_offsets: dict[str, int], seen_event_ids: list[str]) -> dict:\n    seen = set(seen_event_ids)\n    new_offsets = {str(k): int(v) for k, v in committed_offsets.items()}\n    accepted = []\n    skipped_stale = 0\n    skipped_dups = 0\n\n    for rec in records:\n        p_str = str(rec[\"partition\"])\n        offset = rec[\"offset\"]\n        eid = rec[\"event_id\"]\n        last_comm = committed_offsets.get(p_str, -1)\n        if offset <= last_comm:\n            skipped_stale += 1\n            continue\n        new_offsets[p_str] = max(new_offsets.get(p_str, -1), offset)\n        if eid in seen:\n            skipped_dups += 1\n            continue\n        seen.add(eid)\n        accepted.append({\n            \"partition\": rec[\"partition\"],\n            \"offset\": offset,\n            \"event_id\": eid,\n            \"payload\": rec[\"payload\"],\n        })\n\n    return {\n        \"accepted\": accepted,\n        \"skipped_stale_offsets\": skipped_stale,\n        \"skipped_duplicates\": skipped_dups,\n        \"new_committed_offsets\": dict(sorted(new_offsets.items())),\n    }\n",
+    "solutionExplanation": "True idempotent consumption guards against two distinct duplicate sources: (1) Kafka at-least-once replays from uncommitted offsets (`offset <= committed_offsets`), and (2) upstream producer retries that wrote the same `event_id` at a higher offset. Advancing `new_committed_offsets` even when a business duplicate is skipped prevents the consumer from repeatedly re-reading that duplicate offset.",
+    "entryFn": "process_idempotent_batch",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "stale offset replay plus producer retry duplicate",
+        "isHidden": false,
+        "argsJson": "[[{\"partition\": 0, \"offset\": 9, \"event_id\": \"e09\", \"payload\": \"old\"}, {\"partition\": 0, \"offset\": 10, \"event_id\": \"e10\", \"payload\": \"old_boundary\"}, {\"partition\": 0, \"offset\": 11, \"event_id\": \"e10\", \"payload\": \"retry_dup\"}, {\"partition\": 0, \"offset\": 12, \"event_id\": \"e12\", \"payload\": \"fresh_p0\"}, {\"partition\": 1, \"offset\": 5, \"event_id\": \"e15\", \"payload\": \"fresh_p1\"}], {\"0\": 10, \"1\": 4}, [\"e10\"]]",
+        "expected": {
+          "accepted": [
+            {
+              "partition": 0,
+              "offset": 12,
+              "event_id": "e12",
+              "payload": "fresh_p0"
+            },
+            {
+              "partition": 1,
+              "offset": 5,
+              "event_id": "e15",
+              "payload": "fresh_p1"
+            }
+          ],
+          "skipped_stale_offsets": 2,
+          "skipped_duplicates": 1,
+          "new_committed_offsets": {
+            "0": 12,
+            "1": 5
+          }
+        }
+      },
+      {
+        "id": "t2",
+        "name": "unseen partition starting at offset 0 with intra-batch dup",
+        "isHidden": true,
+        "argsJson": "[[{\"partition\": 2, \"offset\": 0, \"event_id\": \"x0\", \"payload\": \"first\"}, {\"partition\": 2, \"offset\": 1, \"event_id\": \"x0\", \"payload\": \"dup_in_batch\"}, {\"partition\": 2, \"offset\": 2, \"event_id\": \"x2\", \"payload\": \"second\"}], {}, []]",
+        "expected": {
+          "accepted": [
+            {
+              "partition": 2,
+              "offset": 0,
+              "event_id": "x0",
+              "payload": "first"
+            },
+            {
+              "partition": 2,
+              "offset": 2,
+              "event_id": "x2",
+              "payload": "second"
+            }
+          ],
+          "skipped_stale_offsets": 0,
+          "skipped_duplicates": 1,
+          "new_committed_offsets": {
+            "2": 2
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "kafka-ch-4",
+    "title": "Consumer Lag & Cooperative Sticky Rebalance Planner",
+    "difficulty": "Hard",
+    "pattern": "Partitions & Reliability",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Compute Kafka consumer group lag and a deterministic Cooperative Sticky rebalance plan given `partitions` (`{\"partition\", \"log_end_offset\", \"committed_offset\"}`), `current_assignment` (`{consumer_id: [partition_ids]}`), and `active_consumers`.\n\n- Calculate `lag = max(0, log_end_offset - committed_offset)` per partition, `total_lag` across all partitions, and `lagging_partitions` (sorted IDs with `lag > 0`); if `active_consumers` is empty, return `assignment={}` and `sticky_moves=0`.\n- Sort `active_consumers` (`C`) and valid partition IDs (`P`) ascending, giving consumer `idx` a target capacity of `P // C + (1 if idx < P % C else 0)` partitions.\n- Retain sticky ownership first: each active consumer keeps up to its target capacity of its valid currently assigned partitions (in ascending partition order), revoking any excess partitions and counting only those revocations from active consumers in `sticky_moves`.\n- Distribute all remaining unassigned valid partitions (in ascending order) sequentially to active consumers with open capacity, sort each consumer's final list ascending, and return `{\"total_lag\", \"lagging_partitions\", \"assignment\", \"sticky_moves\"}`.",
+    "sampleInput": [
+      {
+        "name": "partitions (c1=[0,1,2], c2=[3,4,5] -> +c3)",
+        "columns": [
+          "partition",
+          "log_end_offset",
+          "committed_offset"
+        ],
+        "rows": [
+          [
+            0,
+            100,
+            90
+          ],
+          [
+            1,
+            100,
+            100
+          ],
+          [
+            2,
+            150,
+            120
+          ],
+          [
+            3,
+            80,
+            80
+          ],
+          [
+            4,
+            200,
+            185
+          ],
+          [
+            5,
+            90,
+            90
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "rebalance_plan",
+      "columns": [
+        "total_lag",
+        "lagging_partitions",
+        "assignment",
+        "sticky_moves"
+      ],
+      "rows": [
+        [
+          55,
+          "[0, 2, 4]",
+          "{\"c1\": [0, 1], \"c2\": [3, 4], \"c3\": [2, 5]}",
+          2
+        ]
+      ]
+    },
+    "hint": "Compute target capacities with `divmod(len(part_ids), len(consumers))`, revoke only `existing[cap:]` from surviving consumers in Phase 1, then distribute sorted `unassigned` partitions sequentially.",
+    "hints": [
+      "First compute `lag = max(0, log_end_offset - committed_offset)` for every partition and sort `active_consumers` and `part_ids` ascending.",
+      "Use `base, rem = divmod(len(part_ids), len(consumers))` so the first `rem` consumers get `base + 1` partitions and the rest get `base`.",
+      "In Phase 1, filter each active consumer's `current_assignment` to valid `part_set`, keep `existing[:cap]`, and add `len(existing[cap:])` to `sticky_moves`. In Phase 2, deal sorted `unassigned` partitions to consumers with spare capacity."
+    ],
+    "starterCode": "def plan_cooperative_rebalance(partitions: list[dict], current_assignment: dict[str, list[int]], active_consumers: list[str]) -> dict:\n    pass\n",
+    "solutionCode": "def plan_cooperative_rebalance(partitions: list[dict], current_assignment: dict[str, list[int]], active_consumers: list[str]) -> dict:\n    total_lag = 0\n    lagging = []\n    part_ids = []\n    for p in partitions:\n        pid = p[\"partition\"]\n        part_ids.append(pid)\n        lag = max(0, p[\"log_end_offset\"] - p[\"committed_offset\"])\n        total_lag += lag\n        if lag > 0:\n            lagging.append(pid)\n    lagging.sort()\n    part_ids.sort()\n    part_set = set(part_ids)\n\n    if not active_consumers:\n        return {\n            \"total_lag\": total_lag,\n            \"lagging_partitions\": lagging,\n            \"assignment\": {},\n            \"sticky_moves\": 0,\n        }\n\n    consumers = sorted(active_consumers)\n    p_count = len(part_ids)\n    c_count = len(consumers)\n    base, rem = divmod(p_count, c_count)\n    targets = {c: base + (1 if idx < rem else 0) for idx, c in enumerate(consumers)}\n\n    kept = {}\n    kept_set = set()\n    sticky_moves = 0\n\n    for c in consumers:\n        existing = sorted(pid for pid in current_assignment.get(c, []) if pid in part_set)\n        cap = targets[c]\n        keep_list = existing[:cap]\n        revoked = existing[cap:]\n        sticky_moves += len(revoked)\n        kept[c] = keep_list\n        kept_set.update(keep_list)\n\n    unassigned = sorted(pid for pid in part_ids if pid not in kept_set)\n    idx = 0\n    for c in consumers:\n        need = targets[c] - len(kept[c])\n        if need > 0:\n            kept[c].extend(unassigned[idx:idx + need])\n            kept[c].sort()\n            idx += need\n\n    return {\n        \"total_lag\": total_lag,\n        \"lagging_partitions\": lagging,\n        \"assignment\": kept,\n        \"sticky_moves\": sticky_moves,\n    }\n",
+    "solutionExplanation": "Unlike eager rebalancing—which revokes all 6 partitions on any membership change—Cooperative Sticky assignment preserves as many existing partition owners as possible within their balanced target capacity (`divmod(P, C)`). Only excess partitions (`existing[cap:]`) and orphaned partitions from dead consumers move in Phase 2, keeping unaffected partitions streaming uninterrupted.",
+    "entryFn": "plan_cooperative_rebalance",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "scale-out from 2 to 3 consumers moves only 2 partitions",
+        "isHidden": false,
+        "argsJson": "[[{\"partition\": 0, \"log_end_offset\": 100, \"committed_offset\": 90}, {\"partition\": 1, \"log_end_offset\": 100, \"committed_offset\": 100}, {\"partition\": 2, \"log_end_offset\": 150, \"committed_offset\": 120}, {\"partition\": 3, \"log_end_offset\": 80, \"committed_offset\": 80}, {\"partition\": 4, \"log_end_offset\": 200, \"committed_offset\": 185}, {\"partition\": 5, \"log_end_offset\": 90, \"committed_offset\": 90}], {\"c1\": [0, 1, 2], \"c2\": [3, 4, 5]}, [\"c1\", \"c2\", \"c3\"]]",
+        "expected": {
+          "total_lag": 55,
+          "lagging_partitions": [
+            0,
+            2,
+            4
+          ],
+          "assignment": {
+            "c1": [
+              0,
+              1
+            ],
+            "c2": [
+              3,
+              4
+            ],
+            "c3": [
+              2,
+              5
+            ]
+          },
+          "sticky_moves": 2
+        }
+      },
+      {
+        "id": "t2",
+        "name": "consumer c2 dies and c3 replaces with zero sticky moves from c1",
+        "isHidden": true,
+        "argsJson": "[[{\"partition\": 0, \"log_end_offset\": 100, \"committed_offset\": 90}, {\"partition\": 1, \"log_end_offset\": 100, \"committed_offset\": 100}, {\"partition\": 2, \"log_end_offset\": 150, \"committed_offset\": 120}, {\"partition\": 3, \"log_end_offset\": 80, \"committed_offset\": 80}, {\"partition\": 4, \"log_end_offset\": 200, \"committed_offset\": 185}], {\"c1\": [0, 1, 2], \"c2\": [3, 4]}, [\"c1\", \"c3\"]]",
+        "expected": {
+          "total_lag": 55,
+          "lagging_partitions": [
+            0,
+            2,
+            4
+          ],
+          "assignment": {
+            "c1": [
+              0,
+              1,
+              2
+            ],
+            "c3": [
+              3,
+              4
+            ]
+          },
+          "sticky_moves": 0
+        }
+      },
+      {
+        "id": "t3",
+        "name": "all consumers inactive",
+        "isHidden": true,
+        "argsJson": "[[{\"partition\": 0, \"log_end_offset\": 100, \"committed_offset\": 90}, {\"partition\": 1, \"log_end_offset\": 100, \"committed_offset\": 100}], {\"c1\": [0, 1]}, []]",
+        "expected": {
+          "total_lag": 10,
+          "lagging_partitions": [
+            0
+          ],
+          "assignment": {},
+          "sticky_moves": 0
+        }
+      }
+    ]
+  },
+  {
+    "id": "kafka-ch-5",
+    "title": "Schema Registry Compatibility Validator (BACKWARD / FORWARD / FULL)",
+    "difficulty": "Easy",
+    "pattern": "Partitions & Reliability",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Validate whether evolving an event schema from `old_schema` to `new_schema` (mapping field names to `{\"type\", \"required\", \"has_default\"}`) satisfies the configured Schema Registry compatibility `mode` (`\"BACKWARD\"`, `\"FORWARD\"`, or `\"FULL\"`).\n\n- Under every mode, report `\"type_mismatch:<field>\"` for any field present in both schemas whose `type` changed.\n- Under `\"BACKWARD\"` or `\"FULL\"` (new consumers reading old records), report `\"added_required_without_default:<field>\"` for any newly added field where `required` is `True` and `has_default` is `False`.\n- Under `\"FORWARD\"` or `\"FULL\"` (old consumers reading new records), report `\"removed_required_without_default:<field>\"` for any removed field whose old spec had `required=True` and `has_default=False`.\n- Return `{\"compatible\": bool, \"breaking_reasons\": list[str]}` with `breaking_reasons` sorted ascending and `compatible` set to `True` only when no breaking reasons exist.",
+    "sampleInput": [
+      {
+        "name": "old_schema -> new_schema (mode='BACKWARD')",
+        "columns": [
+          "field",
+          "old_spec",
+          "new_spec"
+        ],
+        "rows": [
+          [
+            "order_id",
+            "string, req=True, def=False",
+            "string, req=True, def=False"
+          ],
+          [
+            "amount",
+            "double, req=True, def=False",
+            "double, req=True, def=False"
+          ],
+          [
+            "region",
+            "(missing)",
+            "string, req=True, def=False"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "compatibility_result",
+      "columns": [
+        "compatible",
+        "breaking_reasons"
+      ],
+      "rows": [
+        [
+          false,
+          "[\"added_required_without_default:region\"]"
+        ]
+      ]
+    },
+    "hint": "Check shared-field type mismatches across all modes, check newly added fields under `BACKWARD`/`FULL`, and check removed fields under `FORWARD`/`FULL`.",
+    "hints": [
+      "Iterate over `set(old_schema) & set(new_schema)` first to catch any `type_mismatch:<field>` regardless of compatibility mode.",
+      "Under `mode in (\"BACKWARD\", \"FULL\")`, inspect fields in `new_schema` not in `old_schema`: only fields with `required=True` and `has_default=False` break older records.",
+      "Under `mode in (\"FORWARD\", \"FULL\")`, inspect fields in `old_schema` not in `new_schema`: removing a field with `required=True` and `has_default=False` breaks old consumers."
+    ],
+    "starterCode": "def validate_schema_compatibility(old_schema: dict[str, dict], new_schema: dict[str, dict], mode: str) -> dict:\n    pass\n",
+    "solutionCode": "def validate_schema_compatibility(old_schema: dict[str, dict], new_schema: dict[str, dict], mode: str) -> dict:\n    reasons = []\n\n    for field in set(old_schema) & set(new_schema):\n        if old_schema[field][\"type\"] != new_schema[field][\"type\"]:\n            reasons.append(f\"type_mismatch:{field}\")\n\n    if mode in (\"BACKWARD\", \"FULL\"):\n        for field, spec in new_schema.items():\n            if field not in old_schema:\n                if spec.get(\"required\", False) and not spec.get(\"has_default\", False):\n                    reasons.append(f\"added_required_without_default:{field}\")\n\n    if mode in (\"FORWARD\", \"FULL\"):\n        for field, spec in old_schema.items():\n            if field not in new_schema:\n                if spec.get(\"required\", False) and not spec.get(\"has_default\", False):\n                    reasons.append(f\"removed_required_without_default:{field}\")\n\n    reasons.sort()\n    return {\"compatible\": len(reasons) == 0, \"breaking_reasons\": reasons}\n",
+    "solutionExplanation": "Schema Registry enforces contracts asymmetrically depending on who reads whose data: `BACKWARD` protects new consumers reading old events (forbidding new required fields without defaults), `FORWARD` protects old consumers reading new events (forbidding removal of required fields without defaults), and `FULL` enforces both plus type consistency.",
+    "entryFn": "validate_schema_compatibility",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "BACKWARD rejects new required field without default",
+        "isHidden": false,
+        "argsJson": "[{\"order_id\": {\"type\": \"string\", \"required\": true, \"has_default\": false}, \"amount\": {\"type\": \"double\", \"required\": true, \"has_default\": false}}, {\"order_id\": {\"type\": \"string\", \"required\": true, \"has_default\": false}, \"amount\": {\"type\": \"double\", \"required\": true, \"has_default\": false}, \"region\": {\"type\": \"string\", \"required\": true, \"has_default\": false}}, \"BACKWARD\"]",
+        "expected": {
+          "compatible": false,
+          "breaking_reasons": [
+            "added_required_without_default:region"
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "BACKWARD allows new field with default",
+        "isHidden": false,
+        "argsJson": "[{\"order_id\": {\"type\": \"string\", \"required\": true, \"has_default\": false}}, {\"order_id\": {\"type\": \"string\", \"required\": true, \"has_default\": false}, \"currency\": {\"type\": \"string\", \"required\": true, \"has_default\": true}}, \"BACKWARD\"]",
+        "expected": {
+          "compatible": true,
+          "breaking_reasons": []
+        }
+      },
+      {
+        "id": "t3",
+        "name": "FORWARD rejects removing required field without default",
+        "isHidden": true,
+        "argsJson": "[{\"order_id\": {\"type\": \"string\", \"required\": true, \"has_default\": false}, \"legacy_id\": {\"type\": \"string\", \"required\": true, \"has_default\": false}}, {\"order_id\": {\"type\": \"string\", \"required\": true, \"has_default\": false}}, \"FORWARD\"]",
+        "expected": {
+          "compatible": false,
+          "breaking_reasons": [
+            "removed_required_without_default:legacy_id"
+          ]
+        }
+      },
+      {
+        "id": "t4",
+        "name": "FULL catches both type mismatch and added/removed required fields",
+        "isHidden": true,
+        "argsJson": "[{\"id\": {\"type\": \"int\", \"required\": true, \"has_default\": false}, \"old_req\": {\"type\": \"string\", \"required\": true, \"has_default\": false}}, {\"id\": {\"type\": \"string\", \"required\": true, \"has_default\": false}, \"new_req\": {\"type\": \"string\", \"required\": true, \"has_default\": false}}, \"FULL\"]",
+        "expected": {
+          "compatible": false,
+          "breaking_reasons": [
+            "added_required_without_default:new_req",
+            "removed_required_without_default:old_req",
+            "type_mismatch:id"
+          ]
+        }
+      }
+    ]
+  }
+]

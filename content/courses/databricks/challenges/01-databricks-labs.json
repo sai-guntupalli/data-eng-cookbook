@@ -1,0 +1,925 @@
+[
+  {
+    "id": "dbx-ch-1",
+    "title": "Bronze-to-Silver Medallion Transform with _rescued_data",
+    "difficulty": "Easy",
+    "pattern": "Ingestion & Lakehouse",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Implement `promote_bronze_to_silver(bronze_df)` to clean and deduplicate raw Auto Loader rows from `bronze_df(event_id, customer_id, amount, event_ts, _rescued_data, _source_file)` into a Silver-tier DataFrame.\n\n- Drop any row where `_rescued_data` is non-null, `customer_id` is null, `amount` is null, or `amount <= 0`.\n- Deduplicate by `event_id`, keeping the latest record ordered by `event_ts` descending and breaking ties by `_source_file` descending.\n- Round `amount` to 2 decimal places and add a constant column `ingest_tier` set to `'silver'`.\n- Return columns `[\"event_id\", \"customer_id\", \"amount\", \"event_ts\", \"_source_file\", \"ingest_tier\"]`, ordered by `event_id` ascending.",
+    "sampleInput": [
+      {
+        "name": "bronze_df",
+        "columns": [
+          "event_id",
+          "customer_id",
+          "amount",
+          "event_ts",
+          "_rescued_data",
+          "_source_file"
+        ],
+        "rows": [
+          [
+            "E-1",
+            101,
+            49.994,
+            "2025-03-01 10:00:00",
+            null,
+            "part-01.json"
+          ],
+          [
+            "E-1",
+            101,
+            55.0,
+            "2025-03-01 10:05:00",
+            null,
+            "part-02.json"
+          ],
+          [
+            "E-2",
+            102,
+            30.0,
+            "2025-03-01 11:00:00",
+            "{\"extra\":\"x\"}",
+            "part-02.json"
+          ],
+          [
+            "E-3",
+            null,
+            20.0,
+            "2025-03-01 11:30:00",
+            null,
+            "part-02.json"
+          ],
+          [
+            "E-4",
+            104,
+            -5.0,
+            "2025-03-01 12:00:00",
+            null,
+            "part-03.json"
+          ],
+          [
+            "E-5",
+            105,
+            89.126,
+            "2025-03-01 12:30:00",
+            null,
+            "part-03.json"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "event_id",
+        "customer_id",
+        "amount",
+        "event_ts",
+        "_source_file",
+        "ingest_tier"
+      ],
+      "rows": [
+        [
+          "E-1",
+          101,
+          55.0,
+          "2025-03-01 10:05:00",
+          "part-02.json",
+          "silver"
+        ],
+        [
+          "E-5",
+          105,
+          89.13,
+          "2025-03-01 12:30:00",
+          "part-03.json",
+          "silver"
+        ]
+      ]
+    },
+    "hint": "Filter `_rescued_data` and invalid rows first, then deduplicate with `F.row_number().over(Window.partitionBy('event_id').orderBy(F.desc('event_ts'), F.desc('_source_file'))) == 1`.",
+    "hints": [
+      "Step 1: Filter `(F.col('_rescued_data').isNull()) & (F.col('customer_id').isNotNull()) & (F.col('amount').isNotNull()) & (F.col('amount') > 0)`.",
+      "Step 2: Use `Window.partitionBy('event_id').orderBy(F.desc('event_ts'), F.desc('_source_file'))` with `F.row_number()` and keep `rn == 1`, then add `F.lit('silver').alias('ingest_tier')`."
+    ],
+    "starterCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef promote_bronze_to_silver(bronze_df):\n    # Filter rescued/invalid rows, deduplicate by event_id, add ingest_tier\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef promote_bronze_to_silver(bronze_df):\n    clean_df = bronze_df.filter(\n        F.col(\"_rescued_data\").isNull()\n        & F.col(\"customer_id\").isNotNull()\n        & F.col(\"amount\").isNotNull()\n        & (F.col(\"amount\") > 0)\n    )\n    w = Window.partitionBy(\"event_id\").orderBy(F.desc(\"event_ts\"), F.desc(\"_source_file\"))\n    return (\n        clean_df\n        .withColumn(\"_rn\", F.row_number().over(w))\n        .filter(F.col(\"_rn\") == 1)\n        .withColumn(\"amount\", F.round(F.col(\"amount\"), 2))\n        .withColumn(\"ingest_tier\", F.lit(\"silver\"))\n        .select(\"event_id\", \"customer_id\", \"amount\", \"event_ts\", \"_source_file\", \"ingest_tier\")\n        .orderBy(\"event_id\")\n    )\n",
+    "solutionExplanation": "Filtering out non-null `_rescued_data` and invalid keys/amounts before window deduplication shrinks the shuffle volume and guarantees corrupt records never overwrite valid earlier events. Adding `ingest_tier` and preserving `_source_file` maintains full Silver lineage.",
+    "entryFn": "promote_bronze_to_silver",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Sample Bronze batch with rescued, null, negative, and duplicate rows",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"event_id\",\"customer_id\",\"amount\",\"event_ts\",\"_rescued_data\",\"_source_file\"],\"rows\":[[\"E-1\",101,49.994,\"2025-03-01 10:00:00\",null,\"part-01.json\"],[\"E-1\",101,55.0,\"2025-03-01 10:05:00\",null,\"part-02.json\"],[\"E-2\",102,30.0,\"2025-03-01 11:00:00\",\"{\\\"extra\\\":\\\"x\\\"}\",\"part-02.json\"],[\"E-3\",null,20.0,\"2025-03-01 11:30:00\",null,\"part-02.json\"],[\"E-4\",104,-5.0,\"2025-03-01 12:00:00\",null,\"part-03.json\"],[\"E-5\",105,89.126,\"2025-03-01 12:30:00\",null,\"part-03.json\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "event_id",
+            "customer_id",
+            "amount",
+            "event_ts",
+            "_source_file",
+            "ingest_tier"
+          ],
+          "rows": [
+            [
+              "E-1",
+              101,
+              55.0,
+              "2025-03-01 10:05:00",
+              "part-02.json",
+              "silver"
+            ],
+            [
+              "E-5",
+              105,
+              89.13,
+              "2025-03-01 12:30:00",
+              "part-03.json",
+              "silver"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Tie-break on equal event_ts using _source_file DESC and zero amount filter",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"event_id\",\"customer_id\",\"amount\",\"event_ts\",\"_rescued_data\",\"_source_file\"],\"rows\":[[\"E-9\",201,10.0,\"2025-03-02 08:00:00\",null,\"part-01.json\"],[\"E-9\",201,12.5,\"2025-03-02 08:00:00\",null,\"part-09.json\"],[\"E-10\",202,0.0,\"2025-03-02 09:00:00\",null,\"part-01.json\"],[\"E-11\",203,null,\"2025-03-02 09:00:00\",null,\"part-01.json\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "event_id",
+            "customer_id",
+            "amount",
+            "event_ts",
+            "_source_file",
+            "ingest_tier"
+          ],
+          "rows": [
+            [
+              "E-9",
+              201,
+              12.5,
+              "2025-03-02 08:00:00",
+              "part-09.json",
+              "silver"
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "dbx-ch-2",
+    "title": "DLT APPLY CHANGES SCD Type 1 & Type 2 Merge Simulator",
+    "difficulty": "Medium",
+    "pattern": "Ingestion & Lakehouse",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Implement `simulate_apply_changes(target_rows, cdc_events, scd_type)` in Python to apply out-of-order CDC events (`INSERT`, `UPDATE`, `DELETE`) onto existing target dimension rows under SCD Type 1 or Type 2 semantics.\n\n- Process each customer's `cdc_events` (`{\"customer_id\": int, \"tier\": str, \"seq_ts\": int, \"op\": \"INSERT\"|\"UPDATE\"|\"DELETE\"}`) in ascending `seq_ts` order, ignoring any stale event whose `seq_ts <=` that customer's latest applied `start_at` (or `end_at` if their latest row was already closed).\n- When `scd_type == 1`: `INSERT` and `UPDATE` replace the customer's single active row (`start_at=seq_ts, end_at=None, is_current=True`), while `DELETE` removes the customer's row.\n- When `scd_type == 2`: `INSERT` adds an active row (`start_at=seq_ts, end_at=None, is_current=True`); `UPDATE` closes any active row (`end_at=seq_ts, is_current=False`) and opens a new active row; `DELETE` closes any active row (`end_at=seq_ts, is_current=False`) without opening a new row.\n- Return the resulting list of row dicts (`{\"customer_id\", \"tier\", \"start_at\", \"end_at\", \"is_current\"}`) sorted by `(customer_id, start_at)` ascending.",
+    "sampleInput": [
+      {
+        "name": "target_rows (scd_type=2)",
+        "columns": [
+          "customer_id",
+          "tier",
+          "start_at",
+          "end_at",
+          "is_current"
+        ],
+        "rows": [
+          [
+            1,
+            "free",
+            100,
+            null,
+            true
+          ]
+        ]
+      },
+      {
+        "name": "cdc_events",
+        "columns": [
+          "customer_id",
+          "tier",
+          "seq_ts",
+          "op"
+        ],
+        "rows": [
+          [
+            1,
+            "enterprise",
+            300,
+            "UPDATE"
+          ],
+          [
+            1,
+            "pro",
+            200,
+            "UPDATE"
+          ],
+          [
+            2,
+            "starter",
+            150,
+            "INSERT"
+          ],
+          [
+            2,
+            "starter",
+            250,
+            "DELETE"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "merged_target",
+      "columns": [
+        "customer_id",
+        "tier",
+        "start_at",
+        "end_at",
+        "is_current"
+      ],
+      "rows": [
+        [
+          1,
+          "free",
+          100,
+          200,
+          false
+        ],
+        [
+          1,
+          "pro",
+          200,
+          300,
+          false
+        ],
+        [
+          1,
+          "enterprise",
+          300,
+          null,
+          true
+        ],
+        [
+          2,
+          "starter",
+          150,
+          250,
+          false
+        ]
+      ]
+    },
+    "hint": "Group existing rows and CDC events by `customer_id`, sort each customer's CDC events by `seq_ts`, and track the active row plus `max_seq` to skip stale events.",
+    "hints": [
+      "Keep historical closed rows (`is_current == False`) untouched for SCD Type 2, and separate out each customer's active row.",
+      "Track `last_seq` (the active `start_at` or last delete `seq_ts`) per customer so out-of-order events older than current state are safely ignored."
+    ],
+    "starterCode": "def simulate_apply_changes(target_rows: list[dict], cdc_events: list[dict], scd_type: int) -> list[dict]:\n    # Implement SCD Type 1 and SCD Type 2 APPLY CHANGES semantics\n    pass\n",
+    "solutionCode": "from collections import defaultdict\n\ndef simulate_apply_changes(target_rows: list[dict], cdc_events: list[dict], scd_type: int) -> list[dict]:\n    history_rows: list[dict] = []\n    active_by_id: dict[int, dict] = {}\n    last_seq_by_id: dict[int, int] = {}\n\n    for row in target_rows:\n        r = dict(row)\n        cid = r[\"customer_id\"]\n        if r[\"is_current\"]:\n            active_by_id[cid] = r\n            last_seq_by_id[cid] = max(last_seq_by_id.get(cid, -10**18), r[\"start_at\"])\n        else:\n            if scd_type == 2:\n                history_rows.append(r)\n            ts_ref = r[\"end_at\"] if r[\"end_at\"] is not None else r[\"start_at\"]\n            last_seq_by_id[cid] = max(last_seq_by_id.get(cid, -10**18), ts_ref)\n\n    events_by_id: dict[int, list[dict]] = defaultdict(list)\n    for ev in cdc_events:\n        events_by_id[ev[\"customer_id\"]].append(ev)\n\n    for cid, evs in events_by_id.items():\n        evs_sorted = sorted(evs, key=lambda x: x[\"seq_ts\"])\n        for ev in evs_sorted:\n            seq_ts = ev[\"seq_ts\"]\n            op = ev[\"op\"].upper()\n            if cid in last_seq_by_id and seq_ts <= last_seq_by_id[cid]:\n                continue\n\n            cur = active_by_id.get(cid)\n            if scd_type == 1:\n                if op in (\"INSERT\", \"UPDATE\"):\n                    active_by_id[cid] = {\n                        \"customer_id\": cid,\n                        \"tier\": ev[\"tier\"],\n                        \"start_at\": seq_ts,\n                        \"end_at\": None,\n                        \"is_current\": True,\n                    }\n                elif op == \"DELETE\":\n                    active_by_id.pop(cid, None)\n                last_seq_by_id[cid] = seq_ts\n            else:\n                if op in (\"INSERT\", \"UPDATE\"):\n                    if cur is not None:\n                        cur[\"end_at\"] = seq_ts\n                        cur[\"is_current\"] = False\n                        history_rows.append(cur)\n                    active_by_id[cid] = {\n                        \"customer_id\": cid,\n                        \"tier\": ev[\"tier\"],\n                        \"start_at\": seq_ts,\n                        \"end_at\": None,\n                        \"is_current\": True,\n                    }\n                elif op == \"DELETE\":\n                    if cur is not None:\n                        cur[\"end_at\"] = seq_ts\n                        cur[\"is_current\"] = False\n                        history_rows.append(cur)\n                        active_by_id.pop(cid, None)\n                last_seq_by_id[cid] = seq_ts\n\n    result = history_rows + list(active_by_id.values())\n    result.sort(key=lambda r: (r[\"customer_id\"], r[\"start_at\"]))\n    return result\n",
+    "solutionExplanation": "Sorting incoming CDC events per key by `seq_ts` reproduces DLT's `SEQUENCE BY` ordering, handling out-of-order arrivals within a micro-batch while rejecting events older than already committed state (`seq_ts <= last_seq`). In SCD Type 2, `UPDATE` and `DELETE` close the prior version (`end_at`, `is_current=False`) instead of overwriting.",
+    "entryFn": "simulate_apply_changes",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "SCD Type 2 with out-of-order updates and delete tombstone",
+        "isHidden": false,
+        "argsJson": "[ [{\"customer_id\":1,\"tier\":\"free\",\"start_at\":100,\"end_at\":null,\"is_current\":true}], [{\"customer_id\":1,\"tier\":\"enterprise\",\"seq_ts\":300,\"op\":\"UPDATE\"},{\"customer_id\":1,\"tier\":\"pro\",\"seq_ts\":200,\"op\":\"UPDATE\"},{\"customer_id\":2,\"tier\":\"starter\",\"seq_ts\":150,\"op\":\"INSERT\"},{\"customer_id\":2,\"tier\":\"starter\",\"seq_ts\":250,\"op\":\"DELETE\"}], 2 ]",
+        "expected": [
+          {
+            "customer_id": 1,
+            "tier": "free",
+            "start_at": 100,
+            "end_at": 200,
+            "is_current": false
+          },
+          {
+            "customer_id": 1,
+            "tier": "pro",
+            "start_at": 200,
+            "end_at": 300,
+            "is_current": false
+          },
+          {
+            "customer_id": 1,
+            "tier": "enterprise",
+            "start_at": 300,
+            "end_at": null,
+            "is_current": true
+          },
+          {
+            "customer_id": 2,
+            "tier": "starter",
+            "start_at": 150,
+            "end_at": 250,
+            "is_current": false
+          }
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "SCD Type 1 upsert and delete",
+        "isHidden": true,
+        "argsJson": "[ [{\"customer_id\":1,\"tier\":\"free\",\"start_at\":100,\"end_at\":null,\"is_current\":true},{\"customer_id\":2,\"tier\":\"pro\",\"start_at\":100,\"end_at\":null,\"is_current\":true}], [{\"customer_id\":1,\"tier\":\"pro\",\"seq_ts\":200,\"op\":\"UPDATE\"},{\"customer_id\":2,\"tier\":\"pro\",\"seq_ts\":250,\"op\":\"DELETE\"},{\"customer_id\":3,\"tier\":\"free\",\"seq_ts\":180,\"op\":\"INSERT\"}], 1 ]",
+        "expected": [
+          {
+            "customer_id": 1,
+            "tier": "pro",
+            "start_at": 200,
+            "end_at": null,
+            "is_current": true
+          },
+          {
+            "customer_id": 3,
+            "tier": "free",
+            "start_at": 180,
+            "end_at": null,
+            "is_current": true
+          }
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "SCD Type 2 ignores stale events older than or equal to active start_at",
+        "isHidden": true,
+        "argsJson": "[ [{\"customer_id\":10,\"tier\":\"gold\",\"start_at\":500,\"end_at\":null,\"is_current\":true}], [{\"customer_id\":10,\"tier\":\"silver\",\"seq_ts\":400,\"op\":\"UPDATE\"},{\"customer_id\":10,\"tier\":\"bronze\",\"seq_ts\":500,\"op\":\"UPDATE\"},{\"customer_id\":10,\"tier\":\"platinum\",\"seq_ts\":600,\"op\":\"UPDATE\"}], 2 ]",
+        "expected": [
+          {
+            "customer_id": 10,
+            "tier": "gold",
+            "start_at": 500,
+            "end_at": 600,
+            "is_current": false
+          },
+          {
+            "customer_id": 10,
+            "tier": "platinum",
+            "start_at": 600,
+            "end_at": null,
+            "is_current": true
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "dbx-ch-3",
+    "title": "Auto Loader Incremental File-State Tracker",
+    "difficulty": "Medium",
+    "pattern": "Ingestion & Lakehouse",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Implement `plan_autoloader_microbatch(checkpoint_files, discovered_objects, max_files_per_trigger, allowed_extensions)` in Python to select the next incremental batch of cloud files while updating checkpoint state.\n\n- Filter `discovered_objects` (`{\"path\": str, \"size_bytes\": int, \"modified_ts\": int}`) to files whose `path` is not in `checkpoint_files`, `size_bytes > 0`, and whose suffix matches `allowed_extensions` (case-insensitive).\n- Sort eligible new files by `(modified_ts, path)` ascending and admit up to `max_files_per_trigger` files into the batch.\n- Return a dict with `batch_files` (selected paths in admission order), `batch_bytes` (sum of `size_bytes` of selected files), `backlog_remaining` (count of eligible files deferred to future triggers), and `updated_checkpoint` (sorted list of unique paths across `checkpoint_files` and `batch_files`).",
+    "sampleInput": [
+      {
+        "name": "discovered_objects (checkpoint=['s3://b/01.json'], max_files=2)",
+        "columns": [
+          "path",
+          "size_bytes",
+          "modified_ts"
+        ],
+        "rows": [
+          [
+            "s3://b/01.json",
+            512,
+            100
+          ],
+          [
+            "s3://b/_SUCCESS",
+            0,
+            101
+          ],
+          [
+            "s3://b/03.json",
+            1024,
+            105
+          ],
+          [
+            "s3://b/02.json",
+            256,
+            102
+          ],
+          [
+            "s3://b/04.csv",
+            400,
+            106
+          ],
+          [
+            "s3://b/05.json",
+            2048,
+            110
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "autoloader_batch",
+      "columns": [
+        "batch_files",
+        "batch_bytes",
+        "backlog_remaining",
+        "updated_checkpoint"
+      ],
+      "rows": [
+        [
+          "[\"s3://b/02.json\", \"s3://b/03.json\"]",
+          1280,
+          1,
+          "[\"s3://b/01.json\", \"s3://b/02.json\", \"s3://b/03.json\"]"
+        ]
+      ]
+    },
+    "hint": "Convert `checkpoint_files` to a `set` for O(1) lookup, filter by `size_bytes > 0` and lowercase extension match, sort by `(modified_ts, path)`, and slice `[:max_files_per_trigger]`.",
+    "hints": [
+      "Normalize `allowed_extensions` to lowercase tuples so `.endswith(exts)` handles mixed-case file names cleanly.",
+      "Do not forget to add `batch_files` back into the checkpoint set before sorting `updated_checkpoint`."
+    ],
+    "starterCode": "def plan_autoloader_microbatch(\n    checkpoint_files: list[str],\n    discovered_objects: list[dict],\n    max_files_per_trigger: int,\n    allowed_extensions: list[str],\n) -> dict:\n    # Filter new valid files, sort, cap by max_files_per_trigger, and update checkpoint\n    pass\n",
+    "solutionCode": "def plan_autoloader_microbatch(\n    checkpoint_files: list[str],\n    discovered_objects: list[dict],\n    max_files_per_trigger: int,\n    allowed_extensions: list[str],\n) -> dict:\n    seen = set(checkpoint_files)\n    exts = tuple(e.lower() for e in allowed_extensions)\n\n    eligible = [\n        obj for obj in discovered_objects\n        if obj[\"path\"] not in seen\n        and obj[\"size_bytes\"] > 0\n        and obj[\"path\"].lower().endswith(exts)\n    ]\n    eligible.sort(key=lambda o: (o[\"modified_ts\"], o[\"path\"]))\n\n    selected = eligible[:max_files_per_trigger]\n    batch_files = [o[\"path\"] for o in selected]\n    batch_bytes = sum(o[\"size_bytes\"] for o in selected)\n    backlog_remaining = len(eligible) - len(selected)\n    updated_checkpoint = sorted(seen | set(batch_files))\n\n    return {\n        \"batch_files\": batch_files,\n        \"batch_bytes\": batch_bytes,\n        \"backlog_remaining\": backlog_remaining,\n        \"updated_checkpoint\": updated_checkpoint,\n    }\n",
+    "solutionExplanation": "Auto Loader guarantees exactly-once file discovery by persisting ingested object paths in a RocksDB checkpoint under `cloudFiles.schemaLocation`/checkpointLocation. Filtering out zero-byte marker files (`_SUCCESS`), sorting by `(modified_ts, path)`, and throttling with `maxFilesPerTrigger` prevents driver OOM during large initial backfills.",
+    "entryFn": "plan_autoloader_microbatch",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Sample discovery with checkpoint hit, _SUCCESS marker, and max_files cap",
+        "isHidden": false,
+        "argsJson": "[ [\"s3://b/01.json\"], [{\"path\":\"s3://b/01.json\",\"size_bytes\":512,\"modified_ts\":100},{\"path\":\"s3://b/_SUCCESS\",\"size_bytes\":0,\"modified_ts\":101},{\"path\":\"s3://b/03.json\",\"size_bytes\":1024,\"modified_ts\":105},{\"path\":\"s3://b/02.json\",\"size_bytes\":256,\"modified_ts\":102},{\"path\":\"s3://b/04.csv\",\"size_bytes\":400,\"modified_ts\":106},{\"path\":\"s3://b/05.json\",\"size_bytes\":2048,\"modified_ts\":110}], 2, [\".json\",\".parquet\"] ]",
+        "expected": {
+          "batch_files": [
+            "s3://b/02.json",
+            "s3://b/03.json"
+          ],
+          "batch_bytes": 1280,
+          "backlog_remaining": 1,
+          "updated_checkpoint": [
+            "s3://b/01.json",
+            "s3://b/02.json",
+            "s3://b/03.json"
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Empty eligible batch preserves existing checkpoint",
+        "isHidden": true,
+        "argsJson": "[ [\"s3://b/a.parquet\"], [{\"path\":\"s3://b/a.parquet\",\"size_bytes\":100,\"modified_ts\":10},{\"path\":\"s3://b/empty.parquet\",\"size_bytes\":0,\"modified_ts\":20}], 5, [\".parquet\"] ]",
+        "expected": {
+          "batch_files": [],
+          "batch_bytes": 0,
+          "backlog_remaining": 0,
+          "updated_checkpoint": [
+            "s3://b/a.parquet"
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Tie-break equal modified_ts alphabetically by path and case-insensitive extension",
+        "isHidden": true,
+        "argsJson": "[ [], [{\"path\":\"s3://b/z.JSON\",\"size_bytes\":300,\"modified_ts\":50},{\"path\":\"s3://b/a.json\",\"size_bytes\":200,\"modified_ts\":50}], 1, [\".json\"] ]",
+        "expected": {
+          "batch_files": [
+            "s3://b/a.json"
+          ],
+          "batch_bytes": 200,
+          "backlog_remaining": 1,
+          "updated_checkpoint": [
+            "s3://b/a.json"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "dbx-ch-4",
+    "title": "Liquid Clustering vs Static Partition Cardinality Analyzer",
+    "difficulty": "Medium",
+    "pattern": "Optimization & Governance",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Evaluate candidate Delta tables in `table_layout_candidates(table_name, total_rows, avg_row_bytes, distinct_partitions)` to recommend unpartitioned storage, Liquid Clustering, or static Hive partitioning.\n\n- Using binary units (`1 GiB = 1073741824` bytes, `1 MiB = 1048576` bytes, `128 MiB = 134217728` bytes), compute `total_gb` (`total_bytes / 1073741824.0`) and `mb_per_partition` (`(total_bytes / 1048576.0) / distinct_partitions`), each rounded to 2 decimal places.\n- Classify `recommendation` as `'UNPARTITIONED'` if `total_bytes < 1073741824`; else `'LIQUID_CLUSTERING'` if `distinct_partitions > 1000` or `(total_bytes / distinct_partitions) < 134217728`; else `'STATIC_PARTITION_OK'`.\n- Return `table_name`, `total_gb`, `mb_per_partition`, and `recommendation`, ordered by `table_name ASC`.",
+    "sampleInput": [
+      {
+        "name": "table_layout_candidates",
+        "columns": [
+          "table_name",
+          "total_rows",
+          "avg_row_bytes",
+          "distinct_partitions"
+        ],
+        "rows": [
+          [
+            "clickstream",
+            100000000,
+            100,
+            2000
+          ],
+          [
+            "dim_stores",
+            500000,
+            100,
+            10
+          ],
+          [
+            "orders_hist",
+            500000000,
+            200,
+            200
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "table_name",
+        "total_gb",
+        "mb_per_partition",
+        "recommendation"
+      ],
+      "rows": [
+        [
+          "clickstream",
+          9.31,
+          4.77,
+          "LIQUID_CLUSTERING"
+        ],
+        [
+          "dim_stores",
+          0.05,
+          4.77,
+          "UNPARTITIONED"
+        ],
+        [
+          "orders_hist",
+          93.13,
+          476.84,
+          "STATIC_PARTITION_OK"
+        ]
+      ]
+    },
+    "hint": "Compute `total_rows * avg_row_bytes` using `CAST(total_rows AS DOUBLE) * avg_row_bytes` to avoid integer overflow, then apply a `CASE WHEN` expression.",
+    "hints": [
+      "1 GB = `1073741824.0` bytes (`1024^3`), 1 MB = `1048576.0` bytes (`1024^2`), and 128 MB = `134217728` bytes.",
+      "Evaluate `< 1073741824` (`UNPARTITIONED`) BEFORE the `LIQUID_CLUSTERING` partition-size check in your `CASE` statement."
+    ],
+    "starterCode": "SELECT\n  table_name,\n  -- compute total_gb, mb_per_partition, recommendation\nFROM table_layout_candidates\nORDER BY table_name ASC;",
+    "solutionCode": "WITH sized AS (\n  SELECT\n    table_name,\n    CAST(total_rows AS DOUBLE) * CAST(avg_row_bytes AS DOUBLE) AS total_bytes,\n    distinct_partitions\n  FROM table_layout_candidates\n)\nSELECT\n  table_name,\n  ROUND(total_bytes / 1073741824.0, 2) AS total_gb,\n  ROUND((total_bytes / 1048576.0) / distinct_partitions, 2) AS mb_per_partition,\n  CASE\n    WHEN total_bytes < 1073741824.0 THEN 'UNPARTITIONED'\n    WHEN distinct_partitions > 1000 OR (total_bytes / distinct_partitions) < 134217728.0 THEN 'LIQUID_CLUSTERING'\n    ELSE 'STATIC_PARTITION_OK'\n  END AS recommendation\nFROM sized\nORDER BY table_name ASC;",
+    "solutionExplanation": "Casting row counts and byte widths to `DOUBLE` prevents 32/64-bit integer overflow. Evaluating the 1 GB threshold first keeps small dimension tables unpartitioned, while flagging over-partitioned tables (<128 MB per partition or >1,000 partitions) for Liquid Clustering.",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 0.01
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Sample three-way classification",
+        "isHidden": false,
+        "setupSql": "CREATE TABLE table_layout_candidates (table_name VARCHAR, total_rows BIGINT, avg_row_bytes INT, distinct_partitions INT);\nINSERT INTO table_layout_candidates VALUES\n  ('clickstream', 100000000, 100, 2000),\n  ('dim_stores', 500000, 100, 10),\n  ('orders_hist', 500000000, 200, 200);",
+        "expected": {
+          "columns": [
+            "table_name",
+            "total_gb",
+            "mb_per_partition",
+            "recommendation"
+          ],
+          "rows": [
+            [
+              "clickstream",
+              9.31,
+              4.77,
+              "LIQUID_CLUSTERING"
+            ],
+            [
+              "dim_stores",
+              0.05,
+              4.77,
+              "UNPARTITIONED"
+            ],
+            [
+              "orders_hist",
+              93.13,
+              476.84,
+              "STATIC_PARTITION_OK"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Low partition count but large table triggers liquid clustering when <128MB/part, vs >1000 partitions",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE table_layout_candidates (table_name VARCHAR, total_rows BIGINT, avg_row_bytes INT, distinct_partitions INT);\nINSERT INTO table_layout_candidates VALUES\n  ('events_fine', 2000000000, 100, 1500),\n  ('iot_small_parts', 20000000, 100, 50),\n  ('tiny_lookup', 10000, 64, 1);",
+        "expected": {
+          "columns": [
+            "table_name",
+            "total_gb",
+            "mb_per_partition",
+            "recommendation"
+          ],
+          "rows": [
+            [
+              "events_fine",
+              186.26,
+              127.16,
+              "LIQUID_CLUSTERING"
+            ],
+            [
+              "iot_small_parts",
+              1.86,
+              38.15,
+              "LIQUID_CLUSTERING"
+            ],
+            [
+              "tiny_lookup",
+              0.0,
+              0.61,
+              "UNPARTITIONED"
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "dbx-ch-5",
+    "title": "Unity Catalog 3-Level Grant Hierarchy Resolver",
+    "difficulty": "Hard",
+    "pattern": "Optimization & Governance",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Implement `resolve_unity_catalog_access(grants, principal_groups, target_fqn, required_privilege)` in Python to evaluate whether a user holding `principal_groups` satisfies all three Unity Catalog permission checks on `target_fqn` (`\"catalog.schema.table\"`).\n\n- Match `grants` (`{\"principal\", \"securable_type\", \"securable_name\", \"privilege\"}`) for principals in `principal_groups`, comparing securable types and privilege names case-insensitively.\n- Verify all three checks independently: `has_use_catalog` (`USE CATALOG` or `ALL PRIVILEGES` on the parent catalog), `has_use_schema` (`USE SCHEMA` or `ALL PRIVILEGES` on the parent schema, or `ALL PRIVILEGES` on the parent catalog), and `has_table_privilege` (`required_privilege` or `ALL PRIVILEGES` on the table, parent schema, or parent catalog).\n- Return `{\"allowed\": bool, \"has_use_catalog\": bool, \"has_use_schema\": bool, \"has_table_privilege\": bool, \"missing_checks\": list[str]}` where `allowed` is true only when all three checks pass and `missing_checks` lists failed checks in the fixed order `[\"USE CATALOG\", \"USE SCHEMA\", required_privilege.upper()]`.",
+    "sampleInput": [
+      {
+        "name": "grants (principal_groups=['user:ava','grp:analysts'], target='prod.sales.orders', req='SELECT')",
+        "columns": [
+          "principal",
+          "securable_type",
+          "securable_name",
+          "privilege"
+        ],
+        "rows": [
+          [
+            "grp:analysts",
+            "CATALOG",
+            "prod",
+            "USE CATALOG"
+          ],
+          [
+            "grp:analysts",
+            "TABLE",
+            "prod.sales.orders",
+            "SELECT"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "access_decision",
+      "columns": [
+        "allowed",
+        "has_use_catalog",
+        "has_use_schema",
+        "has_table_privilege",
+        "missing_checks"
+      ],
+      "rows": [
+        [
+          false,
+          true,
+          false,
+          true,
+          "[\"USE SCHEMA\"]"
+        ]
+      ]
+    },
+    "hint": "Split `target_fqn` into `(cat, sch, tbl)` to form `schema_fqn = f'{cat}.{sch}'`, filter `grants` to `principal in set(principal_groups)`, and evaluate the three boolean checks independently.",
+    "hints": [
+      "Remember that `ALL PRIVILEGES` on `CATALOG` satisfies `USE CATALOG`, `USE SCHEMA`, and any table privilege on objects under that catalog.",
+      "Evaluate `missing_checks` by appending `'USE CATALOG'`, `'USE SCHEMA'`, and `required_privilege` in that exact order whenever the corresponding boolean flag is `False`."
+    ],
+    "starterCode": "def resolve_unity_catalog_access(\n    grants: list[dict],\n    principal_groups: list[str],\n    target_fqn: str,\n    required_privilege: str,\n) -> dict:\n    # Resolve 3-level Unity Catalog privileges\n    pass\n",
+    "solutionCode": "def resolve_unity_catalog_access(\n    grants: list[dict],\n    principal_groups: list[str],\n    target_fqn: str,\n    required_privilege: str,\n) -> dict:\n    cat, sch, _tbl = target_fqn.split(\".\", 2)\n    schema_fqn = f\"{cat}.{sch}\"\n    principals = set(principal_groups)\n    req = required_privilege.upper()\n\n    relevant = [g for g in grants if g[\"principal\"] in principals]\n\n    has_use_catalog = any(\n        g[\"securable_type\"].upper() == \"CATALOG\"\n        and g[\"securable_name\"] == cat\n        and g[\"privilege\"].upper() in (\"USE CATALOG\", \"ALL PRIVILEGES\")\n        for g in relevant\n    )\n\n    has_use_schema = any(\n        (\n            g[\"securable_type\"].upper() == \"SCHEMA\"\n            and g[\"securable_name\"] == schema_fqn\n            and g[\"privilege\"].upper() in (\"USE SCHEMA\", \"ALL PRIVILEGES\")\n        )\n        or (\n            g[\"securable_type\"].upper() == \"CATALOG\"\n            and g[\"securable_name\"] == cat\n            and g[\"privilege\"].upper() == \"ALL PRIVILEGES\"\n        )\n        for g in relevant\n    )\n\n    has_table_priv = any(\n        g[\"privilege\"].upper() in (req, \"ALL PRIVILEGES\")\n        and (\n            (g[\"securable_type\"].upper() == \"TABLE\" and g[\"securable_name\"] == target_fqn)\n            or (g[\"securable_type\"].upper() == \"SCHEMA\" and g[\"securable_name\"] == schema_fqn)\n            or (g[\"securable_type\"].upper() == \"CATALOG\" and g[\"securable_name\"] == cat)\n        )\n        for g in relevant\n    )\n\n    missing: list[str] = []\n    if not has_use_catalog:\n        missing.append(\"USE CATALOG\")\n    if not has_use_schema:\n        missing.append(\"USE SCHEMA\")\n    if not has_table_priv:\n        missing.append(req)\n\n    return {\n        \"allowed\": has_use_catalog and has_use_schema and has_table_priv,\n        \"has_use_catalog\": has_use_catalog,\n        \"has_use_schema\": has_use_schema,\n        \"has_table_privilege\": has_table_priv,\n        \"missing_checks\": missing,\n    }\n",
+    "solutionExplanation": "Unity Catalog decouples object traversal (`USE CATALOG` and `USE SCHEMA`) from data access (`SELECT`, `MODIFY`). Granting `SELECT` on a table without `USE SCHEMA` on its parent schema still denies access—one of the most frequent Unity Catalog onboarding surprises.",
+    "entryFn": "resolve_unity_catalog_access",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Table SELECT granted without USE SCHEMA fails",
+        "isHidden": false,
+        "argsJson": "[ [{\"principal\":\"grp:analysts\",\"securable_type\":\"CATALOG\",\"securable_name\":\"prod\",\"privilege\":\"USE CATALOG\"},{\"principal\":\"grp:analysts\",\"securable_type\":\"TABLE\",\"securable_name\":\"prod.sales.orders\",\"privilege\":\"SELECT\"}], [\"user:ava\",\"grp:analysts\"], \"prod.sales.orders\", \"SELECT\" ]",
+        "expected": {
+          "allowed": false,
+          "has_use_catalog": true,
+          "has_use_schema": false,
+          "has_table_privilege": true,
+          "missing_checks": [
+            "USE SCHEMA"
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "ALL PRIVILEGES on catalog satisfies all three levels",
+        "isHidden": true,
+        "argsJson": "[ [{\"principal\":\"grp:admins\",\"securable_type\":\"CATALOG\",\"securable_name\":\"prod\",\"privilege\":\"ALL PRIVILEGES\"}], [\"grp:admins\"], \"prod.sales.orders\", \"MODIFY\" ]",
+        "expected": {
+          "allowed": true,
+          "has_use_catalog": true,
+          "has_use_schema": true,
+          "has_table_privilege": true,
+          "missing_checks": []
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Inherited schema SELECT with USE CATALOG and USE SCHEMA across groups",
+        "isHidden": true,
+        "argsJson": "[ [{\"principal\":\"grp:readers\",\"securable_type\":\"CATALOG\",\"securable_name\":\"prod\",\"privilege\":\"USE CATALOG\"},{\"principal\":\"grp:sales_ro\",\"securable_type\":\"SCHEMA\",\"securable_name\":\"prod.sales\",\"privilege\":\"USE SCHEMA\"},{\"principal\":\"grp:sales_ro\",\"securable_type\":\"SCHEMA\",\"securable_name\":\"prod.sales\",\"privilege\":\"SELECT\"}], [\"grp:readers\",\"grp:sales_ro\"], \"prod.sales.orders\", \"MODIFY\" ]",
+        "expected": {
+          "allowed": false,
+          "has_use_catalog": true,
+          "has_use_schema": true,
+          "has_table_privilege": false,
+          "missing_checks": [
+            "MODIFY"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "dbx-ch-6",
+    "title": "Workflow DAG Repair Run & Retry Backfill Planner",
+    "difficulty": "Hard",
+    "pattern": "Optimization & Governance",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Implement `plan_workflow_repair(tasks, task_statuses, max_retries)` in Python to plan a selective Workflow Repair Run that re-executes only failed tasks and their downstream dependents while skipping succeeded upstream branches.\n\n- Identify every task in `tasks` (`{\"task_key\", \"depends_on\", \"retry_count\", \"est_dbu\"}`) whose status in `task_statuses` is `'FAILED'` plus all tasks reachable downstream from any failed task, and emit them in `repair_tasks` in a valid dependency-respecting execution order (breaking ties alphabetically by `task_key`).\n- Collect all remaining tasks into `skipped_tasks` (sorted alphabetically) and all tasks in `repair_tasks` with `retry_count >= max_retries` into `blocked_max_retries` (sorted alphabetically).\n- Return a dict containing `repair_tasks`, `skipped_tasks`, `blocked_max_retries`, `repair_dbu` (sum of `est_dbu` for `repair_tasks`, rounded to 2 decimals), and `saved_dbu` (sum of `est_dbu` for `skipped_tasks`, rounded to 2 decimals).",
+    "sampleInput": [
+      {
+        "name": "tasks (max_retries=2)",
+        "columns": [
+          "task_key",
+          "depends_on",
+          "retry_count",
+          "est_dbu",
+          "status"
+        ],
+        "rows": [
+          [
+            "bronze_orders",
+            "[]",
+            0,
+            2.0,
+            "SUCCESS"
+          ],
+          [
+            "bronze_users",
+            "[]",
+            0,
+            1.5,
+            "SUCCESS"
+          ],
+          [
+            "silver_orders",
+            "[\"bronze_orders\"]",
+            1,
+            4.0,
+            "FAILED"
+          ],
+          [
+            "silver_users",
+            "[\"bronze_users\"]",
+            0,
+            2.5,
+            "SUCCESS"
+          ],
+          [
+            "gold_revenue",
+            "[\"silver_orders\",\"silver_users\"]",
+            0,
+            5.0,
+            "UPSTREAM_FAILED"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "repair_plan",
+      "columns": [
+        "repair_tasks",
+        "skipped_tasks",
+        "blocked_max_retries",
+        "repair_dbu",
+        "saved_dbu"
+      ],
+      "rows": [
+        [
+          "[\"silver_orders\", \"gold_revenue\"]",
+          "[\"bronze_orders\", \"bronze_users\", \"silver_users\"]",
+          "[]",
+          9.0,
+          6.0
+        ]
+      ]
+    },
+    "hint": "Build a downstream adjacency map (`parent -> children`), run BFS/DFS from all `FAILED` tasks to find `repair_set`, then run Kahn's topological sort using a min-heap (`heapq`) on the subgraph induced by `repair_set`.",
+    "hints": [
+      "Only edges where BOTH parent and child are inside `repair_set` contribute to `in_degree` during the topological sort of `repair_tasks`.",
+      "Use `heapq` so whenever multiple repair tasks have `in_degree == 0`, they emerge in deterministic alphabetical order."
+    ],
+    "starterCode": "import heapq\nfrom collections import defaultdict, deque\n\ndef plan_workflow_repair(tasks: list[dict], task_statuses: dict[str, str], max_retries: int) -> dict:\n    # Find failed + downstream tasks, topo-sort them, check retry budget, and sum DBUs\n    pass\n",
+    "solutionCode": "import heapq\nfrom collections import defaultdict, deque\n\ndef plan_workflow_repair(tasks: list[dict], task_statuses: dict[str, str], max_retries: int) -> dict:\n    task_map = {t[\"task_key\"]: t for t in tasks}\n    children: dict[str, list[str]] = defaultdict(list)\n    for t in tasks:\n        for dep in t[\"depends_on\"]:\n            children[dep].append(t[\"task_key\"])\n\n    repair_set: set[str] = set()\n    q = deque()\n    for t in tasks:\n        k = t[\"task_key\"]\n        if task_statuses.get(k) == \"FAILED\":\n            repair_set.add(k)\n            q.append(k)\n\n    while q:\n        cur = q.popleft()\n        for nxt in children[cur]:\n            if nxt not in repair_set:\n                repair_set.add(nxt)\n                q.append(nxt)\n\n    in_deg: dict[str, int] = {}\n    for k in repair_set:\n        in_deg[k] = sum(1 for dep in task_map[k][\"depends_on\"] if dep in repair_set)\n\n    heap = [k for k, d in in_deg.items() if d == 0]\n    heapq.heapify(heap)\n    repair_tasks: list[str] = []\n    while heap:\n        cur = heapq.heappop(heap)\n        repair_tasks.append(cur)\n        for nxt in children[cur]:\n            if nxt in repair_set:\n                in_deg[nxt] -= 1\n                if in_deg[nxt] == 0:\n                    heapq.heappush(heap, nxt)\n\n    skipped_tasks = sorted(k for k in task_map if k not in repair_set)\n    blocked = sorted(k for k in repair_set if task_map[k][\"retry_count\"] >= max_retries)\n    repair_dbu = round(sum(task_map[k][\"est_dbu\"] for k in repair_tasks), 2)\n    saved_dbu = round(sum(task_map[k][\"est_dbu\"] for k in skipped_tasks), 2)\n\n    return {\n        \"repair_tasks\": repair_tasks,\n        \"skipped_tasks\": skipped_tasks,\n        \"blocked_max_retries\": blocked,\n        \"repair_dbu\": repair_dbu,\n        \"saved_dbu\": saved_dbu,\n    }\n",
+    "solutionExplanation": "Databricks Workflows stores per-task run states, so Repair and Rerun only schedules the subgraph reachable from failed tasks. Computing Kahn's topological sort over that induced subgraph with a min-heap ensures valid execution order while saving `saved_dbu` by skipping succeeded branches.",
+    "entryFn": "plan_workflow_repair",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Partial DAG failure skips succeeded branches",
+        "isHidden": false,
+        "argsJson": "[ [{\"task_key\":\"bronze_orders\",\"depends_on\":[],\"retry_count\":0,\"est_dbu\":2.0},{\"task_key\":\"bronze_users\",\"depends_on\":[],\"retry_count\":0,\"est_dbu\":1.5},{\"task_key\":\"silver_orders\",\"depends_on\":[\"bronze_orders\"],\"retry_count\":1,\"est_dbu\":4.0},{\"task_key\":\"silver_users\",\"depends_on\":[\"bronze_users\"],\"retry_count\":0,\"est_dbu\":2.5},{\"task_key\":\"gold_revenue\",\"depends_on\":[\"silver_orders\",\"silver_users\"],\"retry_count\":0,\"est_dbu\":5.0}], {\"bronze_orders\":\"SUCCESS\",\"bronze_users\":\"SUCCESS\",\"silver_orders\":\"FAILED\",\"silver_users\":\"SUCCESS\",\"gold_revenue\":\"UPSTREAM_FAILED\"}, 2 ]",
+        "expected": {
+          "repair_tasks": [
+            "silver_orders",
+            "gold_revenue"
+          ],
+          "skipped_tasks": [
+            "bronze_orders",
+            "bronze_users",
+            "silver_users"
+          ],
+          "blocked_max_retries": [],
+          "repair_dbu": 9.0,
+          "saved_dbu": 6.0
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Multiple failed branches with retry limit reached and diamond convergence",
+        "isHidden": true,
+        "argsJson": "[ [{\"task_key\":\"a_ingest\",\"depends_on\":[],\"retry_count\":0,\"est_dbu\":1.0},{\"task_key\":\"b_clean\",\"depends_on\":[\"a_ingest\"],\"retry_count\":3,\"est_dbu\":3.25},{\"task_key\":\"c_enrich\",\"depends_on\":[\"a_ingest\"],\"retry_count\":1,\"est_dbu\":2.75},{\"task_key\":\"d_publish\",\"depends_on\":[\"b_clean\",\"c_enrich\"],\"retry_count\":0,\"est_dbu\":4.0}], {\"a_ingest\":\"SUCCESS\",\"b_clean\":\"FAILED\",\"c_enrich\":\"FAILED\",\"d_publish\":\"UPSTREAM_FAILED\"}, 3 ]",
+        "expected": {
+          "repair_tasks": [
+            "b_clean",
+            "c_enrich",
+            "d_publish"
+          ],
+          "skipped_tasks": [
+            "a_ingest"
+          ],
+          "blocked_max_retries": [
+            "b_clean"
+          ],
+          "repair_dbu": 10.0,
+          "saved_dbu": 1.0
+        }
+      },
+      {
+        "id": "t3",
+        "name": "All tasks succeeded yields empty repair plan",
+        "isHidden": true,
+        "argsJson": "[ [{\"task_key\":\"ingest\",\"depends_on\":[],\"retry_count\":0,\"est_dbu\":2.5},{\"task_key\":\"transform\",\"depends_on\":[\"ingest\"],\"retry_count\":0,\"est_dbu\":3.5}], {\"ingest\":\"SUCCESS\",\"transform\":\"SUCCESS\"}, 2 ]",
+        "expected": {
+          "repair_tasks": [],
+          "skipped_tasks": [
+            "ingest",
+            "transform"
+          ],
+          "blocked_max_retries": [],
+          "repair_dbu": 0.0,
+          "saved_dbu": 6.0
+        }
+      }
+    ]
+  }
+]

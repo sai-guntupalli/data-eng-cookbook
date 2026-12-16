@@ -1,0 +1,169 @@
+[
+  {
+    "id": "sf-drill-11",
+    "difficulty": "Foundations",
+    "topic": "Architecture & Virtual Warehouses",
+    "question": "Explain Snowflake's three-layer architecture and what happens to compute billing, stored data, and local SSD cache when a Virtual Warehouse auto-suspends.",
+    "interviewerLooksFor": "Clear separation of Storage, Virtual Warehouses, and Cloud Services, plus knowing that storage persists, billing stops (after 60s minimum), and local NVMe SSD cache is wiped on suspend.",
+    "modelAnswer": "**Snowflake's Three Decoupled Layers:**\n1. **Database Storage:** Encrypted, compressed columnar **micro-partitions** stored durably in cloud object storage (S3/Azure Blob/GCS).\n2. **Query Processing (Virtual Warehouses):** Stateless MPP compute clusters with RAM and local NVMe SSDs that read the shared object store without moving data.\n3. **Cloud Services:** Multi-AZ control plane handling auth/RBAC, query parsing, micro-partition pruning plans, ACID transactions, and the 24-hour Result Cache.\n\n**What happens on Auto-Suspend:**\n- **Stored Data:** 100% untouched in object storage (zero data loss).\n- **Compute Billing:** Stops immediately when suspended (each resume bills a **60-second minimum**, then per-second).\n- **Local SSD Cache:** **Wiped completely** because warehouse nodes are deprovisioned—the next resume starts with a cold SSD cache (though the 24-hour Cloud Services Result Cache remains warm!).",
+    "rubric": [
+      "Name all three layers cleanly: Database Storage, Virtual Warehouses (Compute), and Cloud Services.",
+      "State that table data remains safe in cloud object storage and warehouse compute billing pauses.",
+      "Note the 60-second minimum charge on start/resume and that the warehouse's ephemeral local NVMe SSD cache is wiped on suspend."
+    ],
+    "relatedLesson": "sf-01-architecture-three-layers"
+  },
+  {
+    "id": "sf-drill-12",
+    "difficulty": "Foundations",
+    "topic": "Data Loading & Snowflake SQL",
+    "question": "Compare `COPY INTO` vs. `Snowpipe` for ingesting files from S3, and explain how Snowflake's `QUALIFY` clause simplifies deduplication compared to standard SQL.",
+    "interviewerLooksFor": "Distinguishing user-managed batch `COPY INTO` from serverless event-driven `Snowpipe` (including file-size/fee tradeoffs), and knowing `QUALIFY` filters window functions without an extra subquery.",
+    "modelAnswer": "**`COPY INTO` vs. `Snowpipe`:**\n| Feature | `COPY INTO` | `Snowpipe` (`AUTO_INGEST = TRUE`) |\n|---|---|---|\n| **Compute** | Uses your running Virtual Warehouse | Serverless Snowflake-managed compute |\n| **Trigger** | Scheduled / manual SQL | Cloud event notification (SQS / Event Grid / Pub/Sub) |\n| **Latency** | Batch (minutes to hours) | Near-real-time (~1–2 minutes) |\n| **Pricing Trap** | 60s WH min if woken for tiny loads | `0.06` credits per 1,000 files (compact small files!) |\n\n**How `QUALIFY` simplifies deduplication:**\nStandard SQL requires wrapping `ROW_NUMBER()` in a subquery/CTE because `WHERE` runs *before* window functions. `QUALIFY` runs **after** window functions, letting you deduplicate in one block:\n```sql\nSELECT * FROM raw_orders\nQUALIFY ROW_NUMBER() OVER (PARTITION BY order_id ORDER BY updated_at DESC) = 1;\n```",
+    "rubric": [
+      "Contrast `COPY INTO` (user-managed WH, batch schedule, 64-day file dedup) vs. `Snowpipe` (serverless, event-driven ~1-2m latency, 0.06 credits per 1,000 files surcharge).",
+      "Explain that `WHERE` evaluates before window functions while `QUALIFY` filters window function output directly without an extra CTE/subquery."
+    ],
+    "relatedLesson": "sf-05-copy-into-stages-validation"
+  },
+  {
+    "id": "sf-drill-1",
+    "difficulty": "Intermediate",
+    "topic": "Warehouse Scaling & Spillover",
+    "question": "A nightly dbt `MERGE` into a 12 TB fact table runs on a `MEDIUM` multi-cluster warehouse (`MIN_CLUSTER_COUNT = 1, MAX_CLUSTER_COUNT = 4`) and takes 55 minutes with 180 GB of remote storage spill in Query Profile. Your teammate proposes raising `MAX_CLUSTER_COUNT` to 8. Diagnose why that fails and outline the exact fix.",
+    "interviewerLooksFor": "Recognizing that 1 query runs on 1 cluster (multi-cluster only solves concurrency queueing, never single-query RAM spill), and prescribing scale-up + pruning/dedup fixes.",
+    "modelAnswer": "**Why raising `MAX_CLUSTER_COUNT` fails:**\nA single SQL statement executes on **exactly one cluster**. Multi-cluster scale-out only adds parallel clusters when multiple concurrent queries queue (`queued_overload_time`)—it gives zero extra RAM or CPU to a single slow `MERGE`.\n\n**Exact Fix:**\n1. **Scale UP the warehouse** (`MEDIUM` -> `LARGE` or `XLARGE`): doubles aggregate RAM and local NVMe SSD per step, eliminating remote S3/Blob spillover (often reducing *total* credits because runtime drops sharply).\n2. **Fix micro-partition pruning on the `MERGE`:** Add a bounded date/key predicate on the target inside the `MERGE ... ON` clause (`AND tgt.order_date >= DATEADD(day, -7, CURRENT_DATE())`) so Snowflake skips scanning all 12 TB.\n3. **Deduplicate source keys** (`QUALIFY ROW_NUMBER() = 1`) to avoid join fan-out before `MERGE`.",
+    "rubric": [
+      "Identify that a single query executes on exactly one cluster; multi-cluster scale-out only solves concurrency/queueing, never single-query memory spillover.",
+      "Recommend scaling UP (`MEDIUM` -> `LARGE`/`XLARGE` or Snowpark-Optimized if memory-bound) to double aggregate node RAM and eliminate remote S3/Blob spillover.",
+      "Inspect join/predicate pruning (`Partitions scanned / total`), add date/key range pruning on the target `MERGE` ON clause so Snowflake doesn't scan all 12 TB micro-partitions, and eliminate duplicate source keys."
+    ],
+    "relatedLesson": "sf-04-multi-cluster-scaling-isolation"
+  },
+  {
+    "id": "sf-drill-2",
+    "difficulty": "Deep Dive",
+    "topic": "Caching & Benchmarking",
+    "question": "You resize an interactive BI warehouse from `SMALL` to `LARGE` and run a complex 6-way join benchmark, yet the `LARGE` run is 40% slower than the prior `SMALL` run. Explain two distinct caching mechanisms that cause this paradox and how to run a valid comparison.",
+    "interviewerLooksFor": "Explaining both (1) ephemeral local NVMe SSD cache loss on warehouse resize and (2) 24-hour Cloud Services Result Cache bypass, plus a reproducible benchmarking protocol.",
+    "modelAnswer": "**Two Caching Causes Behind the Paradox:**\n1. **Local NVMe SSD Cache Wiped on Resize:** Resizing a warehouse (`SMALL` -> `LARGE`) provisions **fresh compute nodes** with completely empty local SSD caches. The prior `SMALL` run likely read hot column chunks from local NVMe SSD, whereas `LARGE` had to fetch cold micro-partitions over the network from S3/Blob.\n2. **24-Hour Cloud Services Result Cache:** If the `SMALL` baseline hit the Result Cache (`0` warehouse scan, `<100 ms`), any slight SQL edit, comment, or `CURRENT_TIMESTAMP()` difference on the `LARGE` test misses the Result Cache and runs a full scan.\n\n**Valid Benchmarking Protocol:**\n```sql\nALTER SESSION SET USE_CACHED_RESULT = FALSE;\n-- Warm SSD with 1 discarded pass (or SUSPEND between cold-vs-cold runs)\n```\nCompare `partitions_scanned`, `bytes_scanned`, and `% scanned from cache` in Query Profile across cold-vs-cold or warm-vs-warm runs.",
+    "rubric": [
+      "Explain that resizing provisions fresh compute nodes with empty local NVMe SSD caches, forcing cold object-store reads vs. the warm SSD cache on `SMALL`.",
+      "Mention the 24-hour Cloud Services Result Cache: if the `SMALL` baseline run hit the Result Cache (0 WH compute), comparing it to a modified or cold `LARGE` run invalidates the apples-to-apples test.",
+      "Prescribe `ALTER SESSION SET USE_CACHED_RESULT = FALSE`, warming the SSD cache with one discarded warm-up pass (or testing cold vs. cold cleanly), and inspecting Query Profile `% scanned from cache` and remote I/O time."
+    ],
+    "relatedLesson": "sf-19-three-tier-caching"
+  },
+  {
+    "id": "sf-drill-3",
+    "difficulty": "Intermediate",
+    "topic": "Micro-Partitions & Clustering",
+    "question": "A 4 TB `events` table receives 50M rows/day in append order and is clustered by `(event_timestamp, user_id)`. Analysts filter `WHERE TO_CHAR(event_timestamp, 'YYYY-MM-DD') = '2026-03-01'` and Query Profile shows 98% of partitions scanned. Identify both root causes and how to remediate.",
+    "interviewerLooksFor": "Spotting both (1) overly granular nanosecond timestamp clustering key and (2) non-sargable string formatting in `WHERE`, plus evaluating SOS for `user_id`.",
+    "modelAnswer": "**Root Causes:**\n1. **High-Cardinality Clustering Key:** Clustering directly on raw nanosecond `event_timestamp` + `user_id` creates millions of distinct key prefixes, preventing tight day-level micro-partition grouping and causing endless Automatic Clustering churn.\n2. **Non-Sargable Predicate (`TO_CHAR`):** Wrapping `event_timestamp` in `TO_CHAR(...)` prevents Snowflake from mapping the filter to micro-partition `[min, max]` Zone Maps, forcing a near-full scan.\n\n**Remediation:**\n- Alter the clustering key to truncate precision: `ALTER TABLE events CLUSTER BY (TO_DATE(event_timestamp));` and verify `average_depth` via `SYSTEM$CLUSTERING_INFORMATION`.\n- Rewrite filters as sargable half-open ranges: `event_timestamp >= '2026-03-01 00:00:00' AND event_timestamp < '2026-03-02 00:00:00'`.\n- If analysts also run `WHERE user_id = '...'` point lookups, add **Search Optimization (`ON EQUALITY(user_id)`)** instead of keeping high-cardinality `user_id` in the clustering key.",
+    "rubric": [
+      "Identify two compounding mistakes: clustering directly on raw high-cardinality `event_timestamp` (nanosecond precision) and wrapping `event_timestamp` in a non-sargable string function (`TO_CHAR`) in `WHERE`.",
+      "Prescribe `CLUSTER BY (TO_DATE(event_timestamp))` and sargable half-open ranges `>= ... AND < ...`, verified via `SYSTEM$CLUSTERING_INFORMATION`.",
+      "Evaluate whether `user_id` point lookups belong in Search Optimization Service (`ON EQUALITY(user_id)`) rather than the physical clustering key."
+    ],
+    "relatedLesson": "sf-20-clustering-search-optimization"
+  },
+  {
+    "id": "sf-drill-4",
+    "difficulty": "Deep Dive",
+    "topic": "Ingestion Architecture",
+    "question": "Your platform ingests 15,000 JSON events/sec from Kafka (~1.5 KB each) and the team currently writes 5-second micro-batch files to S3 consumed by classic `AUTO_INGEST` Snowpipe. Monthly Snowflake bills show massive serverless overhead and degraded query pruning. Why is this happening and what is the target architecture?",
+    "interviewerLooksFor": "Diagnosing classic Snowpipe's 0.06 credits per 1,000 files fee + tiny micro-partition fragmentation, and migrating to Snowpipe Streaming (or 100-250 MB compaction).",
+    "modelAnswer": "**Why Costs & Latency Explode:**\n- Flushing every 5 seconds across Kafka topic partitions writes **thousands of tiny (<100 KB) files per hour**.\n- Classic `AUTO_INGEST` Snowpipe charges **0.06 credits per 1,000 files** *on top* of compute—turning tiny files into massive per-file overhead.\n- Tiny files produce fragmented micro-partitions, ruining `[min, max]` Zone Map pruning downstream.\n\n**Target Architecture:**\n- Migrate the Snowflake Kafka Connector to **Snowpipe Streaming**: it streams rowsets directly over gRPC/HTTP channels using exactly-once **offset tokens**, eliminating intermediate S3 staging files and the 1,000-file surcharge while cutting latency from ~1–2 min down to **~1–5 seconds**.\n- *(Interim fallback if file-based Snowpipe must remain temporarily: buffer/compact Kafka Connect flushes to **100–250 MB compressed** before writing to S3.)*",
+    "rubric": [
+      "Explain Snowpipe's 0.06 credits per 1,000 files surcharge plus metadata overhead: flushing tiny files every 5s across partitions creates thousands of files/hour and severely fragmented micro-partitions.",
+      "Recommend migrating to **Snowpipe Streaming** (Kafka Connector with Snowpipe Streaming), which writes rowsets directly over channels using offset tokens—eliminating intermediate S3 files and per-file fees while cutting latency to ~1–5 seconds.",
+      "Note that if file-based Snowpipe must remain temporarily, files must be buffered/compacted to 100–250 MB compressed before S3 flush."
+    ],
+    "relatedLesson": "sf-06-snowpipe-vs-streaming"
+  },
+  {
+    "id": "sf-drill-5",
+    "difficulty": "Intermediate",
+    "topic": "Time Travel, Fail-safe & Table Types",
+    "question": "Your `TABLE_STORAGE_METRICS` audit reveals a 200 GB staging table consuming 18 TB of billed storage (`ACTIVE_BYTES = 200 GB`, `TIME_TRAVEL_BYTES = 2.4 TB`, `FAILSAFE_BYTES = 15.4 TB`). Your engineer ran `ALTER TABLE stg SET DATA_RETENTION_TIME_IN_DAYS = 0;` last week, but Fail-safe stayed huge. Explain why and fix it.",
+    "interviewerLooksFor": "Understanding copy-on-write micro-partition immutability and that `DATA_RETENTION_TIME_IN_DAYS = 0` does NOT disable the mandatory 7-day Fail-safe on Permanent tables—requiring `TRANSIENT`.",
+    "modelAnswer": "**Why Fail-Safe Stayed Huge:**\n1. **Copy-on-Write Immutability:** Frequent `TRUNCATE + INSERT` or `MERGE` rewrites 200 GB into brand-new micro-partitions on every run, moving old versions into Time Travel and Fail-safe.\n2. **Mandatory 7-Day Fail-Safe on `PERMANENT` Tables:** Setting `DATA_RETENTION_TIME_IN_DAYS = 0` on a `PERMANENT` table only skips Time Travel—deleted/replaced partitions **immediately enter the non-configurable 7-day Fail-safe window** (`7 days x dozens of daily rewrites = 15.4 TB`!).\n\n**Fix:**\nRecreate the staging table (or the entire staging schema/database) as **`TRANSIENT`** (`CREATE TRANSIENT TABLE ...`), which has **0 days of Fail-safe**.",
+    "rubric": [
+      "Explain copy-on-write micro-partition immutability: frequent `TRUNCATE` + `INSERT` or `MERGE` rewrites 200 GB repeatedly, and each replaced version enters Time Travel then Fail-safe.",
+      "Clarify that setting `DATA_RETENTION_TIME_IN_DAYS = 0` on a **Permanent** table does NOT disable the mandatory **7-day Fail-safe** window—deleted versions simply skip Time Travel and enter Fail-safe immediately.",
+      "Fix by recreating the staging table (or entire staging database/schema) as **`TRANSIENT`**, which has **0 days of Fail-safe**."
+    ],
+    "relatedLesson": "sf-14-zero-copy-cloning-time-travel-failsafe"
+  },
+  {
+    "id": "sf-drill-6",
+    "difficulty": "Intermediate",
+    "topic": "VARIANT & LATERAL FLATTEN",
+    "question": "After deploying a `LATERAL FLATTEN(INPUT => payload:items)` query to build an order fact table, Finance reports that total order count dropped by 12% and orders with zero line items disappeared. Also, `WHERE payload:customer.id = '101'` scanned 100% of partitions. Explain both bugs.",
+    "interviewerLooksFor": "Knowing `LATERAL FLATTEN` defaults to `OUTER => FALSE` (inner join) and that untyped/mismatched `VARIANT` comparisons break sub-columnar Zone Map pruning.",
+    "modelAnswer": "**Bug 1 — Missing Orders (`OUTER => FALSE` default):**\n`LATERAL FLATTEN(INPUT => payload:items)` defaults to `OUTER => FALSE` (inner join semantics), silently dropping any order whose `items` array is `[]`, `null`, or missing. Fix by passing **`OUTER => TRUE`**.\n\n**Bug 2 — 100% Partition Scan (Untyped `VARIANT` Predicate):**\nSnowflake sub-columnarizes uniform JSON keys (e.g., integer `customer.id`) with `[min, max]` Zone Maps. Comparing `payload:customer.id = '101'` against a quoted string forces `VARIANT` coercion or type mismatch, defeating sub-column pruning. Fix by casting explicitly: **`WHERE payload:customer.id::INT = 101`**.",
+    "rubric": [
+      "Identify that `LATERAL FLATTEN` defaults to `OUTER => FALSE` (inner join semantics), dropping parent rows whose `items` array is `[]` or `NULL`. Must use `OUTER => TRUE`.",
+      "Explain that untyped `payload:customer.id = '101'` compares a `VARIANT` value against a `VARCHAR` without matching the integer sub-columnarization type (`::INT`), disabling sub-column pruning.",
+      "Cast explicitly via `payload:customer.id::INT = 101` and ensure consistent upstream JSON field types so Snowflake extracts typed sub-columns."
+    ],
+    "relatedLesson": "sf-08-variant-object-array-flatten"
+  },
+  {
+    "id": "sf-drill-7",
+    "difficulty": "Deep Dive",
+    "topic": "Streams & CDC Correctness",
+    "question": "A `STREAM` + `TASK` `MERGE` pipeline throws `Duplicate row detected during DML action` on busy days, and when an engineer adds `WHERE METADATA$ACTION <> 'DELETE'` alongside `QUALIFY ROW_NUMBER() ... = 1`, deleted orders start reappearing in the Silver table. Walk through the exact root cause and deterministic SQL fix.",
+    "interviewerLooksFor": "Explaining both multi-mutation `MERGE` non-determinism and the `WHERE`-before-`QUALIFY` zombie-resurrection bug, plus writing the exact CTE + `MERGE` fix.",
+    "modelAnswer": "**Why Both Failures Happen:**\n1. **`Duplicate row detected`:** Between Task ticks, one primary key can receive multiple updates (emitting multiple `DELETE`+`INSERT` pairs in the Stream). `MERGE` fails whenever >1 source row matches 1 target row.\n2. **Resurrected Deleted Orders:** SQL evaluates `WHERE` **before** `QUALIFY`. Adding `WHERE METADATA$ACTION <> 'DELETE'` strips out the delete tombstone *prior* to `ROW_NUMBER()`, leaving an earlier `INSERT` row in the same batch to win!\n\n**Deterministic SQL Fix:**\n```sql\nMERGE INTO silver_orders tgt\nUSING (\n  SELECT * FROM raw_orders_stream\n  QUALIFY ROW_NUMBER() OVER (\n    PARTITION BY order_id\n    ORDER BY updated_at DESC, IFF(METADATA$ACTION = 'INSERT', 1, 0) DESC\n  ) = 1\n) src\nON tgt.order_id = src.order_id\nWHEN MATCHED AND src.METADATA$ACTION = 'DELETE' THEN DELETE\nWHEN MATCHED THEN UPDATE SET tgt.status = src.status, tgt.amount = src.amount\nWHEN NOT MATCHED AND src.METADATA$ACTION <> 'DELETE' THEN INSERT ...;\n```",
+    "rubric": [
+      "Explain why `MERGE` fails: multiple updates between Task ticks emit multiple rows per primary key in the Stream; `MERGE` errors when multiple source rows match one target row.",
+      "Explain SQL logical evaluation order: `WHERE` executes **before** `QUALIFY`, so `WHERE METADATA$ACTION <> 'DELETE'` removes the delete tombstone prior to `ROW_NUMBER()` ranking, resurrecting an older `INSERT` row from the same batch.",
+      "Prescribe deduplicating first in a CTE/subquery (`QUALIFY ROW_NUMBER() OVER (PARTITION BY pk ORDER BY ts DESC, IFF(METADATA$ACTION='INSERT',1,0) DESC) = 1`) and handling `DELETE` tombstones in `MERGE` (`WHEN MATCHED AND src.action = 'DELETE' THEN DELETE`)."
+    ],
+    "relatedLesson": "sf-15-streams-metadata-action"
+  },
+  {
+    "id": "sf-drill-8",
+    "difficulty": "Deep Dive",
+    "topic": "Dynamic Tables vs. Materialized Views vs. Streams+Tasks",
+    "question": "Design a 3-hop Medallion pipeline (Bronze Kafka events -> Silver deduplicated orders joined with customer dimensions -> Gold 5-minute SLA customer LTV). Compare Materialized Views, Dynamic Tables, and Streams+Tasks, and justify your choice with concrete Snowflake constraints.",
+    "interviewerLooksFor": "Knowing MV limits (single-table only, no JOIN/window), Dynamic Table strengths (`TARGET_LAG = DOWNSTREAM`, `REFRESH_MODE = INCREMENTAL`), and when Streams+Tasks wins.",
+    "modelAnswer": "**Comparison & Architecture Choice:**\n1. **Eliminate Materialized Views** for Silver/Gold: Snowflake MVs strictly forbid multi-table `JOIN`s and window functions (`QUALIFY ROW_NUMBER()`).\n2. **Choose Dynamic Tables** as the primary architecture:\n   - **Silver DT:** Deduplicate + join Bronze orders with customers, set `TARGET_LAG = DOWNSTREAM` and `REFRESH_MODE = INCREMENTAL` so Silver refreshes *only* when Gold needs fresh data.\n   - **Gold DT:** Aggregate customer LTV with `TARGET_LAG = '5 minutes'` and `REFRESH_MODE = INCREMENTAL` (guarantees no silent `FULL` refresh fallback).\n3. **When Streams + Tasks wins instead:** Reserve Streams + Tasks for procedural branching, external webhook/Stored Procedure orchestration, or custom SCD Type 2 / `MERGE` error handling not supported by incremental Dynamic Tables.",
+    "rubric": [
+      "Eliminate **Materialized Views** for Silver/Gold because Snowflake MVs strictly forbid multi-table `JOIN`s and `WINDOW` functions (`QUALIFY ROW_NUMBER()`).",
+      "Choose **Dynamic Tables** with `REFRESH_MODE = INCREMENTAL`, setting Silver `TARGET_LAG = DOWNSTREAM` and Gold `TARGET_LAG = '5 minutes'` so Silver refreshes only when Gold needs it.",
+      "Note when **Streams + Tasks** would still be preferred instead: if the pipeline requires procedural multi-step branching, external webhook/stored-procedure alerts, or custom non-incremental SCD Type 2 edge logic."
+    ],
+    "relatedLesson": "sf-17-dynamic-tables-vs-streams-tasks"
+  },
+  {
+    "id": "sf-drill-9",
+    "difficulty": "Intermediate",
+    "topic": "RBAC, Masking & Row Access Security",
+    "question": "You implement a Dynamic Data Masking policy checking `CURRENT_ROLE() = 'ROLE_PII_READER'`, and later grant `ROLE_PII_READER` to `ROLE_STAFF_ANALYST`. Users logging in as `ROLE_STAFF_ANALYST` still see masked values. Also, a partner queries a shared non-secure view and infers hidden rows via `1 / (secret_col - 10)`. Explain both security gaps.",
+    "interviewerLooksFor": "Contrasting `CURRENT_ROLE()` vs. `IS_ROLE_IN_SESSION()` for inherited/secondary roles, and explaining optimizer filter-pushdown side-channel leaks in non-secure views.",
+    "modelAnswer": "**Gap 1 — `CURRENT_ROLE()` Ignores Inheritance:**\n`CURRENT_ROLE()` checks only the literal primary role string (`'ROLE_STAFF_ANALYST'`), ignoring inherited child roles (`ROLE_PII_READER`) and Secondary Roles. Replace it with **`IS_ROLE_IN_SESSION('ROLE_PII_READER')`**, which evaluates the full active role hierarchy.\n\n**Gap 2 — Side-Channel Pushdown in Standard Views:**\nSnowflake's optimizer can push caller predicates (`1 / (secret_col - 10)`) *before* a standard view's `WHERE` clause for speed, causing divide-by-zero errors that reveal hidden rows. Always use **`SECURE VIEW`** for row-isolation views and Data Sharing (Snowflake blocks non-secure views in Shares automatically).",
+    "rubric": [
+      "Explain that `CURRENT_ROLE()` evaluates only the active primary role string and ignores inherited hierarchy or secondary roles; replace with **`IS_ROLE_IN_SESSION('ROLE_PII_READER')`**.",
+      "Explain filter pushdown leakage in standard views: Snowflake's optimizer can push user-supplied expressions (`1 / (secret_col - 10)`) ahead of view filters, leaking hidden values via divide-by-zero errors.",
+      "Require **`SECURE VIEW`** for data sharing and sensitive row-isolation views (and note that Secure Data Sharing enforces Secure Views automatically)."
+    ],
+    "relatedLesson": "sf-22-masking-row-access-tagging"
+  },
+  {
+    "id": "sf-drill-10",
+    "difficulty": "Deep Dive",
+    "topic": "FinOps, Cloud Services 10% & Iceberg Tradeoffs",
+    "question": "Your FinOps dashboard flags two anomalies: (1) an `XSMALL` BI warehouse has `credits_cloud_services = 45` vs. `credits_compute = 120` in a day, and (2) ML teams want to read 80 TB of Silver tables directly from PyTorch/Ray without paying Snowflake egress or warehouse compute. Diagnose (1) and architect (2).",
+    "interviewerLooksFor": "Explaining the 10% Cloud Services free allowance breach (`45 > 12`) and recommending Snowflake Iceberg Tables on an External Volume with clear feature tradeoffs.",
+    "modelAnswer": "**1. Cloud Services 10% Anomaly (`45` vs. `120`):**\nSnowflake includes Cloud Services compute free only up to **10% of daily Virtual Warehouse compute credits** (`10% of 120 = 12`). Here `45 - 12 = 33` excess Cloud Services credits were billed! Common culprits: thousands of tiny sub-second queries (`SELECT 1`, ORM/BI `SHOW` / `INFORMATION_SCHEMA` polling), Result Cache misses, or heavy compilation on an `XSMALL` warehouse. Audit `QUERY_HISTORY` by `CREDITS_USED_CLOUD_SERVICES`, cache metadata queries, and throttle BI polling.\n\n**2. Zero-Egress 80 TB ML Architecture:**\nUse **Snowflake-managed Apache Iceberg Tables** backed by an **External Volume** in your own S3/GCS bucket. Snowflake writes open Parquet + Iceberg v2 snapshots to your bucket, allowing PyTorch/Ray/Spark to read 80 TB directly from S3 with zero Snowflake compute or egress duplication—trading away a few native FDN-only features like Search Optimization or Hybrid Tables.",
+    "rubric": [
+      "For (1): Cloud Services exceeded the **10% free daily compute allowance** (`45 > 12`), resulting in 33 billed CS credits. Common causes: thousands of tiny sub-second queries, ORM/BI metadata polling, or Result Cache misses—fix by auditing `QUERY_HISTORY` and batching BI polls.",
+      "For (2): Use **Snowflake-managed Apache Iceberg Tables** backed by an **External Volume** in the customer's S3/GCS bucket.",
+      "Explain tradeoff: PyTorch/Ray/Spark read open Parquet + Iceberg v2 snapshots directly from S3 with zero Snowflake compute/egress duplication, while sacrificing certain FDN-only features (like Search Optimization or Hybrid Tables)."
+    ],
+    "relatedLesson": "sf-25-snowpark-iceberg-cortex"
+  }
+]

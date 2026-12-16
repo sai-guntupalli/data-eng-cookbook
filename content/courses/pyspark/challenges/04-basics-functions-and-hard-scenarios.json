@@ -1,0 +1,833 @@
+[
+  {
+    "id": "spark-clean-normalize-strings",
+    "title": "Contact Directory Cleaning & Standardization",
+    "difficulty": "Easy",
+    "pattern": "Complex Types & Pivot",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given `contacts_df(user_id, raw_name, email, country_code)`, clean and standardize each customer contact record.\n\n- Drop any row where `raw_name` is `NULL` / missing.\n- Trim leading and trailing spaces from `raw_name`, collapse repeated internal spaces to a single space, and convert to Title Case (`clean_name`).\n- Extract the lowercase domain portion after `'@'` from `email` into `email_domain`, returning `NULL` if `email` is `NULL` or does not contain `'@'`.\n- Trim and uppercase `country_code` into `country`, replacing missing (`NULL`) values with `'UNKNOWN'`.\n\nReturn columns `[\"user_id\", \"clean_name\", \"email_domain\", \"country\"]` ordered by `user_id` ascending.",
+    "sampleInput": [
+      {
+        "name": "contacts_df",
+        "columns": [
+          "user_id",
+          "raw_name",
+          "email",
+          "country_code"
+        ],
+        "rows": [
+          [
+            1,
+            "  alice   smith ",
+            "Alice@Example.COM",
+            " us "
+          ],
+          [
+            2,
+            "BOB jones",
+            "invalid-email",
+            null
+          ],
+          [
+            3,
+            null,
+            "ghost@test.org",
+            "de"
+          ],
+          [
+            4,
+            "carol  lee",
+            null,
+            "IN"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "user_id",
+        "clean_name",
+        "email_domain",
+        "country"
+      ],
+      "rows": [
+        [
+          1,
+          "Alice Smith",
+          "example.com",
+          "US"
+        ],
+        [
+          2,
+          "Bob Jones",
+          null,
+          "UNKNOWN"
+        ],
+        [
+          4,
+          "Carol Lee",
+          null,
+          "IN"
+        ]
+      ]
+    },
+    "hint": "Filter raw_name.isNotNull(), collapse whitespace with F.regexp_replace(F.trim('raw_name'), r'\\s+', ' '), and wrap F.regexp_extract with F.nullif(..., F.lit('')) because regexp_extract returns empty string on no match.",
+    "hints": [
+      "First drop missing names using `F.col('raw_name').isNotNull()`. Collapse repeated spaces with `F.regexp_replace(F.trim('raw_name'), r'\\s+', ' ')` before calling `F.initcap()`.",
+      "`F.regexp_extract(F.trim('email'), r'@([^@]+)$', 1)` returns `''` when `'@'` is absent—convert `''` to `None` with `F.nullif(..., F.lit(''))`."
+    ],
+    "starterCode": "from pyspark.sql import functions as F\n\ndef normalize_contacts(contacts_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\n\ndef normalize_contacts(contacts_df):\n    return (\n        contacts_df\n        .filter(F.col(\"raw_name\").isNotNull())\n        .withColumn(\"clean_name\", F.initcap(F.regexp_replace(F.trim(\"raw_name\"), r\"\\s+\", \" \")))\n        .withColumn(\"raw_domain\", F.lower(F.regexp_extract(F.trim(\"email\"), r\"@([^@]+)$\", 1)))\n        .withColumn(\"email_domain\", F.nullif(F.col(\"raw_domain\"), F.lit(\"\")))\n        .withColumn(\"country\", F.upper(F.coalesce(F.trim(\"country_code\"), F.lit(\"UNKNOWN\"))))\n        .select(\"user_id\", \"clean_name\", \"email_domain\", \"country\")\n        .orderBy(\"user_id\")\n    )\n",
+    "solutionExplanation": "We filter out null names first, normalize whitespace via `trim` + `regexp_replace` before `initcap`, extract email domains with `regexp_extract` and turn non-matching empty strings into `None` via `nullif`, and default missing countries to `'UNKNOWN'`.",
+    "entryFn": "normalize_contacts",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Messy whitespace, invalid email, and null name/country",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"user_id\",\"raw_name\",\"email\",\"country_code\"],\"rows\":[[1,\"  alice   smith \",\"Alice@Example.COM\",\" us \"],[2,\"BOB jones\",\"invalid-email\",null],[3,null,\"ghost@test.org\",\"de\"],[4,\"carol  lee\",null,\"IN\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "user_id",
+            "clean_name",
+            "email_domain",
+            "country"
+          ],
+          "rows": [
+            [
+              1,
+              "Alice Smith",
+              "example.com",
+              "US"
+            ],
+            [
+              2,
+              "Bob Jones",
+              null,
+              "UNKNOWN"
+            ],
+            [
+              4,
+              "Carol Lee",
+              null,
+              "IN"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "All names null returns empty DataFrame",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"user_id\",\"raw_name\",\"email\",\"country_code\"],\"rows\":[[10,null,\"a@b.com\",\"fr\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "user_id",
+            "clean_name",
+            "email_domain",
+            "country"
+          ],
+          "rows": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "spark-date-window-filter-agg",
+    "title": "Order Fulfillment SLA Summary",
+    "difficulty": "Easy",
+    "pattern": "Aggregations",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given `orders_df(order_id, order_date, shipped_date, amount)` and a `cutoff_date` string (`'YYYY-MM-DD'`), summarize order counts and revenue by shipping SLA tier for orders placed on or after the cutoff.\n\n- Keep only orders with `order_date >= cutoff_date`.\n- Classify each remaining order into `sla_tier`: `'UNSHIPPED'` if `shipped_date` is `NULL`, `'FAST'` if shipped within 2 calendar days of `order_date` (`lead_days <= 2`, including same-day shipping), or `'STANDARD'` otherwise.\n- Compute `order_count` and `total_amount` (sum of `amount` rounded to 2 decimal places) per `sla_tier`.\n\nReturn columns `[\"sla_tier\", \"order_count\", \"total_amount\"]` ordered by `sla_tier` ascending.",
+    "sampleInput": [
+      {
+        "name": "orders_df",
+        "columns": [
+          "order_id",
+          "order_date",
+          "shipped_date",
+          "amount"
+        ],
+        "rows": [
+          [
+            1,
+            "2025-02-28",
+            "2025-03-01",
+            99.0
+          ],
+          [
+            2,
+            "2025-03-01",
+            "2025-03-02",
+            50.0
+          ],
+          [
+            3,
+            "2025-03-01",
+            "2025-03-03",
+            75.5
+          ],
+          [
+            4,
+            "2025-03-02",
+            "2025-03-07",
+            120.0
+          ],
+          [
+            5,
+            "2025-03-03",
+            null,
+            40.0
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "sla_tier",
+        "order_count",
+        "total_amount"
+      ],
+      "rows": [
+        [
+          "FAST",
+          2,
+          125.5
+        ],
+        [
+          "STANDARD",
+          1,
+          120.0
+        ],
+        [
+          "UNSHIPPED",
+          1,
+          40.0
+        ]
+      ]
+    },
+    "hint": "Filter order_date >= cutoff_date first, compute F.datediff('shipped_date', 'order_date'), bucket with F.when(F.col('shipped_date').isNull(), 'UNSHIPPED').when(F.col('lead_days') <= 2, 'FAST').otherwise('STANDARD'), then groupBy('sla_tier').",
+    "hints": [
+      "Compare `F.to_date('order_date') >= F.to_date(F.lit(cutoff_date))` (or direct ISO string comparison) before computing `F.datediff('shipped_date', 'order_date')`.",
+      "Check `F.col('shipped_date').isNull()` as the FIRST `.when()` branch—otherwise `lead_days <= 2` evaluates to `None` and falls into `.otherwise('STANDARD')`!"
+    ],
+    "starterCode": "from pyspark.sql import functions as F\n\ndef summarize_shipping_sla(orders_df, cutoff_date):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\n\ndef summarize_shipping_sla(orders_df, cutoff_date):\n    return (\n        orders_df\n        .filter(F.to_date(\"order_date\") >= F.to_date(F.lit(cutoff_date)))\n        .withColumn(\"lead_days\", F.datediff(\"shipped_date\", \"order_date\"))\n        .withColumn(\n            \"sla_tier\",\n            F.when(F.col(\"shipped_date\").isNull(), \"UNSHIPPED\")\n            .when(F.col(\"lead_days\") <= 2, \"FAST\")\n            .otherwise(\"STANDARD\"),\n        )\n        .groupBy(\"sla_tier\")\n        .agg(\n            F.count(\"*\").alias(\"order_count\"),\n            F.sum(\"amount\").alias(\"raw_total\"),\n        )\n        .withColumn(\"total_amount\", F.round(\"raw_total\", 2))\n        .select(\"sla_tier\", \"order_count\", \"total_amount\")\n        .orderBy(\"sla_tier\")\n    )\n",
+    "solutionExplanation": "Filtering early removes pre-cutoff orders before date arithmetic. Placing `shipped_date.isNull()` first in the `F.when()` chain ensures unshipped orders become `'UNSHIPPED'` instead of slipping into `.otherwise('STANDARD')`.",
+    "entryFn": "summarize_shipping_sla",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Cutoff filters order 1 and classifies FAST/STANDARD/UNSHIPPED",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"order_id\",\"order_date\",\"shipped_date\",\"amount\"],\"rows\":[[1,\"2025-02-28\",\"2025-03-01\",99.0],[2,\"2025-03-01\",\"2025-03-02\",50.0],[3,\"2025-03-01\",\"2025-03-03\",75.5],[4,\"2025-03-02\",\"2025-03-07\",120.0],[5,\"2025-03-03\",null,40.0]]}],\"args\":[\"2025-03-01\"]}",
+        "expected": {
+          "columns": [
+            "sla_tier",
+            "order_count",
+            "total_amount"
+          ],
+          "rows": [
+            [
+              "FAST",
+              2,
+              125.5
+            ],
+            [
+              "STANDARD",
+              1,
+              120.0
+            ],
+            [
+              "UNSHIPPED",
+              1,
+              40.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Same-day ship is FAST and post-cutoff empty returns empty",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"order_id\",\"order_date\",\"shipped_date\",\"amount\"],\"rows\":[[10,\"2025-04-01\",\"2025-04-01\",33.333]]}],\"args\":[\"2025-04-01\"]}",
+        "expected": {
+          "columns": [
+            "sla_tier",
+            "order_count",
+            "total_amount"
+          ],
+          "rows": [
+            [
+              "FAST",
+              1,
+              33.33
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "spark-salted-skew-join",
+    "title": "Skew-Resistant Event Tier Summary",
+    "difficulty": "Hard",
+    "pattern": "Performance & Skew",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given a heavily skewed `events_df(event_id, merchant_id, amount)`, a merchant dimension table `merchants_df(merchant_id, tier)`, and an integer `num_salts` (`>= 1`, the number of intermediate buckets used to distribute skewed keys during enrichment), summarize event volume and revenue by merchant tier.\n\n- Distribute events across `num_salts` buckets and match each event to `merchants_df` on `merchant_id` without dropping unmatched events.\n- Assign `'UNKNOWN'` as `tier` for any event whose `merchant_id` is `NULL` or absent from `merchants_df`.\n- Aggregate `event_count` and `total_amount` (sum of `amount` rounded to 2 decimal places) per `tier`.\n\nReturn columns `[\"tier\", \"event_count\", \"total_amount\"]` ordered by `tier` ascending.",
+    "sampleInput": [
+      {
+        "name": "events_df",
+        "columns": [
+          "event_id",
+          "merchant_id",
+          "amount"
+        ],
+        "rows": [
+          [
+            1,
+            "M_HOT",
+            10.0
+          ],
+          [
+            2,
+            "M_HOT",
+            20.0
+          ],
+          [
+            3,
+            "M_HOT",
+            30.0
+          ],
+          [
+            4,
+            "M_HOT",
+            40.0
+          ],
+          [
+            5,
+            "M_TINY",
+            15.0
+          ],
+          [
+            6,
+            null,
+            5.0
+          ]
+        ]
+      },
+      {
+        "name": "merchants_df",
+        "columns": [
+          "merchant_id",
+          "tier"
+        ],
+        "rows": [
+          [
+            "M_HOT",
+            "Enterprise"
+          ],
+          [
+            "M_TINY",
+            "Startup"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "tier",
+        "event_count",
+        "total_amount"
+      ],
+      "rows": [
+        [
+          "Enterprise",
+          4,
+          100.0
+        ],
+        [
+          "Startup",
+          1,
+          15.0
+        ],
+        [
+          "UNKNOWN",
+          1,
+          5.0
+        ]
+      ]
+    },
+    "hint": "Build a tiny salt DataFrame `spark.createDataFrame([(i,) for i in range(num_salts)], ['salt'])`, cross-join it onto merchants_df, salt events_df with event_id % num_salts, then left-join on ['merchant_id', 'salt'].",
+    "hints": [
+      "Create `salts_df = SparkSession.builder.getOrCreate().createDataFrame([(i,) for i in range(num_salts)], ['salt'])` and replicate `merchants_df` using `.join(salts_df, how='cross')`.",
+      "Left-join `salted_events` with `replicated_merchants` on `['merchant_id', 'salt']`, coalesce `tier` to `'UNKNOWN'`, and aggregate per `tier`."
+    ],
+    "starterCode": "from pyspark.sql import SparkSession, functions as F\n\ndef salted_skewed_join(events_df, merchants_df, num_salts):\n    pass\n",
+    "solutionCode": "from pyspark.sql import SparkSession, functions as F\n\ndef salted_skewed_join(events_df, merchants_df, num_salts):\n    spark = SparkSession.builder.appName(\"salt\").getOrCreate()\n    salts_df = spark.createDataFrame([(i,) for i in range(num_salts)], [\"salt\"])\n    salted_events = events_df.withColumn(\"salt\", F.col(\"event_id\") % num_salts)\n    replicated_merchants = merchants_df.join(salts_df, how=\"cross\")\n    return (\n        salted_events\n        .join(replicated_merchants, on=[\"merchant_id\", \"salt\"], how=\"left\")\n        .withColumn(\"tier\", F.coalesce(F.col(\"tier\"), F.lit(\"UNKNOWN\")))\n        .groupBy(\"tier\")\n        .agg(\n            F.count(\"*\").alias(\"event_count\"),\n            F.sum(\"amount\").alias(\"raw_total\"),\n        )\n        .withColumn(\"total_amount\", F.round(\"raw_total\", 2))\n        .select(\"tier\", \"event_count\", \"total_amount\")\n        .orderBy(\"tier\")\n    )\n",
+    "solutionExplanation": "Salting distributes hot `merchant_id` rows across `num_salts` partitions via `event_id % num_salts`, while cross-joining `merchants_df` with `[0..num_salts-1]` ensures every salted key finds its exact dimension match without duplicates.",
+    "entryFn": "salted_skewed_join",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Hot merchant salted across 3 buckets plus null key",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"event_id\",\"merchant_id\",\"amount\"],\"rows\":[[1,\"M_HOT\",10.0],[2,\"M_HOT\",20.0],[3,\"M_HOT\",30.0],[4,\"M_HOT\",40.0],[5,\"M_TINY\",15.0],[6,null,5.0]]},{\"columns\":[\"merchant_id\",\"tier\"],\"rows\":[[\"M_HOT\",\"Enterprise\"],[\"M_TINY\",\"Startup\"]]}],\"args\":[3]}",
+        "expected": {
+          "columns": [
+            "tier",
+            "event_count",
+            "total_amount"
+          ],
+          "rows": [
+            [
+              "Enterprise",
+              4,
+              100.0
+            ],
+            [
+              "Startup",
+              1,
+              15.0
+            ],
+            [
+              "UNKNOWN",
+              1,
+              5.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "num_salts=1 with unmatched merchant_id",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"event_id\",\"merchant_id\",\"amount\"],\"rows\":[[10,\"M_X\",12.345],[11,\"M_A\",7.655]]},{\"columns\":[\"merchant_id\",\"tier\"],\"rows\":[[\"M_A\",\"Pro\"]]}],\"args\":[1]}",
+        "expected": {
+          "columns": [
+            "tier",
+            "event_count",
+            "total_amount"
+          ],
+          "rows": [
+            [
+              "Pro",
+              1,
+              7.66
+            ],
+            [
+              "UNKNOWN",
+              1,
+              12.35
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "spark-inventory-rolling-balance",
+    "title": "Inventory Balance with Audit Resets",
+    "difficulty": "Hard",
+    "pattern": "Window Functions",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given an inventory movement log `ledger_df(sku, seq, event_type, qty)` ordered per `sku` by integer `seq`, calculate the running on-hand balance after each event.\n\n- For each `sku` ordered by `seq` ascending, `'IN'` adds `qty` to the current balance and `'OUT'` subtracts `qty`.\n- An `'AUDIT'` event represents a physical stock count that immediately resets the balance to `qty`, discarding all movements prior to that audit.\n- Consecutive `'AUDIT'` events each reset the balance to their respective `qty` (including `0`).\n\nReturn columns `[\"sku\", \"seq\", \"event_type\", \"qty\", \"balance\"]` ordered by `sku` ascending, `seq` ascending.",
+    "sampleInput": [
+      {
+        "name": "ledger_df",
+        "columns": [
+          "sku",
+          "seq",
+          "event_type",
+          "qty"
+        ],
+        "rows": [
+          [
+            "SKU1",
+            1,
+            "IN",
+            10
+          ],
+          [
+            "SKU1",
+            2,
+            "OUT",
+            4
+          ],
+          [
+            "SKU1",
+            3,
+            "AUDIT",
+            20
+          ],
+          [
+            "SKU1",
+            4,
+            "OUT",
+            5
+          ],
+          [
+            "SKU1",
+            5,
+            "IN",
+            3
+          ],
+          [
+            "SKU2",
+            1,
+            "AUDIT",
+            50
+          ],
+          [
+            "SKU2",
+            2,
+            "OUT",
+            12
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "sku",
+        "seq",
+        "event_type",
+        "qty",
+        "balance"
+      ],
+      "rows": [
+        [
+          "SKU1",
+          1,
+          "IN",
+          10,
+          10
+        ],
+        [
+          "SKU1",
+          2,
+          "OUT",
+          4,
+          6
+        ],
+        [
+          "SKU1",
+          3,
+          "AUDIT",
+          20,
+          20
+        ],
+        [
+          "SKU1",
+          4,
+          "OUT",
+          5,
+          15
+        ],
+        [
+          "SKU1",
+          5,
+          "IN",
+          3,
+          18
+        ],
+        [
+          "SKU2",
+          1,
+          "AUDIT",
+          50,
+          50
+        ],
+        [
+          "SKU2",
+          2,
+          "OUT",
+          12,
+          38
+        ]
+      ]
+    },
+    "hint": "First define an audit epoch per row: take a cumulative F.max(when(event_type == 'AUDIT', seq).otherwise(0)) over Window.partitionBy('sku').orderBy('seq').rowsBetween(Window.unboundedPreceding, Window.currentRow). Then sum signed_qty within (sku, epoch)!",
+    "hints": [
+      "Compute `epoch = F.max(F.when(F.col('event_type') == 'AUDIT', F.col('seq')).otherwise(0)).over(w_sku)` so each `'AUDIT'` starts a new reset group.",
+      "Convert `event_type` to `signed_qty` (`-qty` for `'OUT'`, `+qty` for `'IN'` and `'AUDIT'`), then run `F.sum('signed_qty')` partitioned by `('sku', 'epoch')` with `rowsBetween(Window.unboundedPreceding, Window.currentRow)`."
+    ],
+    "starterCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef compute_inventory_balance(ledger_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef compute_inventory_balance(ledger_df):\n    w_sku = Window.partitionBy(\"sku\").orderBy(\"seq\").rowsBetween(Window.unboundedPreceding, Window.currentRow)\n    w_epoch = Window.partitionBy(\"sku\", \"epoch\").orderBy(\"seq\").rowsBetween(Window.unboundedPreceding, Window.currentRow)\n    with_epoch = (\n        ledger_df\n        .withColumn(\"audit_marker\", F.when(F.col(\"event_type\") == \"AUDIT\", F.col(\"seq\")).otherwise(0))\n        .withColumn(\"epoch\", F.max(\"audit_marker\").over(w_sku))\n        .withColumn(\"signed_qty\", F.when(F.col(\"event_type\") == \"OUT\", -F.col(\"qty\")).otherwise(F.col(\"qty\")))\n    )\n    return (\n        with_epoch\n        .withColumn(\"balance\", F.sum(\"signed_qty\").over(w_epoch))\n        .select(\"sku\", \"seq\", \"event_type\", \"qty\", \"balance\")\n        .orderBy(\"sku\", \"seq\")\n    )\n",
+    "solutionExplanation": "Using a cumulative `max()` over `'AUDIT'` sequence markers creates a reset `epoch` ID whenever a physical audit occurs. Summing `signed_qty` inside `(sku, epoch)` automatically starts fresh from each audit's exact count without Python UDFs.",
+    "entryFn": "compute_inventory_balance",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Pre-audit movements, audit reset, and post-audit deltas",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"sku\",\"seq\",\"event_type\",\"qty\"],\"rows\":[[\"SKU1\",1,\"IN\",10],[\"SKU1\",2,\"OUT\",4],[\"SKU1\",3,\"AUDIT\",20],[\"SKU1\",4,\"OUT\",5],[\"SKU1\",5,\"IN\",3],[\"SKU2\",1,\"AUDIT\",50],[\"SKU2\",2,\"OUT\",12]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "sku",
+            "seq",
+            "event_type",
+            "qty",
+            "balance"
+          ],
+          "rows": [
+            [
+              "SKU1",
+              1,
+              "IN",
+              10,
+              10
+            ],
+            [
+              "SKU1",
+              2,
+              "OUT",
+              4,
+              6
+            ],
+            [
+              "SKU1",
+              3,
+              "AUDIT",
+              20,
+              20
+            ],
+            [
+              "SKU1",
+              4,
+              "OUT",
+              5,
+              15
+            ],
+            [
+              "SKU1",
+              5,
+              "IN",
+              3,
+              18
+            ],
+            [
+              "SKU2",
+              1,
+              "AUDIT",
+              50,
+              50
+            ],
+            [
+              "SKU2",
+              2,
+              "OUT",
+              12,
+              38
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Consecutive audits and zero-qty reset",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"sku\",\"seq\",\"event_type\",\"qty\"],\"rows\":[[\"S9\",1,\"IN\",100],[\"S9\",2,\"AUDIT\",0],[\"S9\",3,\"AUDIT\",7],[\"S9\",4,\"OUT\",2]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "sku",
+            "seq",
+            "event_type",
+            "qty",
+            "balance"
+          ],
+          "rows": [
+            [
+              "S9",
+              1,
+              "IN",
+              100,
+              100
+            ],
+            [
+              "S9",
+              2,
+              "AUDIT",
+              0,
+              0
+            ],
+            [
+              "S9",
+              3,
+              "AUDIT",
+              7,
+              7
+            ],
+            [
+              "S9",
+              4,
+              "OUT",
+              2,
+              5
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "spark-json-array-transform-agg",
+    "title": "Production Batch Score Summary",
+    "difficulty": "Hard",
+    "pattern": "Complex Types & Pivot",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given `batches_df(batch_id, team, meta_json, scores_json)` where `meta_json` is a JSON metadata object (for example, `'{\"env\":\"prod\"}'`) and `scores_json` is a JSON integer array (for example, `'[10, -5, 25]'`), summarize scaled positive scores for production batches by team.\n\n- Keep only rows where the `env` field inside `meta_json` equals `'prod'` (ignore rows with `NULL` `meta_json` or non-`'prod'` environments).\n- From each qualifying batch's `scores_json`, keep only strictly positive scores (`> 0`) and double each remaining score (`score * 2`).\n- Aggregate per `team` to compute `valid_count` (count of positive scores) and `scaled_total` (sum of doubled positive scores).\n- Preserve `'prod'` teams whose batches have no positive scores (or `NULL` / `[]` `scores_json`) with `valid_count = 0` and `scaled_total = 0`.\n\nReturn columns `[\"team\", \"valid_count\", \"scaled_total\"]` ordered by `team` ascending.",
+    "sampleInput": [
+      {
+        "name": "batches_df",
+        "columns": [
+          "batch_id",
+          "team",
+          "meta_json",
+          "scores_json"
+        ],
+        "rows": [
+          [
+            1,
+            "core",
+            "{\"env\":\"prod\"}",
+            "[10, -5, 25]"
+          ],
+          [
+            2,
+            "core",
+            "{\"env\":\"staging\"}",
+            "[100]"
+          ],
+          [
+            3,
+            "ml",
+            "{\"env\":\"prod\"}",
+            "[-3, 0]"
+          ],
+          [
+            4,
+            "data",
+            "{\"env\":\"prod\"}",
+            "[5, 15]"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "team",
+        "valid_count",
+        "scaled_total"
+      ],
+      "rows": [
+        [
+          "core",
+          2,
+          70
+        ],
+        [
+          "data",
+          2,
+          40
+        ],
+        [
+          "ml",
+          0,
+          0
+        ]
+      ]
+    },
+    "hint": "Extract env with F.get_json_object('meta_json', '$.env'), parse scores_json with F.from_json, apply F.filter and F.transform, then use F.explode_outer so teams with zero positive scores still appear with 0.",
+    "hints": [
+      "Filter `F.get_json_object('meta_json', '$.env') == 'prod'` first, then parse `scores_json` via `F.from_json('scores_json', 'ARRAY<INT>')` (or `F.from_json('scores_json')` without schema in local evaluation).",
+      "After `F.filter(..., lambda x: x > 0)` and `F.transform(..., lambda x: x * 2)`, use `F.explode_outer('scaled').alias('val')` followed by `F.count('val')` and `F.coalesce(F.sum('val'), F.lit(0))`."
+    ],
+    "starterCode": "from pyspark.sql import functions as F\n\ndef summarize_prod_scores(batches_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\n\ndef summarize_prod_scores(batches_df):\n    prod = (\n        batches_df\n        .filter(F.get_json_object(\"meta_json\", \"$.env\") == \"prod\")\n        .withColumn(\"scores\", F.from_json(\"scores_json\"))\n        .withColumn(\"pos_scores\", F.filter(\"scores\", lambda x: x > 0))\n        .withColumn(\"scaled\", F.transform(\"pos_scores\", lambda x: x * 2))\n        .select(\"team\", F.explode_outer(\"scaled\").alias(\"val\"))\n    )\n    return (\n        prod\n        .groupBy(\"team\")\n        .agg(\n            F.count(\"val\").alias(\"valid_count\"),\n            F.sum(\"val\").alias(\"raw_total\"),\n        )\n        .withColumn(\"scaled_total\", F.coalesce(F.col(\"raw_total\"), F.lit(0)))\n        .select(\"team\", \"valid_count\", \"scaled_total\")\n        .orderBy(\"team\")\n    )\n",
+    "solutionExplanation": "We extract the environment tag with `get_json_object`, parse the JSON array with `from_json`, filter and transform array elements in-place using Spark higher-order functions (`F.filter`, `F.transform`), and use `explode_outer` + `count('val')` so `prod` teams with no positive scores still appear with `0`.",
+    "entryFn": "summarize_prod_scores",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Filters staging, filters negative/zero scores, preserves empty-result prod team",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"batch_id\",\"team\",\"meta_json\",\"scores_json\"],\"rows\":[[1,\"core\",\"{\\\"env\\\":\\\"prod\\\"}\",\"[10, -5, 25]\"],[2,\"core\",\"{\\\"env\\\":\\\"staging\\\"}\",\"[100]\"],[3,\"ml\",\"{\\\"env\\\":\\\"prod\\\"}\",\"[-3, 0]\"],[4,\"data\",\"{\\\"env\\\":\\\"prod\\\"}\",\"[5, 15]\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "team",
+            "valid_count",
+            "scaled_total"
+          ],
+          "rows": [
+            [
+              "core",
+              2,
+              70
+            ],
+            [
+              "data",
+              2,
+              40
+            ],
+            [
+              "ml",
+              0,
+              0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Null payload and null scores handled cleanly",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"batch_id\",\"team\",\"meta_json\",\"scores_json\"],\"rows\":[[10,\"ops\",null,\"[1, 2]\"],[11,\"ops\",\"{\\\"env\\\":\\\"prod\\\"}\",null]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "team",
+            "valid_count",
+            "scaled_total"
+          ],
+          "rows": [
+            [
+              "ops",
+              0,
+              0
+            ]
+          ]
+        }
+      }
+    ]
+  }
+]

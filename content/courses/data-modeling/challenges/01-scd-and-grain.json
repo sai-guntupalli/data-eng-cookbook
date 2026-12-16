@@ -1,0 +1,1017 @@
+[
+  {
+    "id": "dm-scd2-next-state",
+    "title": "SCD Type 2 Next-State Versioning",
+    "difficulty": "Medium",
+    "pattern": "SCD & Snapshots",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Maintain a customer dimension's full Slowly Changing Dimension Type 2 (SCD2) history by applying incoming daily profile snapshots from `stg_customer_delta(customer_id, tier, region, effective_date)` onto `dim_customer_current(customer_id, tier, region, valid_from, valid_to, is_current)`.\n\n- Ignore incoming updates whose `(tier, region)` matches the customer's existing active (`is_current = true`) row, treating two `NULL` values as equal and `NULL` versus a non-`NULL` value as a change.\n- When an active customer's `tier` or `region` changes, close the prior active row (`valid_to = effective_date`, `is_current = false`) and open a new active row (`valid_from = effective_date`, `valid_to = '9999-12-31'`, `is_current = true`), while preserving all older closed versions.\n- Insert customers absent from `dim_customer_current` with `valid_from = effective_date`, `valid_to = '9999-12-31'`, and `is_current = true`.\n- Return `customer_id`, `tier`, `region`, `valid_from` (`YYYY-MM-DD` string), `valid_to` (`YYYY-MM-DD` string), and `is_current`, ordered by `customer_id ASC, valid_from ASC`.",
+    "sampleInput": [
+      {
+        "name": "dim_customer_current",
+        "columns": [
+          "customer_id",
+          "tier",
+          "region",
+          "valid_from",
+          "valid_to",
+          "is_current"
+        ],
+        "rows": [
+          [
+            "C-1",
+            "FREE",
+            "US-EAST",
+            "2025-01-01",
+            "2025-03-01",
+            false
+          ],
+          [
+            "C-1",
+            "PRO",
+            "US-EAST",
+            "2025-03-01",
+            "9999-12-31",
+            true
+          ],
+          [
+            "C-2",
+            "FREE",
+            "EU-WEST",
+            "2025-01-15",
+            "9999-12-31",
+            true
+          ]
+        ]
+      },
+      {
+        "name": "stg_customer_delta",
+        "columns": [
+          "customer_id",
+          "tier",
+          "region",
+          "effective_date"
+        ],
+        "rows": [
+          [
+            "C-1",
+            "PRO",
+            "US-EAST",
+            "2025-05-01"
+          ],
+          [
+            "C-2",
+            "PRO",
+            "EU-WEST",
+            "2025-05-01"
+          ],
+          [
+            "C-3",
+            "ENTERPRISE",
+            "AP-SOUTH",
+            "2025-05-01"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "customer_id",
+        "tier",
+        "region",
+        "valid_from",
+        "valid_to",
+        "is_current"
+      ],
+      "rows": [
+        [
+          "C-1",
+          "FREE",
+          "US-EAST",
+          "2025-01-01",
+          "2025-03-01",
+          false
+        ],
+        [
+          "C-1",
+          "PRO",
+          "US-EAST",
+          "2025-03-01",
+          "9999-12-31",
+          true
+        ],
+        [
+          "C-2",
+          "FREE",
+          "EU-WEST",
+          "2025-01-15",
+          "2025-05-01",
+          false
+        ],
+        [
+          "C-2",
+          "PRO",
+          "EU-WEST",
+          "2025-05-01",
+          "9999-12-31",
+          true
+        ],
+        [
+          "C-3",
+          "ENTERPRISE",
+          "AP-SOUTH",
+          "2025-05-01",
+          "9999-12-31",
+          true
+        ]
+      ]
+    },
+    "hint": "Filter `stg_customer_delta` against `is_current = true` rows using `IS DISTINCT FROM` on `(tier, region)` before unioning with existing history and recomputing `LEAD(valid_from)`.",
+    "hints": [
+      "Join `stg_customer_delta` to `dim_customer_current` on `customer_id` where `is_current = true`, and keep only rows where `c.customer_id IS NULL` or `(tier, region)` differs using `IS DISTINCT FROM`.",
+      "Union existing `dim_customer_current` rows with the filtered delta rows, then use `LEAD(valid_from) OVER (PARTITION BY customer_id ORDER BY valid_from)` to compute `valid_to` (`COALESCE(..., DATE '9999-12-31')`) and `is_current` (`next_valid_from IS NULL`)."
+    ],
+    "solutionExplanation": "Filtering against `is_current = true` with `IS DISTINCT FROM` ignores no-op updates (even when columns are `NULL`) while accepting genuine updates and brand-new customers. Unioning those new effective dates with prior history and recomputing `LEAD(valid_from)` guarantees contiguous, non-overlapping `[valid_from, valid_to)` intervals.",
+    "starterCode": "WITH changed_or_new AS (\n  -- Filter out no-op updates against current rows\n  SELECT customer_id, tier, region, effective_date AS valid_from\n  FROM stg_customer_delta\n)\nSELECT\n  customer_id,\n  tier,\n  region,\n  CAST(valid_from AS VARCHAR) AS valid_from,\n  CAST(valid_to AS VARCHAR) AS valid_to,\n  is_current\nFROM dim_customer_current\nORDER BY customer_id, valid_from;",
+    "solutionCode": "WITH changed_or_new AS (\n  SELECT\n    s.customer_id,\n    s.tier,\n    s.region,\n    s.effective_date AS valid_from\n  FROM stg_customer_delta s\n  LEFT JOIN dim_customer_current c\n    ON s.customer_id = c.customer_id\n   AND c.is_current = true\n  WHERE c.customer_id IS NULL\n     OR c.tier IS DISTINCT FROM s.tier\n     OR c.region IS DISTINCT FROM s.region\n),\ncombined AS (\n  SELECT customer_id, tier, region, valid_from\n  FROM dim_customer_current\n  UNION ALL\n  SELECT customer_id, tier, region, valid_from\n  FROM changed_or_new\n),\nrebuilt AS (\n  SELECT\n    customer_id,\n    tier,\n    region,\n    valid_from,\n    LEAD(valid_from) OVER (PARTITION BY customer_id ORDER BY valid_from) AS next_valid_from\n  FROM combined\n)\nSELECT\n  customer_id,\n  tier,\n  region,\n  CAST(valid_from AS VARCHAR) AS valid_from,\n  CAST(COALESCE(next_valid_from, DATE '9999-12-31') AS VARCHAR) AS valid_to,\n  next_valid_from IS NULL AS is_current\nFROM rebuilt\nORDER BY customer_id ASC, valid_from ASC;",
+    "setupSql": "CREATE TABLE dim_customer_current (customer_id VARCHAR, tier VARCHAR, region VARCHAR, valid_from DATE, valid_to DATE, is_current BOOLEAN); INSERT INTO dim_customer_current VALUES ('C-1', 'FREE', 'US-EAST', DATE '2025-01-01', DATE '2025-03-01', false), ('C-1', 'PRO', 'US-EAST', DATE '2025-03-01', DATE '9999-12-31', true), ('C-2', 'FREE', 'EU-WEST', DATE '2025-01-15', DATE '9999-12-31', true); CREATE TABLE stg_customer_delta (customer_id VARCHAR, tier VARCHAR, region VARCHAR, effective_date DATE); INSERT INTO stg_customer_delta VALUES ('C-1', 'PRO', 'US-EAST', DATE '2025-05-01'), ('C-2', 'PRO', 'EU-WEST', DATE '2025-05-01'), ('C-3', 'ENTERPRISE', 'AP-SOUTH', DATE '2025-05-01');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1-sample",
+        "name": "No-op ignored, upgrade closed, new customer inserted",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "customer_id",
+            "tier",
+            "region",
+            "valid_from",
+            "valid_to",
+            "is_current"
+          ],
+          "rows": [
+            [
+              "C-1",
+              "FREE",
+              "US-EAST",
+              "2025-01-01",
+              "2025-03-01",
+              false
+            ],
+            [
+              "C-1",
+              "PRO",
+              "US-EAST",
+              "2025-03-01",
+              "9999-12-31",
+              true
+            ],
+            [
+              "C-2",
+              "FREE",
+              "EU-WEST",
+              "2025-01-15",
+              "2025-05-01",
+              false
+            ],
+            [
+              "C-2",
+              "PRO",
+              "EU-WEST",
+              "2025-05-01",
+              "9999-12-31",
+              true
+            ],
+            [
+              "C-3",
+              "ENTERPRISE",
+              "AP-SOUTH",
+              "2025-05-01",
+              "9999-12-31",
+              true
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2-null-region-transition",
+        "name": "NULL-to-value region transition handled via IS DISTINCT FROM",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE dim_customer_current (customer_id VARCHAR, tier VARCHAR, region VARCHAR, valid_from DATE, valid_to DATE, is_current BOOLEAN); INSERT INTO dim_customer_current VALUES ('C-9', 'FREE', NULL, DATE '2025-01-01', DATE '9999-12-31', true), ('C-10', 'PRO', NULL, DATE '2025-01-01', DATE '9999-12-31', true); CREATE TABLE stg_customer_delta (customer_id VARCHAR, tier VARCHAR, region VARCHAR, effective_date DATE); INSERT INTO stg_customer_delta VALUES ('C-9', 'FREE', 'US-WEST', DATE '2025-04-01'), ('C-10', 'PRO', NULL, DATE '2025-04-01');",
+        "expected": {
+          "columns": [
+            "customer_id",
+            "tier",
+            "region",
+            "valid_from",
+            "valid_to",
+            "is_current"
+          ],
+          "rows": [
+            [
+              "C-10",
+              "PRO",
+              null,
+              "2025-01-01",
+              "9999-12-31",
+              true
+            ],
+            [
+              "C-9",
+              "FREE",
+              null,
+              "2025-01-01",
+              "2025-04-01",
+              false
+            ],
+            [
+              "C-9",
+              "FREE",
+              "US-WEST",
+              "2025-04-01",
+              "9999-12-31",
+              true
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "dm-pit-historical-join",
+    "title": "Point-in-Time Historical Dimension Join",
+    "difficulty": "Easy",
+    "pattern": "SCD & Snapshots",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Enrich every order in `fact_orders(order_id, customer_id, order_date, amount_usd)` with the customer surrogate key and tier that were active on `order_date` from `dim_customer_scd2(customer_sk, customer_id, tier, valid_from, valid_to)`.\n\n- Match each order to the dimension version whose half-open effective window `[valid_from, valid_to)` contains `order_date` (`valid_from <= order_date < valid_to`).\n- If an order has no matching historical version on `order_date` (unknown customer or order dated before the first recorded version), fall back to `customer_sk = -1` and `tier = 'UNKNOWN'`.\n- Return `order_id`, `customer_id`, `order_date` (`YYYY-MM-DD` string), `customer_sk`, `tier`, and `amount_usd`, ordered by `order_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "fact_orders",
+        "columns": [
+          "order_id",
+          "customer_id",
+          "order_date",
+          "amount_usd"
+        ],
+        "rows": [
+          [
+            "ORD-1",
+            "C-1",
+            "2025-02-10",
+            49.0
+          ],
+          [
+            "ORD-2",
+            "C-1",
+            "2025-03-01",
+            199.0
+          ],
+          [
+            "ORD-3",
+            "C-1",
+            "2025-06-15",
+            1200.0
+          ],
+          [
+            "ORD-4",
+            "C-9",
+            "2025-04-01",
+            75.0
+          ]
+        ]
+      },
+      {
+        "name": "dim_customer_scd2",
+        "columns": [
+          "customer_sk",
+          "customer_id",
+          "tier",
+          "valid_from",
+          "valid_to"
+        ],
+        "rows": [
+          [
+            101,
+            "C-1",
+            "FREE",
+            "2025-01-01",
+            "2025-03-01"
+          ],
+          [
+            102,
+            "C-1",
+            "PRO",
+            "2025-03-01",
+            "2025-06-01"
+          ],
+          [
+            103,
+            "C-1",
+            "ENTERPRISE",
+            "2025-06-01",
+            "9999-12-31"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "order_id",
+        "customer_id",
+        "order_date",
+        "customer_sk",
+        "tier",
+        "amount_usd"
+      ],
+      "rows": [
+        [
+          "ORD-1",
+          "C-1",
+          "2025-02-10",
+          101,
+          "FREE",
+          49.0
+        ],
+        [
+          "ORD-2",
+          "C-1",
+          "2025-03-01",
+          102,
+          "PRO",
+          199.0
+        ],
+        [
+          "ORD-3",
+          "C-1",
+          "2025-06-15",
+          103,
+          "ENTERPRISE",
+          1200.0
+        ],
+        [
+          "ORD-4",
+          "C-9",
+          "2025-04-01",
+          -1,
+          "UNKNOWN",
+          75.0
+        ]
+      ]
+    },
+    "hint": "Use `LEFT JOIN` with `f.order_date >= d.valid_from AND f.order_date < d.valid_to` (never `BETWEEN`) and `COALESCE` for missing keys.",
+    "hints": [
+      "Use a `LEFT JOIN` (not `INNER JOIN`) so orders for customers without a matching dimension version are preserved.",
+      "Match half-open bounds `f.order_date >= d.valid_from AND f.order_date < d.valid_to`, and wrap `d.customer_sk` and `d.tier` in `COALESCE(..., -1)` and `COALESCE(..., 'UNKNOWN')`."
+    ],
+    "solutionExplanation": "Half-open interval semantics (`>= valid_from AND < valid_to`) ensure an order on an exact boundary date like `2025-03-01` matches only the newly active version (`102`), whereas `BETWEEN` would double-match. Using `LEFT JOIN` with `COALESCE` preserves unmatched orders under the `-1 / UNKNOWN` fallback.",
+    "starterCode": "SELECT\n  f.order_id,\n  f.customer_id,\n  CAST(f.order_date AS VARCHAR) AS order_date,\n  d.customer_sk,\n  d.tier,\n  f.amount_usd\nFROM fact_orders f\nLEFT JOIN dim_customer_scd2 d\n  ON f.customer_id = d.customer_id\nORDER BY f.order_id;",
+    "solutionCode": "SELECT\n  f.order_id,\n  f.customer_id,\n  CAST(f.order_date AS VARCHAR) AS order_date,\n  COALESCE(d.customer_sk, -1) AS customer_sk,\n  COALESCE(d.tier, 'UNKNOWN') AS tier,\n  f.amount_usd\nFROM fact_orders f\nLEFT JOIN dim_customer_scd2 d\n  ON f.customer_id = d.customer_id\n AND f.order_date >= d.valid_from\n AND f.order_date < d.valid_to\nORDER BY f.order_id ASC;",
+    "setupSql": "CREATE TABLE fact_orders (order_id VARCHAR, customer_id VARCHAR, order_date DATE, amount_usd DOUBLE); INSERT INTO fact_orders VALUES ('ORD-1', 'C-1', DATE '2025-02-10', 49.0), ('ORD-2', 'C-1', DATE '2025-03-01', 199.0), ('ORD-3', 'C-1', DATE '2025-06-15', 1200.0), ('ORD-4', 'C-9', DATE '2025-04-01', 75.0); CREATE TABLE dim_customer_scd2 (customer_sk INTEGER, customer_id VARCHAR, tier VARCHAR, valid_from DATE, valid_to DATE); INSERT INTO dim_customer_scd2 VALUES (101, 'C-1', 'FREE', DATE '2025-01-01', DATE '2025-03-01'), (102, 'C-1', 'PRO', DATE '2025-03-01', DATE '2025-06-01'), (103, 'C-1', 'ENTERPRISE', DATE '2025-06-01', DATE '9999-12-31');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1-sample",
+        "name": "Boundary date and missing customer fallback",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "order_id",
+            "customer_id",
+            "order_date",
+            "customer_sk",
+            "tier",
+            "amount_usd"
+          ],
+          "rows": [
+            [
+              "ORD-1",
+              "C-1",
+              "2025-02-10",
+              101,
+              "FREE",
+              49.0
+            ],
+            [
+              "ORD-2",
+              "C-1",
+              "2025-03-01",
+              102,
+              "PRO",
+              199.0
+            ],
+            [
+              "ORD-3",
+              "C-1",
+              "2025-06-15",
+              103,
+              "ENTERPRISE",
+              1200.0
+            ],
+            [
+              "ORD-4",
+              "C-9",
+              "2025-04-01",
+              -1,
+              "UNKNOWN",
+              75.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2-order-before-dim-start",
+        "name": "Late-arriving early order before first valid_from maps to -1",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE fact_orders (order_id VARCHAR, customer_id VARCHAR, order_date DATE, amount_usd DOUBLE); INSERT INTO fact_orders VALUES ('ORD-10', 'C-2', DATE '2024-12-31', 10.0), ('ORD-11', 'C-2', DATE '2025-01-01', 20.0); CREATE TABLE dim_customer_scd2 (customer_sk INTEGER, customer_id VARCHAR, tier VARCHAR, valid_from DATE, valid_to DATE); INSERT INTO dim_customer_scd2 VALUES (201, 'C-2', 'PRO', DATE '2025-01-01', DATE '9999-12-31');",
+        "expected": {
+          "columns": [
+            "order_id",
+            "customer_id",
+            "order_date",
+            "customer_sk",
+            "tier",
+            "amount_usd"
+          ],
+          "rows": [
+            [
+              "ORD-10",
+              "C-2",
+              "2024-12-31",
+              -1,
+              "UNKNOWN",
+              10.0
+            ],
+            [
+              "ORD-11",
+              "C-2",
+              "2025-01-01",
+              201,
+              "PRO",
+              20.0
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "dm-grain-fanout-fix",
+    "title": "Fact Grain Fan-Out Trap Fix",
+    "difficulty": "Medium",
+    "pattern": "Dimensional Design",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Produce accurate per-customer order, revenue, shipping-charged, and carrier-cost totals across three fact tables at different grains: `fact_order_headers(order_id, customer_id, shipping_usd)`, `fact_order_lines(order_line_id, order_id, qty, unit_price_usd)`, and `fact_shipments(shipment_id, order_id, ship_cost_usd)`.\n\n- Prevent fan-out double-counting when an order has multiple line items and multiple shipments, and do not collapse identical `shipping_usd` amounts across separate orders.\n- For each `customer_id`, compute `order_count` (integer count of orders), `line_gross_usd` (sum of `qty * unit_price_usd`, `0.0` if none), `shipping_charged_usd` (sum of `shipping_usd`), and `carrier_cost_usd` (sum of `ship_cost_usd`, `0.0` if unshipped), rounding all dollar totals to 2 decimal places.\n- Return `customer_id`, `order_count`, `line_gross_usd`, `shipping_charged_usd`, and `carrier_cost_usd`, ordered by `customer_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "fact_order_headers",
+        "columns": [
+          "order_id",
+          "customer_id",
+          "shipping_usd"
+        ],
+        "rows": [
+          [
+            "O-100",
+            "C-1",
+            15.0
+          ],
+          [
+            "O-101",
+            "C-2",
+            20.0
+          ],
+          [
+            "O-102",
+            "C-1",
+            15.0
+          ]
+        ]
+      },
+      {
+        "name": "fact_order_lines",
+        "columns": [
+          "order_line_id",
+          "order_id",
+          "qty",
+          "unit_price_usd"
+        ],
+        "rows": [
+          [
+            "L-1",
+            "O-100",
+            2,
+            50.0
+          ],
+          [
+            "L-2",
+            "O-100",
+            1,
+            80.0
+          ],
+          [
+            "L-3",
+            "O-101",
+            1,
+            50.0
+          ],
+          [
+            "L-4",
+            "O-101",
+            3,
+            30.0
+          ],
+          [
+            "L-5",
+            "O-102",
+            1,
+            80.0
+          ]
+        ]
+      },
+      {
+        "name": "fact_shipments",
+        "columns": [
+          "shipment_id",
+          "order_id",
+          "ship_cost_usd"
+        ],
+        "rows": [
+          [
+            "S-1",
+            "O-100",
+            9.0
+          ],
+          [
+            "S-2",
+            "O-100",
+            8.0
+          ],
+          [
+            "S-3",
+            "O-101",
+            14.0
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "customer_id",
+        "order_count",
+        "line_gross_usd",
+        "shipping_charged_usd",
+        "carrier_cost_usd"
+      ],
+      "rows": [
+        [
+          "C-1",
+          2,
+          260.0,
+          30.0,
+          17.0
+        ],
+        [
+          "C-2",
+          1,
+          140.0,
+          20.0,
+          14.0
+        ]
+      ]
+    },
+    "hint": "Pre-aggregate `fact_order_lines` and `fact_shipments` to `order_id` in separate CTEs before joining to `fact_order_headers` and rolling up by `customer_id`.",
+    "hints": [
+      "Create one CTE aggregating `fact_order_lines` by `order_id` (`SUM(qty * unit_price_usd)`) and a second CTE aggregating `fact_shipments` by `order_id` (`SUM(ship_cost_usd)`).",
+      "`LEFT JOIN` both 1:1 CTEs onto `fact_order_headers` (so unshipped orders are kept), then `GROUP BY h.customer_id` using `COALESCE(..., 0.0)`."
+    ],
+    "solutionExplanation": "Joining `fact_order_lines` and `fact_shipments` directly on `order_id` creates a Cartesian fan-out (`lines × shipments` rows per order). Pre-aggregating each child fact table to `order_id` first reduces every table to 1:1 grain before joining and rolling up to `customer_id`.",
+    "starterCode": "SELECT\n  h.customer_id,\n  COUNT(DISTINCT h.order_id) AS order_count,\n  0.0 AS line_gross_usd,\n  SUM(h.shipping_usd) AS shipping_charged_usd,\n  0.0 AS carrier_cost_usd\nFROM fact_order_headers h\nGROUP BY h.customer_id\nORDER BY h.customer_id;",
+    "solutionCode": "WITH line_by_order AS (\n  SELECT\n    order_id,\n    SUM(qty * unit_price_usd) AS line_gross_usd\n  FROM fact_order_lines\n  GROUP BY order_id\n),\nship_by_order AS (\n  SELECT\n    order_id,\n    SUM(ship_cost_usd) AS carrier_cost_usd\n  FROM fact_shipments\n  GROUP BY order_id\n)\nSELECT\n  h.customer_id,\n  CAST(COUNT(*) AS INTEGER) AS order_count,\n  ROUND(SUM(COALESCE(l.line_gross_usd, 0.0)), 2) AS line_gross_usd,\n  ROUND(SUM(h.shipping_usd), 2) AS shipping_charged_usd,\n  ROUND(SUM(COALESCE(s.carrier_cost_usd, 0.0)), 2) AS carrier_cost_usd\nFROM fact_order_headers h\nLEFT JOIN line_by_order l ON h.order_id = l.order_id\nLEFT JOIN ship_by_order s ON h.order_id = s.order_id\nGROUP BY h.customer_id\nORDER BY h.customer_id ASC;",
+    "setupSql": "CREATE TABLE fact_order_headers (order_id VARCHAR, customer_id VARCHAR, shipping_usd DOUBLE); INSERT INTO fact_order_headers VALUES ('O-100', 'C-1', 15.0), ('O-101', 'C-2', 20.0), ('O-102', 'C-1', 15.0); CREATE TABLE fact_order_lines (order_line_id VARCHAR, order_id VARCHAR, qty INTEGER, unit_price_usd DOUBLE); INSERT INTO fact_order_lines VALUES ('L-1', 'O-100', 2, 50.0), ('L-2', 'O-100', 1, 80.0), ('L-3', 'O-101', 1, 50.0), ('L-4', 'O-101', 3, 30.0), ('L-5', 'O-102', 1, 80.0); CREATE TABLE fact_shipments (shipment_id VARCHAR, order_id VARCHAR, ship_cost_usd DOUBLE); INSERT INTO fact_shipments VALUES ('S-1', 'O-100', 9.0), ('S-2', 'O-100', 8.0), ('S-3', 'O-101', 14.0);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1-sample",
+        "name": "Multi-line and multi-shipment fan-out avoided; unshipped order preserved",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "customer_id",
+            "order_count",
+            "line_gross_usd",
+            "shipping_charged_usd",
+            "carrier_cost_usd"
+          ],
+          "rows": [
+            [
+              "C-1",
+              2,
+              260.0,
+              30.0,
+              17.0
+            ],
+            [
+              "C-2",
+              1,
+              140.0,
+              20.0,
+              14.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2-identical-shipping-values",
+        "name": "Duplicate shipping values across orders not collapsed by DISTINCT",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE fact_order_headers (order_id VARCHAR, customer_id VARCHAR, shipping_usd DOUBLE); INSERT INTO fact_order_headers VALUES ('O-1', 'C-9', 10.0), ('O-2', 'C-9', 10.0); CREATE TABLE fact_order_lines (order_line_id VARCHAR, order_id VARCHAR, qty INTEGER, unit_price_usd DOUBLE); INSERT INTO fact_order_lines VALUES ('L-1', 'O-1', 2, 25.0), ('L-2', 'O-1', 1, 10.0), ('L-3', 'O-2', 1, 40.0); CREATE TABLE fact_shipments (shipment_id VARCHAR, order_id VARCHAR, ship_cost_usd DOUBLE); INSERT INTO fact_shipments VALUES ('S-1', 'O-1', 5.0), ('S-2', 'O-1', 5.0), ('S-3', 'O-2', 6.0);",
+        "expected": {
+          "columns": [
+            "customer_id",
+            "order_count",
+            "line_gross_usd",
+            "shipping_charged_usd",
+            "carrier_cost_usd"
+          ],
+          "rows": [
+            [
+              "C-9",
+              2,
+              100.0,
+              20.0,
+              16.0
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "dm-late-dim-stub-resolution",
+    "title": "Late-Arriving Dimension Stub Resolution",
+    "difficulty": "Hard",
+    "pattern": "SCD & Snapshots",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Resolve late-arriving dimension keys by combining existing rows in `dim_customer_scd2(customer_sk, customer_id, tier, valid_from, valid_to)` with stub rows for any `customer_id` in `fact_orders(order_id, customer_id, order_date)` missing from the dimension, enriched where available from `stg_customer_late(customer_id, tier)`.\n\n- Preserve every existing row from `dim_customer_scd2` with `is_inferred = false`.\n- Create exactly one stub row per distinct missing `customer_id` found in `fact_orders`, with `valid_from = '1900-01-01'`, `valid_to = '9999-12-31'`, and deterministic negative `customer_sk` values (`-1`, `-2`, ...) assigned in ascending alphabetical order of missing `customer_id`.\n- If `stg_customer_late` contains a record for that missing `customer_id`, use its `tier` and set `is_inferred = false`; otherwise set `tier = 'UNKNOWN'` and `is_inferred = true`.\n- Return `customer_sk`, `customer_id`, `tier`, `valid_from` (`YYYY-MM-DD` string), `valid_to` (`YYYY-MM-DD` string), and `is_inferred`, ordered by `customer_id ASC, valid_from ASC`.",
+    "sampleInput": [
+      {
+        "name": "fact_orders",
+        "columns": [
+          "order_id",
+          "customer_id",
+          "order_date"
+        ],
+        "rows": [
+          [
+            "ORD-1",
+            "C-1",
+            "2025-05-01"
+          ],
+          [
+            "ORD-2",
+            "C-4",
+            "2025-05-02"
+          ],
+          [
+            "ORD-3",
+            "C-5",
+            "2025-05-03"
+          ]
+        ]
+      },
+      {
+        "name": "dim_customer_scd2",
+        "columns": [
+          "customer_sk",
+          "customer_id",
+          "tier",
+          "valid_from",
+          "valid_to"
+        ],
+        "rows": [
+          [
+            101,
+            "C-1",
+            "PRO",
+            "2025-01-01",
+            "9999-12-31"
+          ]
+        ]
+      },
+      {
+        "name": "stg_customer_late",
+        "columns": [
+          "customer_id",
+          "tier"
+        ],
+        "rows": [
+          [
+            "C-4",
+            "ENTERPRISE"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "customer_sk",
+        "customer_id",
+        "tier",
+        "valid_from",
+        "valid_to",
+        "is_inferred"
+      ],
+      "rows": [
+        [
+          101,
+          "C-1",
+          "PRO",
+          "2025-01-01",
+          "9999-12-31",
+          false
+        ],
+        [
+          -1,
+          "C-4",
+          "ENTERPRISE",
+          "1900-01-01",
+          "9999-12-31",
+          false
+        ],
+        [
+          -2,
+          "C-5",
+          "UNKNOWN",
+          "1900-01-01",
+          "9999-12-31",
+          true
+        ]
+      ]
+    },
+    "hint": "Find distinct `customer_id`s from `fact_orders` missing in `dim_customer_scd2`, assign negative surrogate keys via `-ROW_NUMBER() OVER (ORDER BY customer_id)`, and `LEFT JOIN stg_customer_late`.",
+    "hints": [
+      "First select `DISTINCT f.customer_id` from `fact_orders` where no match exists in `dim_customer_scd2` (`LEFT JOIN ... WHERE d.customer_id IS NULL`).",
+      "Assign negative keys with `CAST(-ROW_NUMBER() OVER (ORDER BY m.customer_id) AS INTEGER)`, `LEFT JOIN stg_customer_late` for `tier`, set `is_inferred = (l.customer_id IS NULL)`, and `UNION ALL` with `dim_customer_scd2`."
+    ],
+    "solutionExplanation": "Generating one deterministic stub row per missing natural key with `valid_from = '1900-01-01'` prevents early-arriving facts from merging into a single shared `-1` bucket. When `stg_customer_late` arrives, attributes are back-populated in place (`is_inferred = false`) without changing the surrogate key.",
+    "starterCode": "SELECT\n  customer_sk,\n  customer_id,\n  tier,\n  CAST(valid_from AS VARCHAR) AS valid_from,\n  CAST(valid_to AS VARCHAR) AS valid_to,\n  false AS is_inferred\nFROM dim_customer_scd2\nORDER BY customer_id, valid_from;",
+    "solutionCode": "WITH missing AS (\n  SELECT DISTINCT f.customer_id\n  FROM fact_orders f\n  LEFT JOIN dim_customer_scd2 d\n    ON f.customer_id = d.customer_id\n  WHERE d.customer_id IS NULL\n),\nstubs AS (\n  SELECT\n    CAST(-ROW_NUMBER() OVER (ORDER BY m.customer_id) AS INTEGER) AS customer_sk,\n    m.customer_id,\n    COALESCE(l.tier, 'UNKNOWN') AS tier,\n    DATE '1900-01-01' AS valid_from,\n    DATE '9999-12-31' AS valid_to,\n    l.customer_id IS NULL AS is_inferred\n  FROM missing m\n  LEFT JOIN stg_customer_late l\n    ON m.customer_id = l.customer_id\n),\ncombined AS (\n  SELECT customer_sk, customer_id, tier, valid_from, valid_to, false AS is_inferred\n  FROM dim_customer_scd2\n  UNION ALL\n  SELECT customer_sk, customer_id, tier, valid_from, valid_to, is_inferred\n  FROM stubs\n)\nSELECT\n  customer_sk,\n  customer_id,\n  tier,\n  CAST(valid_from AS VARCHAR) AS valid_from,\n  CAST(valid_to AS VARCHAR) AS valid_to,\n  is_inferred\nFROM combined\nORDER BY customer_id ASC, valid_from ASC;",
+    "setupSql": "CREATE TABLE fact_orders (order_id VARCHAR, customer_id VARCHAR, order_date DATE); INSERT INTO fact_orders VALUES ('ORD-1', 'C-1', DATE '2025-05-01'), ('ORD-2', 'C-4', DATE '2025-05-02'), ('ORD-3', 'C-5', DATE '2025-05-03'); CREATE TABLE dim_customer_scd2 (customer_sk INTEGER, customer_id VARCHAR, tier VARCHAR, valid_from DATE, valid_to DATE); INSERT INTO dim_customer_scd2 VALUES (101, 'C-1', 'PRO', DATE '2025-01-01', DATE '9999-12-31'); CREATE TABLE stg_customer_late (customer_id VARCHAR, tier VARCHAR); INSERT INTO stg_customer_late VALUES ('C-4', 'ENTERPRISE');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1-sample",
+        "name": "One stub resolved from late stage, one remains inferred UNKNOWN",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "customer_sk",
+            "customer_id",
+            "tier",
+            "valid_from",
+            "valid_to",
+            "is_inferred"
+          ],
+          "rows": [
+            [
+              101,
+              "C-1",
+              "PRO",
+              "2025-01-01",
+              "9999-12-31",
+              false
+            ],
+            [
+              -1,
+              "C-4",
+              "ENTERPRISE",
+              "1900-01-01",
+              "9999-12-31",
+              false
+            ],
+            [
+              -2,
+              "C-5",
+              "UNKNOWN",
+              "1900-01-01",
+              "9999-12-31",
+              true
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2-multiple-orders-same-missing-key",
+        "name": "Multiple orders for same missing customer create exactly one stub",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE fact_orders (order_id VARCHAR, customer_id VARCHAR, order_date DATE); INSERT INTO fact_orders VALUES ('ORD-10', 'C-8', DATE '2025-05-01'), ('ORD-11', 'C-8', DATE '2025-05-02'); CREATE TABLE dim_customer_scd2 (customer_sk INTEGER, customer_id VARCHAR, tier VARCHAR, valid_from DATE, valid_to DATE); CREATE TABLE stg_customer_late (customer_id VARCHAR, tier VARCHAR);",
+        "expected": {
+          "columns": [
+            "customer_sk",
+            "customer_id",
+            "tier",
+            "valid_from",
+            "valid_to",
+            "is_inferred"
+          ],
+          "rows": [
+            [
+              -1,
+              "C-8",
+              "UNKNOWN",
+              "1900-01-01",
+              "9999-12-31",
+              true
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "dm-scd2-interval-audit",
+    "title": "SCD Type 2 Interval Gap & Overlap Audit",
+    "difficulty": "Medium",
+    "pattern": "SCD & Snapshots",
+    "style": "leetcode",
+    "runtime": "sql",
+    "prompt": "Audit `dim_customer_scd2(customer_sk, customer_id, valid_from, valid_to)` for broken half-open `[valid_from, valid_to)` effective windows so downstream point-in-time joins never drop or duplicate fact rows.\n\n- Order each customer's rows by `valid_from ASC, valid_to ASC`, and evaluate every row against its own bounds and the immediately preceding row's `valid_to` (when one exists).\n- Return only anomalous rows classified by priority: `'INVALID_BOUNDS'` if `valid_from >= valid_to`; else `'OVERLAP'` if the prior row's `valid_to > valid_from`; else `'GAP'` if the prior row's `valid_to < valid_from`.\n- Return `customer_sk`, `customer_id`, `valid_from` (`YYYY-MM-DD` string), `valid_to` (`YYYY-MM-DD` string), and `issue_type`, ordered by `customer_id ASC, valid_from ASC, customer_sk ASC`.",
+    "sampleInput": [
+      {
+        "name": "dim_customer_scd2",
+        "columns": [
+          "customer_sk",
+          "customer_id",
+          "valid_from",
+          "valid_to"
+        ],
+        "rows": [
+          [
+            1,
+            "C-1",
+            "2025-01-01",
+            "2025-03-01"
+          ],
+          [
+            2,
+            "C-1",
+            "2025-03-01",
+            "9999-12-31"
+          ],
+          [
+            3,
+            "C-2",
+            "2025-01-01",
+            "2025-04-01"
+          ],
+          [
+            4,
+            "C-2",
+            "2025-03-15",
+            "9999-12-31"
+          ],
+          [
+            5,
+            "C-3",
+            "2025-01-01",
+            "2025-02-01"
+          ],
+          [
+            6,
+            "C-3",
+            "2025-02-10",
+            "9999-12-31"
+          ],
+          [
+            7,
+            "C-4",
+            "2025-05-01",
+            "2025-05-01"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "customer_sk",
+        "customer_id",
+        "valid_from",
+        "valid_to",
+        "issue_type"
+      ],
+      "rows": [
+        [
+          4,
+          "C-2",
+          "2025-03-15",
+          "9999-12-31",
+          "OVERLAP"
+        ],
+        [
+          6,
+          "C-3",
+          "2025-02-10",
+          "9999-12-31",
+          "GAP"
+        ],
+        [
+          7,
+          "C-4",
+          "2025-05-01",
+          "2025-05-01",
+          "INVALID_BOUNDS"
+        ]
+      ]
+    },
+    "hint": "Use `LAG(valid_to) OVER (PARTITION BY customer_id ORDER BY valid_from ASC, valid_to ASC)` and a `CASE` statement checking `valid_from >= valid_to` first.",
+    "hints": [
+      "Compute `prev_valid_to` via `LAG(valid_to) OVER (PARTITION BY customer_id ORDER BY valid_from ASC, valid_to ASC)`.",
+      "Classify in priority order: `valid_from >= valid_to` -> `'INVALID_BOUNDS'`, `prev_valid_to > valid_from` -> `'OVERLAP'`, `prev_valid_to < valid_from` -> `'GAP'`, then keep only non-null `issue_type` rows."
+    ],
+    "solutionExplanation": "An SCD Type 2 timeline is valid only when each interval has `valid_from < valid_to` and every consecutive version starts at the exact `valid_to` of the prior row. Checking `valid_from >= valid_to` before comparing against `LAG(valid_to)` catches zero-length/inverted bounds, overlaps, and gaps in a single pass.",
+    "starterCode": "WITH sequenced AS (\n  SELECT\n    customer_sk,\n    customer_id,\n    valid_from,\n    valid_to,\n    LAG(valid_to) OVER (PARTITION BY customer_id ORDER BY valid_from, valid_to) AS prev_valid_to\n  FROM dim_customer_scd2\n)\nSELECT customer_sk, customer_id, CAST(valid_from AS VARCHAR) AS valid_from, CAST(valid_to AS VARCHAR) AS valid_to, 'TODO' AS issue_type\nFROM sequenced\nWHERE false;",
+    "solutionCode": "WITH sequenced AS (\n  SELECT\n    customer_sk,\n    customer_id,\n    valid_from,\n    valid_to,\n    LAG(valid_to) OVER (\n      PARTITION BY customer_id\n      ORDER BY valid_from ASC, valid_to ASC\n    ) AS prev_valid_to\n  FROM dim_customer_scd2\n),\naudited AS (\n  SELECT\n    customer_sk,\n    customer_id,\n    valid_from,\n    valid_to,\n    CASE\n      WHEN valid_from >= valid_to THEN 'INVALID_BOUNDS'\n      WHEN prev_valid_to IS NOT NULL AND prev_valid_to > valid_from THEN 'OVERLAP'\n      WHEN prev_valid_to IS NOT NULL AND prev_valid_to < valid_from THEN 'GAP'\n      ELSE NULL\n    END AS issue_type\n  FROM sequenced\n)\nSELECT\n  customer_sk,\n  customer_id,\n  CAST(valid_from AS VARCHAR) AS valid_from,\n  CAST(valid_to AS VARCHAR) AS valid_to,\n  issue_type\nFROM audited\nWHERE issue_type IS NOT NULL\nORDER BY customer_id ASC, valid_from ASC, customer_sk ASC;",
+    "setupSql": "CREATE TABLE dim_customer_scd2 (customer_sk INTEGER, customer_id VARCHAR, valid_from DATE, valid_to DATE); INSERT INTO dim_customer_scd2 VALUES (1, 'C-1', DATE '2025-01-01', DATE '2025-03-01'), (2, 'C-1', DATE '2025-03-01', DATE '9999-12-31'), (3, 'C-2', DATE '2025-01-01', DATE '2025-04-01'), (4, 'C-2', DATE '2025-03-15', DATE '9999-12-31'), (5, 'C-3', DATE '2025-01-01', DATE '2025-02-01'), (6, 'C-3', DATE '2025-02-10', DATE '9999-12-31'), (7, 'C-4', DATE '2025-05-01', DATE '2025-05-01');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1-sample",
+        "name": "Detects OVERLAP, GAP, and INVALID_BOUNDS while ignoring clean C-1",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "customer_sk",
+            "customer_id",
+            "valid_from",
+            "valid_to",
+            "issue_type"
+          ],
+          "rows": [
+            [
+              4,
+              "C-2",
+              "2025-03-15",
+              "9999-12-31",
+              "OVERLAP"
+            ],
+            [
+              6,
+              "C-3",
+              "2025-02-10",
+              "9999-12-31",
+              "GAP"
+            ],
+            [
+              7,
+              "C-4",
+              "2025-05-01",
+              "2025-05-01",
+              "INVALID_BOUNDS"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2-clean-table",
+        "name": "Clean SCD2 timeline returns 0 anomalies",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE dim_customer_scd2 (customer_sk INTEGER, customer_id VARCHAR, valid_from DATE, valid_to DATE); INSERT INTO dim_customer_scd2 VALUES (10, 'C-1', DATE '2025-01-01', DATE '2025-06-01'), (11, 'C-1', DATE '2025-06-01', DATE '9999-12-31');",
+        "expected": {
+          "columns": [
+            "customer_sk",
+            "customer_id",
+            "valid_from",
+            "valid_to",
+            "issue_type"
+          ],
+          "rows": []
+        }
+      }
+    ]
+  }
+]

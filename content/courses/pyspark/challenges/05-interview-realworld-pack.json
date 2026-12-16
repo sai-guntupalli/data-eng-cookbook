@@ -1,0 +1,2080 @@
+[
+  {
+    "id": "spark-login-streaks-3plus",
+    "title": "Consecutive Login Streaks (3+ Days)",
+    "difficulty": "Medium",
+    "pattern": "Gaps & Sessions",
+    "style": "leetcode",
+    "runtime": "pyspark",
+    "prompt": "Given `logins_df(user_id, login_date)` where `login_date` is formatted as `'YYYY-MM-DD'`, identify every streak of 3 or more consecutive calendar days on which a user logged in.\n\n- A user may have multiple logins on the same `login_date`; count each calendar day at most once per user.\n- Include every qualifying streak (`streak_days >= 3`)—a single user can appear multiple times if they have multiple separate qualifying streaks, while streaks shorter than 3 days are excluded.\n- Streaks must span consecutive calendar days accurately across month boundaries (input rows may be unsorted).\n\nReturn columns `[\"user_id\", \"streak_start\", \"streak_end\", \"streak_days\"]` ordered by `user_id` ascending, `streak_start` ascending.",
+    "sampleInput": [
+      {
+        "name": "logins_df",
+        "columns": [
+          "user_id",
+          "login_date"
+        ],
+        "rows": [
+          [
+            "u1",
+            "2025-01-01"
+          ],
+          [
+            "u1",
+            "2025-01-02"
+          ],
+          [
+            "u1",
+            "2025-01-02"
+          ],
+          [
+            "u1",
+            "2025-01-03"
+          ],
+          [
+            "u1",
+            "2025-01-05"
+          ],
+          [
+            "u1",
+            "2025-01-06"
+          ],
+          [
+            "u1",
+            "2025-01-07"
+          ],
+          [
+            "u1",
+            "2025-01-08"
+          ],
+          [
+            "u2",
+            "2025-01-10"
+          ],
+          [
+            "u2",
+            "2025-01-11"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "user_id",
+        "streak_start",
+        "streak_end",
+        "streak_days"
+      ],
+      "rows": [
+        [
+          "u1",
+          "2025-01-01",
+          "2025-01-03",
+          3
+        ],
+        [
+          "u1",
+          "2025-01-05",
+          "2025-01-08",
+          4
+        ]
+      ]
+    },
+    "hint": "Deduplicate (user_id, login_date) first, then subtract row_number() from datediff(login_date, '1970-01-01') to assign a constant island key per consecutive streak.",
+    "hints": [
+      "Same-day multiple logins break the `day_num - row_number()` invariant unless you call `.select('user_id', 'login_date').distinct()` first.",
+      "Group by `('user_id', 'island_key')`, compute `min('login_date')`, `max('login_date')`, and `count('*')`, then filter `streak_days >= 3`."
+    ],
+    "starterCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef find_login_streaks(logins_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef find_login_streaks(logins_df):\n    dedup = logins_df.select(\"user_id\", \"login_date\").distinct()\n    w = Window.partitionBy(\"user_id\").orderBy(\"login_date\")\n    islands = (\n        dedup\n        .withColumn(\"day_num\", F.datediff(\"login_date\", F.lit(\"1970-01-01\")))\n        .withColumn(\"rn\", F.row_number().over(w))\n        .withColumn(\"island\", F.col(\"day_num\") - F.col(\"rn\"))\n    )\n    return (\n        islands\n        .groupBy(\"user_id\", \"island\")\n        .agg(\n            F.min(\"login_date\").alias(\"streak_start\"),\n            F.max(\"login_date\").alias(\"streak_end\"),\n            F.count(\"*\").alias(\"streak_days\"),\n        )\n        .filter(F.col(\"streak_days\") >= 3)\n        .select(\"user_id\", \"streak_start\", \"streak_end\", \"streak_days\")\n        .orderBy(\"user_id\", \"streak_start\")\n    )\n",
+    "solutionExplanation": "Deduplicating `(user_id, login_date)` prevents duplicate daily logins from skewing `row_number()`. Because both `datediff(login_date, '1970-01-01')` and `row_number()` increment by `1` for every consecutive calendar day, their difference stays constant across each contiguous streak and jumps whenever a gap occurs.",
+    "entryFn": "find_login_streaks",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Duplicate same-day login, two streaks for u1, 2-day streak excluded",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"user_id\",\"login_date\"],\"rows\":[[\"u1\",\"2025-01-01\"],[\"u1\",\"2025-01-02\"],[\"u1\",\"2025-01-02\"],[\"u1\",\"2025-01-03\"],[\"u1\",\"2025-01-05\"],[\"u1\",\"2025-01-06\"],[\"u1\",\"2025-01-07\"],[\"u1\",\"2025-01-08\"],[\"u2\",\"2025-01-10\"],[\"u2\",\"2025-01-11\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "user_id",
+            "streak_start",
+            "streak_end",
+            "streak_days"
+          ],
+          "rows": [
+            [
+              "u1",
+              "2025-01-01",
+              "2025-01-03",
+              3
+            ],
+            [
+              "u1",
+              "2025-01-05",
+              "2025-01-08",
+              4
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Month boundary rollover and unsorted rows",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"user_id\",\"login_date\"],\"rows\":[[\"u3\",\"2025-02-01\"],[\"u3\",\"2025-01-30\"],[\"u3\",\"2025-01-31\"],[\"u3\",\"2025-03-02\"],[\"u3\",\"2025-02-28\"],[\"u3\",\"2025-03-01\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "user_id",
+            "streak_start",
+            "streak_end",
+            "streak_days"
+          ],
+          "rows": [
+            [
+              "u3",
+              "2025-01-30",
+              "2025-02-01",
+              3
+            ],
+            [
+              "u3",
+              "2025-02-28",
+              "2025-03-02",
+              3
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "No qualifying 3-day streak returns empty table",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"user_id\",\"login_date\"],\"rows\":[[\"u9\",\"2025-04-01\"],[\"u9\",\"2025-04-01\"],[\"u9\",\"2025-04-02\"],[\"u9\",\"2025-04-04\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "user_id",
+            "streak_start",
+            "streak_end",
+            "streak_days"
+          ],
+          "rows": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "spark-clickstream-sessions-exact",
+    "title": "Clickstream Sessionization (Exact 30-Min Boundary)",
+    "difficulty": "Hard",
+    "pattern": "Gaps & Sessions",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given `clicks_df(user_id, event_ts)` where `event_ts` is an ISO timestamp string (`'YYYY-MM-DD HH:MM:SS'`), group each user's clicks into activity sessions.\n\n- Order each user's clicks chronologically by `event_ts` ascending (input rows may be unsorted and may contain duplicate timestamps).\n- Start a new session on a user's first click or whenever the gap since the previous click is strictly greater than 30 minutes (`> 1800` seconds); an exact 30-minute (`1800`-second) gap remains in the same session.\n- Number each user's sessions starting at `1` (`session_id`) and compute `session_start`, `session_end`, and `events` (click count) per session.\n\nReturn columns `[\"user_id\", \"session_id\", \"session_start\", \"session_end\", \"events\"]` ordered by `user_id` ascending, `session_id` ascending.",
+    "sampleInput": [
+      {
+        "name": "clicks_df",
+        "columns": [
+          "user_id",
+          "event_ts"
+        ],
+        "rows": [
+          [
+            "u1",
+            "2025-03-01 10:00:00"
+          ],
+          [
+            "u1",
+            "2025-03-01 10:15:00"
+          ],
+          [
+            "u1",
+            "2025-03-01 10:45:00"
+          ],
+          [
+            "u1",
+            "2025-03-01 11:15:01"
+          ],
+          [
+            "u2",
+            "2025-03-01 09:00:00"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "user_id",
+        "session_id",
+        "session_start",
+        "session_end",
+        "events"
+      ],
+      "rows": [
+        [
+          "u1",
+          1,
+          "2025-03-01 10:00:00",
+          "2025-03-01 10:45:00",
+          3
+        ],
+        [
+          "u1",
+          2,
+          "2025-03-01 11:15:01",
+          "2025-03-01 11:15:01",
+          1
+        ],
+        [
+          "u2",
+          1,
+          "2025-03-01 09:00:00",
+          "2025-03-01 09:00:00",
+          1
+        ]
+      ]
+    },
+    "hint": "Convert event_ts to epoch seconds with F.unix_timestamp('event_ts'), compare against lag('ts_sec') using > 1800, then take a cumulative sum of the session-start flag.",
+    "hints": [
+      "Use `F.unix_timestamp('event_ts')` to compute the exact gap in seconds from `F.lag('ts_sec', 1).over(Window.partitionBy('user_id').orderBy('ts_sec'))`.",
+      "Flag `is_new = 1` when `prev_sec.isNull() | ((ts_sec - prev_sec) > 1800)` (strictly `>` so 1800s stays in the same session), then sum `is_new` with `rowsBetween(Window.unboundedPreceding, Window.currentRow)`."
+    ],
+    "starterCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef sessionize_clickstream(clicks_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef sessionize_clickstream(clicks_df):\n    w_ord = Window.partitionBy(\"user_id\").orderBy(\"ts_sec\", \"event_ts\")\n    w_cum = w_ord.rowsBetween(Window.unboundedPreceding, Window.currentRow)\n    flagged = (\n        clicks_df\n        .withColumn(\"ts_sec\", F.unix_timestamp(\"event_ts\"))\n        .withColumn(\"prev_sec\", F.lag(\"ts_sec\", 1).over(w_ord))\n        .withColumn(\n            \"is_new\",\n            F.when(F.col(\"prev_sec\").isNull() | ((F.col(\"ts_sec\") - F.col(\"prev_sec\")) > 1800), 1).otherwise(0),\n        )\n        .withColumn(\"session_id\", F.sum(\"is_new\").over(w_cum))\n    )\n    return (\n        flagged\n        .groupBy(\"user_id\", \"session_id\")\n        .agg(\n            F.min(\"event_ts\").alias(\"session_start\"),\n            F.max(\"event_ts\").alias(\"session_end\"),\n            F.count(\"*\").alias(\"events\"),\n        )\n        .orderBy(\"user_id\", \"session_id\")\n    )\n",
+    "solutionExplanation": "`F.unix_timestamp('event_ts')` converts ISO strings to integer seconds so exact 1800-second comparisons avoid floating-point or timezone drift. A strict `> 1800` check keeps exact 30-minute gaps inside the active session, and a running sum over `rowsBetween(unboundedPreceding, currentRow)` generates 1-based `session_id` values per user.",
+    "entryFn": "sessionize_clickstream",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Exact 30-minute gap stays in session 1; 30m01s starts session 2",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"user_id\",\"event_ts\"],\"rows\":[[\"u1\",\"2025-03-01 10:00:00\"],[\"u1\",\"2025-03-01 10:15:00\"],[\"u1\",\"2025-03-01 10:45:00\"],[\"u1\",\"2025-03-01 11:15:01\"],[\"u2\",\"2025-03-01 09:00:00\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "user_id",
+            "session_id",
+            "session_start",
+            "session_end",
+            "events"
+          ],
+          "rows": [
+            [
+              "u1",
+              1,
+              "2025-03-01 10:00:00",
+              "2025-03-01 10:45:00",
+              3
+            ],
+            [
+              "u1",
+              2,
+              "2025-03-01 11:15:01",
+              "2025-03-01 11:15:01",
+              1
+            ],
+            [
+              "u2",
+              1,
+              "2025-03-01 09:00:00",
+              "2025-03-01 09:00:00",
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Unsorted clicks, duplicate timestamp, and midnight crossing",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"user_id\",\"event_ts\"],\"rows\":[[\"u3\",\"2025-03-02 00:10:00\"],[\"u3\",\"2025-03-01 23:50:00\"],[\"u3\",\"2025-03-01 23:50:00\"],[\"u3\",\"2025-03-02 00:40:01\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "user_id",
+            "session_id",
+            "session_start",
+            "session_end",
+            "events"
+          ],
+          "rows": [
+            [
+              "u3",
+              1,
+              "2025-03-01 23:50:00",
+              "2025-03-02 00:10:00",
+              3
+            ],
+            [
+              "u3",
+              2,
+              "2025-03-02 00:40:01",
+              "2025-03-02 00:40:01",
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Empty clicks DataFrame",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"user_id\",\"event_ts\"],\"rows\":[]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "user_id",
+            "session_id",
+            "session_start",
+            "session_end",
+            "events"
+          ],
+          "rows": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "spark-cdc-partial-updates-reinsert",
+    "title": "CDC Partial Updates & Delete-Then-Reinsert State",
+    "difficulty": "Hard",
+    "pattern": "CDC & SCD",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given a customer change-data-capture feed `cdc_df(customer_id, op, email, city, updated_at)` where `op` is `'I'` (Insert), `'U'` (Update), or `'D'` (Delete) and `updated_at` is `'YYYY-MM-DD HH:MM:SS'`, reconstruct the current active profile for each customer.\n\n- Process events per `customer_id` in chronological order by `updated_at` ascending (input rows may be unsorted).\n- On `'U'` events, `NULL` fields mean \"unchanged\"—only non-null values overwrite the customer's prior `email` or `city`.\n- On `'D'` events, the customer is deleted (exclude currently deleted customers, as well as orphan `'D'` records with no prior insert, from the output).\n- A previously deleted customer may later be re-inserted (`'I'`), which resets their state to the new `'I'` row without carrying over any attributes from before the delete.\n- Set `last_updated` to the `updated_at` timestamp of the customer's latest event.\n\nReturn columns `[\"customer_id\", \"email\", \"city\", \"last_updated\"]` ordered by `customer_id` ascending.",
+    "sampleInput": [
+      {
+        "name": "cdc_df",
+        "columns": [
+          "customer_id",
+          "op",
+          "email",
+          "city",
+          "updated_at"
+        ],
+        "rows": [
+          [
+            1,
+            "I",
+            "a@co.com",
+            "NYC",
+            "2025-01-01 10:00:00"
+          ],
+          [
+            1,
+            "U",
+            null,
+            "SF",
+            "2025-01-02 10:00:00"
+          ],
+          [
+            1,
+            "U",
+            "a2@co.com",
+            null,
+            "2025-01-03 10:00:00"
+          ],
+          [
+            2,
+            "I",
+            "b@co.com",
+            "LA",
+            "2025-01-01 09:00:00"
+          ],
+          [
+            2,
+            "D",
+            null,
+            null,
+            "2025-01-04 09:00:00"
+          ],
+          [
+            3,
+            "I",
+            "c_old@co.com",
+            "Boston",
+            "2025-01-01 08:00:00"
+          ],
+          [
+            3,
+            "D",
+            null,
+            null,
+            "2025-01-02 08:00:00"
+          ],
+          [
+            3,
+            "I",
+            "c_new@co.com",
+            null,
+            "2025-01-05 08:00:00"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "customer_id",
+        "email",
+        "city",
+        "last_updated"
+      ],
+      "rows": [
+        [
+          1,
+          "a2@co.com",
+          "SF",
+          "2025-01-03 10:00:00"
+        ],
+        [
+          3,
+          "c_new@co.com",
+          null,
+          "2025-01-05 08:00:00"
+        ]
+      ]
+    },
+    "hint": "Assign a lifecycle epoch per customer using a running sum of (op == 'I'), then apply F.last_value(..., ignoreNulls=True) partitioned by (customer_id, epoch) before filtering the latest row where op != 'D'.",
+    "hints": [
+      "Increment `epoch = F.sum(F.when(F.col('op') == 'I', 1).otherwise(0)).over(w_cust_rows)` so every re-insert `'I'` starts a brand-new epoch isolated from pre-delete attributes.",
+      "Within `(customer_id, epoch)` ordered by `updated_at`, use `F.last_value('email', ignoreNulls=True)` and `F.last_value('city', ignoreNulls=True)`, then keep only each customer's latest row where `op != 'D'`."
+    ],
+    "starterCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef apply_cdc_feed(cdc_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef apply_cdc_feed(cdc_df):\n    w_cust = Window.partitionBy(\"customer_id\").orderBy(\"updated_at\")\n    w_cust_rows = w_cust.rowsBetween(Window.unboundedPreceding, Window.currentRow)\n    with_epoch = cdc_df.withColumn(\n        \"epoch\",\n        F.sum(F.when(F.col(\"op\") == \"I\", 1).otherwise(0)).over(w_cust_rows),\n    )\n    w_ep = Window.partitionBy(\"customer_id\", \"epoch\").orderBy(\"updated_at\")\n    w_latest = Window.partitionBy(\"customer_id\").orderBy(F.desc(\"updated_at\"))\n    resolved = (\n        with_epoch\n        .withColumn(\"email\", F.last_value(\"email\", ignoreNulls=True).over(w_ep))\n        .withColumn(\"city\", F.last_value(\"city\", ignoreNulls=True).over(w_ep))\n        .withColumn(\"rn\", F.row_number().over(w_latest))\n    )\n    return (\n        resolved\n        .filter((F.col(\"rn\") == 1) & (F.col(\"op\") != \"D\"))\n        .select(\"customer_id\", \"email\", \"city\", F.col(\"updated_at\").alias(\"last_updated\"))\n        .orderBy(\"customer_id\")\n    )\n",
+    "solutionExplanation": "Counting `'I'` events in a cumulative window creates a lifecycle `epoch` that resets whenever a deleted customer is re-inserted. Partitioning `F.last_value(..., ignoreNulls=True)` by `(customer_id, epoch)` prevents old pre-delete attributes from bleeding into the re-inserted record, and filtering `rn == 1 & op != 'D'` removes currently deleted customers.",
+    "entryFn": "apply_cdc_feed",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Partial updates, hard delete, and re-insert resetting city to null",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"customer_id\",\"op\",\"email\",\"city\",\"updated_at\"],\"rows\":[[1,\"I\",\"a@co.com\",\"NYC\",\"2025-01-01 10:00:00\"],[1,\"U\",null,\"SF\",\"2025-01-02 10:00:00\"],[1,\"U\",\"a2@co.com\",null,\"2025-01-03 10:00:00\"],[2,\"I\",\"b@co.com\",\"LA\",\"2025-01-01 09:00:00\"],[2,\"D\",null,null,\"2025-01-04 09:00:00\"],[3,\"I\",\"c_old@co.com\",\"Boston\",\"2025-01-01 08:00:00\"],[3,\"D\",null,null,\"2025-01-02 08:00:00\"],[3,\"I\",\"c_new@co.com\",null,\"2025-01-05 08:00:00\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "customer_id",
+            "email",
+            "city",
+            "last_updated"
+          ],
+          "rows": [
+            [
+              1,
+              "a2@co.com",
+              "SF",
+              "2025-01-03 10:00:00"
+            ],
+            [
+              3,
+              "c_new@co.com",
+              null,
+              "2025-01-05 08:00:00"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Re-insert followed by partial update and orphan delete-only record",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"customer_id\",\"op\",\"email\",\"city\",\"updated_at\"],\"rows\":[[10,\"I\",\"x@y.com\",\"Chicago\",\"2025-02-01 00:00:00\"],[10,\"D\",null,null,\"2025-02-02 00:00:00\"],[10,\"I\",null,\"Austin\",\"2025-02-03 00:00:00\"],[10,\"U\",\"x2@y.com\",null,\"2025-02-04 00:00:00\"],[11,\"D\",null,null,\"2025-02-01 00:00:00\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "customer_id",
+            "email",
+            "city",
+            "last_updated"
+          ],
+          "rows": [
+            [
+              10,
+              "x2@y.com",
+              "Austin",
+              "2025-02-04 00:00:00"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Unsorted CDC feed with multiple updates to same column",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"customer_id\",\"op\",\"email\",\"city\",\"updated_at\"],\"rows\":[[5,\"U\",null,\"Seattle\",\"2025-03-03 12:00:00\"],[5,\"I\",\"e1@co.com\",\"Denver\",\"2025-03-01 12:00:00\"],[5,\"U\",\"e2@co.com\",null,\"2025-03-02 12:00:00\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "customer_id",
+            "email",
+            "city",
+            "last_updated"
+          ],
+          "rows": [
+            [
+              5,
+              "e2@co.com",
+              "Seattle",
+              "2025-03-03 12:00:00"
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "spark-mom-revenue-spine-zerofill",
+    "title": "Monthly Revenue & Growth with Missing Months",
+    "difficulty": "Hard",
+    "pattern": "Analytics & Cohorts",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given `orders_df(order_id, order_date, amount)` where `order_date` is `'YYYY-MM-DD'`, compute monthly revenue and month-over-month growth across every calendar month in the dataset's date span.\n\n- Generate a continuous monthly series (`'YYYY-MM'`) from the earliest order month through the latest order month inclusive (spanning year boundaries if needed), reporting `revenue = 0.0` for months with no orders.\n- Sum `amount` per month and round `revenue` to 2 decimal places; for an empty `orders_df`, return an empty DataFrame with the expected columns.\n- Include `prev_revenue` (the previous calendar month's revenue, or `NULL` for the first month) and `growth_pct = ((revenue - prev_revenue) / prev_revenue) * 100`, rounded to 1 decimal place (`NULL` when `prev_revenue` is `NULL` or `0`).\n\nReturn columns `[\"month\", \"revenue\", \"prev_revenue\", \"growth_pct\"]` ordered by `month` ascending.",
+    "sampleInput": [
+      {
+        "name": "orders_df",
+        "columns": [
+          "order_id",
+          "order_date",
+          "amount"
+        ],
+        "rows": [
+          [
+            1,
+            "2025-01-10",
+            100.0
+          ],
+          [
+            2,
+            "2025-03-05",
+            150.0
+          ],
+          [
+            3,
+            "2025-04-12",
+            180.0
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "month",
+        "revenue",
+        "prev_revenue",
+        "growth_pct"
+      ],
+      "rows": [
+        [
+          "2025-01",
+          100.0,
+          null,
+          null
+        ],
+        [
+          "2025-02",
+          0.0,
+          100.0,
+          -100.0
+        ],
+        [
+          "2025-03",
+          150.0,
+          0.0,
+          null
+        ],
+        [
+          "2025-04",
+          180.0,
+          150.0,
+          20.0
+        ]
+      ]
+    },
+    "hint": "Find min and max 'YYYY-MM' months, build a continuous month spine DataFrame via SparkSession, left-join monthly aggregated revenue with coalesce(..., 0.0), then apply F.lag() and guard prev_revenue == 0 before dividing.",
+    "hints": [
+      "Compute `min_m` and `max_m` with `F.date_format('order_date', 'yyyy-MM')`, generate every month between them via `spark.createDataFrame`, and left-join the monthly sums.",
+      "Always guard `(prev_revenue.isNull() | (prev_revenue == 0))` in `F.when(...)` so rebounding from a zero-revenue month produces `None` instead of division by zero."
+    ],
+    "starterCode": "from pyspark.sql import SparkSession, functions as F\nfrom pyspark.sql.window import Window\n\ndef mom_revenue_with_spine(orders_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import SparkSession, functions as F\nfrom pyspark.sql.window import Window\n\ndef mom_revenue_with_spine(orders_df):\n    spark = SparkSession.builder.getOrCreate()\n    with_m = orders_df.withColumn(\"month\", F.date_format(\"order_date\", \"yyyy-MM\"))\n    bounds = with_m.select(F.min(\"month\").alias(\"min_m\"), F.max(\"month\").alias(\"max_m\")).first()\n    if not bounds or bounds[\"min_m\"] is None:\n        return spark.createDataFrame([], [\"month\", \"revenue\", \"prev_revenue\", \"growth_pct\"])\n\n    y, m = map(int, bounds[\"min_m\"].split(\"-\"))\n    ey, em = map(int, bounds[\"max_m\"].split(\"-\"))\n    months = []\n    while (y, m) <= (ey, em):\n        months.append((f\"{y:04d}-{m:02d}\",))\n        m += 1\n        if m > 12:\n            m = 1\n            y += 1\n\n    spine_df = spark.createDataFrame(months, [\"month\"])\n    monthly = with_m.groupBy(\"month\").agg(F.sum(\"amount\").alias(\"raw_rev\"))\n    joined = (\n        spine_df\n        .join(monthly, on=\"month\", how=\"left\")\n        .withColumn(\"revenue\", F.round(F.coalesce(F.col(\"raw_rev\"), F.lit(0.0)), 2))\n    )\n    w = Window.orderBy(\"month\")\n    with_prev = joined.withColumn(\"prev_revenue\", F.lag(\"revenue\", 1).over(w))\n    return (\n        with_prev\n        .withColumn(\n            \"growth_pct\",\n            F.when(F.col(\"prev_revenue\").isNull() | (F.col(\"prev_revenue\") == 0), F.lit(None))\n            .otherwise(F.round(((F.col(\"revenue\") - F.col(\"prev_revenue\")) / F.col(\"prev_revenue\")) * 100.0, 1)),\n        )\n        .select(\"month\", \"revenue\", \"prev_revenue\", \"growth_pct\")\n        .orderBy(\"month\")\n    )\n",
+    "solutionExplanation": "A naive `lag()` over sparse orders skips missing months like `2025-02` and compares March directly to January. Generating a complete calendar spine from `min_m` to `max_m` and left-joining monthly sums zero-fills absent months before applying `lag()` and zero-safe percentage division.",
+    "entryFn": "mom_revenue_with_spine",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Missing February zero-filled and March growth null due to prev=0",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"order_id\",\"order_date\",\"amount\"],\"rows\":[[1,\"2025-01-10\",100.0],[2,\"2025-03-05\",150.0],[3,\"2025-04-12\",180.0]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "month",
+            "revenue",
+            "prev_revenue",
+            "growth_pct"
+          ],
+          "rows": [
+            [
+              "2025-01",
+              100.0,
+              null,
+              null
+            ],
+            [
+              "2025-02",
+              0.0,
+              100.0,
+              -100.0
+            ],
+            [
+              "2025-03",
+              150.0,
+              0.0,
+              null
+            ],
+            [
+              "2025-04",
+              180.0,
+              150.0,
+              20.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Year boundary rollover with two missing months and multiple orders per month",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"order_id\",\"order_date\",\"amount\"],\"rows\":[[10,\"2024-11-02\",40.0],[11,\"2024-11-19\",60.0],[12,\"2025-02-01\",250.0]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "month",
+            "revenue",
+            "prev_revenue",
+            "growth_pct"
+          ],
+          "rows": [
+            [
+              "2024-11",
+              100.0,
+              null,
+              null
+            ],
+            [
+              "2024-12",
+              0.0,
+              100.0,
+              -100.0
+            ],
+            [
+              "2025-01",
+              0.0,
+              0.0,
+              null
+            ],
+            [
+              "2025-02",
+              250.0,
+              0.0,
+              null
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Empty orders DataFrame returns empty schema",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"order_id\",\"order_date\",\"amount\"],\"rows\":[]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "month",
+            "revenue",
+            "prev_revenue",
+            "growth_pct"
+          ],
+          "rows": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "spark-dept-skills-matrix",
+    "title": "Department Employee Skills Matrix",
+    "difficulty": "Medium",
+    "pattern": "Complex Types & Pivot",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given `employees_df(emp_id, dept, skills)` where `skills` is a messy comma-separated string (for example, `'Python, SQL, python '`), produce a department-by-skill headcount matrix.\n\n- Parse `skills` by splitting on `','`, trimming whitespace, converting to lowercase, and discarding empty or `NULL` tokens.\n- Count each distinct employee at most once per `(dept, skill)` even if the same skill appears multiple times in their `skills` string or across duplicate rows.\n- Reshape the results into one row per `dept` and one alphabetically ordered column per distinct non-empty skill, filling missing combinations with `0`.\n\nReturn `dept` followed by the alphabetical skill columns, ordered by `dept` ascending.",
+    "sampleInput": [
+      {
+        "name": "employees_df",
+        "columns": [
+          "emp_id",
+          "dept",
+          "skills"
+        ],
+        "rows": [
+          [
+            1,
+            "data",
+            "Python, SQL, python"
+          ],
+          [
+            2,
+            "data",
+            " sql , Spark "
+          ],
+          [
+            3,
+            "ml",
+            "Python, spark"
+          ],
+          [
+            4,
+            "ml",
+            null
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "dept",
+        "python",
+        "spark",
+        "sql"
+      ],
+      "rows": [
+        [
+          "data",
+          1,
+          1,
+          2
+        ],
+        [
+          "ml",
+          1,
+          1,
+          0
+        ]
+      ]
+    },
+    "hint": "Split skills on ',', explode, lower(trim(...)), filter out empty strings, deduplicate (dept, emp_id, skill), then groupBy('dept').pivot('skill').agg(F.countDistinct('emp_id')).fillna(0).",
+    "hints": [
+      "Normalize with `F.lower(F.trim(F.explode(F.split(F.coalesce(F.col('skills'), F.lit('')), ','))))` and filter `skill != ''`.",
+      "Deduplicate `(dept, emp_id, skill)` or aggregate with `F.countDistinct('emp_id')` inside `.pivot('skill')`, then `.fillna(0).orderBy('dept')`."
+    ],
+    "starterCode": "from pyspark.sql import functions as F\n\ndef build_dept_skills_matrix(employees_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\n\ndef build_dept_skills_matrix(employees_df):\n    cleaned = (\n        employees_df\n        .withColumn(\"raw_skill\", F.explode(F.split(F.coalesce(F.col(\"skills\"), F.lit(\"\")), \",\")))\n        .withColumn(\"skill\", F.lower(F.trim(\"raw_skill\")))\n        .filter(F.col(\"skill\") != \"\")\n        .select(\"dept\", \"emp_id\", \"skill\")\n        .distinct()\n    )\n    return (\n        cleaned\n        .groupBy(\"dept\")\n        .pivot(\"skill\")\n        .agg(F.countDistinct(\"emp_id\"))\n        .fillna(0)\n        .orderBy(\"dept\")\n    )\n",
+    "solutionExplanation": "Splitting comma-delimited strings, exploding tokens, trimming/lowercasing, and filtering empty strings turns dirty multi-value strings into normalized rows. Calling `.distinct()` on `(dept, emp_id, skill)` before `groupBy('dept').pivot('skill').agg(F.countDistinct('emp_id')).fillna(0)` prevents duplicate skill entries from inflating headcount.",
+    "entryFn": "build_dept_skills_matrix",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Mixed case, extra spaces, duplicate skill on same employee, and null skills",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"emp_id\",\"dept\",\"skills\"],\"rows\":[[1,\"data\",\"Python, SQL, python\"],[2,\"data\",\" sql , Spark \"],[3,\"ml\",\"Python, spark\"],[4,\"ml\",null]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "dept",
+            "python",
+            "spark",
+            "sql"
+          ],
+          "rows": [
+            [
+              "data",
+              1,
+              1,
+              2
+            ],
+            [
+              "ml",
+              1,
+              1,
+              0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Trailing commas and multiple spaces inside skill list",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"emp_id\",\"dept\",\"skills\"],\"rows\":[[10,\"infra\",\"aws, , AWS,  terraform \"],[11,\"infra\",\"terraform\"],[12,\"bi\",\"sql, ,\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "dept",
+            "aws",
+            "sql",
+            "terraform"
+          ],
+          "rows": [
+            [
+              "bi",
+              0,
+              1,
+              0
+            ],
+            [
+              "infra",
+              1,
+              0,
+              2
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Single employee repeated rows in same dept",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"emp_id\",\"dept\",\"skills\"],\"rows\":[[1,\"eng\",\"go, python\"],[1,\"eng\",\"PYTHON, go\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "dept",
+            "go",
+            "python"
+          ],
+          "rows": [
+            [
+              "eng",
+              1,
+              1
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "spark-merge-intervals",
+    "title": "Merge Overlapping Intervals per Group",
+    "difficulty": "Hard",
+    "pattern": "Gaps & Sessions",
+    "style": "leetcode",
+    "runtime": "pyspark",
+    "prompt": "Given `intervals_df(group_id, start_ts, end_ts)` where `start_ts <= end_ts` are integers, consolidate all overlapping or touching time intervals within each group.\n\n- Within each `group_id`, merge any intervals that overlap or touch at endpoints (for example, `[1, 5]` and `[5, 10]` merge into `[1, 10]`, and nested intervals are absorbed into the outer span).\n- Preserve single-point intervals (`start_ts == end_ts`) when they do not overlap another interval, and collapse identical duplicate intervals into one.\n\nReturn columns `[\"group_id\", \"start_ts\", \"end_ts\"]` ordered by `group_id` ascending, `start_ts` ascending.",
+    "sampleInput": [
+      {
+        "name": "intervals_df",
+        "columns": [
+          "group_id",
+          "start_ts",
+          "end_ts"
+        ],
+        "rows": [
+          [
+            "g1",
+            1,
+            5
+          ],
+          [
+            "g1",
+            3,
+            7
+          ],
+          [
+            "g1",
+            7,
+            10
+          ],
+          [
+            "g1",
+            12,
+            15
+          ],
+          [
+            "g2",
+            2,
+            10
+          ],
+          [
+            "g2",
+            4,
+            6
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "group_id",
+        "start_ts",
+        "end_ts"
+      ],
+      "rows": [
+        [
+          "g1",
+          1,
+          10
+        ],
+        [
+          "g1",
+          12,
+          15
+        ],
+        [
+          "g2",
+          2,
+          10
+        ]
+      ]
+    },
+    "hint": "Sort each group by (start_ts, end_ts), compute prev_max_end over rowsBetween(Window.unboundedPreceding, -1), flag start_ts > prev_max_end as a new cluster, then aggregate min(start_ts) and max(end_ts).",
+    "hints": [
+      "Comparing only to `lag('end_ts')` fails when a wide interval `[2, 10]` encloses `[4, 6]` followed by `[8, 12]`—use `F.max('end_ts').over(w.rowsBetween(Window.unboundedPreceding, -1))` instead.",
+      "Assign `cluster_id = F.sum(F.when(prev_max_end.isNull() | (F.col('start_ts') > F.col('prev_max_end')), 1).otherwise(0)).over(w_cum)`, then group by `('group_id', 'cluster_id')`."
+    ],
+    "starterCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef merge_intervals_df(intervals_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef merge_intervals_df(intervals_df):\n    w_ord = Window.partitionBy(\"group_id\").orderBy(\"start_ts\", \"end_ts\")\n    w_prev = w_ord.rowsBetween(Window.unboundedPreceding, -1)\n    w_cum = w_ord.rowsBetween(Window.unboundedPreceding, Window.currentRow)\n    clustered = (\n        intervals_df\n        .withColumn(\"prev_max_end\", F.max(\"end_ts\").over(w_prev))\n        .withColumn(\n            \"is_new\",\n            F.when(F.col(\"prev_max_end\").isNull() | (F.col(\"start_ts\") > F.col(\"prev_max_end\")), 1).otherwise(0),\n        )\n        .withColumn(\"cluster_id\", F.sum(\"is_new\").over(w_cum))\n    )\n    return (\n        clustered\n        .groupBy(\"group_id\", \"cluster_id\")\n        .agg(\n            F.min(\"start_ts\").alias(\"start_ts\"),\n            F.max(\"end_ts\").alias(\"end_ts\"),\n        )\n        .select(\"group_id\", \"start_ts\", \"end_ts\")\n        .orderBy(\"group_id\", \"start_ts\")\n    )\n",
+    "solutionExplanation": "Using a running `max(end_ts)` over `rowsBetween(unboundedPreceding, -1)` handles fully nested intervals like `[2, 10]` + `[4, 6]`. Whenever `start_ts > prev_max_end`, a new cluster starts; summing that flag forms `cluster_id`, and `min(start_ts)` / `max(end_ts)` merges each cluster.",
+    "entryFn": "merge_intervals_df",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Touching, overlapping, disjoint, and nested intervals",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"group_id\",\"start_ts\",\"end_ts\"],\"rows\":[[\"g1\",1,5],[\"g1\",3,7],[\"g1\",7,10],[\"g1\",12,15],[\"g2\",2,10],[\"g2\",4,6]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "group_id",
+            "start_ts",
+            "end_ts"
+          ],
+          "rows": [
+            [
+              "g1",
+              1,
+              10
+            ],
+            [
+              "g1",
+              12,
+              15
+            ],
+            [
+              "g2",
+              2,
+              10
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Nested interval followed by another interval still overlapping outer interval",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"group_id\",\"start_ts\",\"end_ts\"],\"rows\":[[\"g3\",8,12],[\"g3\",2,10],[\"g3\",4,6],[\"g3\",20,25]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "group_id",
+            "start_ts",
+            "end_ts"
+          ],
+          "rows": [
+            [
+              "g3",
+              2,
+              12
+            ],
+            [
+              "g3",
+              20,
+              25
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Duplicate identical intervals and zero-length point interval",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"group_id\",\"start_ts\",\"end_ts\"],\"rows\":[[\"g4\",5,5],[\"g4\",5,5],[\"g4\",6,8]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "group_id",
+            "start_ts",
+            "end_ts"
+          ],
+          "rows": [
+            [
+              "g4",
+              5,
+              5
+            ],
+            [
+              "g4",
+              6,
+              8
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "spark-peak-concurrent-sessions",
+    "title": "Peak Concurrent Active Sessions",
+    "difficulty": "Hard",
+    "pattern": "Gaps & Sessions",
+    "style": "leetcode",
+    "runtime": "pyspark",
+    "prompt": "Given `sessions_df(service, session_id, start_ts, end_ts)` where `start_ts < end_ts` are integer timestamps, determine the peak number of simultaneously active sessions per service.\n\n- Treat each session interval as half-open `[start_ts, end_ts)`, meaning a session is active at `start_ts` and ends just before `end_ts`.\n- If one session ends at timestamp `t` and another starts at timestamp `t`, they do NOT overlap at `t`.\n\nReturn columns `[\"service\", \"max_concurrent\"]` ordered by `service` ascending.",
+    "sampleInput": [
+      {
+        "name": "sessions_df",
+        "columns": [
+          "service",
+          "session_id",
+          "start_ts",
+          "end_ts"
+        ],
+        "rows": [
+          [
+            "auth",
+            1,
+            10,
+            30
+          ],
+          [
+            "auth",
+            2,
+            15,
+            25
+          ],
+          [
+            "auth",
+            3,
+            25,
+            40
+          ],
+          [
+            "billing",
+            4,
+            100,
+            120
+          ],
+          [
+            "billing",
+            5,
+            120,
+            140
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "service",
+        "max_concurrent"
+      ],
+      "rows": [
+        [
+          "auth",
+          2
+        ],
+        [
+          "billing",
+          1
+        ]
+      ]
+    },
+    "hint": "Turn each interval into two delta events: (service, start_ts, +1) and (service, end_ts, -1), union them, order by (ts, delta) so -1 precedes +1 at ties, and take the max running sum.",
+    "hints": [
+      "Split `sessions_df` into `start` events (`delta = +1`) and `end` events (`delta = -1`), then `.union()` them.",
+      "Order the sweep-line window by `('ts', 'delta')` ascending so `-1` (departures) are processed before `+1` (arrivals) at identical timestamps."
+    ],
+    "starterCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef peak_concurrent_sessions(sessions_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef peak_concurrent_sessions(sessions_df):\n    starts = sessions_df.select(\"service\", F.col(\"start_ts\").alias(\"ts\"), F.lit(1).alias(\"delta\"))\n    ends = sessions_df.select(\"service\", F.col(\"end_ts\").alias(\"ts\"), F.lit(-1).alias(\"delta\"))\n    events = starts.union(ends)\n    w = (\n        Window.partitionBy(\"service\")\n        .orderBy(\"ts\", \"delta\")\n        .rowsBetween(Window.unboundedPreceding, Window.currentRow)\n    )\n    return (\n        events\n        .withColumn(\"active\", F.sum(\"delta\").over(w))\n        .groupBy(\"service\")\n        .agg(F.max(\"active\").alias(\"max_concurrent\"))\n        .orderBy(\"service\")\n    )\n",
+    "solutionExplanation": "Converting intervals into `+1` start and `-1` end events turns an `O(N^2)` overlap check into an `O(N log N)` sweep-line running sum. Sorting by `(ts, delta)` guarantees `-1` decrements apply before `+1` increments at exact boundary timestamps.",
+    "entryFn": "peak_concurrent_sessions",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Half-open boundary at ts=25 and ts=120",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"service\",\"session_id\",\"start_ts\",\"end_ts\"],\"rows\":[[\"auth\",1,10,30],[\"auth\",2,15,25],[\"auth\",3,25,40],[\"billing\",4,100,120],[\"billing\",5,120,140]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "service",
+            "max_concurrent"
+          ],
+          "rows": [
+            [
+              "auth",
+              2
+            ],
+            [
+              "billing",
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Four simultaneous overlapping sessions on search",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"service\",\"session_id\",\"start_ts\",\"end_ts\"],\"rows\":[[\"search\",1,0,50],[\"search\",2,10,40],[\"search\",3,20,30],[\"search\",4,25,35]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "service",
+            "max_concurrent"
+          ],
+          "rows": [
+            [
+              "search",
+              4
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Empty sessions DataFrame",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"service\",\"session_id\",\"start_ts\",\"end_ts\"],\"rows\":[]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "service",
+            "max_concurrent"
+          ],
+          "rows": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "spark-second-highest-salary-dept",
+    "title": "Second Highest Distinct Salary per Department",
+    "difficulty": "Medium",
+    "pattern": "Window Functions",
+    "style": "leetcode",
+    "runtime": "pyspark",
+    "prompt": "Given `salaries_df(dept, emp_id, salary)`, find the second highest distinct salary in every department.\n\n- Consider distinct salary values per department (ties at the highest salary do not count as the second highest, and ties at the second highest salary still yield a single row for that department).\n- Retain every department present in `salaries_df`; if a department has fewer than 2 distinct salaries, set `second_highest_salary` to `NULL`.\n\nReturn columns `[\"dept\", \"second_highest_salary\"]` ordered by `dept` ascending.",
+    "sampleInput": [
+      {
+        "name": "salaries_df",
+        "columns": [
+          "dept",
+          "emp_id",
+          "salary"
+        ],
+        "rows": [
+          [
+            "eng",
+            1,
+            200
+          ],
+          [
+            "eng",
+            2,
+            200
+          ],
+          [
+            "eng",
+            3,
+            180
+          ],
+          [
+            "sales",
+            4,
+            150
+          ],
+          [
+            "ops",
+            5,
+            120
+          ],
+          [
+            "ops",
+            6,
+            120
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "dept",
+        "second_highest_salary"
+      ],
+      "rows": [
+        [
+          "eng",
+          180
+        ],
+        [
+          "ops",
+          null
+        ],
+        [
+          "sales",
+          null
+        ]
+      ]
+    },
+    "hint": "Rank distinct (dept, salary) pairs with dense_rank() descending, filter dr == 2, then left-join back onto distinct departments so departments with < 2 distinct salaries return None.",
+    "hints": [
+      "Use `F.dense_rank()` over `Window.partitionBy('dept').orderBy(F.desc('salary'))` (or deduplicate `(dept, salary)` first).",
+      "Filtering `dr == 2` drops departments with only one distinct salary—preserve them with `depts.join(second, on='dept', how='left')`."
+    ],
+    "starterCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef second_highest_salary_df(salaries_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef second_highest_salary_df(salaries_df):\n    depts = salaries_df.select(\"dept\").distinct()\n    distinct_sal = salaries_df.select(\"dept\", \"salary\").distinct()\n    w = Window.partitionBy(\"dept\").orderBy(F.desc(\"salary\"))\n    second = (\n        distinct_sal\n        .withColumn(\"dr\", F.dense_rank().over(w))\n        .filter(F.col(\"dr\") == 2)\n        .select(\"dept\", F.col(\"salary\").alias(\"second_highest_salary\"))\n    )\n    return (\n        depts\n        .join(second, on=\"dept\", how=\"left\")\n        .select(\"dept\", \"second_highest_salary\")\n        .orderBy(\"dept\")\n    )\n",
+    "solutionExplanation": "Deduplicating `(dept, salary)` before ranking with `dense_rank()` ensures ties at the highest salary don't hide the true second distinct salary. Left-joining onto all distinct departments guarantees departments with fewer than 2 distinct salaries still appear with `None`.",
+    "entryFn": "second_highest_salary_df",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Tie at top in eng, single row in sales, tied single value in ops",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"dept\",\"emp_id\",\"salary\"],\"rows\":[[\"eng\",1,200],[\"eng\",2,200],[\"eng\",3,180],[\"sales\",4,150],[\"ops\",5,120],[\"ops\",6,120]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "dept",
+            "second_highest_salary"
+          ],
+          "rows": [
+            [
+              "eng",
+              180
+            ],
+            [
+              "ops",
+              null
+            ],
+            [
+              "sales",
+              null
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Tie at second highest salary emits one row per dept",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"dept\",\"emp_id\",\"salary\"],\"rows\":[[\"data\",1,300],[\"data\",2,250],[\"data\",3,250],[\"data\",4,200]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "dept",
+            "second_highest_salary"
+          ],
+          "rows": [
+            [
+              "data",
+              250
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Empty salaries DataFrame",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"dept\",\"emp_id\",\"salary\"],\"rows\":[]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "dept",
+            "second_highest_salary"
+          ],
+          "rows": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "spark-monthly-customer-lifecycle",
+    "title": "Monthly Customer Lifecycle (New, Retained, Churned, Reactivated)",
+    "difficulty": "Hard",
+    "pattern": "Analytics & Cohorts",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given `activity_df(customer_id, active_month)` where `active_month` is formatted as `'YYYY-MM'` (with possible duplicate rows), classify each customer's monthly lifecycle status and count distinct customers per month and status.\n\n- `'New'`: active in `month`, and it is the customer's first active month ever.\n- `'Retained'`: active in `month` and also active in the immediately preceding calendar month (handling year rollovers such as `'2024-12'` to `'2025-01'`).\n- `'Reactivated'`: active in `month` after skipping at least one calendar month since their previous active month.\n- `'Churned'`: active in `month` and NOT active in the immediately following calendar month `next_month`—emit this status on `next_month`, only when `next_month` does not exceed the latest `active_month` present in `activity_df`.\n- Count distinct `customer_count` per `(month, status)` (returning an empty table if `activity_df` is empty).\n\nReturn columns `[\"month\", \"status\", \"customer_count\"]` ordered by `month` ascending, `status` ascending.",
+    "sampleInput": [
+      {
+        "name": "activity_df",
+        "columns": [
+          "customer_id",
+          "active_month"
+        ],
+        "rows": [
+          [
+            "c1",
+            "2025-01"
+          ],
+          [
+            "c2",
+            "2025-01"
+          ],
+          [
+            "c1",
+            "2025-02"
+          ],
+          [
+            "c3",
+            "2025-02"
+          ],
+          [
+            "c2",
+            "2025-03"
+          ],
+          [
+            "c3",
+            "2025-03"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "month",
+        "status",
+        "customer_count"
+      ],
+      "rows": [
+        [
+          "2025-01",
+          "New",
+          2
+        ],
+        [
+          "2025-02",
+          "Churned",
+          1
+        ],
+        [
+          "2025-02",
+          "New",
+          1
+        ],
+        [
+          "2025-02",
+          "Retained",
+          1
+        ],
+        [
+          "2025-03",
+          "Churned",
+          1
+        ],
+        [
+          "2025-03",
+          "Reactivated",
+          1
+        ],
+        [
+          "2025-03",
+          "Retained",
+          1
+        ]
+      ]
+    },
+    "hint": "Deduplicate (customer_id, active_month), compute prev_active and next_active via lag/lead, compare against F.date_format(F.add_months(...), 'yyyy-MM'), and union active statuses with Churned events for next_m <= max_m.",
+    "hints": [
+      "Turn `'YYYY-MM'` into `'YYYY-MM-01'` so `F.add_months(..., -1)` and `F.add_months(..., 1)` compute exact calendar predecessor and successor months across year boundaries.",
+      "Union the active rows (`New`/`Retained`/`Reactivated`) with `Churned` rows (`next_active.isNull() | (next_active != next_m)` filtered by `next_m <= max_m`) before grouping by `('month', 'status')`."
+    ],
+    "starterCode": "from pyspark.sql import SparkSession, functions as F\nfrom pyspark.sql.window import Window\n\ndef classify_customer_lifecycle(activity_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import SparkSession, functions as F\nfrom pyspark.sql.window import Window\n\ndef classify_customer_lifecycle(activity_df):\n    spark = SparkSession.builder.getOrCreate()\n    active = activity_df.select(\"customer_id\", \"active_month\").distinct()\n    max_row = active.select(F.max(\"active_month\").alias(\"max_m\")).first()\n    if not max_row or max_row[\"max_m\"] is None:\n        return spark.createDataFrame([], [\"month\", \"status\", \"customer_count\"])\n    max_m = max_row[\"max_m\"]\n\n    w = Window.partitionBy(\"customer_id\").orderBy(\"active_month\")\n    enriched = (\n        active\n        .withColumn(\"m_date\", F.concat(F.col(\"active_month\"), F.lit(\"-01\")))\n        .withColumn(\"exp_prev\", F.date_format(F.add_months(\"m_date\", -1), \"yyyy-MM\"))\n        .withColumn(\"next_m\", F.date_format(F.add_months(\"m_date\", 1), \"yyyy-MM\"))\n        .withColumn(\"prev_active\", F.lag(\"active_month\", 1).over(w))\n        .withColumn(\"next_active\", F.lead(\"active_month\", 1).over(w))\n        .withColumn(\n            \"status\",\n            F.when(F.col(\"prev_active\").isNull(), \"New\")\n            .when(F.col(\"prev_active\") == F.col(\"exp_prev\"), \"Retained\")\n            .otherwise(\"Reactivated\"),\n        )\n    )\n    active_events = enriched.select(F.col(\"active_month\").alias(\"month\"), \"status\", \"customer_id\")\n    churn_events = (\n        enriched\n        .filter((F.col(\"next_active\").isNull() | (F.col(\"next_active\") != F.col(\"next_m\"))) & (F.col(\"next_m\") <= max_m))\n        .select(F.col(\"next_m\").alias(\"month\"), F.lit(\"Churned\").alias(\"status\"), \"customer_id\")\n    )\n    return (\n        active_events\n        .union(churn_events)\n        .groupBy(\"month\", \"status\")\n        .agg(F.countDistinct(\"customer_id\").alias(\"customer_count\"))\n        .orderBy(\"month\", \"status\")\n    )\n",
+    "solutionExplanation": "By comparing each customer's `lag('active_month')` and `lead('active_month')` against exact calendar neighbors via `add_months(..., +/- 1)`, every active row yields `New`, `Retained`, or `Reactivated`, while missing `next_m` neighbors (bounded by `max_m`) emit `Churned` events on the following month.",
+    "entryFn": "classify_customer_lifecycle",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "3-month sequence showing New, Retained, Churned, and Reactivated",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"customer_id\",\"active_month\"],\"rows\":[[\"c1\",\"2025-01\"],[\"c2\",\"2025-01\"],[\"c1\",\"2025-02\"],[\"c3\",\"2025-02\"],[\"c2\",\"2025-03\"],[\"c3\",\"2025-03\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "month",
+            "status",
+            "customer_count"
+          ],
+          "rows": [
+            [
+              "2025-01",
+              "New",
+              2
+            ],
+            [
+              "2025-02",
+              "Churned",
+              1
+            ],
+            [
+              "2025-02",
+              "New",
+              1
+            ],
+            [
+              "2025-02",
+              "Retained",
+              1
+            ],
+            [
+              "2025-03",
+              "Churned",
+              1
+            ],
+            [
+              "2025-03",
+              "Reactivated",
+              1
+            ],
+            [
+              "2025-03",
+              "Retained",
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Year rollover Dec to Jan with duplicate monthly activity rows",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"customer_id\",\"active_month\"],\"rows\":[[\"a1\",\"2024-12\"],[\"a1\",\"2024-12\"],[\"a1\",\"2025-01\"],[\"a2\",\"2024-12\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "month",
+            "status",
+            "customer_count"
+          ],
+          "rows": [
+            [
+              "2024-12",
+              "New",
+              2
+            ],
+            [
+              "2025-01",
+              "Churned",
+              1
+            ],
+            [
+              "2025-01",
+              "Retained",
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Empty activity DataFrame",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"customer_id\",\"active_month\"],\"rows\":[]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "month",
+            "status",
+            "customer_count"
+          ],
+          "rows": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "spark-first-milestone-date",
+    "title": "First Date Crossing Cumulative Spend Milestone",
+    "difficulty": "Medium",
+    "pattern": "Window Functions",
+    "style": "leetcode",
+    "runtime": "pyspark",
+    "prompt": "Given `spend_df(customer_id, tx_date, amount)` and a numeric threshold `milestone`, find the first calendar date on which each customer's cumulative spend reaches or exceeds `milestone`.\n\n- Multiple transactions may occur on the same `tx_date`; sum each customer's daily transactions first so the milestone check is evaluated against end-of-day cumulative spend.\n- Record the earliest `tx_date` (`milestone_date`) where cumulative spend is `>= milestone` (even if later refunds reduce cumulative spend below `milestone`).\n- Exclude customers whose cumulative spend never reaches `milestone`, and round `cum_spend_on_date` to 2 decimal places.\n\nReturn columns `[\"customer_id\", \"milestone_date\", \"cum_spend_on_date\"]` ordered by `customer_id` ascending.",
+    "sampleInput": [
+      {
+        "name": "spend_df",
+        "columns": [
+          "customer_id",
+          "tx_date",
+          "amount"
+        ],
+        "rows": [
+          [
+            "c1",
+            "2025-01-01",
+            200.0
+          ],
+          [
+            "c1",
+            "2025-01-03",
+            150.0
+          ],
+          [
+            "c1",
+            "2025-01-03",
+            170.0
+          ],
+          [
+            "c1",
+            "2025-01-05",
+            100.0
+          ],
+          [
+            "c2",
+            "2025-01-02",
+            400.0
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "customer_id",
+        "milestone_date",
+        "cum_spend_on_date"
+      ],
+      "rows": [
+        [
+          "c1",
+          "2025-01-03",
+          520.0
+        ]
+      ]
+    },
+    "hint": "Aggregate daily spend per (customer_id, tx_date) first, run a cumulative sum over rowsBetween(unboundedPreceding, currentRow), filter >= milestone, and take the earliest row per customer with row_number() == 1.",
+    "hints": [
+      "Sum `amount` per `(customer_id, tx_date)` first so `cum_spend_on_date` reflects the full day's total when multiple transactions share a date.",
+      "After filtering `cum_spend >= milestone`, use `F.row_number().over(Window.partitionBy('customer_id').orderBy('tx_date')) == 1` to pick the first crossing date."
+    ],
+    "starterCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef first_milestone_date(spend_df, milestone):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef first_milestone_date(spend_df, milestone):\n    daily = (\n        spend_df\n        .groupBy(\"customer_id\", \"tx_date\")\n        .agg(F.sum(\"amount\").alias(\"day_spend\"))\n    )\n    w_cum = (\n        Window.partitionBy(\"customer_id\")\n        .orderBy(\"tx_date\")\n        .rowsBetween(Window.unboundedPreceding, Window.currentRow)\n    )\n    w_first = Window.partitionBy(\"customer_id\").orderBy(\"tx_date\")\n    return (\n        daily\n        .withColumn(\"cum_spend\", F.sum(\"day_spend\").over(w_cum))\n        .filter(F.col(\"cum_spend\") >= milestone)\n        .withColumn(\"rn\", F.row_number().over(w_first))\n        .filter(F.col(\"rn\") == 1)\n        .withColumn(\"cum_spend_on_date\", F.round(\"cum_spend\", 2))\n        .select(\"customer_id\", F.col(\"tx_date\").alias(\"milestone_date\"), \"cum_spend_on_date\")\n        .orderBy(\"customer_id\")\n    )\n",
+    "solutionExplanation": "Aggregating to daily totals first guarantees that multiple transactions on the crossing day roll into one end-of-day cumulative spend. Filtering `cum_spend >= milestone` and selecting `row_number() == 1` ordered by `tx_date` returns the exact first milestone crossing date.",
+    "entryFn": "first_milestone_date",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Same-day double spend crosses 500; c2 stays below 500",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"customer_id\",\"tx_date\",\"amount\"],\"rows\":[[\"c1\",\"2025-01-01\",200.0],[\"c1\",\"2025-01-03\",150.0],[\"c1\",\"2025-01-03\",170.0],[\"c1\",\"2025-01-05\",100.0],[\"c2\",\"2025-01-02\",400.0]]}],\"args\":[500.0]}",
+        "expected": {
+          "columns": [
+            "customer_id",
+            "milestone_date",
+            "cum_spend_on_date"
+          ],
+          "rows": [
+            [
+              "c1",
+              "2025-01-03",
+              520.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Exact milestone hit, followed by refund dip and second crossing",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"customer_id\",\"tx_date\",\"amount\"],\"rows\":[[\"c3\",\"2025-02-01\",100.0],[\"c3\",\"2025-02-02\",-40.0],[\"c3\",\"2025-02-03\",80.0]]}],\"args\":[100.0]}",
+        "expected": {
+          "columns": [
+            "customer_id",
+            "milestone_date",
+            "cum_spend_on_date"
+          ],
+          "rows": [
+            [
+              "c3",
+              "2025-02-01",
+              100.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Nobody reaches milestone",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"customer_id\",\"tx_date\",\"amount\"],\"rows\":[[\"c9\",\"2025-03-01\",50.0]]}],\"args\":[100.0]}",
+        "expected": {
+          "columns": [
+            "customer_id",
+            "milestone_date",
+            "cum_spend_on_date"
+          ],
+          "rows": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "spark-multicurrency-asof-fx",
+    "title": "Multi-Currency Historical FX Conversion",
+    "difficulty": "Hard",
+    "pattern": "Joins",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given `tx_df(tx_id, tx_date, currency, amount)` and `fx_df(currency, rate_date, usd_rate)`, convert each transaction to USD using the most recent exchange rate available on or before the transaction date.\n\n- For `'USD'` transactions, always use `usd_rate = 1.0` regardless of whether `'USD'` appears in `fx_df`.\n- For non-USD transactions, match the row in `fx_df` with the same `currency` and the latest `rate_date` satisfying `rate_date <= tx_date`.\n- If no rate exists on or before `tx_date` for a non-USD transaction, set both `usd_rate` and `amount_usd` to `NULL`; otherwise compute `amount_usd = amount * usd_rate` rounded to 2 decimal places.\n\nReturn columns `[\"tx_id\", \"tx_date\", \"currency\", \"amount\", \"usd_rate\", \"amount_usd\"]` ordered by `tx_id` ascending.",
+    "sampleInput": [
+      {
+        "name": "tx_df",
+        "columns": [
+          "tx_id",
+          "tx_date",
+          "currency",
+          "amount"
+        ],
+        "rows": [
+          [
+            1,
+            "2025-01-05",
+            "EUR",
+            100.0
+          ],
+          [
+            2,
+            "2025-01-12",
+            "EUR",
+            100.0
+          ],
+          [
+            3,
+            "2025-01-10",
+            "USD",
+            50.0
+          ],
+          [
+            4,
+            "2025-01-01",
+            "GBP",
+            80.0
+          ]
+        ]
+      },
+      {
+        "name": "fx_df",
+        "columns": [
+          "currency",
+          "rate_date",
+          "usd_rate"
+        ],
+        "rows": [
+          [
+            "EUR",
+            "2025-01-01",
+            1.1
+          ],
+          [
+            "EUR",
+            "2025-01-10",
+            1.15
+          ],
+          [
+            "GBP",
+            "2025-01-05",
+            1.25
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "tx_id",
+        "tx_date",
+        "currency",
+        "amount",
+        "usd_rate",
+        "amount_usd"
+      ],
+      "rows": [
+        [
+          1,
+          "2025-01-05",
+          "EUR",
+          100.0,
+          1.1,
+          110.0
+        ],
+        [
+          2,
+          "2025-01-12",
+          "EUR",
+          100.0,
+          1.15,
+          115.0
+        ],
+        [
+          3,
+          "2025-01-10",
+          "USD",
+          50.0,
+          1.0,
+          50.0
+        ],
+        [
+          4,
+          "2025-01-01",
+          "GBP",
+          80.0,
+          null,
+          null
+        ]
+      ]
+    },
+    "hint": "Rename fx_df columns to avoid collisions, left-join on currency and rate_date <= tx_date, pick the latest rate_date per tx_id via row_number(), and default USD rate to 1.0.",
+    "hints": [
+      "Always rename `fx_df.currency` to `fx_currency` before a range join so PySpark doesn't collide column names.",
+      "Use `Window.partitionBy('tx_id').orderBy(F.desc('rate_date'))` with `row_number() == 1` to select the most recent prior rate, and apply `F.when(F.col('currency') == 'USD', 1.0).otherwise(F.col('usd_rate'))`."
+    ],
+    "starterCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef convert_to_usd_asof(tx_df, fx_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef convert_to_usd_asof(tx_df, fx_df):\n    fx_clean = fx_df.select(\n        F.col(\"currency\").alias(\"fx_currency\"),\n        F.col(\"rate_date\"),\n        F.col(\"usd_rate\").alias(\"fx_rate\"),\n    )\n    cond = (tx_df[\"currency\"] == fx_clean[\"fx_currency\"]) & (fx_clean[\"rate_date\"] <= tx_df[\"tx_date\"])\n    joined = tx_df.join(fx_clean, on=cond, how=\"left\")\n    w = Window.partitionBy(\"tx_id\").orderBy(F.desc(\"rate_date\"))\n    best = (\n        joined\n        .withColumn(\"rn\", F.row_number().over(w))\n        .filter(F.col(\"rn\") == 1)\n        .withColumn(\"usd_rate\", F.when(F.col(\"currency\") == \"USD\", 1.0).otherwise(F.col(\"fx_rate\")))\n        .withColumn(\"amount_usd\", F.round(F.col(\"amount\") * F.col(\"usd_rate\"), 2))\n    )\n    return best.select(\"tx_id\", \"tx_date\", \"currency\", \"amount\", \"usd_rate\", \"amount_usd\").orderBy(\"tx_id\")\n",
+    "solutionExplanation": "Renaming `fx_df` columns before the left range join (`rate_date <= tx_date`) avoids ambiguous references. Ranking matched FX candidates per `tx_id` by `rate_date` descending picks the exact point-in-time rate, while left-join + `when(currency == 'USD', 1.0)` preserves both USD transactions and unmatched future-dated currencies.",
+    "entryFn": "convert_to_usd_asof",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "AS-OF FX lookup, USD implicit 1.0, and missing prior GBP rate",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"tx_id\",\"tx_date\",\"currency\",\"amount\"],\"rows\":[[1,\"2025-01-05\",\"EUR\",100.0],[2,\"2025-01-12\",\"EUR\",100.0],[3,\"2025-01-10\",\"USD\",50.0],[4,\"2025-01-01\",\"GBP\",80.0]]},{\"columns\":[\"currency\",\"rate_date\",\"usd_rate\"],\"rows\":[[\"EUR\",\"2025-01-01\",1.1],[\"EUR\",\"2025-01-10\",1.15],[\"GBP\",\"2025-01-05\",1.25]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "tx_id",
+            "tx_date",
+            "currency",
+            "amount",
+            "usd_rate",
+            "amount_usd"
+          ],
+          "rows": [
+            [
+              1,
+              "2025-01-05",
+              "EUR",
+              100.0,
+              1.1,
+              110.0
+            ],
+            [
+              2,
+              "2025-01-12",
+              "EUR",
+              100.0,
+              1.15,
+              115.0
+            ],
+            [
+              3,
+              "2025-01-10",
+              "USD",
+              50.0,
+              1.0,
+              50.0
+            ],
+            [
+              4,
+              "2025-01-01",
+              "GBP",
+              80.0,
+              null,
+              null
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Exact rate_date == tx_date match and explicit USD override ignored in favor of 1.0",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"tx_id\",\"tx_date\",\"currency\",\"amount\"],\"rows\":[[10,\"2025-02-05\",\"JPY\",1000.0],[11,\"2025-02-05\",\"USD\",25.5]]},{\"columns\":[\"currency\",\"rate_date\",\"usd_rate\"],\"rows\":[[\"JPY\",\"2025-02-05\",0.0067],[\"JPY\",\"2025-02-06\",0.007]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "tx_id",
+            "tx_date",
+            "currency",
+            "amount",
+            "usd_rate",
+            "amount_usd"
+          ],
+          "rows": [
+            [
+              10,
+              "2025-02-05",
+              "JPY",
+              1000.0,
+              0.0067,
+              6.7
+            ],
+            [
+              11,
+              "2025-02-05",
+              "USD",
+              25.5,
+              1.0,
+              25.5
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Empty fx_df still converts USD and leaves non-USD as null",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"tx_id\",\"tx_date\",\"currency\",\"amount\"],\"rows\":[[20,\"2025-03-01\",\"USD\",10.0],[21,\"2025-03-01\",\"CAD\",10.0]]},{\"columns\":[\"currency\",\"rate_date\",\"usd_rate\"],\"rows\":[]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "tx_id",
+            "tx_date",
+            "currency",
+            "amount",
+            "usd_rate",
+            "amount_usd"
+          ],
+          "rows": [
+            [
+              20,
+              "2025-03-01",
+              "USD",
+              10.0,
+              1.0,
+              10.0
+            ],
+            [
+              21,
+              "2025-03-01",
+              "CAD",
+              10.0,
+              null,
+              null
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "spark-customer-survivorship-merge",
+    "title": "Customer Profile Survivorship Merge",
+    "difficulty": "Hard",
+    "pattern": "CDC & SCD",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given `raw_customers_df(canonical_id, source_priority, updated_at, full_name, email, phone, city)` containing multiple duplicate records per customer, build one consolidated golden record per `canonical_id`.\n\n- Choose the surviving value independently for each attribute (`full_name`, `email`, `phone`, `city`) by picking the latest non-null value ordered by `updated_at` descending.\n- Break `updated_at` ties in favor of the higher-priority source (smaller `source_priority` number; for example, `1` beats `2`).\n- If all records for a `canonical_id` have `NULL` for an attribute, keep `NULL`; set `last_updated` to the maximum `updated_at` for that `canonical_id`.\n\nReturn columns `[\"canonical_id\", \"full_name\", \"email\", \"phone\", \"city\", \"last_updated\"]` ordered by `canonical_id` ascending.",
+    "sampleInput": [
+      {
+        "name": "raw_customers_df",
+        "columns": [
+          "canonical_id",
+          "source_priority",
+          "updated_at",
+          "full_name",
+          "email",
+          "phone",
+          "city"
+        ],
+        "rows": [
+          [
+            "cust_1",
+            2,
+            "2025-01-01 10:00:00",
+            "Alice Smith",
+            "old@x.com",
+            "555-0100",
+            "NYC"
+          ],
+          [
+            "cust_1",
+            1,
+            "2025-01-05 10:00:00",
+            null,
+            "new@x.com",
+            null,
+            null
+          ],
+          [
+            "cust_1",
+            2,
+            "2025-01-05 10:00:00",
+            "A. Smith",
+            "crm@x.com",
+            null,
+            "SF"
+          ],
+          [
+            "cust_2",
+            1,
+            "2025-01-02 08:00:00",
+            "Bob Lee",
+            null,
+            null,
+            "Austin"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "canonical_id",
+        "full_name",
+        "email",
+        "phone",
+        "city",
+        "last_updated"
+      ],
+      "rows": [
+        [
+          "cust_1",
+          "A. Smith",
+          "new@x.com",
+          "555-0100",
+          "SF",
+          "2025-01-05 10:00:00"
+        ],
+        [
+          "cust_2",
+          "Bob Lee",
+          null,
+          null,
+          "Austin",
+          "2025-01-02 08:00:00"
+        ]
+      ]
+    },
+    "hint": "Order the window by (updated_at ASC, source_priority DESC) and use F.last_value(col, ignoreNulls=True) over the full partition (unboundedPreceding to unboundedFollowing), then keep row_number() == 1.",
+    "hints": [
+      "Because `last_value(..., ignoreNulls=True)` picks the last non-null element in window order, sorting by `(updated_at ASC, source_priority DESC)` puts smaller `source_priority` last on timestamp ties so priority `1` beats priority `2`.",
+      "Use `.rowsBetween(Window.unboundedPreceding, Window.unboundedFollowing)` (or take the row with `row_number().over(orderBy(desc('updated_at'), asc('source_priority'))) == 1`) so every field gets the latest non-null across the entire group."
+    ],
+    "starterCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef merge_duplicate_customers(raw_customers_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef merge_duplicate_customers(raw_customers_df):\n    w_surv = (\n        Window.partitionBy(\"canonical_id\")\n        .orderBy(F.asc(\"updated_at\"), F.desc(\"source_priority\"))\n        .rowsBetween(Window.unboundedPreceding, Window.unboundedFollowing)\n    )\n    w_top = Window.partitionBy(\"canonical_id\").orderBy(F.desc(\"updated_at\"), F.asc(\"source_priority\"))\n    merged = (\n        raw_customers_df\n        .withColumn(\"full_name\", F.last_value(\"full_name\", ignoreNulls=True).over(w_surv))\n        .withColumn(\"email\", F.last_value(\"email\", ignoreNulls=True).over(w_surv))\n        .withColumn(\"phone\", F.last_value(\"phone\", ignoreNulls=True).over(w_surv))\n        .withColumn(\"city\", F.last_value(\"city\", ignoreNulls=True).over(w_surv))\n        .withColumn(\"rn\", F.row_number().over(w_top))\n    )\n    return (\n        merged\n        .filter(F.col(\"rn\") == 1)\n        .select(\"canonical_id\", \"full_name\", \"email\", \"phone\", \"city\", F.col(\"updated_at\").alias(\"last_updated\"))\n        .orderBy(\"canonical_id\")\n    )\n",
+    "solutionExplanation": "Naive row-level deduplication (`rn == 1`) drops non-null fields from older records when the latest record is sparse. Applying `F.last_value(..., ignoreNulls=True)` independently to each attribute over `(updated_at ASC, source_priority DESC)` lets every field pick its own winning non-null value while keeping `last_updated` from the newest record.",
+    "entryFn": "merge_duplicate_customers",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Tie-breaking by source_priority=1 and retaining older phone",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"canonical_id\",\"source_priority\",\"updated_at\",\"full_name\",\"email\",\"phone\",\"city\"],\"rows\":[[\"cust_1\",2,\"2025-01-01 10:00:00\",\"Alice Smith\",\"old@x.com\",\"555-0100\",\"NYC\"],[\"cust_1\",1,\"2025-01-05 10:00:00\",null,\"new@x.com\",null,null],[\"cust_1\",2,\"2025-01-05 10:00:00\",\"A. Smith\",\"crm@x.com\",null,\"SF\"],[\"cust_2\",1,\"2025-01-02 08:00:00\",\"Bob Lee\",null,null,\"Austin\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "canonical_id",
+            "full_name",
+            "email",
+            "phone",
+            "city",
+            "last_updated"
+          ],
+          "rows": [
+            [
+              "cust_1",
+              "A. Smith",
+              "new@x.com",
+              "555-0100",
+              "SF",
+              "2025-01-05 10:00:00"
+            ],
+            [
+              "cust_2",
+              "Bob Lee",
+              null,
+              null,
+              "Austin",
+              "2025-01-02 08:00:00"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "All records null for one column remains null",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"canonical_id\",\"source_priority\",\"updated_at\",\"full_name\",\"email\",\"phone\",\"city\"],\"rows\":[[\"c9\",3,\"2025-02-01 00:00:00\",\"Dan\",null,null,null],[\"c9\",1,\"2025-02-02 00:00:00\",null,\"d@z.io\",null,null]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "canonical_id",
+            "full_name",
+            "email",
+            "phone",
+            "city",
+            "last_updated"
+          ],
+          "rows": [
+            [
+              "c9",
+              "Dan",
+              "d@z.io",
+              null,
+              null,
+              "2025-02-02 00:00:00"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Empty raw_customers_df",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"canonical_id\",\"source_priority\",\"updated_at\",\"full_name\",\"email\",\"phone\",\"city\"],\"rows\":[]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "canonical_id",
+            "full_name",
+            "email",
+            "phone",
+            "city",
+            "last_updated"
+          ],
+          "rows": []
+        }
+      }
+    ]
+  }
+]

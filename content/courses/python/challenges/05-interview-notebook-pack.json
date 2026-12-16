@@ -1,0 +1,1257 @@
+[
+  {
+    "id": "py-iv-group-anagrams",
+    "title": "Group Anagrams Deterministically",
+    "difficulty": "Medium",
+    "pattern": "Hash Maps & Sets",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given a list of strings `words`, group together all strings that are anagrams of one another.\n\n- Preserve duplicate words within their group rather than deduplicating them.\n- Sort words inside each group alphabetically, and sort the outer list of groups lexicographically (`sorted(groups)`).\n- Handle single empty strings (`[\"\"]` -> `[[\"\"]]`) and return `[]` if `words` is empty.\n\nReturn a `list[list[str]]` of deterministically ordered anagram groups.",
+    "sampleInput": [
+      {
+        "name": "words",
+        "columns": [
+          "idx",
+          "word"
+        ],
+        "rows": [
+          [
+            0,
+            "eat"
+          ],
+          [
+            1,
+            "tea"
+          ],
+          [
+            2,
+            "tan"
+          ],
+          [
+            3,
+            "ate"
+          ],
+          [
+            4,
+            "nat"
+          ],
+          [
+            5,
+            "bat"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "grouped_anagrams",
+      "columns": [
+        "group"
+      ],
+      "rows": [
+        [
+          "ate, eat, tea"
+        ],
+        [
+          "bat"
+        ],
+        [
+          "nat, tan"
+        ]
+      ]
+    },
+    "hint": "Use `''.join(sorted(word))` as the dictionary key in a `defaultdict(list)`, then sort each group and sort the outer list.",
+    "hints": [
+      "Two strings are anagrams if and only if their sorted character sequences are identical (`''.join(sorted(word))`).",
+      "After grouping into `groups[key].append(word)`, build `[sorted(g) for g in groups.values()]` and sort the outer list for deterministic output."
+    ],
+    "starterCode": "def group_anagrams(words: list[str]) -> list[list[str]]:\n    pass\n",
+    "solutionCode": "from collections import defaultdict\n\ndef group_anagrams(words: list[str]) -> list[list[str]]:\n    groups = defaultdict(list)\n    for word in words:\n        groups[\"\".join(sorted(word))].append(word)\n    result = [sorted(group) for group in groups.values()]\n    result.sort()\n    return result\n",
+    "solutionExplanation": "Each word of length K is canonicalized in O(K log K) using `''.join(sorted(word))` (or O(K) with a 26-count tuple for lowercase ASCII), mapping all anagrams to the same bucket in O(N * K log K) total time before sorting inner groups and outer results.",
+    "entryFn": "group_anagrams",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "classic six-word anagram mix",
+        "isHidden": false,
+        "argsJson": "[[\"eat\", \"tea\", \"tan\", \"ate\", \"nat\", \"bat\"]]",
+        "expected": [
+          [
+            "ate",
+            "eat",
+            "tea"
+          ],
+          [
+            "bat"
+          ],
+          [
+            "nat",
+            "tan"
+          ]
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "single empty string",
+        "isHidden": true,
+        "argsJson": "[[\"\"]]",
+        "expected": [
+          [
+            ""
+          ]
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "empty input list",
+        "isHidden": true,
+        "argsJson": "[[]]",
+        "expected": []
+      },
+      {
+        "id": "t4",
+        "name": "duplicate words preserved",
+        "isHidden": true,
+        "argsJson": "[[\"listen\", \"silent\", \"enlist\", \"listen\"]]",
+        "expected": [
+          [
+            "enlist",
+            "listen",
+            "listen",
+            "silent"
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "py-iv-login-streaks",
+    "title": "Consecutive User Login Streaks",
+    "difficulty": "Medium",
+    "pattern": "Strings & ETL Parsing",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Given user login `events` formatted as `[user_id, \"YYYY-MM-DD\"]` rows, find every consecutive daily login streak of at least 3 calendar days.\n\n- Input rows may be unsorted and may contain multiple logins for the same user on the same date (count each distinct calendar date once per user).\n- Evaluate consecutive calendar days accurately across month and leap-year boundaries (for example, `2024-02-28` -> `2024-02-29` -> `2024-03-01`).\n- Emit only streaks with `streak_days >= 3`; return `[]` if `events` is empty or no user reaches 3 consecutive days.\n\nReturn a `list[list]` of `[user_id, streak_start, streak_end, streak_days]` rows ordered ascending by `(user_id, streak_start)`.",
+    "sampleInput": [
+      {
+        "name": "events",
+        "columns": [
+          "user_id",
+          "login_date"
+        ],
+        "rows": [
+          [
+            "u2",
+            "2024-03-02"
+          ],
+          [
+            "u1",
+            "2024-03-03"
+          ],
+          [
+            "u1",
+            "2024-03-01"
+          ],
+          [
+            "u1",
+            "2024-03-02"
+          ],
+          [
+            "u1",
+            "2024-03-02"
+          ],
+          [
+            "u2",
+            "2024-03-01"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "streaks",
+      "columns": [
+        "user_id",
+        "streak_start",
+        "streak_end",
+        "streak_days"
+      ],
+      "rows": [
+        [
+          "u1",
+          "2024-03-01",
+          "2024-03-03",
+          3
+        ]
+      ]
+    },
+    "hint": "Deduplicate `datetime.date.fromisoformat(d)` per user into a `set`, sort each user's unique dates, and check `(cur - prev).days == 1`.",
+    "hints": [
+      "Multiple logins on the same day must be collapsed into a single distinct date (`set`) before checking consecutive days.",
+      "Track `(start_date, prev_date)` while scanning sorted unique dates for each user; flush when `(cur - prev).days != 1` and emit if `(prev - start).days + 1 >= 3`."
+    ],
+    "starterCode": "def find_login_streaks(events: list[list]) -> list[list]:\n    pass\n",
+    "solutionCode": "from collections import defaultdict\nfrom datetime import date\n\ndef find_login_streaks(events: list[list]) -> list[list]:\n    by_user = defaultdict(set)\n    for user_id, day_str in events:\n        by_user[user_id].add(date.fromisoformat(day_str))\n\n    streaks = []\n    for user_id in sorted(by_user):\n        days = sorted(by_user[user_id])\n        start = prev = days[0]\n        for cur in days[1:]:\n            if (cur - prev).days == 1:\n                prev = cur\n            else:\n                length = (prev - start).days + 1\n                if length >= 3:\n                    streaks.append([user_id, start.isoformat(), prev.isoformat(), length])\n                start = prev = cur\n        length = (prev - start).days + 1\n        if length >= 3:\n            streaks.append([user_id, start.isoformat(), prev.isoformat(), length])\n    return streaks\n",
+    "solutionExplanation": "Deduplicating dates into a `set` per user prevents multiple same-day logins from breaking or inflating streaks. Using `datetime.date.fromisoformat` handles month and leap-year boundaries automatically when computing `(cur - prev).days == 1` in O(N log N) time.",
+    "entryFn": "find_login_streaks",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "unsorted duplicates and multi-streak user",
+        "isHidden": false,
+        "argsJson": "[[[\"u2\", \"2024-03-02\"], [\"u1\", \"2024-03-03\"], [\"u1\", \"2024-03-01\"], [\"u1\", \"2024-03-02\"], [\"u1\", \"2024-03-02\"], [\"u2\", \"2024-03-01\"], [\"u1\", \"2024-03-05\"], [\"u1\", \"2024-03-06\"], [\"u1\", \"2024-03-07\"]]]",
+        "expected": [
+          [
+            "u1",
+            "2024-03-01",
+            "2024-03-03",
+            3
+          ],
+          [
+            "u1",
+            "2024-03-05",
+            "2024-03-07",
+            3
+          ]
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "leap-year month boundary",
+        "isHidden": true,
+        "argsJson": "[[[\"u1\", \"2024-02-28\"], [\"u1\", \"2024-02-29\"], [\"u1\", \"2024-03-01\"], [\"u1\", \"2024-03-02\"]]]",
+        "expected": [
+          [
+            "u1",
+            "2024-02-28",
+            "2024-03-02",
+            4
+          ]
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "empty events",
+        "isHidden": true,
+        "argsJson": "[[]]",
+        "expected": []
+      }
+    ]
+  },
+  {
+    "id": "py-iv-clickstream-sessionize",
+    "title": "30-Minute Clickstream Sessionizer",
+    "difficulty": "Medium",
+    "pattern": "Streaming & Watermarks",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Given clickstream `events` as `[user_id, \"YYYY-MM-DD HH:MM:SS\"]` rows, group each user's events into sessions using a 30-minute inactivity timeout.\n\n- Events may arrive out of chronological order; sort each user's events by timestamp before sessionizing.\n- Start a new session for a user **only** when the gap between consecutive events is **strictly greater than 30 minutes** (`> 1800` seconds; an exact 30-minute gap remains in the same session).\n- Format `session_id` as `f\"{user_id}-{idx}\"` starting at `1` per user; return `[]` if `events` is empty.\n\nReturn a `list[list]` of `[user_id, session_id, session_start, session_end, event_count]` rows ordered ascending by `(user_id, session_start)`.",
+    "sampleInput": [
+      {
+        "name": "events",
+        "columns": [
+          "user_id",
+          "event_ts"
+        ],
+        "rows": [
+          [
+            "u2",
+            "2024-05-01 12:00:00"
+          ],
+          [
+            "u1",
+            "2024-05-01 10:45:00"
+          ],
+          [
+            "u1",
+            "2024-05-01 10:00:00"
+          ],
+          [
+            "u1",
+            "2024-05-01 10:20:00"
+          ],
+          [
+            "u1",
+            "2024-05-01 11:30:00"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "sessions",
+      "columns": [
+        "user_id",
+        "session_id",
+        "session_start",
+        "session_end",
+        "event_count"
+      ],
+      "rows": [
+        [
+          "u1",
+          "u1-1",
+          "2024-05-01 10:00:00",
+          "2024-05-01 10:45:00",
+          3
+        ],
+        [
+          "u1",
+          "u1-2",
+          "2024-05-01 11:30:00",
+          "2024-05-01 11:30:00",
+          1
+        ],
+        [
+          "u2",
+          "u2-1",
+          "2024-05-01 12:00:00",
+          "2024-05-01 12:00:00",
+          1
+        ]
+      ]
+    },
+    "hint": "Parse timestamps with `datetime.strptime(ts, '%Y-%m-%d %H:%M:%S')`, sort per user, and start a new session only when `(cur_dt - prev_dt).total_seconds() > 1800`.",
+    "hints": [
+      "Group `(parsed_dt, ts_str)` pairs per `user_id` and sort each user's list chronologically.",
+      "Compare `(cur_dt - prev_dt).total_seconds() > 1800` (strictly greater) so an exact 30-minute gap remains in the active session."
+    ],
+    "starterCode": "def sessionize_events(events: list[list]) -> list[list]:\n    pass\n",
+    "solutionCode": "from collections import defaultdict\nfrom datetime import datetime\n\ndef sessionize_events(events: list[list]) -> list[list]:\n    if not events:\n        return []\n    by_user = defaultdict(list)\n    for user_id, ts_str in events:\n        by_user[user_id].append((datetime.strptime(ts_str, \"%Y-%m-%d %H:%M:%S\"), ts_str))\n\n    out = []\n    for user_id in sorted(by_user):\n        items = sorted(by_user[user_id], key=lambda x: x[0])\n        sess_idx = 1\n        start_dt, start_str = items[0]\n        prev_dt, prev_str = start_dt, start_str\n        count = 1\n        for cur_dt, cur_str in items[1:]:\n            if (cur_dt - prev_dt).total_seconds() > 1800:\n                out.append([user_id, f\"{user_id}-{sess_idx}\", start_str, prev_str, count])\n                sess_idx += 1\n                start_dt, start_str = cur_dt, cur_str\n                prev_dt, prev_str = cur_dt, cur_str\n                count = 1\n            else:\n                prev_dt, prev_str = cur_dt, cur_str\n                count += 1\n        out.append([user_id, f\"{user_id}-{sess_idx}\", start_str, prev_str, count])\n    return out\n",
+    "solutionExplanation": "Partitioning by `user_id` and sorting timestamps ensures late-arriving events are ordered before session boundaries are evaluated. Checking `> 1800` seconds on consecutive timestamps assigns exact 30-minute intervals to the existing session in O(N log N) time.",
+    "entryFn": "sessionize_events",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "out-of-order multi-user clickstream",
+        "isHidden": false,
+        "argsJson": "[[[\"u2\", \"2024-05-01 12:00:00\"], [\"u1\", \"2024-05-01 10:45:00\"], [\"u1\", \"2024-05-01 10:00:00\"], [\"u1\", \"2024-05-01 10:20:00\"], [\"u1\", \"2024-05-01 11:30:00\"]]]",
+        "expected": [
+          [
+            "u1",
+            "u1-1",
+            "2024-05-01 10:00:00",
+            "2024-05-01 10:45:00",
+            3
+          ],
+          [
+            "u1",
+            "u1-2",
+            "2024-05-01 11:30:00",
+            "2024-05-01 11:30:00",
+            1
+          ],
+          [
+            "u2",
+            "u2-1",
+            "2024-05-01 12:00:00",
+            "2024-05-01 12:00:00",
+            1
+          ]
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "exact 30-minute boundary vs 30m01s",
+        "isHidden": true,
+        "argsJson": "[[[\"u1\", \"2024-05-01 09:00:00\"], [\"u1\", \"2024-05-01 09:30:00\"], [\"u1\", \"2024-05-01 10:00:01\"]]]",
+        "expected": [
+          [
+            "u1",
+            "u1-1",
+            "2024-05-01 09:00:00",
+            "2024-05-01 09:30:00",
+            2
+          ],
+          [
+            "u1",
+            "u1-2",
+            "2024-05-01 10:00:01",
+            "2024-05-01 10:00:01",
+            1
+          ]
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "empty events",
+        "isHidden": true,
+        "argsJson": "[[]]",
+        "expected": []
+      }
+    ]
+  },
+  {
+    "id": "py-iv-cdc-state-reconstruct",
+    "title": "CDC Customer State Reconstruction",
+    "difficulty": "Medium",
+    "pattern": "CDC & Reconciliation",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Given Change Data Capture `events` formatted as `[customer_id, op, email, city, updated_at]`, reconstruct the current active state for every customer.\n\n- Events may arrive out of timestamp order; replay them in ascending `(updated_at, original_index)` order.\n- `'I'` (Insert) creates or resets the customer's active record `[email, city, updated_at]`.\n- `'U'` (Update) overwrites `email` (when not `None`), `city` (when not `None`), and `last_updated = updated_at` only if the customer is currently active (ignored otherwise).\n- `'D'` (Delete) removes the customer from active state (a subsequent `'I'` starts fresh).\n\nReturn a `list[list]` of `[customer_id, email, city, last_updated]` rows sorted ascending by `customer_id`, or `[]` if no customers remain active.",
+    "sampleInput": [
+      {
+        "name": "cdc_events",
+        "columns": [
+          "customer_id",
+          "op",
+          "email",
+          "city",
+          "updated_at"
+        ],
+        "rows": [
+          [
+            1,
+            "I",
+            "a@x.com",
+            "NYC",
+            "2024-01-01T09:00:00"
+          ],
+          [
+            1,
+            "U",
+            null,
+            "SF",
+            "2024-01-02T09:00:00"
+          ],
+          [
+            2,
+            "I",
+            "b@x.com",
+            "LA",
+            "2024-01-01T10:00:00"
+          ],
+          [
+            2,
+            "D",
+            null,
+            null,
+            "2024-01-02T10:00:00"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "current_customers",
+      "columns": [
+        "customer_id",
+        "email",
+        "city",
+        "last_updated"
+      ],
+      "rows": [
+        [
+          1,
+          "a@x.com",
+          "SF",
+          "2024-01-02T09:00:00"
+        ]
+      ]
+    },
+    "hint": "Sort `enumerate(events)` by `(event[4], idx)`, then maintain a dictionary `state[customer_id] = [email, city, updated_at]` applying `I`, `U`, and `D` transitions.",
+    "hints": [
+      "Sorting by `(updated_at, original_index)` ensures out-of-order CDC messages replay deterministically.",
+      "On `'U'`, only overwrite fields where the incoming value is `not None`, and on `'D'` call `state.pop(cid, None)` so a future `'I'` starts cleanly."
+    ],
+    "starterCode": "def build_current_customers(events: list[list]) -> list[list]:\n    pass\n",
+    "solutionCode": "def build_current_customers(events: list[list]) -> list[list]:\n    ordered = sorted(enumerate(events), key=lambda item: (item[1][4], item[0]))\n    state = {}\n    for _, (cid, op, email, city, updated_at) in ordered:\n        if op == \"I\":\n            state[cid] = [email, city, updated_at]\n        elif op == \"U\":\n            if cid in state:\n                if email is not None:\n                    state[cid][0] = email\n                if city is not None:\n                    state[cid][1] = city\n                state[cid][2] = updated_at\n        elif op == \"D\":\n            state.pop(cid, None)\n    return [[cid, vals[0], vals[1], vals[2]] for cid, vals in sorted(state.items())]\n",
+    "solutionExplanation": "Sorting by `(updated_at, original_index)` puts the CDC log in chronological replay order in O(N log N). Replaying into a hash map handles sparse `'U'` patches (`None` keeps existing values), tombstones (`'D'`), and re-inserts (`'I'`) in O(N) time.",
+    "entryFn": "build_current_customers",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "insert, partial update, delete, and re-insert",
+        "isHidden": false,
+        "argsJson": "[[[2, \"I\", \"b@x.com\", \"LA\", \"2024-01-01T10:00:00\"], [1, \"I\", \"a@x.com\", \"NYC\", \"2024-01-01T09:00:00\"], [1, \"U\", null, \"SF\", \"2024-01-02T09:00:00\"], [2, \"D\", null, null, \"2024-01-02T10:00:00\"], [3, \"I\", \"c@x.com\", \"BOS\", \"2024-01-01T11:00:00\"], [3, \"D\", null, null, \"2024-01-02T11:00:00\"], [3, \"I\", \"c2@x.com\", \"SEA\", \"2024-01-03T11:00:00\"]]]",
+        "expected": [
+          [
+            1,
+            "a@x.com",
+            "SF",
+            "2024-01-02T09:00:00"
+          ],
+          [
+            3,
+            "c2@x.com",
+            "SEA",
+            "2024-01-03T11:00:00"
+          ]
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "out-of-order replay and orphan update ignored",
+        "isHidden": true,
+        "argsJson": "[[[1, \"U\", \"new@x.com\", null, \"2024-01-03T00:00:00\"], [1, \"I\", \"old@x.com\", \"CHI\", \"2024-01-01T00:00:00\"], [2, \"U\", \"ghost@x.com\", \"MIA\", \"2024-01-02T00:00:00\"]]]",
+        "expected": [
+          [
+            1,
+            "new@x.com",
+            "CHI",
+            "2024-01-03T00:00:00"
+          ]
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "empty events",
+        "isHidden": true,
+        "argsJson": "[[]]",
+        "expected": []
+      }
+    ]
+  },
+  {
+    "id": "py-iv-mom-revenue-spine",
+    "title": "Month-over-Month Revenue Spine",
+    "difficulty": "Medium",
+    "pattern": "Strings & ETL Parsing",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Given `orders` as `[order_id, \"YYYY-MM-DD\", amount]` rows, aggregate monthly revenue and compute month-over-month growth across a continuous calendar month spine.\n\n- Emit one row per calendar month from the earliest observed month through the latest observed month inclusive, filling zero-order months with `0.0` revenue (across year boundaries too).\n- Round `revenue` and `prev_revenue` to 2 decimal places, using `None` for `prev_revenue` on the very first month.\n- Compute `growth_pct` as `round(((revenue - prev_revenue) / prev_revenue) * 100, 1)`, or `None` when `prev_revenue` is `None` or `0.0`; return `[]` if `orders` is empty.\n\nReturn a `list[list]` of `[\"YYYY-MM\", revenue, prev_revenue, growth_pct]` rows sorted chronologically.",
+    "sampleInput": [
+      {
+        "name": "orders",
+        "columns": [
+          "order_id",
+          "order_date",
+          "amount"
+        ],
+        "rows": [
+          [
+            "o1",
+            "2024-11-05",
+            100
+          ],
+          [
+            "o2",
+            "2024-11-20",
+            100
+          ],
+          [
+            "o3",
+            "2025-01-10",
+            300
+          ],
+          [
+            "o4",
+            "2025-02-01",
+            225
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "mom_growth",
+      "columns": [
+        "month",
+        "revenue",
+        "prev_revenue",
+        "growth_pct"
+      ],
+      "rows": [
+        [
+          "2024-11",
+          200.0,
+          null,
+          null
+        ],
+        [
+          "2024-12",
+          0.0,
+          200.0,
+          -100.0
+        ],
+        [
+          "2025-01",
+          300.0,
+          0.0,
+          null
+        ],
+        [
+          "2025-02",
+          225.0,
+          300.0,
+          -25.0
+        ]
+      ]
+    },
+    "hint": "Sum amounts by `order_date[:7]`, find `min` and `max` months, and step `(year, month)` forward month-by-month while tracking `prev_rev`.",
+    "hints": [
+      "Advance `(y, m)` with `m += 1; if m > 12: m = 1; y += 1` so year rollovers like `2024-12` to `2025-01` stay exact.",
+      "Guard against division by zero by returning `growth_pct = None` whenever `prev_rev is None or prev_rev == 0.0`."
+    ],
+    "starterCode": "def mom_revenue_growth(orders: list[list]) -> list[list]:\n    pass\n",
+    "solutionCode": "from collections import defaultdict\n\ndef mom_revenue_growth(orders: list[list]) -> list[list]:\n    if not orders:\n        return []\n    monthly = defaultdict(float)\n    for _, dt_str, amount in orders:\n        monthly[dt_str[:7]] += float(amount)\n\n    first_ym = min(monthly)\n    last_ym = max(monthly)\n    y, m = int(first_ym[:4]), int(first_ym[5:7])\n    end_y, end_m = int(last_ym[:4]), int(last_ym[5:7])\n\n    out = []\n    prev_rev = None\n    while (y, m) <= (end_y, end_m):\n        ym = f\"{y:04d}-{m:02d}\"\n        rev = round(monthly.get(ym, 0.0), 2)\n        if prev_rev is None or prev_rev == 0.0:\n            growth = None\n        else:\n            growth = round(((rev - prev_rev) / prev_rev) * 100.0, 1)\n        out.append([ym, rev, prev_rev, growth])\n        prev_rev = rev\n        m += 1\n        if m > 12:\n            m = 1\n            y += 1\n    return out\n",
+    "solutionExplanation": "Aggregating into a `YYYY-MM` dictionary first takes O(N). Generating a continuous `(year, month)` spine between `min(monthly)` and `max(monthly)` ensures missing months become `0.0` rather than shifting `prev_revenue` onto the wrong prior month, while guarding `prev_rev == 0.0` prevents zero-division errors.",
+    "entryFn": "mom_revenue_growth",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "gap month across year rollover",
+        "isHidden": false,
+        "argsJson": "[[[\"o1\", \"2024-11-05\", 100], [\"o2\", \"2024-11-20\", 100], [\"o3\", \"2025-01-10\", 300], [\"o4\", \"2025-02-01\", 225]]]",
+        "expected": [
+          [
+            "2024-11",
+            200.0,
+            null,
+            null
+          ],
+          [
+            "2024-12",
+            0.0,
+            200.0,
+            -100.0
+          ],
+          [
+            "2025-01",
+            300.0,
+            0.0,
+            null
+          ],
+          [
+            "2025-02",
+            225.0,
+            300.0,
+            -25.0
+          ]
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "single month aggregation",
+        "isHidden": true,
+        "argsJson": "[[[\"o1\", \"2024-06-15\", 49.99], [\"o2\", \"2024-06-20\", 50.01]]]",
+        "expected": [
+          [
+            "2024-06",
+            100.0,
+            null,
+            null
+          ]
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "empty orders",
+        "isHidden": true,
+        "argsJson": "[[]]",
+        "expected": []
+      }
+    ]
+  },
+  {
+    "id": "py-iv-skills-matrix",
+    "title": "Department Skills Matrix Pivot",
+    "difficulty": "Easy",
+    "pattern": "Strings & ETL Parsing",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Given employee `rows` formatted as `[name, dept, skills_csv]`, build a department-level skill headcount matrix covering every skill discovered across the organization.\n\n- Handle `None` or blank `skills_csv` safely; otherwise split on `\",\"`, strip whitespace, lowercase each token, drop empty tokens, and deduplicate skills per employee row.\n- Collect the sorted union of all discovered skills across all departments so every department's dictionary contains every skill (`0` when absent in that department).\n- Return `[]` if `rows` is empty.\n\nReturn a `list[list]` of `[dept, {skill: count, ...}]` rows sorted ascending by `dept`, with each skill dictionary keyed alphabetically.",
+    "sampleInput": [
+      {
+        "name": "employees",
+        "columns": [
+          "name",
+          "dept",
+          "skills_csv"
+        ],
+        "rows": [
+          [
+            "Alice",
+            "Eng",
+            "Python, sql , python"
+          ],
+          [
+            "Bob",
+            "Eng",
+            "Python, Spark"
+          ],
+          [
+            "Cara",
+            "Analytics",
+            "SQL, dbt, "
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "skills_matrix",
+      "columns": [
+        "dept",
+        "skill_counts"
+      ],
+      "rows": [
+        [
+          "Analytics",
+          "{\"dbt\": 1, \"python\": 0, \"spark\": 0, \"sql\": 1}"
+        ],
+        [
+          "Eng",
+          "{\"dbt\": 0, \"python\": 2, \"spark\": 1, \"sql\": 1}"
+        ]
+      ]
+    },
+    "hint": "Use a set comprehension `{s.strip().lower() for s in skills_csv.split(',') if s.strip()}` per row before incrementing `dept_counts[dept][skill]`.",
+    "hints": [
+      "Deduplicate per employee row with a `set` so `'Python, sql , python'` only counts `python` once for that employee.",
+      "Track `all_skills` globally, then build `{skill: dept_counts[dept].get(skill, 0) for skill in sorted(all_skills)}` for each sorted department."
+    ],
+    "starterCode": "def build_skills_matrix(rows: list[list]) -> list[list]:\n    pass\n",
+    "solutionCode": "from collections import defaultdict\n\ndef build_skills_matrix(rows: list[list]) -> list[list]:\n    if not rows:\n        return []\n    dept_counts = defaultdict(lambda: defaultdict(int))\n    all_skills = set()\n    for _, dept, skills_csv in rows:\n        if dept not in dept_counts:\n            _ = dept_counts[dept]\n        if not skills_csv:\n            continue\n        emp_skills = {s.strip().lower() for s in skills_csv.split(\",\") if s.strip()}\n        for skill in emp_skills:\n            dept_counts[dept][skill] += 1\n            all_skills.add(skill)\n\n    sorted_skills = sorted(all_skills)\n    return [\n        [dept, {skill: dept_counts[dept].get(skill, 0) for skill in sorted_skills}]\n        for dept in sorted(dept_counts)\n    ]\n",
+    "solutionExplanation": "Parsing each CSV string into a normalized `set` removes case differences, surrounding spaces, trailing commas, and per-employee duplicates in one step. Touching `dept_counts[dept]` even when `skills_csv` is empty ensures departments with zero skills still appear in the pivoted output.",
+    "entryFn": "build_skills_matrix",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "mixed case whitespace and duplicates",
+        "isHidden": false,
+        "argsJson": "[[[\"Alice\", \"Eng\", \"Python, sql , python\"], [\"Bob\", \"Eng\", \"Python, Spark\"], [\"Cara\", \"Analytics\", \"SQL, dbt, \"]]]",
+        "expected": [
+          [
+            "Analytics",
+            {
+              "dbt": 1,
+              "python": 0,
+              "spark": 0,
+              "sql": 1
+            }
+          ],
+          [
+            "Eng",
+            {
+              "dbt": 0,
+              "python": 2,
+              "spark": 1,
+              "sql": 1
+            }
+          ]
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "department with empty and null skills",
+        "isHidden": true,
+        "argsJson": "[[[\"Dan\", \"Ops\", \"\"], [\"Eva\", \"Ops\", null], [\"Fay\", \"Data\", \" Airflow , \"]]]",
+        "expected": [
+          [
+            "Data",
+            {
+              "airflow": 1
+            }
+          ],
+          [
+            "Ops",
+            {
+              "airflow": 0
+            }
+          ]
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "empty rows",
+        "isHidden": true,
+        "argsJson": "[[]]",
+        "expected": []
+      }
+    ]
+  },
+  {
+    "id": "py-iv-longest-consecutive",
+    "title": "Longest Consecutive Sequence",
+    "difficulty": "Medium",
+    "pattern": "Hash Maps & Sets",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given an unsorted list of integers `nums`, find the length of the longest sequence of consecutive integer values.\n\n- Consecutive values do not need to appear adjacent in `nums` (for example, `[100, 4, 200, 1, 3, 2]` has consecutive sequence `1, 2, 3, 4` of length `4`).\n- Ignore duplicate integers and handle negative values cleanly; return `0` if `nums` is empty.\n- Target `O(N)` time complexity.\n\nReturn a single `int` representing the maximum consecutive sequence length.",
+    "sampleInput": [
+      {
+        "name": "nums",
+        "columns": [
+          "idx",
+          "val"
+        ],
+        "rows": [
+          [
+            0,
+            100
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            2,
+            200
+          ],
+          [
+            3,
+            1
+          ],
+          [
+            4,
+            3
+          ],
+          [
+            5,
+            2
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "longest",
+      "columns": [
+        "length"
+      ],
+      "rows": [
+        [
+          4
+        ]
+      ]
+    },
+    "hint": "Put all numbers in a `set`, and only expand upward (`x + 1, x + 2, ...`) when `x - 1 not in num_set` (i.e. `x` is the start of a sequence).",
+    "hints": [
+      "Checking `if x - 1 not in num_set:` guarantees each element is visited in the inner `while` loop at most once across the entire run.",
+      "Iterate over `num_set` rather than `nums` to avoid redundant checks on duplicate values."
+    ],
+    "starterCode": "def longest_consecutive(nums: list[int]) -> int:\n    pass\n",
+    "solutionCode": "def longest_consecutive(nums: list[int]) -> int:\n    num_set = set(nums)\n    best = 0\n    for x in num_set:\n        if x - 1 not in num_set:\n            cur = x\n            while cur + 1 in num_set:\n                cur += 1\n            best = max(best, cur - x + 1)\n    return best\n",
+    "solutionExplanation": "Converting `nums` to a `set` takes O(N) time and deduplicates values. Starting the inner `while` scan only at sequence heads (`x - 1 not in num_set`) ensures every number in `num_set` is touched at most twice, giving strict O(N) time without sorting.",
+    "entryFn": "longest_consecutive",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "unsorted sequence of length 4",
+        "isHidden": false,
+        "argsJson": "[[100, 4, 200, 1, 3, 2]]",
+        "expected": 4
+      },
+      {
+        "id": "t2",
+        "name": "duplicates inside sequence",
+        "isHidden": true,
+        "argsJson": "[[0, 3, 7, 2, 5, 8, 4, 6, 0, 1]]",
+        "expected": 9
+      },
+      {
+        "id": "t3",
+        "name": "negative numbers",
+        "isHidden": true,
+        "argsJson": "[[-3, -2, -1, 10, 11]]",
+        "expected": 3
+      },
+      {
+        "id": "t4",
+        "name": "empty list",
+        "isHidden": true,
+        "argsJson": "[[]]",
+        "expected": 0
+      }
+    ]
+  },
+  {
+    "id": "py-iv-insert-interval",
+    "title": "Insert and Merge Interval",
+    "difficulty": "Medium",
+    "pattern": "Intervals & Stacks",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given a sorted list of non-overlapping `[start, end]` intervals and a `new_interval`, insert `new_interval` and merge any intervals that overlap or touch.\n\n- Treat touching intervals as mergeable (`[1, 3]` and `[3, 7]` merge into `[1, 7]`).\n- Handle bridging across multiple existing intervals as well as inserting into an empty `intervals` list.\n- Do not mutate the caller's `intervals` or `new_interval` lists.\n\nReturn a new `list[list[int]]` of non-overlapping `[start, end]` intervals sorted ascending by `start`.",
+    "sampleInput": [
+      {
+        "name": "intervals (new_interval=[2, 5])",
+        "columns": [
+          "start",
+          "end"
+        ],
+        "rows": [
+          [
+            1,
+            3
+          ],
+          [
+            6,
+            9
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "merged",
+      "columns": [
+        "start",
+        "end"
+      ],
+      "rows": [
+        [
+          1,
+          5
+        ],
+        [
+          6,
+          9
+        ]
+      ]
+    },
+    "hint": "Split the scan into three phases: intervals strictly before `new_interval` (`e < ns`), intervals overlapping `new_interval` (`s <= ne`), and intervals strictly after.",
+    "hints": [
+      "While `i < n` and `intervals[i][1] < ns`, append `[s, e]` directly to `out`.",
+      "While `i < n` and `intervals[i][0] <= ne`, expand `ns = min(ns, s)` and `ne = max(ne, e)`, then append `[ns, ne]` and copy the remaining suffix."
+    ],
+    "starterCode": "def insert_interval(intervals: list[list[int]], new_interval: list[int]) -> list[list[int]]:\n    pass\n",
+    "solutionCode": "def insert_interval(intervals: list[list[int]], new_interval: list[int]) -> list[list[int]]:\n    out = []\n    ns, ne = new_interval[0], new_interval[1]\n    i = 0\n    n = len(intervals)\n    while i < n and intervals[i][1] < ns:\n        out.append([intervals[i][0], intervals[i][1]])\n        i += 1\n    while i < n and intervals[i][0] <= ne:\n        ns = min(ns, intervals[i][0])\n        ne = max(ne, intervals[i][1])\n        i += 1\n    out.append([ns, ne])\n    while i < n:\n        out.append([intervals[i][0], intervals[i][1]])\n        i += 1\n    return out\n",
+    "solutionExplanation": "Because `intervals` is already sorted and disjoint, a single 3-phase linear pass runs in O(N) time without re-sorting: emit disjoint left intervals, absorb all overlapping/touching intervals into `[ns, ne]`, emit the merged interval, and append the disjoint right suffix.",
+    "entryFn": "insert_interval",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "merge with first interval",
+        "isHidden": false,
+        "argsJson": "[[[1, 3], [6, 9]], [2, 5]]",
+        "expected": [
+          [
+            1,
+            5
+          ],
+          [
+            6,
+            9
+          ]
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "bridge multiple intervals",
+        "isHidden": true,
+        "argsJson": "[[[1, 2], [3, 5], [6, 7], [8, 10], [12, 16]], [4, 8]]",
+        "expected": [
+          [
+            1,
+            2
+          ],
+          [
+            3,
+            10
+          ],
+          [
+            12,
+            16
+          ]
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "empty intervals list",
+        "isHidden": true,
+        "argsJson": "[[], [5, 7]]",
+        "expected": [
+          [
+            5,
+            7
+          ]
+        ]
+      },
+      {
+        "id": "t4",
+        "name": "touching boundaries merge",
+        "isHidden": true,
+        "argsJson": "[[[1, 3], [7, 9]], [3, 7]]",
+        "expected": [
+          [
+            1,
+            9
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "py-iv-next-warm-latency",
+    "title": "Days Until Higher Latency",
+    "difficulty": "Medium",
+    "pattern": "Intervals & Stacks",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given a list of daily p99 `latencies`, compute for each day how many days you must wait to observe a strictly higher latency.\n\n- For each index `i`, find the smallest future index `j > i` such that `latencies[j] > latencies[i]` (equal values do not count) and record `j - i`.\n- If no future day has a strictly higher latency, set the wait count for day `i` to `0`.\n- Return `[]` if `latencies` is empty; target `O(N)` time complexity.\n\nReturn a `list[int]` of the same length and order as `latencies`.",
+    "sampleInput": [
+      {
+        "name": "latencies",
+        "columns": [
+          "day",
+          "latency_ms"
+        ],
+        "rows": [
+          [
+            0,
+            73
+          ],
+          [
+            1,
+            74
+          ],
+          [
+            2,
+            75
+          ],
+          [
+            3,
+            71
+          ],
+          [
+            4,
+            69
+          ],
+          [
+            5,
+            72
+          ],
+          [
+            6,
+            76
+          ],
+          [
+            7,
+            73
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "wait_days",
+      "columns": [
+        "day",
+        "days_to_higher"
+      ],
+      "rows": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          2,
+          4
+        ],
+        [
+          3,
+          2
+        ],
+        [
+          4,
+          1
+        ],
+        [
+          5,
+          1
+        ],
+        [
+          6,
+          0
+        ],
+        [
+          7,
+          0
+        ]
+      ]
+    },
+    "hint": "Maintain a monotonic decreasing stack of unresolved indices `stack`. Whenever `latencies[i] > latencies[stack[-1]]`, pop `prev = stack.pop()` and set `ans[prev] = i - prev`.",
+    "hints": [
+      "Store indices (not values) on the stack so the distance `i - prev` can be computed immediately on pop.",
+      "Use strict inequality `>` when popping so equal latencies stay waiting for a strictly higher spike."
+    ],
+    "starterCode": "def days_until_higher_latency(latencies: list[int]) -> list[int]:\n    pass\n",
+    "solutionCode": "def days_until_higher_latency(latencies: list[int]) -> list[int]:\n    ans = [0] * len(latencies)\n    stack = []\n    for idx, val in enumerate(latencies):\n        while stack and val > latencies[stack[-1]]:\n            prev = stack.pop()\n            ans[prev] = idx - prev\n        stack.append(idx)\n    return ans\n",
+    "solutionExplanation": "Each index is pushed onto the monotonic decreasing stack once and popped at most once, giving O(N) time and O(N) space instead of an O(N^2) nested scan. Unpopped indices naturally remain `0` in `ans`.",
+    "entryFn": "days_until_higher_latency",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "mixed spikes and dips",
+        "isHidden": false,
+        "argsJson": "[[73, 74, 75, 71, 69, 72, 76, 73]]",
+        "expected": [
+          1,
+          1,
+          4,
+          2,
+          1,
+          1,
+          0,
+          0
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "equal values require strictly higher",
+        "isHidden": true,
+        "argsJson": "[[50, 50, 60]]",
+        "expected": [
+          2,
+          1,
+          0
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "strictly decreasing latencies",
+        "isHidden": true,
+        "argsJson": "[[90, 80, 70]]",
+        "expected": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "id": "t4",
+        "name": "empty input",
+        "isHidden": true,
+        "argsJson": "[[]]",
+        "expected": []
+      }
+    ]
+  },
+  {
+    "id": "py-iv-eval-rpn",
+    "title": "Evaluate Reverse Polish Notation",
+    "difficulty": "Medium",
+    "pattern": "Intervals & Stacks",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Evaluate an arithmetic expression provided as a list of Reverse Polish Notation (postfix) `tokens`.\n\n- Valid operators are `\"+\"`, `\"-\"`, `\"*\"`, and `\"/\"`; all other tokens are string representations of integers (including negatives).\n- Apply each operator to the two preceding operands (`a op b`), truncating integer division toward zero (for example, `-7 / 2` evaluates to `-3`, not `-4`).\n- Assume `tokens` forms a valid non-empty RPN expression (including a single integer token).\n\nReturn the evaluated `int` result.",
+    "sampleInput": [
+      {
+        "name": "tokens",
+        "columns": [
+          "idx",
+          "token"
+        ],
+        "rows": [
+          [
+            0,
+            "2"
+          ],
+          [
+            1,
+            "1"
+          ],
+          [
+            2,
+            "+"
+          ],
+          [
+            3,
+            "3"
+          ],
+          [
+            4,
+            "*"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "result",
+      "columns": [
+        "value"
+      ],
+      "rows": [
+        [
+          9
+        ]
+      ]
+    },
+    "hint": "Push integers onto a stack; on an operator, pop `b = stack.pop()` then `a = stack.pop()`, compute `a op b` (using `int(a / b)` for division), and push the result.",
+    "hints": [
+      "Pop order matters for `-` and `/`: the first popped value is the right operand `b`, and the second popped value is the left operand `a`.",
+      "In Python, `//` floors toward negative infinity (`-7 // 2 == -4`); use `int(a / b)` to truncate toward zero (`-3`)."
+    ],
+    "starterCode": "def eval_rpn(tokens: list[str]) -> int:\n    pass\n",
+    "solutionCode": "def eval_rpn(tokens: list[str]) -> int:\n    stack = []\n    for tok in tokens:\n        if tok == \"+\":\n            b = stack.pop()\n            a = stack.pop()\n            stack.append(a + b)\n        elif tok == \"-\":\n            b = stack.pop()\n            a = stack.pop()\n            stack.append(a - b)\n        elif tok == \"*\":\n            b = stack.pop()\n            a = stack.pop()\n            stack.append(a * b)\n        elif tok == \"/\":\n            b = stack.pop()\n            a = stack.pop()\n            stack.append(int(a / b))\n        else:\n            stack.append(int(tok))\n    return stack[-1]\n",
+    "solutionExplanation": "Using an explicit operand stack evaluates RPN in a single O(N) pass with O(N) space. Using `int(a / b)` instead of `a // b` guarantees truncation toward zero for negative quotients.",
+    "entryFn": "eval_rpn",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "basic addition and multiplication",
+        "isHidden": false,
+        "argsJson": "[[\"2\", \"1\", \"+\", \"3\", \"*\"]]",
+        "expected": 9
+      },
+      {
+        "id": "t2",
+        "name": "complex expression with negative division",
+        "isHidden": true,
+        "argsJson": "[[\"10\", \"6\", \"9\", \"3\", \"+\", \"-11\", \"*\", \"/\", \"*\", \"17\", \"+\", \"5\", \"+\"]]",
+        "expected": 22
+      },
+      {
+        "id": "t3",
+        "name": "negative truncation toward zero",
+        "isHidden": true,
+        "argsJson": "[[\"-7\", \"2\", \"/\"]]",
+        "expected": -3
+      },
+      {
+        "id": "t4",
+        "name": "single integer token",
+        "isHidden": true,
+        "argsJson": "[[\"42\"]]",
+        "expected": 42
+      }
+    ]
+  }
+]

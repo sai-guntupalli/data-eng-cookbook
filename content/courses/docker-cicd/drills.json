@@ -1,0 +1,114 @@
+[
+  {
+    "id": "devops-drill-1",
+    "difficulty": "Foundations",
+    "topic": "Git Merge vs Rebase",
+    "question": "How do `git merge` and `git rebase` differ when updating a feature branch with the latest `main`, and when is rebasing dangerous?",
+    "interviewerLooksFor": "Understanding of commit SHA immutability, linear history vs merge-commit preservation, and the golden rule against rebasing shared branches.",
+    "modelAnswer": "### Core Difference\n- **`git merge main`** joins the two branch histories by creating a new **two-parent merge commit**, preserving the exact branching timeline and leaving existing commit SHAs untouched.\n- **`git rebase main`** takes your feature branch commits, temporarily lifts them off, and **replays them one by one** on top of the latest `main` commit\u2014producing brand-new commit SHAs (`D'`, `E'`) and a clean straight line.\n\n| Dimension | `git merge` | `git rebase` |\n|---|---|---|\n| **History shape** | Preserves branch forks + merge commits | Single linear history |\n| **Rewrites commit SHAs?** | No | **Yes** |\n| **Safe on shared branches?** | Yes | **No** |\n\n### When Rebasing Is Dangerous\nNever rebase commits that have already been pushed to a **shared branch** (`main` or a collaborative team branch). Rewriting SHAs forces teammates' local repos out of sync. If you rebase a personal PR branch after pushing, always use **`git push --force-with-lease`** (which aborts safely if someone else pushed new commits) rather than blind `--force`.",
+    "rubric": [
+      "Explain that `merge` adds a two-parent merge commit while `rebase` replays commits onto a new base with new SHAs.",
+      "State the golden rule: never rebase shared/public branches.",
+      "Mention `git push --force-with-lease` over `--force` when updating a personal rebased PR branch."
+    ],
+    "relatedLesson": "devops-commits-branches-merge-vs-rebase"
+  },
+  {
+    "id": "devops-drill-2",
+    "difficulty": "Foundations",
+    "topic": "Docker Layer Caching & Dockerfile Instructions",
+    "question": "Why does a Dockerfile copy `requirements.txt` and run `pip install` BEFORE `COPY src/ .`, and what is the difference between `ENTRYPOINT` and `CMD` (exec form vs shell form)?",
+    "interviewerLooksFor": "Understanding of top-down cascade cache invalidation, runtime argument overriding with ENTRYPOINT+CMD, and PID 1 SIGTERM signal handling.",
+    "modelAnswer": "### 1. Layer Cache Ordering\nDocker evaluates instructions top-down and caches each layer. The **first** instruction whose inputs change invalidates its cache **and forces every layer below it to rebuild**.\n- Copying `requirements.txt` + running `pip install` **first** keeps slow dependency downloads cached whenever only Python files under `src/` change.\n- Putting `COPY . .` before `pip install` invalidates the install layer on every single code or README edit.\n\n### 2. `ENTRYPOINT` vs `CMD` & Exec Form\n- **`ENTRYPOINT`** fixes the base executable (e.g. `[\"dbt\"]`).\n- **`CMD`** supplies default arguments (e.g. `[\"build\", \"--select\", \"marts\"]`) that orchestrators like Airflow `KubernetesPodOperator` can easily override at runtime.\n- **Always use JSON exec form** (`[\"python\", \"-m\", \"job\"]`) instead of shell form (`python -m job`), because shell form wraps the process in `/bin/sh -c`, which often swallows `SIGTERM` and delays or breaks graceful container shutdowns.",
+    "rubric": [
+      "Explain top-down cascade invalidation and why dependencies must be installed before copying frequently edited source code.",
+      "Contrast `ENTRYPOINT` (fixed executable) with `CMD` (overridable default arguments).",
+      "Highlight JSON exec form vs shell form so PID 1 receives `SIGTERM` cleanly."
+    ],
+    "relatedLesson": "devops-containers-vs-vms-images-layers-caching"
+  },
+  {
+    "id": "devops-drill-3",
+    "difficulty": "Foundations",
+    "topic": "Container Security & .dockerignore",
+    "question": "A teammate writes `COPY . .` in a Dockerfile and then adds `RUN rm -f .env` on the next line to remove local secrets. Why is this still a security vulnerability, and how do you fix it properly?",
+    "interviewerLooksFor": "Recognition that Docker layers are immutable snapshots (earlier layers still contain deleted files), plus `.dockerignore` and non-root `USER` hygiene.",
+    "modelAnswer": "### Why `RUN rm -f .env` Fails\nEvery Dockerfile instruction creates an **immutable read-only filesystem layer**. Running `RUN rm -f .env` only adds a whiteout marker in a *later* layer\u2014the actual `.env` file remains intact inside the earlier `COPY . .` layer and can be extracted by anyone with `docker save` or registry pull access.\n\n### Proper Fix\n1. **Add `.env` (and `.git`, `.venv`, `*.parquet`) to `.dockerignore`** so secrets never enter the Docker build context in the first place.\n2. **Inject runtime secrets via environment variables or mounted Secrets** (`docker run -e`, Kubernetes Secrets, AWS Secrets Manager) instead of `COPY` or `ENV`.\n3. **Use BuildKit secret mounts** (`RUN --mount=type=secret,id=pip_netrc ...`) if a build step ever needs private PyPI credentials.\n4. **Run as a non-root `USER`** (`UID 10001`) to limit blast radius inside the container.",
+    "rubric": [
+      "Explain that image layers are immutable: deleting a file in a later `RUN` layer leaves the file extractable in the earlier `COPY` layer.",
+      "Recommend `.dockerignore` to exclude `.env`, `.git`, and local data from the build context.",
+      "Mention runtime secret injection (or BuildKit `--mount=type=secret`) and non-root `USER`."
+    ],
+    "relatedLesson": "devops-multi-stage-builds-non-root-security"
+  },
+  {
+    "id": "devops-drill-4",
+    "difficulty": "Intermediate",
+    "topic": "Multi-Stage Docker Builds",
+    "question": "How do multi-stage Docker builds reduce both image size and CVE count for Python/PySpark/dbt data containers?",
+    "interviewerLooksFor": "Clear explanation of separating build-time compilers (`gcc`, `-dev` headers) from minimal runtime images via `COPY --from=builder`, plus avoiding `:latest` base tags.",
+    "modelAnswer": "### Why Single-Stage Images Bloat\nInstalling Python packages with C extensions (`psycopg2`, `numpy`, `pyarrow` fallbacks) often requires `gcc`, `build-essential`, `libpq-dev`, and `git`\u2014adding **500\u2013900 MB** of compilers and header files that production ETL jobs never need at runtime and that trigger dozens of OS vulnerability alerts.\n\n### How Multi-Stage Builds Solve It\n1. **Stage 1 (`FROM python:3.11.9-slim AS builder`):** Installs `gcc` and `-dev` headers, builds wheels or populates `/opt/venv`.\n2. **Stage 2 (`FROM python:3.11.9-slim AS runtime`):** Starts completely clean, installs only minimal runtime shared libraries (`libpq5`), copies `/opt/venv` via `COPY --from=builder /opt/venv /opt/venv`, sets `USER appuser`, and copies `src/`.\n\n### Impact\n- **60\u201385% smaller images** -> faster Kubernetes node pulls and Airflow pod cold starts.\n- **Smaller attack surface** -> no compilers, package managers, or build caches left in prod.",
+    "rubric": [
+      "Explain separating build dependencies (`gcc`, `-dev` headers) in `builder` from minimal runtime libraries in the final stage.",
+      "Show `COPY --from=builder` transferring only the compiled venv/artifacts.",
+      "Connect smaller images to faster pod startup times and fewer CVE findings."
+    ],
+    "relatedLesson": "devops-multi-stage-builds-non-root-security"
+  },
+  {
+    "id": "devops-drill-5",
+    "difficulty": "Intermediate",
+    "topic": "Git Recovery & History Hygiene",
+    "question": "Compare `git reset --soft`, `git reset --hard`, `git revert`, and `git reflog`. Which would you use to undo a broken commit that was already pushed to `main` vs. recovering from a mistaken local `reset --hard`?",
+    "interviewerLooksFor": "Accurate distinction between pointer rewriting (`reset`), inverse commit creation (`revert`), and local HEAD journal recovery (`reflog`).",
+    "modelAnswer": "### Comparison Table\n| Command | Rewrites History? | Working Tree / Index | When to Use |\n|---|---|---|---|\n| `git reset --soft HEAD~1` | Yes (moves branch back) | Keeps edits **staged** | Re-do an unpushed local commit cleanly |\n| `git reset --hard HEAD~1` | Yes (moves branch back) | **Discards** working edits | Wipe unpushed local experiments |\n| `git revert <sha>` | **No** (adds new commit) | Applies inverse diff | **Undo a pushed commit on `main`** |\n| `git reflog` | Read-only log | Lists local `HEAD` moves | Find and restore 'lost' commits |\n\n### Exact Scenarios\n1. **Broken commit already pushed to `main`:** Run **`git revert <sha>`** so teammates' pulls stay fast-forward and branch protection stays intact.\n2. **Mistaken `git reset --hard` locally:** Run **`git reflog`** immediately (do NOT re-clone!), locate the commit SHA before the reset (`HEAD@{1}`), and run `git switch -c recovered <sha>` or `git reset --hard <sha>`.",
+    "rubric": [
+      "Contrast `reset --soft` (keeps edits staged), `reset --hard` (discards edits), and `revert` (creates new inverse commit).",
+      "Choose `git revert` for commits already pushed to shared `main`.",
+      "Use `git reflog` to locate and recover orphaned local commits after an accidental `reset --hard` or failed rebase."
+    ],
+    "relatedLesson": "devops-stash-cherry-pick-reflog-recovery"
+  },
+  {
+    "id": "devops-drill-6",
+    "difficulty": "Intermediate",
+    "topic": "Code Quality & Reproducible Builds",
+    "question": "How would you design local pre-commit checks, linting, and dependency locking for a monorepo containing both Python ETL pipelines and dbt SQL models?",
+    "interviewerLooksFor": "Practical balance between fast pre-commit (<5s) vs heavier CI checks, tool choices (Ruff, mypy, SQLFluff, gitleaks), and committed lockfiles (`uv.lock`/`poetry.lock`).",
+    "modelAnswer": "### 1. Fast Pre-Commit Gate (< 5 seconds)\nConfigure `.pre-commit-config.yaml` to run only on staged files:\n- **Hygiene:** `check-yaml`, `end-of-file-fixer`, `check-added-large-files` (blocks accidental `.parquet`/`.csv` commits).\n- **Secrets:** `gitleaks` / `detect-secrets` to stop hardcoded tokens locally.\n- **Formatting/Lint:** `ruff --fix` + `ruff-format` for Python, and `sqlfluff lint` on changed `.sql` files.\n\n### 2. Deeper CI Checks (on PR)\n- **Static Typing:** `mypy` / `pyright` across Python modules.\n- **dbt Parse & Tests:** `dbt parse` + affected-target CI (`state:modified+` or path-graph selector) + `pytest`.\n\n### 3. Reproducible Dependency Locking\nCommit a full lockfile (`uv.lock` or `poetry.lock`) alongside `pyproject.toml`, and enforce `uv sync --frozen` (or `uv lock --check`) in both Dockerfiles and CI so a Tuesday PyPI release never breaks Wednesday's prod deployment.",
+    "rubric": [
+      "Keep pre-commit hooks fast (Ruff, YAML checks, large-file guard, Gitleaks) while leaving heavy `mypy`/`pytest`/integration tests for CI.",
+      "Include dialect-aware SQL linting (`SQLFluff`) for SQL/dbt models alongside Python checks.",
+      "Require committed lockfiles (`uv.lock`/`poetry.lock`) with `--frozen` installs in Docker and CI."
+    ],
+    "relatedLesson": "devops-pre-commit-secrets-dependency-locking"
+  },
+  {
+    "id": "devops-drill-7",
+    "difficulty": "Deep Dive",
+    "topic": "GitHub Actions OIDC Cloud Authentication",
+    "question": "Why is OpenID Connect (OIDC) preferred over storing `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` in GitHub Secrets, and what trust policy mistake could still let an attacker compromise production?",
+    "interviewerLooksFor": "Understanding of ephemeral STS JWT exchange (`id-token: write`), zero static secrets, and the critical necessity of constraining `sub` claims to exact repo + `main`/environment.",
+    "modelAnswer": "### Why OIDC Beats Static Keys\nStatic IAM keys never expire automatically; if leaked from a workflow log, secret dump, or ex-employee machine, attackers hold persistent access until manual rotation.\nWith **OIDC**, the GitHub Actions job (`permissions: id-token: write`) requests a short-lived signed JWT from GitHub's OIDC provider and exchanges it via `sts:AssumeRoleWithWebIdentity` for **15\u201360 minute temporary credentials** scoped strictly to that run.\n\n### The Critical Trust Policy Trap\nIf your AWS IAM Trust Policy checks only `aud = sts.amazonaws.com` or uses an overly broad wildcard like `\"repo:my-org/*\"` on `sub`, **any developer opening a PR from a feature branch (or even another non-prod repo in the org)** can push a modified workflow YAML and assume the production deploy role!\n\n### Secure Pattern\nLock the IAM condition explicitly to **both** repository and branch or protected GitHub Environment:\n```json\n\"StringEquals\": {\n  \"token.actions.githubusercontent.com:aud\": \"sts.amazonaws.com\",\n  \"token.actions.githubusercontent.com:sub\": \"repo:acme/data-platform:environment:production\"\n}\n```",
+    "rubric": [
+      "Explain short-lived JWT-to-STS credential exchange (`id-token: write`) eliminating long-lived static secrets.",
+      "Identify the overly permissive `sub` wildcard trap (allowing feature branches or other org repos to assume prod IAM roles).",
+      "Require strict `aud` + `sub` pinning to the exact repository and `ref:refs/heads/main` or protected `environment:production`."
+    ],
+    "relatedLesson": "devops-oidc-cloud-auth-artifacts-rollbacks"
+  },
+  {
+    "id": "devops-drill-8",
+    "difficulty": "Deep Dive",
+    "topic": "Kubernetes Pods, Requests/Limits & OOMKilled",
+    "question": "A PySpark executor running inside a Kubernetes Pod with `spark.executor.memory=4g` and `resources.limits.memory=4096Mi` repeatedly crashes with exit code `137` (`OOMKilled`), even though Spark UI shows JVM heap usage below `3.5g`. Why does this happen, and how do CPU vs memory limits behave differently?",
+    "interviewerLooksFor": "Knowledge of Linux cgroup enforcement on total container RSS (JVM heap + PySpark Python workers + PyArrow/native off-heap overhead), QoS classes, and CPU throttling vs hard memory kill.",
+    "modelAnswer": "### 1. Why `OOMKilled` Happens Below `4096Mi` JVM Heap\nKubernetes enforces `resources.limits.memory` at the **Linux cgroup level across ALL processes inside the container**, not just the Spark JVM heap:\n- JVM heap (`4g`) + JVM metaspace/code cache + Netty off-heap buffers + **Python worker processes (`pyspark.daemon`) & PyArrow buffers** all count toward the single `4096Mi` ceiling.\n- When total container RSS hits `4096Mi`, the Linux OOM killer immediately sends `SIGKILL` (**exit code `137`**).\n- **Fix:** Size `limits.memory` to `spark.executor.memory + spark.executor.memoryOverhead` (plus Python/PyArrow overhead\u2014often `4g + 1g = 5120Mi`), and set `requests.memory == limits.memory` (`Guaranteed` QoS) so nodes never overcommit RAM.\n\n### 2. CPU Limits vs Memory Limits\n| Resource | Exceeding `requests` | Exceeding `limits` |\n|---|---|---|\n| **CPU** | Uses spare node CPU if available | **CFS Throttled** (job slows down, NOT killed) |\n| **Memory** | Risk of node-pressure eviction if `Burstable` | **Immediate `OOMKilled` (exit 137)** |",
+    "rubric": [
+      "Explain that Kubernetes cgroup memory limit sums JVM heap, JVM off-heap/Netty, and child Python/Arrow worker memory together.",
+      "Recommend sizing Pod memory limit >= `executor.memory + memoryOverhead` and using `Guaranteed` QoS (`requests == limits`) for Spark/streaming pods.",
+      "Contrast CPU limit enforcement (CFS throttling/slowdown) against memory limit enforcement (immediate `SIGKILL` / `OOMKilled` exit 137)."
+    ],
+    "relatedLesson": "devops-kubernetes-pod-basics-requests-limits-oomkilled"
+  }
+]

@@ -1,0 +1,142 @@
+[
+  {
+    "id": "dbx-drill-1",
+    "difficulty": "Foundations",
+    "topic": "Control Plane vs Compute Plane",
+    "question": "How does Databricks separate the Control Plane from the Compute Plane, and what changes between Classic Compute and Serverless Compute?",
+    "interviewerLooksFor": "Clear distinction between Databricks-hosted control services vs customer-cloud VPC compute, plus where Serverless Compute runs and why it eliminates cluster startup waits.",
+    "modelAnswer": "### Two-Plane Architecture\n- **Control Plane (Databricks-managed):** Hosts the workspace web UI, notebooks, Git Folders, job scheduler, Unity Catalog metadata services, and cluster manager.\n- **Compute Plane (Where data is processed):** Executes Spark/Photon jobs and reads data directly from your cloud object storage (S3/ADLS/GCS).\n\n| Dimension | Classic Compute | Serverless Compute |\n|---|---|---|\n| **Where VMs run** | Inside **your** cloud VPC/VNet | Inside a **Databricks-managed** isolated VPC |\n| **Startup time** | 3\u20136 minutes (cloud VM provisioning) | **Seconds** (warm pre-allocated pool) |\n| **Networking & Ops** | You manage subnets, NAT/egress, spot fallback, autoscaling | Databricks manages capacity, patching, and autoscaling |\n| **Data storage** | Remains in **your** cloud bucket | Remains in **your** cloud bucket |\n\n### Key Security Note\nEven in Classic Compute, raw table data stays inside your cloud storage and VPC\u2014only metadata, job definitions, and notebook outputs travel to the Control Plane.",
+    "rubric": [
+      "Separate Control Plane (UI, scheduler, Unity Catalog service, cluster orchestration) from Compute Plane (executors processing data).",
+      "Contrast Classic Compute (customer cloud VPC, slower VM startup, customer-managed networking) vs Serverless Compute (Databricks-managed warm pools, sub-10s startup).",
+      "Confirm that customer table data always stays in the customer's cloud object storage."
+    ],
+    "relatedLesson": "dbx-control-vs-compute-plane"
+  },
+  {
+    "id": "dbx-drill-2",
+    "difficulty": "Foundations",
+    "topic": "All-Purpose vs Job vs SQL Warehouses",
+    "question": "A team runs all scheduled nightly ETL notebooks on a single shared All-Purpose cluster because 'it's already warm.' Why is that an expensive anti-pattern, and when should you use All-Purpose, Job, and SQL Warehouse compute?",
+    "interviewerLooksFor": "Awareness of DBU pricing multipliers between All-Purpose and Jobs Compute, noisy-neighbor isolation risks, and choosing SQL Warehouses for BI.",
+    "modelAnswer": "### Why Running Scheduled ETL on All-Purpose Compute Hurts\n1. **2x\u20133x+ Higher DBU Rate:** All-Purpose Compute carries roughly **2.5x\u20133.5x the DBU price per hour** of Jobs Compute for identical underlying VMs.\n2. **Idle Waste & Noisy Neighbors:** Shared interactive clusters stay idle between runs (unless auto-terminated aggressively) and let one ad-hoc notebook OOM or starve critical production ETL.\n\n### Right Compute for Each Workload\n| Compute Type | Best For | Lifecycle & Cost Profile |\n|---|---|---|\n| **All-Purpose Cluster** | Interactive exploration, notebook debugging | Manual/idle-timeout termination; highest $/DBU |\n| **Jobs Compute (Classic / Serverless)** | Scheduled Workflows & production ETL | Ephemeral per-job lifecycle; lowest $/DBU; isolated |\n| **Databricks SQL Warehouse** | BI dashboards, ad-hoc SQL, JDBC/ODBC | Photon-enabled, concurrency-scaled, query-cached |\n\n*Tip:* Use **Workflows Job Compute** (or **Serverless Jobs**) for every scheduled pipeline and **Shared/Single-Cluster Job Reuse** within one multi-task DAG to amortize startup.",
+    "rubric": [
+      "Identify the DBU cost premium on All-Purpose Compute compared to Jobs Compute.",
+      "Highlight isolation/noisy-neighbor risks and idle billing on shared interactive clusters.",
+      "Map interactive dev -> All-Purpose, scheduled ETL -> Jobs Compute, and BI/SQL analytics -> SQL Warehouses."
+    ],
+    "relatedLesson": "dbx-clusters-all-purpose-job-serverless"
+  },
+  {
+    "id": "dbx-drill-3",
+    "difficulty": "Foundations",
+    "topic": "COPY INTO vs Auto Loader",
+    "question": "When ingesting files from cloud storage into a Bronze Delta table, how do `COPY INTO` and Auto Loader (`cloudFiles`) differ, and at what scale should you switch?",
+    "interviewerLooksFor": "Understanding idempotent file-state tracking differences (Delta log vs RocksDB), directory-listing bottlenecks at scale, and schema evolution support.",
+    "modelAnswer": "### Core Differences\n| Feature | `COPY INTO` (SQL) | Auto Loader (`cloudFiles`) |\n|---|---|---|\n| **Execution model** | Batch SQL command | Structured Streaming (`AvailableNow` or continuous) |\n| **State tracking** | Checks target Delta table log (capped history) | Dedicated **RocksDB** key-value state at `checkpointLocation` |\n| **File discovery** | Lists target directory every run | **Directory Listing** (incremental) or **File Notifications** (SQS/SNS/Event Grid) |\n| **Schema drift** | Basic `mergeSchema` | Built-in inference, `schemaHints`, evolution modes & `_rescued_data` |\n\n### When to Switch\n- Use **`COPY INTO`** for simple SQL-only ad-hoc or small periodic loads (< thousands of files).\n- Use **Auto Loader** for anything scaling to **millions of files**, continuous/triggered incremental pipelines, or messy JSON/CSV feeds requiring `_rescued_data` and RocksDB state durability. Switch Auto Loader from **Directory Listing** to **File Notifications** when directories accumulate millions of objects and `LIST` API calls become slow or costly.",
+    "rubric": [
+      "Contrast `COPY INTO` (SQL batch, tracks loaded files via Delta transaction log) with Auto Loader (Structured Streaming with RocksDB state store).",
+      "Explain Directory Listing vs File Notifications (cloud queue events avoiding full bucket scans at millions of files).",
+      "Highlight Auto Loader's schema inference, evolution, and `_rescued_data` column."
+    ],
+    "relatedLesson": "dbx-copy-into-vs-auto-loader"
+  },
+  {
+    "id": "dbx-drill-4",
+    "difficulty": "Intermediate",
+    "topic": "Unity Catalog Namespace & Governance",
+    "question": "An engineer runs `GRANT SELECT ON TABLE prod.gold.orders TO analysts`, yet members of `analysts` still get `INSUFFICIENT_PERMISSIONS`. What is missing, and how do Unity Catalog Managed Tables differ from External Tables and Volumes?",
+    "interviewerLooksFor": "Knowledge of Unity Catalog's non-transitive `USE CATALOG` + `USE SCHEMA` traversal requirement and the lifecycle/storage distinction between Managed, External, and Volumes.",
+    "modelAnswer": "### 1. Why `GRANT SELECT` Alone Fails\nUnity Catalog requires **explicit traversal permissions** down the 3-level namespace (`catalog.schema.table`). Users need all three:\n```sql\nGRANT USE CATALOG ON CATALOG prod TO analysts;\nGRANT USE SCHEMA ON SCHEMA prod.gold TO analysts;\nGRANT SELECT ON TABLE prod.gold.orders TO analysts;\n```\nMissing `USE CATALOG` or `USE SCHEMA` blocks table discovery and access even when `SELECT` is granted directly on the table.\n\n### 2. Managed vs External Tables vs Volumes\n| Object Type | What It Stores | `DROP` Behavior |\n|---|---|---|\n| **Managed Table** | Tabular Delta data in UC-managed storage | Drops metadata **and deletes data files** (after retention) |\n| **External Table** | Tabular data at an explicit `LOCATION` via External Location | Drops metadata only; **underlying files stay intact** |\n| **Volume** | Non-tabular files (JSON, PDFs, models, ML artifacts) at `/Volumes/cat/sch/vol/` | Managed drops files; External leaves files intact |",
+    "rubric": [
+      "Identify missing `USE CATALOG` and `USE SCHEMA` grants alongside `SELECT` on the table.",
+      "Explain Managed Tables (UC controls storage path and `DROP` deletes underlying data) vs External Tables (`DROP` only removes catalog metadata).",
+      "Explain Unity Catalog Volumes for governing unstructured/raw files via `/Volumes/<catalog>/<schema>/<volume>/`."
+    ],
+    "relatedLesson": "dbx-rbac-row-column-security-lineage-system-tables"
+  },
+  {
+    "id": "dbx-drill-5",
+    "difficulty": "Intermediate",
+    "topic": "Auto Loader Schema Evolution & _rescued_data",
+    "question": "An upstream JSON producer unexpectedly adds a new column `coupon_code` and starts sending string `'free'` inside an existing `discount_pct` integer field. How does Auto Loader handle both issues without crashing your Bronze pipeline?",
+    "interviewerLooksFor": "Precise behavior of `cloudFiles.schemaEvolutionMode` options (`addNewColumns`, `rescue`, `failOnNewColumns`, `none`) and `_rescued_data` JSON capture.",
+    "modelAnswer": "### How Auto Loader Prevents Silent Data Loss or Crashes\n1. **Type Mismatch (`discount_pct = 'free'`):** Instead of failing the micro-batch or dropping the row, Auto Loader sets `discount_pct = NULL` in the typed column and writes `{\"discount_pct\":\"free\",\"_file_path\":\"...\"}` into the **`_rescued_data`** string column.\n2. **New Column (`coupon_code`):** Controlled by `cloudFiles.schemaEvolutionMode`:\n   - `addNewColumns` *(default when schema isn't fixed)*: Fails the current stream once while updating the schema file at `cloudFiles.schemaLocation`, then succeeds automatically on restart/retry with the new column.\n   - `rescue`: Keeps target table schema fixed and puts `coupon_code` inside `_rescued_data` with zero restart.\n   - `failOnNewColumns`: Halts the pipeline immediately for strict schema contracts.\n   - `none`: Ignores unknown columns unless rescued.\n\n### Best Practice\nPair `cloudFiles.schemaHints` (for known critical types like `event_ts TIMESTAMP, amount DECIMAL(18,2)`) with `_rescued_data` monitoring in Silver so drifted or corrupt fields are quarantined rather than silently dropped.",
+    "rubric": [
+      "Explain that mismatched types or unparsed fields are preserved as JSON in `_rescued_data` while setting the typed column to `NULL`.",
+      "Contrast `schemaEvolutionMode` options (`addNewColumns` vs `rescue` vs `failOnNewColumns`).",
+      "Recommend `cloudFiles.schemaHints` for strict critical column types and downstream Silver quarantine checks on `_rescued_data IS NOT NULL`."
+    ],
+    "relatedLesson": "dbx-schema-inference-evolution-and-rescued-data"
+  },
+  {
+    "id": "dbx-drill-6",
+    "difficulty": "Intermediate",
+    "topic": "DLT / Lakeflow Streaming Tables, MVs & Expectations",
+    "question": "In Delta Live Tables (Lakeflow Declarative Pipelines), when should you declare a `STREAMING TABLE` versus a `MATERIALIZED VIEW`, and how do the three Expectation violation actions work?",
+    "interviewerLooksFor": "Clear stateful append-only vs incremental-recompute distinction plus exact behavior of warn (`EXPECT`), drop (`ON VIOLATION DROP ROW`), and fail (`ON VIOLATION FAIL UPDATE`).",
+    "modelAnswer": "### Streaming Table vs Materialized View\n| Primitive | How It Processes Data | Best Use Case |\n|---|---|---|\n| **Streaming Table (`STREAMING TABLE`)** | Reads each new upstream row/file **exactly once** (append-only state) | Bronze ingestion (Auto Loader/Kafka) and row-level Silver transforms |\n| **Materialized View (`MATERIALIZED VIEW`)** | Computes declarative SQL query and **incrementally refreshes** results where possible | Gold aggregations, joins, and pre-aggregated BI tables |\n\n### DLT Data Quality Expectations\n1. **Warn (Default):** `CONSTRAINT valid_amt EXPECT (amount > 0)` \u2014 keeps the row and logs violation metrics in the DLT event log.\n2. **Drop:** `CONSTRAINT valid_amt EXPECT (amount > 0) ON VIOLATION DROP ROW` \u2014 silently drops bad rows (or routes them to a quarantine flow using inverse predicate).\n3. **Fail:** `CONSTRAINT valid_id EXPECT (order_id IS NOT NULL) ON VIOLATION FAIL UPDATE` \u2014 aborts the pipeline immediately when critical invariants break.",
+    "rubric": [
+      "Distinguish `STREAMING TABLE` (stateful exactly-once incremental processing for Bronze/Silver) from `MATERIALIZED VIEW` (declarative batch/incremental recomputation for Gold).",
+      "List all three Expectation violation actions: warn/retain, `DROP ROW`, and `FAIL UPDATE`.",
+      "Mention querying the DLT event log or routing dropped rows to a quarantine table when auditability is required."
+    ],
+    "relatedLesson": "dbx-dlt-streaming-tables-mvs-expectations"
+  },
+  {
+    "id": "dbx-drill-7",
+    "difficulty": "Intermediate",
+    "topic": "Databricks Workflows & Asset Bundles",
+    "question": "How do Databricks Workflows handle partial DAG failures cheaply, and how do Databricks Asset Bundles (DABs) eliminate manual UI drift between Dev, Staging, and Prod?",
+    "interviewerLooksFor": "Understanding Workflows Repair & Rerun + `dbutils.jobs.taskValues` alongside DABs declarative YAML (`databricks.yml`), target overrides, and CI/CD bundle deployment.",
+    "modelAnswer": "### 1. Workflows Partial Failures (`Repair and Rerun`)\nIf Task C in a 10-task DAG fails after Tasks A and B succeeded, **Repair and Rerun** executes **only Task C and its downstream dependents** while reusing the committed outputs (and `dbutils.jobs.taskValues`) from A and B\u2014avoiding wasted compute on completed upstream branches.\n\n### 2. Databricks Asset Bundles (DABs)\nDABs package notebooks, Python wheels, DLT pipelines, and Workflows DAGs as version-controlled code around a `databricks.yml` manifest:\n- **`databricks bundle validate`**: Validates YAML schemas and target variable resolution in CI.\n- **`databricks bundle deploy -t dev|prod`**: Deploys isolated resources (`mode: development` prefixes job names with `[dev user]` and pauses schedules; `mode: production` runs under a Service Principal).\n- **`databricks bundle run <job_key> -t prod`**: Triggers execution deterministically.\n\nThis eliminates manual UI click-ops, hard-coded cluster IDs, and accidental edits to production schedules.",
+    "rubric": [
+      "Explain Workflows Repair and Rerun (reruns only failed tasks and downstream dependents, skipping succeeded tasks).",
+      "Explain DABs `databricks.yml` structure with `targets` (`dev` vs `prod`), `development` mode isolation, and Service Principal execution in prod.",
+      "Reference CLI lifecycle commands (`databricks bundle validate`, `deploy`, `run`)."
+    ],
+    "relatedLesson": "dbx-databricks-asset-bundles-cicd"
+  },
+  {
+    "id": "dbx-drill-8",
+    "difficulty": "Deep Dive",
+    "topic": "Photon Vectorized Engine Internals",
+    "question": "How does Photon speed up Spark workloads under the hood, and what workload patterns cause Photon to fall back to standard JVM execution (wasting its DBU premium)?",
+    "interviewerLooksFor": "Technical grasp of native C++ SIMD vectorized execution avoiding JVM GC vs Python/JVM UDF fallbacks, unsupported operators, and verifying coverage in the Query Profile.",
+    "modelAnswer": "### How Photon Works\nTraditional Spark runs inside the JVM and generates row-at-a-time Java bytecode (Whole-Stage Codegen), paying JVM garbage collection and object overhead. **Photon** is a native **C++ vectorized query engine** that processes columnar batches directly in CPU L1/L2 caches using **SIMD instructions** with zero JVM GC.\n\n### When Photon Falls Back (Wasting Its ~2x DBU Premium)\nPhoton only accelerates supported Spark SQL / DataFrame / Delta operators. It falls back to the JVM (paying serialization overhead between native memory and JVM heap) when encountering:\n1. **Python UDFs** or arbitrary **`mapPartitions` / RDD** code.\n2. **Spark Structured Streaming** stateful operators in older DBR versions or unsupported complex window/UDF expressions.\n3. **Small-scale driver-bound or API/network-bound tasks** (where Spark spends 90% of time waiting on HTTP APIs rather than scanning/joining Parquet).\n\n### How to Verify\nInspect the **Spark UI SQL tab / SQL Warehouse Query Profile**: Photon-accelerated nodes show **`Photon...`** (`PhotonScan`, `PhotonHashAggregate`, `PhotonBroadcastHashJoin`) while non-Photon nodes show `ColumnarToRow` transitions. If < 50% of task time is Photon-covered, turn Photon off for that job.",
+    "rubric": [
+      "Explain Photon is a C++ vectorized engine operating on columnar batches via SIMD without JVM GC.",
+      "Identify fallback triggers: Python UDFs, RDD/low-level Scala/Python loops, and I/O or external-API-bound workloads.",
+      "Explain checking the Query Profile / Spark UI for `Photon*` operators vs `ColumnarToRow` transitions to validate ROI."
+    ],
+    "relatedLesson": "dbx-photon-and-databricks-runtime"
+  },
+  {
+    "id": "dbx-drill-9",
+    "difficulty": "Deep Dive",
+    "topic": "Liquid Clustering & Predictive Optimization",
+    "question": "Why is Databricks replacing traditional Hive-style `PARTITIONED BY` + `ZORDER BY` with Liquid Clustering (`CLUSTER BY`), and how does Predictive Optimization maintain it automatically?",
+    "interviewerLooksFor": "Deep explanation of small-file traps in static partitioning, write amplification of Z-ORDER rewrites, Hilbert curve incremental clustering, and Predictive Optimization automation.",
+    "modelAnswer": "### Problems with Static Partitioning + `ZORDER BY`\n1. **Small-Files & Cardinality Traps:** Partitioning by high-cardinality keys (`user_id`) or multiple columns (`date, country, tenant`) creates millions of tiny Parquet files and slow listing.\n2. **Rigid Layout:** Changing partition columns requires **rewriting the entire table**.\n3. **Z-ORDER Write Amplification:** `OPTIMIZE ... ZORDER BY` isn't incremental\u2014re-running it often rewrites already-clustered data.\n\n### How Liquid Clustering (`CLUSTER BY`) Solves This\n- **No Physical Directories:** Data lives in a flat layout sized cleanly (~128 MB\u20131 GB files) clustered incrementally via **Hilbert space-filling curves** (preserving multi-column locality across up to 4 clustering keys).\n- **Incremental `OPTIMIZE`:** Only newly ingested unclustered files are rewritten.\n- **Zero-Rewrite Key Evolution:** `ALTER TABLE t CLUSTER BY (new_col)` applies going forward without rewriting historical data.\n\n### Predictive Optimization\nEnabled on Unity Catalog Managed tables, Databricks automatically monitors file fragmentation, clustering skew, and statistics\u2014running `OPTIMIZE` (compaction + Liquid Clustering), `VACUUM`, and `ANALYZE TABLE` in the background on serverless compute using cost-based ROI heuristics.",
+    "rubric": [
+      "Explain static partitioning pitfalls (small files, cardinality limits, full rewrite to change keys) and Z-ORDER non-incremental rewrites.",
+      "Explain Liquid Clustering: flat layout, multi-column Hilbert curves, incremental `OPTIMIZE`, and `ALTER TABLE ... CLUSTER BY` without full rewrite.",
+      "Explain Predictive Optimization on UC Managed tables automating `OPTIMIZE`, `VACUUM`, and stats collection."
+    ],
+    "relatedLesson": "dbx-predictive-optimization-and-liquid-clustering"
+  },
+  {
+    "id": "dbx-drill-10",
+    "difficulty": "Deep Dive",
+    "topic": "SCD2 APPLY CHANGES & System Tables FinOps",
+    "question": "In a DLT `APPLY CHANGES` SCD Type 2 pipeline receiving late out-of-order CDC events, how does `SEQUENCE BY` preserve historical accuracy\u2014and how can you audit both pipeline cost and downstream table impact using Unity Catalog System Tables?",
+    "interviewerLooksFor": "Accurate mechanics of `SEQUENCE BY` temporal re-stitching in SCD2 vs arrival-order bugs, plus concrete SQL joins across `system.billing.usage`, `system.billing.list_prices`, and `system.access.table_lineage`.",
+    "modelAnswer": "### 1. Out-of-Order CDC in `APPLY CHANGES` (`STORED AS SCD TYPE 2`)\nIf an event from `10:00` arrives *after* an event from `12:00` was already committed, naive `MERGE` either drops the late event or overwrites current state wrongly. `APPLY CHANGES` orders and stitches versions by **`SEQUENCE BY`** (e.g. commit LSN or `updated_at`), **re-opening and splitting** the affected `__START_AT` / `__END_AT` interval so the final SCD2 timeline remains strictly accurate without duplicate overlapping ranges.\n\n### 2. Auditing Cost & Impact via Unity Catalog System Tables\n- **Cost Attribution (`system.billing.usage` + `list_prices`):** Join `usage_quantity * pricing.default` filtered by `usage_metadata.job_id` or `dlt_pipeline_id` to track exact daily USD spend per pipeline.\n- **Downstream Blast Radius (`system.access.table_lineage`):** Query `source_table_full_name` -> `target_table_full_name` to identify every Gold table, dashboard, or ML feature table impacted if a Silver CDC pipeline breaks or changes schema.\n- **SLA Monitoring (`system.lakeflow.job_run_timeline`):** Track job duration trends and retry spikes over 30-day windows.",
+    "rubric": [
+      "Explain how `SEQUENCE BY` resolves out-of-order CDC events and repairs historical `__START_AT`/`__END_AT` intervals in SCD Type 2.",
+      "Cite `system.billing.usage` joined with `system.billing.list_prices` (using `usage_metadata`) for per-pipeline FinOps attribution.",
+      "Cite `system.access.table_lineage` for downstream impact tracing and `system.lakeflow.job_run_timeline` for runtime/SLA tracking."
+    ],
+    "relatedLesson": "dbx-dlt-modes-and-apply-changes"
+  }
+]

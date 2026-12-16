@@ -1,0 +1,176 @@
+{
+  "slug": "airflow",
+  "order": 11,
+  "title": "Apache Airflow",
+  "shortTitle": "Airflow",
+  "category": "Orchestration & Transform",
+  "engineType": "hybrid",
+  "engineLabel": "Airflow Python Lab",
+  "accentColor": "#017CEE",
+  "summary": "Master Apache Airflow from A to Z: architecture and DagBag parsing, TaskFlow API, 30+ operators, Jinja macros, trigger rules and CLI commands, data intervals and backfills, dynamic task mapping, deferrable sensors, custom hooks, executors, and production troubleshooting.",
+  "tags": [
+    "Airflow",
+    "Orchestration",
+    "DAGs",
+    "TaskFlow",
+    "Data Intervals",
+    "Sensors",
+    "Deferrable",
+    "Dynamic Task Mapping"
+  ],
+  "modules": [
+    {
+      "id": "mod-1",
+      "order": 1,
+      "title": "Airflow Architecture & Core Components",
+      "lessons": [
+        {
+          "slug": "scheduler-webserver-triggerer-workers-db",
+          "title": "Scheduler, Webserver, Triggerer, Workers & Metadata Database",
+          "file": "1.1-scheduler-webserver-triggerer-workers-db.md"
+        },
+        {
+          "slug": "dagbag-parsing-and-top-level-code",
+          "title": "How a DAG File Is Parsed (DagBag) & Why Top-Level Code Kills Schedulers",
+          "file": "1.2-dagbag-parsing-and-top-level-code.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-2",
+      "order": 2,
+      "title": "Writing DAGs & TaskFlow API",
+      "lessons": [
+        {
+          "slug": "operators-dependencies-and-context",
+          "title": "Operators, Task Dependencies (>>, chain) & Context Variables",
+          "file": "2.1-operators-dependencies-and-context.md"
+        },
+        {
+          "slug": "taskflow-api-xcoms-and-references",
+          "title": "TaskFlow API (@dag, @task), XComs & Passing References vs Payloads",
+          "file": "2.2-taskflow-api-xcoms-and-references.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-3",
+      "order": 3,
+      "title": "Commonly Used Operators, Jinja Macros, Trigger Rules, CLI & Config Reference",
+      "lessons": [
+        {
+          "slug": "core-operators-sensors-trigger-rules",
+          "title": "Core Operators, Sensors & Trigger Rules",
+          "file": "3.1-core-operators-sensors-trigger-rules.md"
+        },
+        {
+          "slug": "jinja-macros-cli-and-configs",
+          "title": "Jinja Context Macros, CLI & Key Configs",
+          "file": "3.2-jinja-macros-cli-and-configs.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-4",
+      "order": 4,
+      "title": "Scheduling, Data Intervals & Backfills",
+      "lessons": [
+        {
+          "slug": "cron-timetables-intervals-catchup",
+          "title": "Cron/Timetables, logical_date, data_interval_start/end & catchup=False",
+          "file": "4.1-cron-timetables-intervals-catchup.md"
+        },
+        {
+          "slug": "idempotent-tasks-backfills-late-data",
+          "title": "Idempotent Tasks, Backfills & Handling Late Upstream Data",
+          "file": "4.2-idempotent-tasks-backfills-late-data.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-5",
+      "order": 5,
+      "title": "Branching, Dynamic Task Mapping & Datasets",
+      "lessons": [
+        {
+          "slug": "branching-short-circuit-trigger-rules",
+          "title": "BranchPythonOperator, ShortCircuitOperator & Trigger Rules in Practice",
+          "file": "5.1-branching-short-circuit-trigger-rules.md"
+        },
+        {
+          "slug": "dynamic-task-mapping-and-datasets",
+          "title": "Dynamic Task Mapping (.expand, .partial) & Data-Aware Datasets",
+          "file": "5.2-dynamic-task-mapping-and-datasets.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-6",
+      "order": 6,
+      "title": "Sensors & Deferrable Operators",
+      "lessons": [
+        {
+          "slug": "classic-sensors-poke-vs-reschedule",
+          "title": "Classic Sensors (poke vs reschedule) & Worker Slot Exhaustion",
+          "file": "6.1-classic-sensors-poke-vs-reschedule.md"
+        },
+        {
+          "slug": "deferrable-operators-and-triggers",
+          "title": "Deferrable Operators & Asyncio Triggers (Zero-Worker Waiting)",
+          "file": "6.2-deferrable-operators-and-triggers.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-7",
+      "order": 7,
+      "title": "Connections, Secrets, Hooks & Custom Operators",
+      "lessons": [
+        {
+          "slug": "secrets-connections-variables-env",
+          "title": "Managing Secrets Backends, Connections, Variables & Env Vars",
+          "file": "7.1-secrets-connections-variables-env.md"
+        },
+        {
+          "slug": "hooks-and-custom-operators",
+          "title": "Using Hooks & Writing Clean Custom Operators",
+          "file": "7.2-hooks-and-custom-operators.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-8",
+      "order": 8,
+      "title": "Executors & Scaling Airflow",
+      "lessons": [
+        {
+          "slug": "local-celery-kubernetes-executors",
+          "title": "LocalExecutor vs CeleryExecutor vs KubernetesExecutor (Tradeoffs)",
+          "file": "8.1-local-celery-kubernetes-executors.md"
+        },
+        {
+          "slug": "pools-concurrency-retries-slas-callbacks",
+          "title": "Pools, Concurrency, Retries, SLAs & Alert Callbacks",
+          "file": "8.2-pools-concurrency-retries-slas-callbacks.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-9",
+      "order": 9,
+      "title": "Testing, CI/CD & Production Troubleshooting",
+      "lessons": [
+        {
+          "slug": "dag-integrity-unit-testing-cicd",
+          "title": "DAG Integrity Tests, Unit Testing Tasks & Local Dev Workflows",
+          "file": "9.1-dag-integrity-unit-testing-cicd.md"
+        },
+        {
+          "slug": "troubleshooting-stuck-cpu-zombies",
+          "title": "Diagnosing Stuck Tasks, Scheduler CPU Spikes & Zombie Tasks",
+          "file": "9.2-troubleshooting-stuck-cpu-zombies.md"
+        }
+      ]
+    }
+  ]
+}

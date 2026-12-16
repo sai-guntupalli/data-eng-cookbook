@@ -1,0 +1,2300 @@
+[
+  {
+    "id": "sql-ch-51",
+    "title": "SaaS Monthly MRR Waterfall (New, Expansion, Contraction, Churn)",
+    "difficulty": "Hard",
+    "pattern": "Analytics & Cohorts",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Build a monthly SaaS MRR movement waterfall across every observed `billing_month` in `subscriptions` (`mrr > 0` for active months).\n\n- For each observed `billing_month` and every customer active in that month (`curr_mrr > 0`) or in the immediately preceding calendar month (`prev_mrr > 0`), classify non-zero MRR changes:\n  - `'New'`: `prev_mrr = 0` and `curr_mrr > 0` (`delta = curr_mrr`)\n  - `'Expansion'`: `prev_mrr > 0` and `curr_mrr > prev_mrr` (`delta = curr_mrr - prev_mrr`)\n  - `'Contraction'`: `prev_mrr > 0` and `0 < curr_mrr < prev_mrr` (`delta = curr_mrr - prev_mrr`)\n  - `'Churn'`: `prev_mrr > 0` and `curr_mrr = 0` (`delta = -prev_mrr`)\n- Exclude flat renewals where `curr_mrr = prev_mrr`.\n- Aggregate `customer_count` and `mrr_change` (sum of `delta`, rounded to 2 decimal places) per `(billing_month, movement_type)`, formatting `billing_month` as `'YYYY-MM-DD'` (`VARCHAR`).\n\nReturn `billing_month`, `movement_type`, `customer_count`, and `mrr_change`, ordered by `billing_month ASC, movement_type ASC`.",
+    "sampleInput": [
+      {
+        "name": "subscriptions",
+        "columns": [
+          "customer_id",
+          "billing_month",
+          "mrr"
+        ],
+        "rows": [
+          [
+            1,
+            "2025-01-01",
+            100.0
+          ],
+          [
+            2,
+            "2025-01-01",
+            200.0
+          ],
+          [
+            1,
+            "2025-02-01",
+            150.0
+          ],
+          [
+            2,
+            "2025-02-01",
+            200.0
+          ],
+          [
+            3,
+            "2025-02-01",
+            300.0
+          ],
+          [
+            1,
+            "2025-03-01",
+            120.0
+          ],
+          [
+            3,
+            "2025-03-01",
+            350.0
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "billing_month",
+        "movement_type",
+        "customer_count",
+        "mrr_change"
+      ],
+      "rows": [
+        [
+          "2025-01-01",
+          "New",
+          2,
+          300.0
+        ],
+        [
+          "2025-02-01",
+          "Expansion",
+          1,
+          50.0
+        ],
+        [
+          "2025-02-01",
+          "New",
+          1,
+          300.0
+        ],
+        [
+          "2025-03-01",
+          "Churn",
+          1,
+          -200.0
+        ],
+        [
+          "2025-03-01",
+          "Contraction",
+          1,
+          -30.0
+        ],
+        [
+          "2025-03-01",
+          "Expansion",
+          1,
+          50.0
+        ]
+      ]
+    },
+    "hint": "Shift each subscription forward by 1 month to represent prev_mrr in the target month (filtering to observed billing_months), FULL OUTER JOIN with current-month subscriptions on (customer_id, billing_month), and classify the delta.",
+    "hints": [
+      "A simple LAG() misses churned customers because they have no row in the churn month. Instead, project prior-month rows forward using CAST(billing_month + INTERVAL 1 MONTH AS DATE) restricted to observed billing_months.",
+      "FULL OUTER JOIN current subscriptions with the shifted prior-month rows on (customer_id, billing_month), COALESCE missing MRR to 0.0, classify into New/Expansion/Contraction/Churn, and drop flat rows where curr_mrr = prev_mrr."
+    ],
+    "starterCode": "SELECT\n  CAST(billing_month AS VARCHAR) AS billing_month,\n  'New' AS movement_type,\n  COUNT(*) AS customer_count,\n  ROUND(SUM(mrr), 2) AS mrr_change\nFROM subscriptions\nGROUP BY billing_month\nORDER BY billing_month ASC;",
+    "solutionCode": "WITH months AS (\n  SELECT DISTINCT billing_month\n  FROM subscriptions\n),\nprev_shifted AS (\n  SELECT\n    s.customer_id,\n    CAST(s.billing_month + INTERVAL 1 MONTH AS DATE) AS billing_month,\n    s.mrr AS prev_mrr\n  FROM subscriptions s\n  INNER JOIN months m\n    ON m.billing_month = CAST(s.billing_month + INTERVAL 1 MONTH AS DATE)\n),\npaired AS (\n  SELECT\n    COALESCE(c.billing_month, p.billing_month) AS billing_month,\n    COALESCE(c.customer_id, p.customer_id) AS customer_id,\n    COALESCE(p.prev_mrr, 0.0) AS prev_mrr,\n    COALESCE(c.mrr, 0.0) AS curr_mrr\n  FROM subscriptions c\n  FULL OUTER JOIN prev_shifted p\n    ON c.customer_id = p.customer_id\n   AND c.billing_month = p.billing_month\n),\nclassified AS (\n  SELECT\n    billing_month,\n    CASE\n      WHEN prev_mrr = 0.0 AND curr_mrr > 0.0 THEN 'New'\n      WHEN prev_mrr > 0.0 AND curr_mrr > prev_mrr THEN 'Expansion'\n      WHEN prev_mrr > 0.0 AND curr_mrr > 0.0 AND curr_mrr < prev_mrr THEN 'Contraction'\n      WHEN prev_mrr > 0.0 AND curr_mrr = 0.0 THEN 'Churn'\n      ELSE NULL\n    END AS movement_type,\n    curr_mrr - prev_mrr AS delta\n  FROM paired\n)\nSELECT\n  CAST(billing_month AS VARCHAR) AS billing_month,\n  movement_type,\n  COUNT(*) AS customer_count,\n  ROUND(SUM(delta), 2) AS mrr_change\nFROM classified\nWHERE movement_type IS NOT NULL\nGROUP BY billing_month, movement_type\nORDER BY billing_month ASC, movement_type ASC;",
+    "solutionExplanation": "Shifting each active month forward by one month and restricting to observed billing months ensures churned customers still generate a comparison row in the month they disappear. A FULL OUTER JOIN aligns current and prior MRR per (customer_id, billing_month), classifying New, Expansion, Contraction, and Churn while omitting flat renewals.",
+    "setupSql": "CREATE TABLE subscriptions (customer_id INT, billing_month DATE, mrr DOUBLE);\nINSERT INTO subscriptions VALUES (1, DATE '2025-01-01', 100.0), (2, DATE '2025-01-01', 200.0), (1, DATE '2025-02-01', 150.0), (2, DATE '2025-02-01', 200.0), (3, DATE '2025-02-01', 300.0), (1, DATE '2025-03-01', 120.0), (3, DATE '2025-03-01', 350.0);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Three-month waterfall with New, Expansion, Contraction, Churn, and Flat",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "billing_month",
+            "movement_type",
+            "customer_count",
+            "mrr_change"
+          ],
+          "rows": [
+            [
+              "2025-01-01",
+              "New",
+              2,
+              300.0
+            ],
+            [
+              "2025-02-01",
+              "Expansion",
+              1,
+              50.0
+            ],
+            [
+              "2025-02-01",
+              "New",
+              1,
+              300.0
+            ],
+            [
+              "2025-03-01",
+              "Churn",
+              1,
+              -200.0
+            ],
+            [
+              "2025-03-01",
+              "Contraction",
+              1,
+              -30.0
+            ],
+            [
+              "2025-03-01",
+              "Expansion",
+              1,
+              50.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Customer churn followed by return after one-month gap",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE subscriptions (customer_id INT, billing_month DATE, mrr DOUBLE);\nINSERT INTO subscriptions VALUES (10, DATE '2025-01-01', 100.0), (11, DATE '2025-01-01', 50.0), (11, DATE '2025-02-01', 50.0), (10, DATE '2025-03-01', 120.0);",
+        "expected": {
+          "columns": [
+            "billing_month",
+            "movement_type",
+            "customer_count",
+            "mrr_change"
+          ],
+          "rows": [
+            [
+              "2025-01-01",
+              "New",
+              2,
+              150.0
+            ],
+            [
+              "2025-02-01",
+              "Churn",
+              1,
+              -100.0
+            ],
+            [
+              "2025-03-01",
+              "Churn",
+              1,
+              -50.0
+            ],
+            [
+              "2025-03-01",
+              "New",
+              1,
+              120.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "All customers renew flat in second month",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE subscriptions (customer_id INT, billing_month DATE, mrr DOUBLE);\nINSERT INTO subscriptions VALUES (1, DATE '2025-05-01', 80.0), (2, DATE '2025-05-01', 120.0), (1, DATE '2025-06-01', 80.0), (2, DATE '2025-06-01', 120.0);",
+        "expected": {
+          "columns": [
+            "billing_month",
+            "movement_type",
+            "customer_count",
+            "mrr_change"
+          ],
+          "rows": [
+            [
+              "2025-05-01",
+              "New",
+              2,
+              200.0
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-52",
+    "title": "Compensation Quartiles & Distance to Department Median",
+    "difficulty": "Medium",
+    "pattern": "Window Functions",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Assign each employee in `employees` a within-department salary quartile and compute how far their salary sits from their department's median.\n\n- Partition employees by `department` ordered by `salary` ascending (breaking ties by `emp_id` ascending) and divide them into 4 as-even-as-possible quartile buckets (`salary_quartile` from `1` to `4`, placing any remainder into the lowest-numbered buckets first).\n- Compute `dept_median` as the exact continuous median salary of the employee's `department`, and `diff_from_median` as `salary - dept_median`.\n- Round `salary`, `dept_median`, and `diff_from_median` to 2 decimal places.\n\nReturn `emp_id`, `emp_name`, `department`, `salary`, `salary_quartile`, `dept_median`, and `diff_from_median`, ordered by `department ASC, salary ASC, emp_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "employees",
+        "columns": [
+          "emp_id",
+          "emp_name",
+          "department",
+          "salary"
+        ],
+        "rows": [
+          [
+            1,
+            "Alice",
+            "Engineering",
+            100000.0
+          ],
+          [
+            2,
+            "Bob",
+            "Engineering",
+            120000.0
+          ],
+          [
+            3,
+            "Carol",
+            "Engineering",
+            140000.0
+          ],
+          [
+            4,
+            "Dave",
+            "Engineering",
+            180000.0
+          ],
+          [
+            5,
+            "Eve",
+            "Sales",
+            70000.0
+          ],
+          [
+            6,
+            "Frank",
+            "Sales",
+            80000.0
+          ],
+          [
+            7,
+            "Grace",
+            "Sales",
+            90000.0
+          ],
+          [
+            8,
+            "Heidi",
+            "Sales",
+            110000.0
+          ],
+          [
+            9,
+            "Ivan",
+            "Sales",
+            150000.0
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "emp_id",
+        "emp_name",
+        "department",
+        "salary",
+        "salary_quartile",
+        "dept_median",
+        "diff_from_median"
+      ],
+      "rows": [
+        [
+          1,
+          "Alice",
+          "Engineering",
+          100000.0,
+          1,
+          130000.0,
+          -30000.0
+        ],
+        [
+          2,
+          "Bob",
+          "Engineering",
+          120000.0,
+          2,
+          130000.0,
+          -10000.0
+        ],
+        [
+          3,
+          "Carol",
+          "Engineering",
+          140000.0,
+          3,
+          130000.0,
+          10000.0
+        ],
+        [
+          4,
+          "Dave",
+          "Engineering",
+          180000.0,
+          4,
+          130000.0,
+          50000.0
+        ],
+        [
+          5,
+          "Eve",
+          "Sales",
+          70000.0,
+          1,
+          90000.0,
+          -20000.0
+        ],
+        [
+          6,
+          "Frank",
+          "Sales",
+          80000.0,
+          1,
+          90000.0,
+          -10000.0
+        ],
+        [
+          7,
+          "Grace",
+          "Sales",
+          90000.0,
+          2,
+          90000.0,
+          0.0
+        ],
+        [
+          8,
+          "Heidi",
+          "Sales",
+          110000.0,
+          3,
+          90000.0,
+          20000.0
+        ],
+        [
+          9,
+          "Ivan",
+          "Sales",
+          150000.0,
+          4,
+          90000.0,
+          60000.0
+        ]
+      ]
+    },
+    "hint": "Compute dept_median per department in a CTE with PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY salary), then join back to employees and apply NTILE(4) OVER (PARTITION BY department ORDER BY salary ASC, emp_id ASC).",
+    "hints": [
+      "Include emp_id ASC in the NTILE(4) ORDER BY clause so tied salaries always receive deterministic quartile assignments.",
+      "PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY salary) interpolates the average of the two middle salaries when a department has an even headcount."
+    ],
+    "starterCode": "SELECT\n  emp_id,\n  emp_name,\n  department,\n  ROUND(salary, 2) AS salary,\n  NTILE(4) OVER (PARTITION BY department ORDER BY salary ASC, emp_id ASC) AS salary_quartile,\n  ROUND(salary, 2) AS dept_median,\n  0.0 AS diff_from_median\nFROM employees\nORDER BY department ASC, salary ASC, emp_id ASC;",
+    "solutionCode": "WITH dept_stats AS (\n  SELECT\n    department,\n    PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY salary) AS dept_median\n  FROM employees\n  GROUP BY department\n)\nSELECT\n  e.emp_id,\n  e.emp_name,\n  e.department,\n  ROUND(e.salary, 2) AS salary,\n  NTILE(4) OVER (PARTITION BY e.department ORDER BY e.salary ASC, e.emp_id ASC) AS salary_quartile,\n  ROUND(d.dept_median, 2) AS dept_median,\n  ROUND(e.salary - d.dept_median, 2) AS diff_from_median\nFROM employees e\nINNER JOIN dept_stats d\n  ON d.department = e.department\nORDER BY e.department ASC, e.salary ASC, e.emp_id ASC;",
+    "solutionExplanation": "Aggregating PERCENTILE_CONT(0.5) per department computes the exact continuous median for both odd and even headcounts. Joining that department median back lets each employee row pair its deterministic NTILE(4) quartile with the signed distance from its department median.",
+    "setupSql": "CREATE TABLE employees (emp_id INT, emp_name VARCHAR, department VARCHAR, salary DOUBLE);\nINSERT INTO employees VALUES (1, 'Alice', 'Engineering', 100000.0), (2, 'Bob', 'Engineering', 120000.0), (3, 'Carol', 'Engineering', 140000.0), (4, 'Dave', 'Engineering', 180000.0), (5, 'Eve', 'Sales', 70000.0), (6, 'Frank', 'Sales', 80000.0), (7, 'Grace', 'Sales', 90000.0), (8, 'Heidi', 'Sales', 110000.0), (9, 'Ivan', 'Sales', 150000.0);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Even and odd department headcounts with quartiles",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "emp_id",
+            "emp_name",
+            "department",
+            "salary",
+            "salary_quartile",
+            "dept_median",
+            "diff_from_median"
+          ],
+          "rows": [
+            [
+              1,
+              "Alice",
+              "Engineering",
+              100000.0,
+              1,
+              130000.0,
+              -30000.0
+            ],
+            [
+              2,
+              "Bob",
+              "Engineering",
+              120000.0,
+              2,
+              130000.0,
+              -10000.0
+            ],
+            [
+              3,
+              "Carol",
+              "Engineering",
+              140000.0,
+              3,
+              130000.0,
+              10000.0
+            ],
+            [
+              4,
+              "Dave",
+              "Engineering",
+              180000.0,
+              4,
+              130000.0,
+              50000.0
+            ],
+            [
+              5,
+              "Eve",
+              "Sales",
+              70000.0,
+              1,
+              90000.0,
+              -20000.0
+            ],
+            [
+              6,
+              "Frank",
+              "Sales",
+              80000.0,
+              1,
+              90000.0,
+              -10000.0
+            ],
+            [
+              7,
+              "Grace",
+              "Sales",
+              90000.0,
+              2,
+              90000.0,
+              0.0
+            ],
+            [
+              8,
+              "Heidi",
+              "Sales",
+              110000.0,
+              3,
+              90000.0,
+              20000.0
+            ],
+            [
+              9,
+              "Ivan",
+              "Sales",
+              150000.0,
+              4,
+              90000.0,
+              60000.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Salary ties and single-employee department",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE employees (emp_id INT, emp_name VARCHAR, department VARCHAR, salary DOUBLE);\nINSERT INTO employees VALUES (10, 'Zoe', 'Data', 100000.0), (11, 'Yan', 'Data', 100000.0), (12, 'Xav', 'Data', 120000.0), (13, 'Wes', 'Data', 160000.0), (14, 'Una', 'Legal', 95000.0);",
+        "expected": {
+          "columns": [
+            "emp_id",
+            "emp_name",
+            "department",
+            "salary",
+            "salary_quartile",
+            "dept_median",
+            "diff_from_median"
+          ],
+          "rows": [
+            [
+              10,
+              "Zoe",
+              "Data",
+              100000.0,
+              1,
+              110000.0,
+              -10000.0
+            ],
+            [
+              11,
+              "Yan",
+              "Data",
+              100000.0,
+              2,
+              110000.0,
+              -10000.0
+            ],
+            [
+              12,
+              "Xav",
+              "Data",
+              120000.0,
+              3,
+              110000.0,
+              10000.0
+            ],
+            [
+              13,
+              "Wes",
+              "Data",
+              160000.0,
+              4,
+              110000.0,
+              50000.0
+            ],
+            [
+              14,
+              "Una",
+              "Legal",
+              95000.0,
+              1,
+              95000.0,
+              0.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Department with fewer than four employees",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE employees (emp_id INT, emp_name VARCHAR, department VARCHAR, salary DOUBLE);\nINSERT INTO employees VALUES (1, 'A', 'Ops', 60000.0), (2, 'B', 'Ops', 90000.0);",
+        "expected": {
+          "columns": [
+            "emp_id",
+            "emp_name",
+            "department",
+            "salary",
+            "salary_quartile",
+            "dept_median",
+            "diff_from_median"
+          ],
+          "rows": [
+            [
+              1,
+              "A",
+              "Ops",
+              60000.0,
+              1,
+              75000.0,
+              -15000.0
+            ],
+            [
+              2,
+              "B",
+              "Ops",
+              90000.0,
+              2,
+              75000.0,
+              15000.0
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-53",
+    "title": "Point-in-Time AS-OF FX Currency Conversion",
+    "difficulty": "Medium",
+    "pattern": "Joins",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Convert every invoice in `invoices` to USD using the most recent exchange rate in `fx_rates` available at or before `invoice_ts`.\n\n- For non-USD invoices, select the `usd_rate` for the matching `currency` with the latest `rate_ts <= invoice_ts` (ignoring future rates).\n- Always use `usd_rate = 1.0` when `currency = 'USD'`, without requiring a `'USD'` row in `fx_rates`.\n- If a non-USD invoice has no `fx_rates` row at or before `invoice_ts`, return `NULL` for both `usd_rate` and `amount_usd`.\n- Round `amount` and `amount_usd` (`amount * usd_rate`) to 2 decimal places, and `usd_rate` to 4 decimal places.\n\nReturn `invoice_id`, `currency`, `amount`, `usd_rate`, and `amount_usd`, ordered by `invoice_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "invoices",
+        "columns": [
+          "invoice_id",
+          "currency",
+          "amount",
+          "invoice_ts"
+        ],
+        "rows": [
+          [
+            1,
+            "EUR",
+            100.0,
+            "2025-01-10 10:00:00"
+          ],
+          [
+            2,
+            "EUR",
+            200.0,
+            "2025-01-10 12:00:00"
+          ],
+          [
+            3,
+            "GBP",
+            100.0,
+            "2025-01-10 08:00:00"
+          ],
+          [
+            4,
+            "USD",
+            50.0,
+            "2025-01-10 15:00:00"
+          ]
+        ]
+      },
+      {
+        "name": "fx_rates",
+        "columns": [
+          "currency",
+          "rate_ts",
+          "usd_rate"
+        ],
+        "rows": [
+          [
+            "EUR",
+            "2025-01-10 09:00:00",
+            1.1
+          ],
+          [
+            "EUR",
+            "2025-01-10 12:00:00",
+            1.12
+          ],
+          [
+            "EUR",
+            "2025-01-10 18:00:00",
+            1.15
+          ],
+          [
+            "GBP",
+            "2025-01-10 10:00:00",
+            1.25
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "invoice_id",
+        "currency",
+        "amount",
+        "usd_rate",
+        "amount_usd"
+      ],
+      "rows": [
+        [
+          1,
+          "EUR",
+          100.0,
+          1.1,
+          110.0
+        ],
+        [
+          2,
+          "EUR",
+          200.0,
+          1.12,
+          224.0
+        ],
+        [
+          3,
+          "GBP",
+          100.0,
+          null,
+          null
+        ],
+        [
+          4,
+          "USD",
+          50.0,
+          1.0,
+          50.0
+        ]
+      ]
+    },
+    "hint": "LEFT JOIN invoices to fx_rates on r.currency = i.currency AND r.rate_ts <= i.invoice_ts AND i.currency <> 'USD', then use ROW_NUMBER() OVER (PARTITION BY i.invoice_id ORDER BY r.rate_ts DESC) = 1.",
+    "hints": [
+      "Use a LEFT JOIN (not INNER JOIN) so USD invoices and invoices issued before the first available FX rate are preserved in the output.",
+      "Partition ROW_NUMBER() by invoice_id ordered by r.rate_ts DESC and filter rn = 1 to pick only the single most recent rate at or before invoice_ts."
+    ],
+    "starterCode": "SELECT\n  i.invoice_id,\n  i.currency,\n  ROUND(i.amount, 2) AS amount,\n  CAST(NULL AS DOUBLE) AS usd_rate,\n  CAST(NULL AS DOUBLE) AS amount_usd\nFROM invoices i\nORDER BY i.invoice_id ASC;",
+    "solutionCode": "WITH candidates AS (\n  SELECT\n    i.invoice_id,\n    i.currency,\n    i.amount,\n    CASE WHEN i.currency = 'USD' THEN 1.0 ELSE r.usd_rate END AS usd_rate,\n    ROW_NUMBER() OVER (\n      PARTITION BY i.invoice_id\n      ORDER BY r.rate_ts DESC NULLS LAST\n    ) AS rn\n  FROM invoices i\n  LEFT JOIN fx_rates r\n    ON r.currency = i.currency\n   AND r.rate_ts <= i.invoice_ts\n   AND i.currency <> 'USD'\n)\nSELECT\n  invoice_id,\n  currency,\n  ROUND(amount, 2) AS amount,\n  ROUND(usd_rate, 4) AS usd_rate,\n  ROUND(amount * usd_rate, 2) AS amount_usd\nFROM candidates\nWHERE rn = 1\nORDER BY invoice_id ASC;",
+    "solutionExplanation": "A LEFT JOIN with r.rate_ts <= i.invoice_ts pairs each non-USD invoice with every historical FX rate known at or before invoice_ts while keeping unmatched invoices and USD rows intact. Ordering by r.rate_ts DESC per invoice_id and filtering rn = 1 selects the exact point-in-time AS-OF rate.",
+    "setupSql": "CREATE TABLE invoices (invoice_id INT, currency VARCHAR, amount DOUBLE, invoice_ts TIMESTAMP);\nINSERT INTO invoices VALUES (1, 'EUR', 100.0, TIMESTAMP '2025-01-10 10:00:00'), (2, 'EUR', 200.0, TIMESTAMP '2025-01-10 12:00:00'), (3, 'GBP', 100.0, TIMESTAMP '2025-01-10 08:00:00'), (4, 'USD', 50.0, TIMESTAMP '2025-01-10 15:00:00');\nCREATE TABLE fx_rates (currency VARCHAR, rate_ts TIMESTAMP, usd_rate DOUBLE);\nINSERT INTO fx_rates VALUES ('EUR', TIMESTAMP '2025-01-10 09:00:00', 1.10), ('EUR', TIMESTAMP '2025-01-10 12:00:00', 1.12), ('EUR', TIMESTAMP '2025-01-10 18:00:00', 1.15), ('GBP', TIMESTAMP '2025-01-10 10:00:00', 1.25);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Exact boundary match, future rate ignored, missing prior rate, and USD",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "invoice_id",
+            "currency",
+            "amount",
+            "usd_rate",
+            "amount_usd"
+          ],
+          "rows": [
+            [
+              1,
+              "EUR",
+              100.0,
+              1.1,
+              110.0
+            ],
+            [
+              2,
+              "EUR",
+              200.0,
+              1.12,
+              224.0
+            ],
+            [
+              3,
+              "GBP",
+              100.0,
+              null,
+              null
+            ],
+            [
+              4,
+              "USD",
+              50.0,
+              1.0,
+              50.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "One-second boundary and unsorted fx_rates",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE invoices (invoice_id INT, currency VARCHAR, amount DOUBLE, invoice_ts TIMESTAMP);\nINSERT INTO invoices VALUES (10, 'JPY', 10000.0, TIMESTAMP '2025-03-01 14:30:00'), (11, 'JPY', 20000.0, TIMESTAMP '2025-03-01 14:29:59'), (12, 'CAD', 150.0, TIMESTAMP '2025-03-01 12:00:00');\nCREATE TABLE fx_rates (currency VARCHAR, rate_ts TIMESTAMP, usd_rate DOUBLE);\nINSERT INTO fx_rates VALUES ('JPY', TIMESTAMP '2025-03-01 14:30:00', 0.0068), ('JPY', TIMESTAMP '2025-03-01 09:00:00', 0.0065), ('CAD', TIMESTAMP '2025-03-01 08:00:00', 0.74);",
+        "expected": {
+          "columns": [
+            "invoice_id",
+            "currency",
+            "amount",
+            "usd_rate",
+            "amount_usd"
+          ],
+          "rows": [
+            [
+              10,
+              "JPY",
+              10000.0,
+              0.0068,
+              68.0
+            ],
+            [
+              11,
+              "JPY",
+              20000.0,
+              0.0065,
+              130.0
+            ],
+            [
+              12,
+              "CAD",
+              150.0,
+              0.74,
+              111.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "USD-only invoices with empty fx_rates table",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE invoices (invoice_id INT, currency VARCHAR, amount DOUBLE, invoice_ts TIMESTAMP);\nINSERT INTO invoices VALUES (1, 'USD', 99.95, TIMESTAMP '2025-04-01 00:00:00');\nCREATE TABLE fx_rates (currency VARCHAR, rate_ts TIMESTAMP, usd_rate DOUBLE);",
+        "expected": {
+          "columns": [
+            "invoice_id",
+            "currency",
+            "amount",
+            "usd_rate",
+            "amount_usd"
+          ],
+          "rows": [
+            [
+              1,
+              "USD",
+              99.95,
+              1.0,
+              99.95
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-54",
+    "title": "Source vs Target Audit Diff",
+    "difficulty": "Easy",
+    "pattern": "Joins",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Reconcile `source_ledger` and `target_ledger` (each with unique `txn_id`) across all transaction IDs appearing in either table.\n\n- Classify every `txn_id` into one of four `audit_status` values:\n  - `'MISSING_IN_TARGET'`: present in `source_ledger` only\n  - `'MISSING_IN_SOURCE'`: present in `target_ledger` only\n  - `'AMOUNT_MISMATCH'`: present in both tables with differing amounts (absolute difference `> 1e-6`, or one side `NULL` and the other non-`NULL`)\n  - `'MATCH'`: present in both tables with equal amounts (including both `NULL`)\n- Round `source_amount` and `target_amount` to 2 decimal places (`NULL` if missing or `NULL` in that table).\n\nReturn `txn_id`, `source_amount`, `target_amount`, and `audit_status`, ordered by `txn_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "source_ledger",
+        "columns": [
+          "txn_id",
+          "amount"
+        ],
+        "rows": [
+          [
+            1,
+            100.0
+          ],
+          [
+            2,
+            250.0
+          ],
+          [
+            3,
+            75.0
+          ]
+        ]
+      },
+      {
+        "name": "target_ledger",
+        "columns": [
+          "txn_id",
+          "amount"
+        ],
+        "rows": [
+          [
+            1,
+            100.0
+          ],
+          [
+            2,
+            240.0
+          ],
+          [
+            4,
+            300.0
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "txn_id",
+        "source_amount",
+        "target_amount",
+        "audit_status"
+      ],
+      "rows": [
+        [
+          1,
+          100.0,
+          100.0,
+          "MATCH"
+        ],
+        [
+          2,
+          250.0,
+          240.0,
+          "AMOUNT_MISMATCH"
+        ],
+        [
+          3,
+          75.0,
+          null,
+          "MISSING_IN_TARGET"
+        ],
+        [
+          4,
+          null,
+          300.0,
+          "MISSING_IN_SOURCE"
+        ]
+      ]
+    },
+    "hint": "FULL OUTER JOIN source_ledger s and target_ledger t ON s.txn_id = t.txn_id, use COALESCE(s.txn_id, t.txn_id) for txn_id, and check s.txn_id IS NULL / t.txn_id IS NULL before comparing amounts.",
+    "hints": [
+      "Always use COALESCE(s.txn_id, t.txn_id) rather than s.txn_id alone, or rows missing in source will show NULL for txn_id.",
+      "Check key presence (s.txn_id IS NULL / t.txn_id IS NULL) before comparing amounts so missing-side NULLs are not misclassified as AMOUNT_MISMATCH, and use IS DISTINCT FROM / NULL checks for NULL-safe amount comparison."
+    ],
+    "starterCode": "SELECT\n  s.txn_id,\n  ROUND(s.amount, 2) AS source_amount,\n  ROUND(t.amount, 2) AS target_amount,\n  'MATCH' AS audit_status\nFROM source_ledger s\nFULL OUTER JOIN target_ledger t\n  ON s.txn_id = t.txn_id\nORDER BY txn_id ASC;",
+    "solutionCode": "SELECT\n  COALESCE(s.txn_id, t.txn_id) AS txn_id,\n  ROUND(s.amount, 2) AS source_amount,\n  ROUND(t.amount, 2) AS target_amount,\n  CASE\n    WHEN t.txn_id IS NULL THEN 'MISSING_IN_TARGET'\n    WHEN s.txn_id IS NULL THEN 'MISSING_IN_SOURCE'\n    WHEN s.amount IS DISTINCT FROM t.amount\n         AND (s.amount IS NULL OR t.amount IS NULL OR ABS(s.amount - t.amount) > 1e-6) THEN 'AMOUNT_MISMATCH'\n    ELSE 'MATCH'\n  END AS audit_status\nFROM source_ledger s\nFULL OUTER JOIN target_ledger t\n  ON s.txn_id = t.txn_id\nORDER BY txn_id ASC;",
+    "solutionExplanation": "A FULL OUTER JOIN preserves keys exclusive to either side as well as shared keys. Checking t.txn_id IS NULL and s.txn_id IS NULL first isolates orphan keys before comparing amounts safely with NULL handling.",
+    "setupSql": "CREATE TABLE source_ledger (txn_id INT, amount DOUBLE);\nINSERT INTO source_ledger VALUES (1, 100.0), (2, 250.0), (3, 75.0);\nCREATE TABLE target_ledger (txn_id INT, amount DOUBLE);\nINSERT INTO target_ledger VALUES (1, 100.0), (2, 240.0), (4, 300.0);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Match, mismatch, missing in target, and missing in source",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "txn_id",
+            "source_amount",
+            "target_amount",
+            "audit_status"
+          ],
+          "rows": [
+            [
+              1,
+              100.0,
+              100.0,
+              "MATCH"
+            ],
+            [
+              2,
+              250.0,
+              240.0,
+              "AMOUNT_MISMATCH"
+            ],
+            [
+              3,
+              75.0,
+              null,
+              "MISSING_IN_TARGET"
+            ],
+            [
+              4,
+              null,
+              300.0,
+              "MISSING_IN_SOURCE"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "NULL vs non-NULL amounts and matching NULL amounts",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE source_ledger (txn_id INT, amount DOUBLE);\nINSERT INTO source_ledger VALUES (10, NULL), (11, NULL), (12, 50.0);\nCREATE TABLE target_ledger (txn_id INT, amount DOUBLE);\nINSERT INTO target_ledger VALUES (10, 0.0), (11, NULL), (12, NULL);",
+        "expected": {
+          "columns": [
+            "txn_id",
+            "source_amount",
+            "target_amount",
+            "audit_status"
+          ],
+          "rows": [
+            [
+              10,
+              null,
+              0.0,
+              "AMOUNT_MISMATCH"
+            ],
+            [
+              11,
+              null,
+              null,
+              "MATCH"
+            ],
+            [
+              12,
+              50.0,
+              null,
+              "AMOUNT_MISMATCH"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Empty target ledger",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE source_ledger (txn_id INT, amount DOUBLE);\nINSERT INTO source_ledger VALUES (1, 10.0), (2, 20.0);\nCREATE TABLE target_ledger (txn_id INT, amount DOUBLE);",
+        "expected": {
+          "columns": [
+            "txn_id",
+            "source_amount",
+            "target_amount",
+            "audit_status"
+          ],
+          "rows": [
+            [
+              1,
+              10.0,
+              null,
+              "MISSING_IN_TARGET"
+            ],
+            [
+              2,
+              20.0,
+              null,
+              "MISSING_IN_TARGET"
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-55",
+    "title": "Top-3 Regions' Category Share %",
+    "difficulty": "Medium",
+    "pattern": "Window Functions",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Rank product categories by revenue within each region from `regional_sales` and keep the top 3 categories per region along with their regional revenue share.\n\n- Sum `revenue` per `(region, category)` to get `category_revenue` (rounded to 2 decimal places).\n- Compute `share_pct` as `100.0 * category_revenue / region_total`, rounded to 2 decimal places.\n- Assign sequential ranks `region_rank` (`1, 2, 3, ...`) within each region by `category_revenue` descending, breaking ties alphabetically by `category` ascending, and keep only `region_rank <= 3`.\n\nReturn `region`, `category`, `category_revenue`, `share_pct`, and `region_rank`, ordered by `region ASC, region_rank ASC`.",
+    "sampleInput": [
+      {
+        "name": "regional_sales",
+        "columns": [
+          "sale_id",
+          "region",
+          "category",
+          "revenue"
+        ],
+        "rows": [
+          [
+            1,
+            "East",
+            "Electronics",
+            300.0
+          ],
+          [
+            2,
+            "East",
+            "Electronics",
+            200.0
+          ],
+          [
+            3,
+            "East",
+            "Apparel",
+            250.0
+          ],
+          [
+            4,
+            "East",
+            "Home",
+            150.0
+          ],
+          [
+            5,
+            "East",
+            "Books",
+            100.0
+          ],
+          [
+            6,
+            "West",
+            "Apparel",
+            400.0
+          ],
+          [
+            7,
+            "West",
+            "Electronics",
+            400.0
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "region",
+        "category",
+        "category_revenue",
+        "share_pct",
+        "region_rank"
+      ],
+      "rows": [
+        [
+          "East",
+          "Electronics",
+          500.0,
+          50.0,
+          1
+        ],
+        [
+          "East",
+          "Apparel",
+          250.0,
+          25.0,
+          2
+        ],
+        [
+          "East",
+          "Home",
+          150.0,
+          15.0,
+          3
+        ],
+        [
+          "West",
+          "Apparel",
+          400.0,
+          50.0,
+          1
+        ],
+        [
+          "West",
+          "Electronics",
+          400.0,
+          50.0,
+          2
+        ]
+      ]
+    },
+    "hint": "First GROUP BY region, category to get category_revenue, then use window SUM(category_revenue) OVER (PARTITION BY region) for the regional denominator and ROW_NUMBER() OVER (PARTITION BY region ORDER BY category_revenue DESC, category ASC) before filtering <= 3.",
+    "hints": [
+      "Always compute the regional total via SUM(category_revenue) OVER (PARTITION BY region) BEFORE filtering to the top 3 categories, otherwise share_pct will sum to 100% over just the top 3 instead of the full region.",
+      "Use category ASC as a tie-breaker in ORDER BY so tied categories rank deterministically."
+    ],
+    "starterCode": "SELECT\n  region,\n  category,\n  ROUND(SUM(revenue), 2) AS category_revenue,\n  0.0 AS share_pct,\n  1 AS region_rank\nFROM regional_sales\nGROUP BY region, category\nORDER BY region ASC, category_revenue DESC;",
+    "solutionCode": "WITH cat_rev AS (\n  SELECT\n    region,\n    category,\n    SUM(revenue) AS category_revenue\n  FROM regional_sales\n  GROUP BY region, category\n),\nranked AS (\n  SELECT\n    region,\n    category,\n    category_revenue,\n    SUM(category_revenue) OVER (PARTITION BY region) AS region_total,\n    ROW_NUMBER() OVER (PARTITION BY region ORDER BY category_revenue DESC, category ASC) AS region_rank\n  FROM cat_rev\n)\nSELECT\n  region,\n  category,\n  ROUND(category_revenue, 2) AS category_revenue,\n  ROUND(100.0 * category_revenue / NULLIF(region_total, 0), 2) AS share_pct,\n  region_rank\nFROM ranked\nWHERE region_rank <= 3\nORDER BY region ASC, region_rank ASC;",
+    "solutionExplanation": "Aggregating to (region, category) first, then applying window SUM() and ROW_NUMBER() in the same query stage ensures share_pct divides by the full regional revenue before the outer WHERE region_rank <= 3 trims to the top three categories per region.",
+    "setupSql": "CREATE TABLE regional_sales (sale_id INT, region VARCHAR, category VARCHAR, revenue DOUBLE);\nINSERT INTO regional_sales VALUES (1, 'East', 'Electronics', 300.0), (2, 'East', 'Electronics', 200.0), (3, 'East', 'Apparel', 250.0), (4, 'East', 'Home', 150.0), (5, 'East', 'Books', 100.0), (6, 'West', 'Apparel', 400.0), (7, 'West', 'Electronics', 400.0);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Top 3 in East plus tied categories in West",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "region",
+            "category",
+            "category_revenue",
+            "share_pct",
+            "region_rank"
+          ],
+          "rows": [
+            [
+              "East",
+              "Electronics",
+              500.0,
+              50.0,
+              1
+            ],
+            [
+              "East",
+              "Apparel",
+              250.0,
+              25.0,
+              2
+            ],
+            [
+              "East",
+              "Home",
+              150.0,
+              15.0,
+              3
+            ],
+            [
+              "West",
+              "Apparel",
+              400.0,
+              50.0,
+              1
+            ],
+            [
+              "West",
+              "Electronics",
+              400.0,
+              50.0,
+              2
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Tie at 3rd place resolved alphabetically",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE regional_sales (sale_id INT, region VARCHAR, category VARCHAR, revenue DOUBLE);\nINSERT INTO regional_sales VALUES (1, 'North', 'A', 500.0), (2, 'North', 'B', 300.0), (3, 'North', 'D', 100.0), (4, 'North', 'C', 100.0);",
+        "expected": {
+          "columns": [
+            "region",
+            "category",
+            "category_revenue",
+            "share_pct",
+            "region_rank"
+          ],
+          "rows": [
+            [
+              "North",
+              "A",
+              500.0,
+              50.0,
+              1
+            ],
+            [
+              "North",
+              "B",
+              300.0,
+              30.0,
+              2
+            ],
+            [
+              "North",
+              "C",
+              100.0,
+              10.0,
+              3
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Region with two categories and fractional share",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE regional_sales (sale_id INT, region VARCHAR, category VARCHAR, revenue DOUBLE);\nINSERT INTO regional_sales VALUES (1, 'South', 'Grocery', 200.0), (2, 'South', 'Pharmacy', 100.0);",
+        "expected": {
+          "columns": [
+            "region",
+            "category",
+            "category_revenue",
+            "share_pct",
+            "region_rank"
+          ],
+          "rows": [
+            [
+              "South",
+              "Grocery",
+              200.0,
+              66.67,
+              1
+            ],
+            [
+              "South",
+              "Pharmacy",
+              100.0,
+              33.33,
+              2
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-56",
+    "title": "Entity Survivorship Resolution Across Conflicting Sources",
+    "difficulty": "Hard",
+    "pattern": "CDC & SCD",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Build one golden survivorship record per `customer_id` from conflicting source rows in `customer_records`.\n\n- Resolve `email`, `phone`, and `country` independently by picking the highest-priority non-`NULL` value using source priority `'CRM'` > `'Billing'` > `'Web'`, breaking ties within the same source by most recent `updated_at` (`NULL` if unavailable across all records).\n- Compute `last_updated_at` as the latest `updated_at` across all records for that `customer_id`, formatted as `'YYYY-MM-DD HH:MM:SS'` (`VARCHAR`).\n\nReturn `customer_id`, `email`, `phone`, `country`, and `last_updated_at`, ordered by `customer_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "customer_records",
+        "columns": [
+          "customer_id",
+          "source_system",
+          "email",
+          "phone",
+          "country",
+          "updated_at"
+        ],
+        "rows": [
+          [
+            1,
+            "Web",
+            "web@a.com",
+            "111",
+            "CA",
+            "2025-02-01 12:00:00"
+          ],
+          [
+            1,
+            "Billing",
+            null,
+            "222",
+            "US",
+            "2025-01-20 10:00:00"
+          ],
+          [
+            1,
+            "CRM",
+            "crm@a.com",
+            null,
+            null,
+            "2025-01-10 08:00:00"
+          ],
+          [
+            2,
+            "CRM",
+            "old@b.com",
+            "333",
+            null,
+            "2025-01-01 09:00:00"
+          ],
+          [
+            2,
+            "CRM",
+            "new@b.com",
+            null,
+            null,
+            "2025-01-15 09:00:00"
+          ],
+          [
+            2,
+            "Web",
+            "web@b.com",
+            "999",
+            "UK",
+            "2025-01-20 09:00:00"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "customer_id",
+        "email",
+        "phone",
+        "country",
+        "last_updated_at"
+      ],
+      "rows": [
+        [
+          1,
+          "crm@a.com",
+          "222",
+          "US",
+          "2025-02-01 12:00:00"
+        ],
+        [
+          2,
+          "new@b.com",
+          "333",
+          "UK",
+          "2025-01-20 09:00:00"
+        ]
+      ]
+    },
+    "hint": "Map source_system to a numeric priority (CRM=1, Billing=2, Web=3), then pick each attribute's winning non-NULL value ordered by (priority ASC, updated_at DESC) using ROW_NUMBER() per non-NULL field or FIRST_VALUE(... IGNORE NULLS).",
+    "hints": [
+      "Do not simply pick one winning row per customer, because a higher-priority CRM row with a NULL phone should fall back to an earlier CRM row or a Billing/Web phone.",
+      "Resolve each field independently over non-NULL candidates ordered by (CASE source_system WHEN 'CRM' THEN 1 WHEN 'Billing' THEN 2 WHEN 'Web' THEN 3 ELSE 4 END ASC, updated_at DESC), and LEFT JOIN back to the distinct customer_id list with MAX(updated_at)."
+    ],
+    "starterCode": "SELECT\n  customer_id,\n  MAX(email) AS email,\n  MAX(phone) AS phone,\n  MAX(country) AS country,\n  CAST(MAX(updated_at) AS VARCHAR) AS last_updated_at\nFROM customer_records\nGROUP BY customer_id\nORDER BY customer_id ASC;",
+    "solutionCode": "WITH prioritized AS (\n  SELECT\n    customer_id,\n    email,\n    phone,\n    country,\n    updated_at,\n    CASE source_system\n      WHEN 'CRM' THEN 1\n      WHEN 'Billing' THEN 2\n      WHEN 'Web' THEN 3\n      ELSE 4\n    END AS src_prio\n  FROM customer_records\n),\ncustomers AS (\n  SELECT\n    customer_id,\n    CAST(MAX(updated_at) AS VARCHAR) AS last_updated_at\n  FROM prioritized\n  GROUP BY customer_id\n),\nemail_pick AS (\n  SELECT\n    customer_id,\n    email,\n    ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY src_prio ASC, updated_at DESC) AS rn\n  FROM prioritized\n  WHERE email IS NOT NULL\n),\nphone_pick AS (\n  SELECT\n    customer_id,\n    phone,\n    ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY src_prio ASC, updated_at DESC) AS rn\n  FROM prioritized\n  WHERE phone IS NOT NULL\n),\ncountry_pick AS (\n  SELECT\n    customer_id,\n    country,\n    ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY src_prio ASC, updated_at DESC) AS rn\n  FROM prioritized\n  WHERE country IS NOT NULL\n)\nSELECT\n  c.customer_id,\n  e.email,\n  p.phone,\n  co.country,\n  c.last_updated_at\nFROM customers c\nLEFT JOIN email_pick e\n  ON e.customer_id = c.customer_id AND e.rn = 1\nLEFT JOIN phone_pick p\n  ON p.customer_id = c.customer_id AND p.rn = 1\nLEFT JOIN country_pick co\n  ON co.customer_id = c.customer_id AND co.rn = 1\nORDER BY c.customer_id ASC;",
+    "solutionExplanation": "Filtering non-NULL values per attribute and ranking each candidate by (source_priority ASC, updated_at DESC) implements field-level survivorship cleanly without any dialect-specific IGNORE NULLS syntax. Left-joining all resolved attributes onto the aggregated customer spine preserves customers even when some or all fields are NULL.",
+    "setupSql": "CREATE TABLE customer_records (customer_id INT, source_system VARCHAR, email VARCHAR, phone VARCHAR, country VARCHAR, updated_at TIMESTAMP);\nINSERT INTO customer_records VALUES (1, 'Web', 'web@a.com', '111', 'CA', TIMESTAMP '2025-02-01 12:00:00'), (1, 'Billing', NULL, '222', 'US', TIMESTAMP '2025-01-20 10:00:00'), (1, 'CRM', 'crm@a.com', NULL, NULL, TIMESTAMP '2025-01-10 08:00:00'), (2, 'CRM', 'old@b.com', '333', NULL, TIMESTAMP '2025-01-01 09:00:00'), (2, 'CRM', 'new@b.com', NULL, NULL, TIMESTAMP '2025-01-15 09:00:00'), (2, 'Web', 'web@b.com', '999', 'UK', TIMESTAMP '2025-01-20 09:00:00');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Cross-source field fallback and multi-update CRM priority",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "customer_id",
+            "email",
+            "phone",
+            "country",
+            "last_updated_at"
+          ],
+          "rows": [
+            [
+              1,
+              "crm@a.com",
+              "222",
+              "US",
+              "2025-02-01 12:00:00"
+            ],
+            [
+              2,
+              "new@b.com",
+              "333",
+              "UK",
+              "2025-01-20 09:00:00"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Customer with all-NULL attributes and Web-only fallback",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE customer_records (customer_id INT, source_system VARCHAR, email VARCHAR, phone VARCHAR, country VARCHAR, updated_at TIMESTAMP);\nINSERT INTO customer_records VALUES (10, 'CRM', NULL, NULL, NULL, TIMESTAMP '2025-03-01 10:00:00'), (10, 'Web', 'u10@web.io', NULL, 'DE', TIMESTAMP '2025-02-15 10:00:00'), (11, 'Billing', NULL, NULL, NULL, TIMESTAMP '2025-03-05 08:00:00');",
+        "expected": {
+          "columns": [
+            "customer_id",
+            "email",
+            "phone",
+            "country",
+            "last_updated_at"
+          ],
+          "rows": [
+            [
+              10,
+              "u10@web.io",
+              null,
+              "DE",
+              "2025-03-01 10:00:00"
+            ],
+            [
+              11,
+              null,
+              null,
+              null,
+              "2025-03-05 08:00:00"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Single source with multiple updates overriding older values",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE customer_records (customer_id INT, source_system VARCHAR, email VARCHAR, phone VARCHAR, country VARCHAR, updated_at TIMESTAMP);\nINSERT INTO customer_records VALUES (5, 'Billing', 'v1@b.com', '100', 'FR', TIMESTAMP '2025-04-01 08:00:00'), (5, 'Billing', 'v2@b.com', '200', NULL, TIMESTAMP '2025-04-02 08:00:00');",
+        "expected": {
+          "columns": [
+            "customer_id",
+            "email",
+            "phone",
+            "country",
+            "last_updated_at"
+          ],
+          "rows": [
+            [
+              5,
+              "v2@b.com",
+              "200",
+              "FR",
+              "2025-04-02 08:00:00"
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-57",
+    "title": "Pipeline SLA Breach Rate & P95 Duration per DAG",
+    "difficulty": "Medium",
+    "pattern": "Aggregations",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Measure SLA breach rates and 95th-percentile run durations for each data pipeline (`dag_id`) in `dag_runs`.\n\n- Include only completed runs (`status` `'SUCCESS'` or `'FAILED'`), excluding still-running runs.\n- Classify a run as an SLA breach only when `duration_sec > sla_sec` (exact equality with `sla_sec` is not a breach).\n- Compute `total_runs`, `breach_runs`, `breach_pct` (`100.0 * breach_runs / total_runs`, rounded to 2 decimal places), and `p95_duration_sec` (continuous 95th percentile of `duration_sec`, rounded to 2 decimal places).\n\nReturn `dag_id`, `total_runs`, `breach_runs`, `breach_pct`, and `p95_duration_sec`, ordered by `breach_pct DESC, dag_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "dag_runs",
+        "columns": [
+          "run_id",
+          "dag_id",
+          "status",
+          "duration_sec",
+          "sla_sec"
+        ],
+        "rows": [
+          [
+            1,
+            "etl_orders",
+            "SUCCESS",
+            100.0,
+            300.0
+          ],
+          [
+            2,
+            "etl_orders",
+            "SUCCESS",
+            200.0,
+            300.0
+          ],
+          [
+            3,
+            "etl_orders",
+            "SUCCESS",
+            300.0,
+            300.0
+          ],
+          [
+            4,
+            "etl_orders",
+            "FAILED",
+            400.0,
+            300.0
+          ],
+          [
+            5,
+            "etl_orders",
+            "SUCCESS",
+            500.0,
+            300.0
+          ],
+          [
+            6,
+            "etl_orders",
+            "RUNNING",
+            null,
+            300.0
+          ],
+          [
+            7,
+            "etl_users",
+            "SUCCESS",
+            50.0,
+            120.0
+          ],
+          [
+            8,
+            "etl_users",
+            "SUCCESS",
+            100.0,
+            120.0
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "dag_id",
+        "total_runs",
+        "breach_runs",
+        "breach_pct",
+        "p95_duration_sec"
+      ],
+      "rows": [
+        [
+          "etl_orders",
+          5,
+          2,
+          40.0,
+          480.0
+        ],
+        [
+          "etl_users",
+          2,
+          0,
+          0.0,
+          97.5
+        ]
+      ]
+    },
+    "hint": "Filter WHERE status IN ('SUCCESS', 'FAILED'), then compute breach_pct with 100.0 * SUM(CASE WHEN duration_sec > sla_sec THEN 1 ELSE 0 END) / COUNT(*) and p95 with QUANTILE_CONT(duration_sec, 0.95).",
+    "hints": [
+      "Exclude 'RUNNING' rows before aggregating so incomplete runs with NULL duration_sec do not inflate total_runs or skew breach_pct.",
+      "Multiply the numerator by 100.0 before dividing by COUNT(*) to prevent integer division truncation, and use strict > sla_sec for breach detection."
+    ],
+    "starterCode": "SELECT\n  dag_id,\n  COUNT(*) AS total_runs,\n  0 AS breach_runs,\n  0.0 AS breach_pct,\n  ROUND(AVG(duration_sec), 2) AS p95_duration_sec\nFROM dag_runs\nGROUP BY dag_id\nORDER BY dag_id ASC;",
+    "solutionCode": "SELECT\n  dag_id,\n  COUNT(*) AS total_runs,\n  SUM(CASE WHEN duration_sec > sla_sec THEN 1 ELSE 0 END) AS breach_runs,\n  ROUND(100.0 * SUM(CASE WHEN duration_sec > sla_sec THEN 1 ELSE 0 END) / COUNT(*), 2) AS breach_pct,\n  ROUND(QUANTILE_CONT(duration_sec, 0.95), 2) AS p95_duration_sec\nFROM dag_runs\nWHERE status IN ('SUCCESS', 'FAILED')\nGROUP BY dag_id\nORDER BY breach_pct DESC, dag_id ASC;",
+    "solutionExplanation": "Filtering to completed statuses removes in-flight runs before computing SLA breach counts and continuous 95th-percentile latency with QUANTILE_CONT(duration_sec, 0.95). Ordering by breach_pct DESC surfaces the noisiest DAGs first.",
+    "setupSql": "CREATE TABLE dag_runs (run_id INT, dag_id VARCHAR, status VARCHAR, duration_sec DOUBLE, sla_sec DOUBLE);\nINSERT INTO dag_runs VALUES (1, 'etl_orders', 'SUCCESS', 100.0, 300.0), (2, 'etl_orders', 'SUCCESS', 200.0, 300.0), (3, 'etl_orders', 'SUCCESS', 300.0, 300.0), (4, 'etl_orders', 'FAILED', 400.0, 300.0), (5, 'etl_orders', 'SUCCESS', 500.0, 300.0), (6, 'etl_orders', 'RUNNING', NULL, 300.0), (7, 'etl_users', 'SUCCESS', 50.0, 120.0), (8, 'etl_users', 'SUCCESS', 100.0, 120.0);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Completed vs running rows, exact SLA boundary, and P95 interpolation",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "dag_id",
+            "total_runs",
+            "breach_runs",
+            "breach_pct",
+            "p95_duration_sec"
+          ],
+          "rows": [
+            [
+              "etl_orders",
+              5,
+              2,
+              40.0,
+              480.0
+            ],
+            [
+              "etl_users",
+              2,
+              0,
+              0.0,
+              97.5
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "100% breach DAG and single-run DAG",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE dag_runs (run_id INT, dag_id VARCHAR, status VARCHAR, duration_sec DOUBLE, sla_sec DOUBLE);\nINSERT INTO dag_runs VALUES (1, 'dag_a', 'FAILED', 65.0, 60.0), (2, 'dag_a', 'SUCCESS', 75.0, 60.0), (3, 'dag_b', 'SUCCESS', 42.0, 100.0);",
+        "expected": {
+          "columns": [
+            "dag_id",
+            "total_runs",
+            "breach_runs",
+            "breach_pct",
+            "p95_duration_sec"
+          ],
+          "rows": [
+            [
+              "dag_a",
+              2,
+              2,
+              100.0,
+              74.5
+            ],
+            [
+              "dag_b",
+              1,
+              0,
+              0.0,
+              42.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Tie on breach_pct ordered alphabetically by dag_id",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE dag_runs (run_id INT, dag_id VARCHAR, status VARCHAR, duration_sec DOUBLE, sla_sec DOUBLE);\nINSERT INTO dag_runs VALUES (1, 'dag_z', 'SUCCESS', 100.0, 100.0), (2, 'dag_a', 'SUCCESS', 200.0, 200.0);",
+        "expected": {
+          "columns": [
+            "dag_id",
+            "total_runs",
+            "breach_runs",
+            "breach_pct",
+            "p95_duration_sec"
+          ],
+          "rows": [
+            [
+              "dag_a",
+              1,
+              0,
+              0.0,
+              200.0
+            ],
+            [
+              "dag_z",
+              1,
+              0,
+              0.0,
+              100.0
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-58",
+    "title": "Linear Multi-Touch Channel Revenue Attribution",
+    "difficulty": "Hard",
+    "pattern": "Joins",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Attribute order revenue from `orders` across qualifying marketing `touchpoints` within a 30-day lookback window using linear multi-touch attribution.\n\n- A touchpoint qualifies for an order if it belongs to the same `user_id` and occurred within the inclusive 30-day window ending at `order_ts`.\n- For each order with `N >= 1` qualifying touchpoints, split `revenue` equally across all `N` touchpoints (`revenue / N` per touchpoint, even when the same channel appears multiple times); ignore orders with zero qualifying touchpoints.\n- Aggregate `attributed_revenue` (rounded to 2 decimal places) and `assisted_orders` (distinct qualifying orders touched by that channel) per `channel`.\n\nReturn `channel`, `attributed_revenue`, and `assisted_orders`, ordered by `attributed_revenue DESC, channel ASC`.",
+    "sampleInput": [
+      {
+        "name": "orders",
+        "columns": [
+          "order_id",
+          "user_id",
+          "order_ts",
+          "revenue"
+        ],
+        "rows": [
+          [
+            101,
+            1,
+            "2025-02-15 12:00:00",
+            300.0
+          ],
+          [
+            102,
+            2,
+            "2025-02-20 10:00:00",
+            100.0
+          ],
+          [
+            103,
+            3,
+            "2025-02-25 10:00:00",
+            200.0
+          ]
+        ]
+      },
+      {
+        "name": "touchpoints",
+        "columns": [
+          "touch_id",
+          "user_id",
+          "channel",
+          "touch_ts"
+        ],
+        "rows": [
+          [
+            1,
+            1,
+            "Paid Search",
+            "2025-01-20 12:00:00"
+          ],
+          [
+            2,
+            1,
+            "Paid Search",
+            "2025-02-10 12:00:00"
+          ],
+          [
+            3,
+            1,
+            "Email",
+            "2025-02-15 12:00:00"
+          ],
+          [
+            4,
+            1,
+            "Display",
+            "2025-01-10 12:00:00"
+          ],
+          [
+            5,
+            2,
+            "Organic",
+            "2025-02-19 10:00:00"
+          ],
+          [
+            6,
+            2,
+            "Email",
+            "2025-02-21 10:00:00"
+          ],
+          [
+            7,
+            3,
+            "Display",
+            "2025-01-01 10:00:00"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "channel",
+        "attributed_revenue",
+        "assisted_orders"
+      ],
+      "rows": [
+        [
+          "Paid Search",
+          200.0,
+          1
+        ],
+        [
+          "Email",
+          100.0,
+          1
+        ],
+        [
+          "Organic",
+          100.0,
+          1
+        ]
+      ]
+    },
+    "hint": "Join orders and touchpoints on user_id and touch_ts BETWEEN order_ts - INTERVAL 30 DAY AND order_ts, compute COUNT(*) OVER (PARTITION BY order_id) as touch_count, divide revenue by touch_count, and aggregate by channel.",
+    "hints": [
+      "Linear attribution divides order revenue across qualifying touchpoints (not distinct channels), so a channel with 2 of 3 touches receives 2/3 of the order revenue.",
+      "Use COUNT(DISTINCT order_id) for assisted_orders so multiple touches from the same channel on one order still count as 1 assisted order."
+    ],
+    "starterCode": "SELECT\n  t.channel,\n  ROUND(SUM(o.revenue), 2) AS attributed_revenue,\n  COUNT(DISTINCT o.order_id) AS assisted_orders\nFROM orders o\nINNER JOIN touchpoints t\n  ON t.user_id = o.user_id\nGROUP BY t.channel\nORDER BY attributed_revenue DESC, t.channel ASC;",
+    "solutionCode": "WITH qualifying AS (\n  SELECT\n    o.order_id,\n    o.revenue,\n    t.channel,\n    COUNT(*) OVER (PARTITION BY o.order_id) AS touch_count\n  FROM orders o\n  INNER JOIN touchpoints t\n    ON t.user_id = o.user_id\n   AND t.touch_ts >= o.order_ts - INTERVAL 30 DAY\n   AND t.touch_ts <= o.order_ts\n)\nSELECT\n  channel,\n  ROUND(SUM(revenue * 1.0 / touch_count), 2) AS attributed_revenue,\n  COUNT(DISTINCT order_id) AS assisted_orders\nFROM qualifying\nGROUP BY channel\nORDER BY attributed_revenue DESC, channel ASC;",
+    "solutionExplanation": "Joining orders to touchpoints within the inclusive 30-day lookback window isolates valid touches and excludes post-purchase or expired events. A window COUNT(*) OVER (PARTITION BY order_id) gives the exact denominator per order to split revenue evenly before aggregating by channel.",
+    "setupSql": "CREATE TABLE orders (order_id INT, user_id INT, order_ts TIMESTAMP, revenue DOUBLE);\nINSERT INTO orders VALUES (101, 1, TIMESTAMP '2025-02-15 12:00:00', 300.0), (102, 2, TIMESTAMP '2025-02-20 10:00:00', 100.0), (103, 3, TIMESTAMP '2025-02-25 10:00:00', 200.0);\nCREATE TABLE touchpoints (touch_id INT, user_id INT, channel VARCHAR, touch_ts TIMESTAMP);\nINSERT INTO touchpoints VALUES (1, 1, 'Paid Search', TIMESTAMP '2025-01-20 12:00:00'), (2, 1, 'Paid Search', TIMESTAMP '2025-02-10 12:00:00'), (3, 1, 'Email', TIMESTAMP '2025-02-15 12:00:00'), (4, 1, 'Display', TIMESTAMP '2025-01-10 12:00:00'), (5, 2, 'Organic', TIMESTAMP '2025-02-19 10:00:00'), (6, 2, 'Email', TIMESTAMP '2025-02-21 10:00:00'), (7, 3, 'Display', TIMESTAMP '2025-01-01 10:00:00');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Multiple touches per channel, expired touch, and post-order touch",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "channel",
+            "attributed_revenue",
+            "assisted_orders"
+          ],
+          "rows": [
+            [
+              "Paid Search",
+              200.0,
+              1
+            ],
+            [
+              "Email",
+              100.0,
+              1
+            ],
+            [
+              "Organic",
+              100.0,
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Exact 30-day lookback boundary and two orders sharing a touchpoint",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE orders (order_id INT, user_id INT, order_ts TIMESTAMP, revenue DOUBLE);\nINSERT INTO orders VALUES (1, 10, TIMESTAMP '2025-03-31 12:00:00', 100.0), (2, 10, TIMESTAMP '2025-04-05 12:00:00', 90.0);\nCREATE TABLE touchpoints (touch_id INT, user_id INT, channel VARCHAR, touch_ts TIMESTAMP);\nINSERT INTO touchpoints VALUES (1, 10, 'Social', TIMESTAMP '2025-03-01 12:00:00'), (2, 10, 'Email', TIMESTAMP '2025-03-20 12:00:00');",
+        "expected": {
+          "columns": [
+            "channel",
+            "attributed_revenue",
+            "assisted_orders"
+          ],
+          "rows": [
+            [
+              "Email",
+              140.0,
+              2
+            ],
+            [
+              "Social",
+              50.0,
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "No orders have qualifying touchpoints",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE orders (order_id INT, user_id INT, order_ts TIMESTAMP, revenue DOUBLE);\nINSERT INTO orders VALUES (1, 9, TIMESTAMP '2025-05-01 10:00:00', 150.0);\nCREATE TABLE touchpoints (touch_id INT, user_id INT, channel VARCHAR, touch_ts TIMESTAMP);\nINSERT INTO touchpoints VALUES (1, 9, 'Email', TIMESTAMP '2025-03-01 10:00:00');",
+        "expected": {
+          "columns": [
+            "channel",
+            "attributed_revenue",
+            "assisted_orders"
+          ],
+          "rows": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-59",
+    "title": "7-Day Repeat Purchase Rate by First Acquisition Channel",
+    "difficulty": "Medium",
+    "pattern": "Analytics & Cohorts",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Group customers by their first acquisition channel in `customer_orders` and compute their 7-day repeat purchase rate.\n\n- Determine each customer's first order by earliest `order_ts` (breaking exact timestamp ties by `order_id` ascending), which defines their `first_channel` and `first_order_ts`.\n- Count a customer as a 7-day repeat purchaser if they place at least one other order strictly after `first_order_ts` and within 7 days (`<= first_order_ts + 7 days`).\n- Aggregate `acquired_customers`, `repeat_customers_7d`, and `repeat_rate_7d_pct` (`100.0 * repeat_customers_7d / acquired_customers`, rounded to 2 decimal places) per `first_channel`.\n\nReturn `first_channel`, `acquired_customers`, `repeat_customers_7d`, and `repeat_rate_7d_pct`, ordered by `repeat_rate_7d_pct DESC, first_channel ASC`.",
+    "sampleInput": [
+      {
+        "name": "customer_orders",
+        "columns": [
+          "order_id",
+          "customer_id",
+          "order_ts",
+          "channel"
+        ],
+        "rows": [
+          [
+            1,
+            1,
+            "2025-01-01 10:00:00",
+            "Paid Ads"
+          ],
+          [
+            2,
+            1,
+            "2025-01-08 10:00:00",
+            "Email"
+          ],
+          [
+            3,
+            2,
+            "2025-01-02 10:00:00",
+            "Paid Ads"
+          ],
+          [
+            4,
+            2,
+            "2025-01-10 10:00:00",
+            "Direct"
+          ],
+          [
+            5,
+            3,
+            "2025-01-03 10:00:00",
+            "Organic"
+          ],
+          [
+            6,
+            3,
+            "2025-01-04 10:00:00",
+            "Organic"
+          ],
+          [
+            7,
+            3,
+            "2025-01-05 10:00:00",
+            "Email"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "first_channel",
+        "acquired_customers",
+        "repeat_customers_7d",
+        "repeat_rate_7d_pct"
+      ],
+      "rows": [
+        [
+          "Organic",
+          1,
+          1,
+          100.0
+        ],
+        [
+          "Paid Ads",
+          2,
+          1,
+          50.0
+        ]
+      ]
+    },
+    "hint": "Use ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY order_ts ASC, order_id ASC) to isolate each customer's first order, then LEFT JOIN back to customer_orders on (0, 7] days and take MAX(CASE ... THEN 1 ELSE 0 END) per customer.",
+    "hints": [
+      "Roll up repeat status to 1 row per customer BEFORE grouping by first_channel so a customer with multiple orders inside 7 days is only counted once in repeat_customers_7d.",
+      "Do not forget to attribute the customer to their FIRST order's channel even when the repeat order came through a different channel like Email."
+    ],
+    "starterCode": "SELECT\n  channel AS first_channel,\n  COUNT(DISTINCT customer_id) AS acquired_customers,\n  0 AS repeat_customers_7d,\n  0.0 AS repeat_rate_7d_pct\nFROM customer_orders\nGROUP BY channel\nORDER BY first_channel ASC;",
+    "solutionCode": "WITH numbered AS (\n  SELECT\n    order_id,\n    customer_id,\n    order_ts,\n    channel,\n    ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY order_ts ASC, order_id ASC) AS rn\n  FROM customer_orders\n),\nfirst_orders AS (\n  SELECT\n    customer_id,\n    order_id AS first_order_id,\n    order_ts AS first_order_ts,\n    channel AS first_channel\n  FROM numbered\n  WHERE rn = 1\n),\ncust_flags AS (\n  SELECT\n    f.customer_id,\n    f.first_channel,\n    MAX(\n      CASE\n        WHEN o.order_id IS NOT NULL THEN 1\n        ELSE 0\n      END\n    ) AS has_7d_repeat\n  FROM first_orders f\n  LEFT JOIN customer_orders o\n    ON o.customer_id = f.customer_id\n   AND o.order_id <> f.first_order_id\n   AND o.order_ts > f.first_order_ts\n   AND o.order_ts <= f.first_order_ts + INTERVAL 7 DAY\n  GROUP BY f.customer_id, f.first_channel\n)\nSELECT\n  first_channel,\n  COUNT(*) AS acquired_customers,\n  SUM(has_7d_repeat) AS repeat_customers_7d,\n  ROUND(100.0 * SUM(has_7d_repeat) / COUNT(*), 2) AS repeat_rate_7d_pct\nFROM cust_flags\nGROUP BY first_channel\nORDER BY repeat_rate_7d_pct DESC, first_channel ASC;",
+    "solutionExplanation": "Isolating each customer's first order via ROW_NUMBER() anchors both first_channel and first_order_ts. Left-joining subsequent orders within (0, 7] days and collapsing to a binary flag per customer prevents multi-order buyers from inflating the repeat rate above 100%.",
+    "setupSql": "CREATE TABLE customer_orders (order_id INT, customer_id INT, order_ts TIMESTAMP, channel VARCHAR);\nINSERT INTO customer_orders VALUES (1, 1, TIMESTAMP '2025-01-01 10:00:00', 'Paid Ads'), (2, 1, TIMESTAMP '2025-01-08 10:00:00', 'Email'), (3, 2, TIMESTAMP '2025-01-02 10:00:00', 'Paid Ads'), (4, 2, TIMESTAMP '2025-01-10 10:00:00', 'Direct'), (5, 3, TIMESTAMP '2025-01-03 10:00:00', 'Organic'), (6, 3, TIMESTAMP '2025-01-04 10:00:00', 'Organic'), (7, 3, TIMESTAMP '2025-01-05 10:00:00', 'Email');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Exact 7-day boundary, 8-day miss, and multi-repeat customer",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "first_channel",
+            "acquired_customers",
+            "repeat_customers_7d",
+            "repeat_rate_7d_pct"
+          ],
+          "rows": [
+            [
+              "Organic",
+              1,
+              1,
+              100.0
+            ],
+            [
+              "Paid Ads",
+              2,
+              1,
+              50.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Seven days plus one second excluded and single-order customer",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE customer_orders (order_id INT, customer_id INT, order_ts TIMESTAMP, channel VARCHAR);\nINSERT INTO customer_orders VALUES (1, 10, TIMESTAMP '2025-02-01 00:00:00', 'Referral'), (2, 10, TIMESTAMP '2025-02-08 00:00:01', 'Referral'), (3, 11, TIMESTAMP '2025-02-02 09:00:00', 'Direct');",
+        "expected": {
+          "columns": [
+            "first_channel",
+            "acquired_customers",
+            "repeat_customers_7d",
+            "repeat_rate_7d_pct"
+          ],
+          "rows": [
+            [
+              "Direct",
+              1,
+              0,
+              0.0
+            ],
+            [
+              "Referral",
+              1,
+              0,
+              0.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Same-timestamp tie broken by order_id ASC",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE customer_orders (order_id INT, customer_id INT, order_ts TIMESTAMP, channel VARCHAR);\nINSERT INTO customer_orders VALUES (20, 5, TIMESTAMP '2025-03-01 12:00:00', 'Email'), (10, 5, TIMESTAMP '2025-03-01 12:00:00', 'Social'), (30, 5, TIMESTAMP '2025-03-04 12:00:00', 'Direct');",
+        "expected": {
+          "columns": [
+            "first_channel",
+            "acquired_customers",
+            "repeat_customers_7d",
+            "repeat_rate_7d_pct"
+          ],
+          "rows": [
+            [
+              "Social",
+              1,
+              1,
+              100.0
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-60",
+    "title": "API Endpoint Latency SLA Summary (Total, Error %, Median, P99)",
+    "difficulty": "Medium",
+    "pattern": "Aggregations",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Summarize request volume, server error rate, median latency, and P99 latency per business API endpoint in `api_logs`.\n\n- Exclude infrastructure probe endpoints (`'/health'`, `'/healthz'`, `'/readyz'`), while keeping business routes such as `'/v1/health-tips'`.\n- Count server errors (`error_requests`) where `status_code >= 500` (4xx client responses are not server errors).\n- Compute `total_requests`, `error_requests`, `error_pct` (`100.0 * error_requests / total_requests`, rounded to 2 decimal places), `p50_ms` (continuous 50th percentile of `latency_ms`, rounded to 2 decimal places), and `p99_ms` (continuous 99th percentile of `latency_ms`, rounded to 2 decimal places).\n\nReturn `endpoint`, `total_requests`, `error_requests`, `error_pct`, `p50_ms`, and `p99_ms`, ordered by `p99_ms DESC, endpoint ASC`.",
+    "sampleInput": [
+      {
+        "name": "api_logs",
+        "columns": [
+          "request_id",
+          "endpoint",
+          "status_code",
+          "latency_ms"
+        ],
+        "rows": [
+          [
+            1,
+            "/v1/orders",
+            200,
+            20.0
+          ],
+          [
+            2,
+            "/v1/orders",
+            200,
+            40.0
+          ],
+          [
+            3,
+            "/v1/orders",
+            404,
+            60.0
+          ],
+          [
+            4,
+            "/v1/orders",
+            503,
+            200.0
+          ],
+          [
+            5,
+            "/v1/users",
+            200,
+            10.0
+          ],
+          [
+            6,
+            "/v1/users",
+            201,
+            30.0
+          ],
+          [
+            7,
+            "/health",
+            200,
+            1.0
+          ],
+          [
+            8,
+            "/healthz",
+            500,
+            2.0
+          ],
+          [
+            9,
+            "/readyz",
+            200,
+            1.5
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "endpoint",
+        "total_requests",
+        "error_requests",
+        "error_pct",
+        "p50_ms",
+        "p99_ms"
+      ],
+      "rows": [
+        [
+          "/v1/orders",
+          4,
+          1,
+          25.0,
+          50.0,
+          195.8
+        ],
+        [
+          "/v1/users",
+          2,
+          0,
+          0.0,
+          20.0,
+          29.8
+        ]
+      ]
+    },
+    "hint": "Filter WHERE endpoint NOT IN ('/health', '/healthz', '/readyz'), count status_code >= 500 for error_requests, and use QUANTILE_CONT(latency_ms, 0.50) and QUANTILE_CONT(latency_ms, 0.99) for p50_ms and p99_ms.",
+    "hints": [
+      "Avoid overly broad LIKE '%health%' filters that could accidentally drop business routes like '/v1/health-tips'; filter the exact probe paths with NOT IN ('/health', '/healthz', '/readyz').",
+      "Only status_code >= 500 counts toward server error_pct; 4xx responses such as 404 remain part of total_requests without incrementing error_requests."
+    ],
+    "starterCode": "SELECT\n  endpoint,\n  COUNT(*) AS total_requests,\n  0 AS error_requests,\n  0.0 AS error_pct,\n  ROUND(AVG(latency_ms), 2) AS p50_ms,\n  ROUND(MAX(latency_ms), 2) AS p99_ms\nFROM api_logs\nGROUP BY endpoint\nORDER BY p99_ms DESC, endpoint ASC;",
+    "solutionCode": "SELECT\n  endpoint,\n  COUNT(*) AS total_requests,\n  SUM(CASE WHEN status_code >= 500 THEN 1 ELSE 0 END) AS error_requests,\n  ROUND(100.0 * SUM(CASE WHEN status_code >= 500 THEN 1 ELSE 0 END) / COUNT(*), 2) AS error_pct,\n  ROUND(QUANTILE_CONT(latency_ms, 0.50), 2) AS p50_ms,\n  ROUND(QUANTILE_CONT(latency_ms, 0.99), 2) AS p99_ms\nFROM api_logs\nWHERE endpoint NOT IN ('/health', '/healthz', '/readyz')\nGROUP BY endpoint\nORDER BY p99_ms DESC, endpoint ASC;",
+    "solutionExplanation": "Exact path exclusion drops noisy probe traffic without harming application routes, while conditional summation over status_code >= 500 isolates server faults. QUANTILE_CONT at 0.50 and 0.99 captures both typical median latency and tail SLA spikes.",
+    "setupSql": "CREATE TABLE api_logs (request_id INT, endpoint VARCHAR, status_code INT, latency_ms DOUBLE);\nINSERT INTO api_logs VALUES (1, '/v1/orders', 200, 20.0), (2, '/v1/orders', 200, 40.0), (3, '/v1/orders', 404, 60.0), (4, '/v1/orders', 503, 200.0), (5, '/v1/users', 200, 10.0), (6, '/v1/users', 201, 30.0), (7, '/health', 200, 1.0), (8, '/healthz', 500, 2.0), (9, '/readyz', 200, 1.5);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Health checks excluded, 404 vs 503 split, and P50/P99 latency",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "endpoint",
+            "total_requests",
+            "error_requests",
+            "error_pct",
+            "p50_ms",
+            "p99_ms"
+          ],
+          "rows": [
+            [
+              "/v1/orders",
+              4,
+              1,
+              25.0,
+              50.0,
+              195.8
+            ],
+            [
+              "/v1/users",
+              2,
+              0,
+              0.0,
+              20.0,
+              29.8
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Business route containing 'health' preserved and 100% 5xx single request",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE api_logs (request_id INT, endpoint VARCHAR, status_code INT, latency_ms DOUBLE);\nINSERT INTO api_logs VALUES (1, '/v1/health-tips', 200, 15.0), (2, '/v1/health-tips', 400, 25.0), (3, '/v1/checkout', 500, 350.0), (4, '/health', 500, 5.0);",
+        "expected": {
+          "columns": [
+            "endpoint",
+            "total_requests",
+            "error_requests",
+            "error_pct",
+            "p50_ms",
+            "p99_ms"
+          ],
+          "rows": [
+            [
+              "/v1/checkout",
+              1,
+              1,
+              100.0,
+              350.0,
+              350.0
+            ],
+            [
+              "/v1/health-tips",
+              2,
+              0,
+              0.0,
+              20.0,
+              24.9
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Only health-check logs present",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE api_logs (request_id INT, endpoint VARCHAR, status_code INT, latency_ms DOUBLE);\nINSERT INTO api_logs VALUES (1, '/health', 200, 1.0), (2, '/healthz', 200, 2.0), (3, '/readyz', 503, 3.0);",
+        "expected": {
+          "columns": [
+            "endpoint",
+            "total_requests",
+            "error_requests",
+            "error_pct",
+            "p50_ms",
+            "p99_ms"
+          ],
+          "rows": []
+        }
+      }
+    ]
+  }
+]

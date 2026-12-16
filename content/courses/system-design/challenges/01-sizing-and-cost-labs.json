@@ -1,0 +1,588 @@
+[
+  {
+    "id": "sd-ch-1",
+    "title": "Daily Parquet Storage & Kafka Partition Sizing Calculator",
+    "difficulty": "Medium",
+    "pattern": "Sizing & Economics",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Size Kafka ingress partitions and Parquet data-lake storage capacity for a streaming ingestion pipeline using decimal SI units (`1 MB = 1_000_000 bytes`, `1 GB = 1_000_000_000 bytes`, `1 TB = 1000 GB`).\n\n- Compute average ingress MB/s as `(events_per_day * raw_bytes_per_event) / 86400.0 / 1_000_000.0`, multiply by `peak_multiplier` for `peak_mb_per_sec`, and size `kafka_partitions` as `peak_mb_per_sec / partition_mb_per_sec` rounded up to an integer (at least `1`, or `0` when `events_per_day == 0`).\n- Compute `daily_parquet_gb` as `((events_per_day * raw_bytes_per_event) / 1_000_000_000.0) / parquet_compression_ratio` and `retained_parquet_tb` as `(daily_parquet_gb * retention_days) / 1000.0`.\n- Size `daily_parquet_files` as `(daily_parquet_gb * 1000.0) / target_file_mb` rounded up to an integer (at least `1`, or `0` when `daily_parquet_gb == 0`).\n- Return `{\"peak_mb_per_sec\": float, \"kafka_partitions\": int, \"daily_parquet_gb\": float, \"retained_parquet_tb\": float, \"daily_parquet_files\": int}` with all floating-point values rounded to 3 decimal places.",
+    "sampleInput": [
+      {
+        "name": "workload_spec",
+        "columns": [
+          "events_per_day",
+          "raw_bytes_per_event",
+          "parquet_compression_ratio",
+          "peak_multiplier",
+          "retention_days",
+          "partition_mb_per_sec",
+          "target_file_mb"
+        ],
+        "rows": [
+          [
+            500000000,
+            800,
+            5.0,
+            3.0,
+            365,
+            10.0,
+            256
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "sizing_output",
+      "columns": [
+        "peak_mb_per_sec",
+        "kafka_partitions",
+        "daily_parquet_gb",
+        "retained_parquet_tb",
+        "daily_parquet_files"
+      ],
+      "rows": [
+        [
+          13.889,
+          2,
+          80.0,
+          29.2,
+          313
+        ]
+      ]
+    },
+    "hint": "Use `math.ceil` for integer partition and file counts, and handle `events_per_day == 0` explicitly so zero-traffic tests return `0` partitions and `0` files.",
+    "hints": [
+      "Start by multiplying `events_per_day * raw_bytes_per_event` to get raw daily bytes, then divide by `86400.0 * 1_000_000.0` for average MB/s.",
+      "Multiply average MB/s by `peak_multiplier` before dividing by `partition_mb_per_sec` with `math.ceil(...)`.",
+      "Guard the zero-traffic edge case (`events_per_day == 0`) so both `kafka_partitions` and `daily_parquet_files` return `0` instead of `max(1, 0)`."
+    ],
+    "starterCode": "import math\n\ndef size_ingestion_and_storage(\n    events_per_day: int,\n    raw_bytes_per_event: int,\n    parquet_compression_ratio: float,\n    peak_multiplier: float,\n    retention_days: int,\n    partition_mb_per_sec: float,\n    target_file_mb: int,\n) -> dict:\n    pass\n",
+    "solutionCode": "import math\n\ndef size_ingestion_and_storage(\n    events_per_day: int,\n    raw_bytes_per_event: int,\n    parquet_compression_ratio: float,\n    peak_multiplier: float,\n    retention_days: int,\n    partition_mb_per_sec: float,\n    target_file_mb: int,\n) -> dict:\n    daily_raw_bytes = events_per_day * raw_bytes_per_event\n    avg_mb_per_sec = daily_raw_bytes / 86400.0 / 1_000_000.0\n    peak_mb_per_sec = avg_mb_per_sec * peak_multiplier\n    kafka_partitions = 0 if events_per_day == 0 else max(1, math.ceil(peak_mb_per_sec / partition_mb_per_sec))\n    daily_parquet_gb = (daily_raw_bytes / 1_000_000_000.0) / parquet_compression_ratio\n    retained_parquet_tb = (daily_parquet_gb * retention_days) / 1000.0\n    daily_parquet_files = 0 if daily_parquet_gb == 0 else max(1, math.ceil((daily_parquet_gb * 1000.0) / target_file_mb))\n    return {\n        \"peak_mb_per_sec\": round(peak_mb_per_sec, 3),\n        \"kafka_partitions\": kafka_partitions,\n        \"daily_parquet_gb\": round(daily_parquet_gb, 3),\n        \"retained_parquet_tb\": round(retained_parquet_tb, 3),\n        \"daily_parquet_files\": daily_parquet_files,\n    }\n",
+    "solutionExplanation": "Capacity sizing flows left to right across the pipeline: raw daily bytes determine average and peak ingress MB/s (which sets Kafka partition count), while columnar compression ratio and retention days determine lakehouse footprint and optimal Parquet file count for 128–512 MB compaction targets.",
+    "entryFn": "size_ingestion_and_storage",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "500M events/day clickstream baseline",
+        "isHidden": false,
+        "argsJson": "[500000000, 800, 5.0, 3.0, 365, 10.0, 256]",
+        "expected": {
+          "peak_mb_per_sec": 13.889,
+          "kafka_partitions": 2,
+          "daily_parquet_gb": 80.0,
+          "retained_parquet_tb": 29.2,
+          "daily_parquet_files": 313
+        }
+      },
+      {
+        "id": "t2",
+        "name": "2.4B events/day high-volume stream",
+        "isHidden": true,
+        "argsJson": "[2400000000, 500, 4.0, 1.5, 90, 8.0, 512]",
+        "expected": {
+          "peak_mb_per_sec": 20.833,
+          "kafka_partitions": 3,
+          "daily_parquet_gb": 300.0,
+          "retained_parquet_tb": 27.0,
+          "daily_parquet_files": 586
+        }
+      },
+      {
+        "id": "t3",
+        "name": "zero events idle topic edge case",
+        "isHidden": true,
+        "argsJson": "[0, 800, 5.0, 3.0, 365, 10.0, 256]",
+        "expected": {
+          "peak_mb_per_sec": 0.0,
+          "kafka_partitions": 0,
+          "daily_parquet_gb": 0.0,
+          "retained_parquet_tb": 0.0,
+          "daily_parquet_files": 0
+        }
+      }
+    ]
+  },
+  {
+    "id": "sd-ch-2",
+    "title": "Backfill Parallelism & SLA Duration Estimator",
+    "difficulty": "Medium",
+    "pattern": "Sizing & Economics",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Estimate safe backfill concurrency, wave count, total runtime, and the limiting bottleneck when replaying `total_partitions` historical partitions against both worker-pool limits (`max_worker_slots`) and upstream API rate limits (`target_rate_limit_rpm`).\n\n- If `total_partitions <= 0`, immediately return `{\"effective_concurrency\": 0, \"waves\": 0, \"total_hours\": 0.0, \"bottleneck\": \"none\"}`.\n- Compute `rate_limited_slots` as `(target_rate_limit_rpm * avg_partition_minutes) / requests_per_partition` rounded down to an integer (or `max_worker_slots` when `requests_per_partition == 0`), and set `effective_concurrency = min(max_worker_slots, max(1, rate_limited_slots))`.\n- Compute `waves` as `total_partitions / effective_concurrency` rounded up to an integer, `total_hours` as `(waves * (avg_partition_minutes + overhead_minutes_per_wave)) / 60.0` rounded to 2 decimals, and `bottleneck` as `\"rate_limit\"` if `rate_limited_slots < max_worker_slots` else `\"worker_slots\"`.\n- Return `{\"effective_concurrency\": int, \"waves\": int, \"total_hours\": float, \"bottleneck\": str}`.",
+    "sampleInput": [
+      {
+        "name": "backfill_params",
+        "columns": [
+          "total_partitions",
+          "avg_partition_minutes",
+          "max_worker_slots",
+          "target_rate_limit_rpm",
+          "requests_per_partition",
+          "overhead_minutes_per_wave"
+        ],
+        "rows": [
+          [
+            365,
+            12.0,
+            32,
+            100,
+            60,
+            2.0
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "backfill_plan",
+      "columns": [
+        "effective_concurrency",
+        "waves",
+        "total_hours",
+        "bottleneck"
+      ],
+      "rows": [
+        [
+          20,
+          19,
+          4.43,
+          "rate_limit"
+        ]
+      ]
+    },
+    "hint": "Cap worker concurrency by both `max_worker_slots` and `max(1, rate_limited_slots)`, then compute waves with `math.ceil`.",
+    "hints": [
+      "Handle `total_partitions <= 0` first with an early return.",
+      "Avoid division by zero when `requests_per_partition == 0` by falling back to `max_worker_slots`.",
+      "Effective concurrency cannot drop below `1` when partitions exist, and waves equals `math.ceil(total_partitions / effective_concurrency)`."
+    ],
+    "starterCode": "import math\n\ndef estimate_backfill_plan(\n    total_partitions: int,\n    avg_partition_minutes: float,\n    max_worker_slots: int,\n    target_rate_limit_rpm: int,\n    requests_per_partition: int,\n    overhead_minutes_per_wave: float,\n) -> dict:\n    pass\n",
+    "solutionCode": "import math\n\ndef estimate_backfill_plan(\n    total_partitions: int,\n    avg_partition_minutes: float,\n    max_worker_slots: int,\n    target_rate_limit_rpm: int,\n    requests_per_partition: int,\n    overhead_minutes_per_wave: float,\n) -> dict:\n    if total_partitions <= 0:\n        return {\n            \"effective_concurrency\": 0,\n            \"waves\": 0,\n            \"total_hours\": 0.0,\n            \"bottleneck\": \"none\",\n        }\n    rate_limited_slots = (\n        max_worker_slots\n        if requests_per_partition == 0\n        else math.floor((target_rate_limit_rpm * avg_partition_minutes) / requests_per_partition)\n    )\n    effective_concurrency = min(max_worker_slots, max(1, rate_limited_slots))\n    waves = math.ceil(total_partitions / effective_concurrency)\n    total_hours = round((waves * (avg_partition_minutes + overhead_minutes_per_wave)) / 60.0, 2)\n    bottleneck = \"rate_limit\" if rate_limited_slots < max_worker_slots else \"worker_slots\"\n    return {\n        \"effective_concurrency\": effective_concurrency,\n        \"waves\": waves,\n        \"total_hours\": total_hours,\n        \"bottleneck\": bottleneck,\n    }\n",
+    "solutionExplanation": "Safe historical backfills obey the tighter of two ceilings: available worker pool slots and upstream API/database rate limits. Converting that concurrency into sequential waves lets you commit an exact completion ETA to stakeholders without triggering 429 throttling or starving live production jobs.",
+    "entryFn": "estimate_backfill_plan",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "365-day rate-limited API backfill",
+        "isHidden": false,
+        "argsJson": "[365, 12.0, 32, 100, 60, 2.0]",
+        "expected": {
+          "effective_concurrency": 20,
+          "waves": 19,
+          "total_hours": 4.43,
+          "bottleneck": "rate_limit"
+        }
+      },
+      {
+        "id": "t2",
+        "name": "worker-slot constrained warehouse backfill",
+        "isHidden": true,
+        "argsJson": "[180, 10.0, 16, 120, 15, 1.5]",
+        "expected": {
+          "effective_concurrency": 16,
+          "waves": 12,
+          "total_hours": 2.3,
+          "bottleneck": "worker_slots"
+        }
+      },
+      {
+        "id": "t3",
+        "name": "empty partition range",
+        "isHidden": true,
+        "argsJson": "[0, 10.0, 16, 120, 15, 1.5]",
+        "expected": {
+          "effective_concurrency": 0,
+          "waves": 0,
+          "total_hours": 0.0,
+          "bottleneck": "none"
+        }
+      }
+    ]
+  },
+  {
+    "id": "sd-ch-3",
+    "title": "Cloud Warehouse vs Serverless Compute Cost Modeler",
+    "difficulty": "Hard",
+    "pattern": "Sizing & Economics",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Compare candidate SQL and Spark compute `engines` on latency SLA compliance and 30-day monthly cost for a pipeline running `daily_runs` times per day scanning `avg_tb_scanned` TB.\n\n- For each engine, discount scanned volume by its cache hit ratio (`effective_tb = avg_tb_scanned * (1.0 - cache_hit_ratio)`) and compute unrounded `run_duration_min = startup_overhead_min + (effective_tb / throughput_tb_per_min)` and `meets_sla = (run_duration_min <= sla_minutes)`.\n- Compute per-run cost as `effective_tb * rate_usd` when `pricing_model == \"per_tb\"`, or `(run_duration_min / 60.0) * rate_usd` when `pricing_model == \"hourly_cluster\"`, then multiply by `daily_runs * 30` and round to 2 decimals for `monthly_cost_usd`.\n- Return a list of dicts `{\"name\": str, \"run_duration_min\": float, \"meets_sla\": bool, \"monthly_cost_usd\": float}` (with `run_duration_min` rounded to 2 decimals), ranking SLA-compliant engines first, then lowest `monthly_cost_usd`, then `name` ascending.",
+    "sampleInput": [
+      {
+        "name": "engines (daily_runs=24, avg_tb=2.0, sla=5.0m)",
+        "columns": [
+          "name",
+          "pricing_model",
+          "rate_usd",
+          "throughput_tb_per_min",
+          "startup_overhead_min",
+          "cache_hit_ratio"
+        ],
+        "rows": [
+          [
+            "Serverless-SQL",
+            "per_tb",
+            6.25,
+            1.8,
+            0.2,
+            0.0
+          ],
+          [
+            "Warehouse-L",
+            "hourly_cluster",
+            24.0,
+            1.2,
+            0.5,
+            0.25
+          ],
+          [
+            "Spot-Spark",
+            "hourly_cluster",
+            9.6,
+            0.75,
+            4.0,
+            0.0
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "engine_ranking",
+      "columns": [
+        "name",
+        "run_duration_min",
+        "meets_sla",
+        "monthly_cost_usd"
+      ],
+      "rows": [
+        [
+          "Warehouse-L",
+          1.75,
+          true,
+          504.0
+        ],
+        [
+          "Serverless-SQL",
+          1.31,
+          true,
+          9000.0
+        ],
+        [
+          "Spot-Spark",
+          6.67,
+          false,
+          768.0
+        ]
+      ]
+    },
+    "hint": "Apply `(1.0 - cache_hit_ratio)` to `avg_tb_scanned` before computing both run duration and per-TB charges, then sort by `(not meets_sla, monthly_cost_usd, name)`.",
+    "hints": [
+      "Compute `effective_tb` first because cache hits reduce both scan duration and per-TB billing.",
+      "Keep unrounded `run_duration_min` when calculating `run_cost` and `meets_sla`, and round only the returned `run_duration_min` and `monthly_cost_usd` fields.",
+      "Sorting by `(not r['meets_sla'], r['monthly_cost_usd'], r['name'])` places all SLA-compliant engines (`True` -> `not True == False`) ahead of SLA-failing engines."
+    ],
+    "starterCode": "def compare_compute_engines(\n    engines: list[dict],\n    daily_runs: int,\n    avg_tb_scanned: float,\n    sla_minutes: float,\n) -> list[dict]:\n    pass\n",
+    "solutionCode": "def compare_compute_engines(\n    engines: list[dict],\n    daily_runs: int,\n    avg_tb_scanned: float,\n    sla_minutes: float,\n) -> list[dict]:\n    ranked = []\n    for eng in engines:\n        effective_tb = avg_tb_scanned * (1.0 - eng[\"cache_hit_ratio\"])\n        run_duration_min = eng[\"startup_overhead_min\"] + (effective_tb / eng[\"throughput_tb_per_min\"])\n        meets_sla = run_duration_min <= sla_minutes\n        if eng[\"pricing_model\"] == \"per_tb\":\n            run_cost = effective_tb * eng[\"rate_usd\"]\n        else:\n            run_cost = (run_duration_min / 60.0) * eng[\"rate_usd\"]\n        monthly_cost_usd = round(run_cost * daily_runs * 30, 2)\n        ranked.append({\n            \"name\": eng[\"name\"],\n            \"run_duration_min\": round(run_duration_min, 2),\n            \"meets_sla\": meets_sla,\n            \"monthly_cost_usd\": monthly_cost_usd,\n        })\n    return sorted(ranked, key=lambda r: (not r[\"meets_sla\"], r[\"monthly_cost_usd\"], r[\"name\"]))\n",
+    "solutionExplanation": "Pay-per-TB serverless engines shine when partition pruning or caching keeps `effective_tb` tiny, whereas high-frequency hourly pipelines scanning terabytes per run are dramatically cheaper on dedicated hourly warehouses—provided startup overhead does not breach the freshness SLA.",
+    "entryFn": "compare_compute_engines",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "warehouse vs serverless vs spot spark",
+        "isHidden": false,
+        "argsJson": "[[{\"name\": \"Serverless-SQL\", \"pricing_model\": \"per_tb\", \"rate_usd\": 6.25, \"throughput_tb_per_min\": 1.8, \"startup_overhead_min\": 0.2, \"cache_hit_ratio\": 0.0}, {\"name\": \"Warehouse-L\", \"pricing_model\": \"hourly_cluster\", \"rate_usd\": 24.0, \"throughput_tb_per_min\": 1.2, \"startup_overhead_min\": 0.5, \"cache_hit_ratio\": 0.25}, {\"name\": \"Spot-Spark\", \"pricing_model\": \"hourly_cluster\", \"rate_usd\": 9.6, \"throughput_tb_per_min\": 0.75, \"startup_overhead_min\": 4.0, \"cache_hit_ratio\": 0.0}], 24, 2.0, 5.0]",
+        "expected": [
+          {
+            "name": "Warehouse-L",
+            "run_duration_min": 1.75,
+            "meets_sla": true,
+            "monthly_cost_usd": 504.0
+          },
+          {
+            "name": "Serverless-SQL",
+            "run_duration_min": 1.31,
+            "meets_sla": true,
+            "monthly_cost_usd": 9000.0
+          },
+          {
+            "name": "Spot-Spark",
+            "run_duration_min": 6.67,
+            "meets_sla": false,
+            "monthly_cost_usd": 768.0
+          }
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "high cache hit serverless beats uncached cluster",
+        "isHidden": true,
+        "argsJson": "[[{\"name\": \"Athena-Pruned\", \"pricing_model\": \"per_tb\", \"rate_usd\": 5.0, \"throughput_tb_per_min\": 2.0, \"startup_overhead_min\": 0.1, \"cache_hit_ratio\": 0.9}, {\"name\": \"AlwaysOn-WH\", \"pricing_model\": \"hourly_cluster\", \"rate_usd\": 30.0, \"throughput_tb_per_min\": 1.0, \"startup_overhead_min\": 1.0, \"cache_hit_ratio\": 0.0}], 10, 1.0, 3.0]",
+        "expected": [
+          {
+            "name": "Athena-Pruned",
+            "run_duration_min": 0.15,
+            "meets_sla": true,
+            "monthly_cost_usd": 150.0
+          },
+          {
+            "name": "AlwaysOn-WH",
+            "run_duration_min": 2.0,
+            "meets_sla": true,
+            "monthly_cost_usd": 300.0
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "sd-ch-4",
+    "title": "Write-Audit-Publish Data Quality Gate Evaluator",
+    "difficulty": "Medium",
+    "pattern": "Reliability & Governance",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Evaluate a Write-Audit-Publish (WAP) promotion gate using staged data quality `checks` and row-volume drift against `baseline_avg_rows` to decide whether to promote or quarantine a batch.\n\n- Compute volume `drift_pct` as `0.0` when `baseline_avg_rows <= 0` and `current_rows == 0`, `100.0` when `baseline_avg_rows <= 0` and `current_rows > 0`, otherwise `abs(current_rows - baseline_avg_rows) / baseline_avg_rows * 100.0` rounded to 2 decimals; add `\"row_count_drift\"` to `blockers` if `drift_pct > max_drift_pct`.\n- Evaluate each check (`{\"metric\", \"actual\", \"max_allowed\", \"severity\"}`): whenever `actual > max_allowed` strictly, append `metric` to `blockers` if `severity == \"blocker\"`, or to `warnings` if `severity == \"warn\"`.\n- Return `{\"action\": str, \"drift_pct\": float, \"blockers\": list[str], \"warnings\": list[str]}` with `action` set to `\"PUBLISH\"` when `blockers` is empty (else `\"HOLD_AND_QUARANTINE\"`) and both `blockers` and `warnings` sorted ascending.",
+    "sampleInput": [
+      {
+        "name": "checks (current=1840000, baseline=1900000, max_drift=15.0)",
+        "columns": [
+          "metric",
+          "actual",
+          "max_allowed",
+          "severity"
+        ],
+        "rows": [
+          [
+            "pk_duplicate_count",
+            0.0,
+            0.0,
+            "blocker"
+          ],
+          [
+            "null_customer_id_pct",
+            0.12,
+            0.5,
+            "blocker"
+          ],
+          [
+            "negative_amount_pct",
+            0.08,
+            0.05,
+            "warn"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "gate_decision",
+      "columns": [
+        "action",
+        "drift_pct",
+        "blockers",
+        "warnings"
+      ],
+      "rows": [
+        [
+          "PUBLISH",
+          3.16,
+          "[]",
+          "[\"negative_amount_pct\"]"
+        ]
+      ]
+    },
+    "hint": "Treat `drift_pct > max_drift_pct` as a blocker named `\"row_count_drift\"`, and sort both `blockers` and `warnings`.",
+    "hints": [
+      "Guard against zero `baseline_avg_rows` before dividing to compute `drift_pct`.",
+      "Compare `chk['actual'] > chk['max_allowed']` strictly—values equal to `max_allowed` (like `0.0 <= 0.0`) pass.",
+      "Only `blockers` prevent publishing; `warn` breaches still allow `PUBLISH` while surfacing alerts."
+    ],
+    "starterCode": "def evaluate_wap_gate(\n    checks: list[dict],\n    current_rows: int,\n    baseline_avg_rows: float,\n    max_drift_pct: float,\n) -> dict:\n    pass\n",
+    "solutionCode": "def evaluate_wap_gate(\n    checks: list[dict],\n    current_rows: int,\n    baseline_avg_rows: float,\n    max_drift_pct: float,\n) -> dict:\n    if baseline_avg_rows <= 0:\n        drift_pct = 0.0 if current_rows == 0 else 100.0\n    else:\n        drift_pct = round(abs(current_rows - baseline_avg_rows) / baseline_avg_rows * 100.0, 2)\n\n    blockers = []\n    warnings = []\n    if drift_pct > max_drift_pct:\n        blockers.append(\"row_count_drift\")\n\n    for chk in checks:\n        if chk[\"actual\"] > chk[\"max_allowed\"]:\n            if chk[\"severity\"] == \"blocker\":\n                blockers.append(chk[\"metric\"])\n            else:\n                warnings.append(chk[\"metric\"])\n\n    action = \"PUBLISH\" if not blockers else \"HOLD_AND_QUARANTINE\"\n    return {\n        \"action\": action,\n        \"drift_pct\": drift_pct,\n        \"blockers\": sorted(blockers),\n        \"warnings\": sorted(warnings),\n    }\n",
+    "solutionExplanation": "Write-Audit-Publish (WAP) isolates unverified batches on a staging branch or table clone, evaluates hard blockers (PK uniqueness, volume circuit breaker, non-null keys) separately from soft warnings, and promotes the snapshot atomically only when zero blockers fail.",
+    "entryFn": "evaluate_wap_gate",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "warning breach still publishes",
+        "isHidden": false,
+        "argsJson": "[[{\"metric\": \"pk_duplicate_count\", \"actual\": 0.0, \"max_allowed\": 0.0, \"severity\": \"blocker\"}, {\"metric\": \"null_customer_id_pct\", \"actual\": 0.12, \"max_allowed\": 0.5, \"severity\": \"blocker\"}, {\"metric\": \"negative_amount_pct\", \"actual\": 0.08, \"max_allowed\": 0.05, \"severity\": \"warn\"}], 1840000, 1900000.0, 15.0]",
+        "expected": {
+          "action": "PUBLISH",
+          "drift_pct": 3.16,
+          "blockers": [],
+          "warnings": [
+            "negative_amount_pct"
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "duplicate PK and volume drop quarantine batch",
+        "isHidden": true,
+        "argsJson": "[[{\"metric\": \"pk_duplicate_count\", \"actual\": 42.0, \"max_allowed\": 0.0, \"severity\": \"blocker\"}, {\"metric\": \"late_arrival_pct\", \"actual\": 4.2, \"max_allowed\": 2.0, \"severity\": \"warn\"}], 1100000, 2000000.0, 15.0]",
+        "expected": {
+          "action": "HOLD_AND_QUARANTINE",
+          "drift_pct": 45.0,
+          "blockers": [
+            "pk_duplicate_count",
+            "row_count_drift"
+          ],
+          "warnings": [
+            "late_arrival_pct"
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "zero baseline and zero current rows",
+        "isHidden": true,
+        "argsJson": "[[], 0, 0.0, 10.0]",
+        "expected": {
+          "action": "PUBLISH",
+          "drift_pct": 0.0,
+          "blockers": [],
+          "warnings": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "sd-ch-5",
+    "title": "PII Tokenization & GDPR Erasure Completeness Auditor",
+    "difficulty": "Easy",
+    "pattern": "Reliability & Governance",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Audit GDPR Right-to-be-Forgotten erasure completeness across multi-tier storage `records` (`{\"user_id\", \"tier\", \"is_deleted\"}`) against `erasure_user_ids`, while deterministically tokenizing remaining active users with `salt`.\n\n- For any record whose `user_id` is in `erasure_user_ids` and `is_deleted` is `False`, increment `pending_erasure_records` by `1` and record `user_id` in `non_compliant_users`.\n- For any active record (`is_deleted` is `False`) whose `user_id` is not in `erasure_user_ids`, compute a deterministic token from the first 12 lowercase hex characters of the SHA-256 digest of UTF-8 `f\"{salt}:{user_id}\"` and collect unique tokens in `active_user_tokens` (skipping already-deleted non-erasure records).\n- Return `{\"active_user_tokens\": list[str], \"pending_erasure_records\": int, \"non_compliant_users\": list[str], \"compliant\": bool}` with `active_user_tokens` and `non_compliant_users` sorted ascending and `compliant` set to `True` only when `non_compliant_users` is empty.",
+    "sampleInput": [
+      {
+        "name": "records (erasure=['u-102'], salt='prod-salt')",
+        "columns": [
+          "user_id",
+          "tier",
+          "is_deleted"
+        ],
+        "rows": [
+          [
+            "u-101",
+            "hot",
+            false
+          ],
+          [
+            "u-102",
+            "hot",
+            true
+          ],
+          [
+            "u-102",
+            "cold",
+            false
+          ],
+          [
+            "u-103",
+            "warm",
+            false
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "gdpr_audit",
+      "columns": [
+        "active_user_tokens",
+        "pending_erasure_records",
+        "non_compliant_users",
+        "compliant"
+      ],
+      "rows": [
+        [
+          "[\"96604564d89c\", \"bd3db9e3b785\"]",
+          1,
+          "[\"u-102\"]",
+          false
+        ]
+      ]
+    },
+    "hint": "Track unique `non_compliant_users` and `active_user_tokens` with sets, then sort both lists before returning.",
+    "hints": [
+      "Use Python's built-in `hashlib.sha256(f\"{salt}:{user_id}\".encode(\"utf-8\")).hexdigest()[:12]` for deterministic pseudonymization.",
+      "A user is non-compliant if ANY tier (`hot`, `warm`, or `cold`) still has `is_deleted == False` for a `user_id` in `erasure_user_ids`.",
+      "Already-deleted records (`is_deleted == True`) for non-erasure users should not be emitted into `active_user_tokens`."
+    ],
+    "starterCode": "import hashlib\n\ndef audit_gdpr_compliance(\n    records: list[dict],\n    erasure_user_ids: list[str],\n    salt: str,\n) -> dict:\n    pass\n",
+    "solutionCode": "import hashlib\n\ndef audit_gdpr_compliance(\n    records: list[dict],\n    erasure_user_ids: list[str],\n    salt: str,\n) -> dict:\n    erasure_set = set(erasure_user_ids)\n    active_user_tokens = set()\n    non_compliant_users = set()\n    pending_erasure_records = 0\n\n    for rec in records:\n        uid = rec[\"user_id\"]\n        deleted = rec[\"is_deleted\"]\n        if uid in erasure_set:\n            if not deleted:\n                pending_erasure_records += 1\n                non_compliant_users.add(uid)\n        elif not deleted:\n            token = hashlib.sha256(f\"{salt}:{uid}\".encode(\"utf-8\")).hexdigest()[:12]\n            active_user_tokens.add(token)\n\n    return {\n        \"active_user_tokens\": sorted(active_user_tokens),\n        \"pending_erasure_records\": pending_erasure_records,\n        \"non_compliant_users\": sorted(non_compliant_users),\n        \"compliant\": len(non_compliant_users) == 0,\n    }\n",
+    "solutionExplanation": "GDPR erasure commonly fails when teams delete rows from the hot warehouse while leaving copies inside warm Parquet partitions or cold Glacier backups. Auditing every tier together alongside salted deterministic tokenization ensures both compliance verification and join-safe analytics.",
+    "entryFn": "audit_gdpr_compliance",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "cold tier missed erasure causes non-compliance",
+        "isHidden": false,
+        "argsJson": "[[{\"user_id\": \"u-101\", \"tier\": \"hot\", \"is_deleted\": false}, {\"user_id\": \"u-102\", \"tier\": \"hot\", \"is_deleted\": true}, {\"user_id\": \"u-102\", \"tier\": \"cold\", \"is_deleted\": false}, {\"user_id\": \"u-103\", \"tier\": \"warm\", \"is_deleted\": false}], [\"u-102\"], \"prod-salt\"]",
+        "expected": {
+          "active_user_tokens": [
+            "96604564d89c",
+            "bd3db9e3b785"
+          ],
+          "pending_erasure_records": 1,
+          "non_compliant_users": [
+            "u-102"
+          ],
+          "compliant": false
+        }
+      },
+      {
+        "id": "t2",
+        "name": "all tiers erased yields compliant audit",
+        "isHidden": true,
+        "argsJson": "[[{\"user_id\": \"u-101\", \"tier\": \"hot\", \"is_deleted\": false}, {\"user_id\": \"u-101\", \"tier\": \"warm\", \"is_deleted\": false}, {\"user_id\": \"u-102\", \"tier\": \"hot\", \"is_deleted\": true}, {\"user_id\": \"u-102\", \"tier\": \"cold\", \"is_deleted\": true}], [\"u-102\"], \"prod-salt\"]",
+        "expected": {
+          "active_user_tokens": [
+            "96604564d89c"
+          ],
+          "pending_erasure_records": 0,
+          "non_compliant_users": [],
+          "compliant": true
+        }
+      },
+      {
+        "id": "t3",
+        "name": "empty records edge case",
+        "isHidden": true,
+        "argsJson": "[[], [\"u-999\"], \"prod-salt\"]",
+        "expected": {
+          "active_user_tokens": [],
+          "pending_erasure_records": 0,
+          "non_compliant_users": [],
+          "compliant": true
+        }
+      }
+    ]
+  }
+]

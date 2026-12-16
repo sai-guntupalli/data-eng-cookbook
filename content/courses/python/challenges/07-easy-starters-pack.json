@@ -1,0 +1,1025 @@
+[
+  {
+    "id": "py-easy-sliding-max-sum-k",
+    "title": "Maximum Subarray Sum of Exact Length K",
+    "difficulty": "Easy",
+    "pattern": "Sliding Window & Two Pointers",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given a list of integers `values` and an integer `k`, find the maximum sum among all contiguous subarrays of exact length `k`.\n\n- Elements in a subarray must appear consecutively in `values` and have length equal to `k`.\n- Return `0` if `k <= 0` or `len(values) < k` (including when `values` is empty).\n- Elements may be negative, zero, or positive; when `len(values) >= k > 0`, return the true maximum sum even if it is negative.\n\nReturn a single `int` representing the largest contiguous sum of length `k`.",
+    "sampleInput": [
+      {
+        "name": "values (k=3)",
+        "columns": [
+          "idx",
+          "value"
+        ],
+        "rows": [
+          [
+            0,
+            2
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            5
+          ],
+          [
+            3,
+            1
+          ],
+          [
+            4,
+            3
+          ],
+          [
+            5,
+            2
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "max_sum",
+      "columns": [
+        "max_window_sum"
+      ],
+      "rows": [
+        [
+          9
+        ]
+      ]
+    },
+    "hint": "Compute the sum of the first `k` elements, then slide a fixed-length window one step at a time by adding the incoming element and subtracting the outgoing element.",
+    "hints": [
+      "Recomputing `sum(values[i:i+k])` at each position takes O(N * k) time; updating an incremental running sum reduces this to O(N) time and O(1) space.",
+      "Initialize `window_sum = sum(values[:k])` and `best = window_sum`, then for `i` from `k` to `len(values) - 1`, update `window_sum += values[i] - values[i - k]` and `best = max(best, window_sum)`."
+    ],
+    "starterCode": "def max_window_sum(values: list[int], k: int) -> int:\n    pass\n",
+    "solutionCode": "def max_window_sum(values: list[int], k: int) -> int:\n    if k <= 0 or len(values) < k:\n        return 0\n    window_sum = sum(values[:k])\n    best = window_sum\n    for i in range(k, len(values)):\n        window_sum += values[i] - values[i - k]\n        if window_sum > best:\n            best = window_sum\n    return best\n",
+    "solutionExplanation": "A fixed-width sliding window computes the initial sum of the first `k` elements in O(k), then shifts right across the remaining `N - k` elements in O(1) per step by adding `values[i]` and subtracting `values[i - k]`, yielding O(N) total time and O(1) auxiliary space.",
+    "entryFn": "max_window_sum",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "mixed positive integers with k=3",
+        "isHidden": false,
+        "argsJson": "[[2, 1, 5, 1, 3, 2], 3]",
+        "expected": 9
+      },
+      {
+        "id": "t2",
+        "name": "all negative numbers",
+        "isHidden": true,
+        "argsJson": "[[-5, -2, -8, -1], 2]",
+        "expected": -7
+      },
+      {
+        "id": "t3",
+        "name": "list shorter than k",
+        "isHidden": true,
+        "argsJson": "[[4, 9], 3]",
+        "expected": 0
+      },
+      {
+        "id": "t4",
+        "name": "empty input list",
+        "isHidden": true,
+        "argsJson": "[[], 2]",
+        "expected": 0
+      },
+      {
+        "id": "t5",
+        "name": "non-positive window size k",
+        "isHidden": true,
+        "argsJson": "[[10, 20, 30], 0]",
+        "expected": 0
+      }
+    ]
+  },
+  {
+    "id": "py-easy-two-ptr-merge-sorted",
+    "title": "Merge Two Sorted Event Streams",
+    "difficulty": "Easy",
+    "pattern": "Sliding Window & Two Pointers",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given two lists of numbers `a` and `b` that are each already sorted in ascending order, combine them into a single ascending sorted list.\n\n- Preserve all duplicate numbers across both `a` and `b` rather than deduplicating.\n- Handle cases where either or both input lists are empty.\n- Do not mutate the original `a` or `b` lists in place.\n\nReturn a new `list` containing all numbers from `a` and `b` in ascending order.",
+    "sampleInput": [
+      {
+        "name": "a & b",
+        "columns": [
+          "stream",
+          "values"
+        ],
+        "rows": [
+          [
+            "a",
+            "[1, 4, 7]"
+          ],
+          [
+            "b",
+            "[2, 4, 9]"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "merged",
+      "columns": [
+        "value"
+      ],
+      "rows": [
+        [
+          1
+        ],
+        [
+          2
+        ],
+        [
+          4
+        ],
+        [
+          4
+        ],
+        [
+          7
+        ],
+        [
+          9
+        ]
+      ]
+    },
+    "hint": "Use two index cursors starting at `0` in `a` and `b`, appending the smaller current element on each step and extending with any remaining tail.",
+    "hints": [
+      "Because both inputs are already sorted, the next smallest overall value must sit at `a[i]` or `b[j]`.",
+      "Loop `while i < len(a) and j < len(b)`, append the smaller item and increment its pointer, then append `a[i:]` or `b[j:]` for O(N + M) runtime."
+    ],
+    "starterCode": "def merge_sorted_events(a: list[int], b: list[int]) -> list[int]:\n    pass\n",
+    "solutionCode": "def merge_sorted_events(a: list[int], b: list[int]) -> list[int]:\n    merged = []\n    i = 0\n    j = 0\n    while i < len(a) and j < len(b):\n        if a[i] <= b[j]:\n            merged.append(a[i])\n            i += 1\n        else:\n            merged.append(b[j])\n            j += 1\n    if i < len(a):\n        merged.extend(a[i:])\n    if j < len(b):\n        merged.extend(b[j:])\n    return merged\n",
+    "solutionExplanation": "A linear two-pointer merge compares the heads of `a` and `b` in O(1) per element, avoiding an O((N + M) log(N + M)) re-sort and completing in O(N + M) time while leaving inputs unmodified.",
+    "entryFn": "merge_sorted_events",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "interleaved sorted lists with duplicates",
+        "isHidden": false,
+        "argsJson": "[[1, 4, 7], [2, 4, 9]]",
+        "expected": [
+          1,
+          2,
+          4,
+          4,
+          7,
+          9
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "one empty list",
+        "isHidden": true,
+        "argsJson": "[[], [3, 5]]",
+        "expected": [
+          3,
+          5
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "negative and zero values",
+        "isHidden": true,
+        "argsJson": "[[-10, -2, 0], [-5, 3]]",
+        "expected": [
+          -10,
+          -5,
+          -2,
+          0,
+          3
+        ]
+      },
+      {
+        "id": "t4",
+        "name": "both lists empty",
+        "isHidden": true,
+        "argsJson": "[[], []]",
+        "expected": []
+      }
+    ]
+  },
+  {
+    "id": "py-easy-two-ptr-palindrome",
+    "title": "Normalized Alphanumeric Palindrome Check",
+    "difficulty": "Easy",
+    "pattern": "Sliding Window & Two Pointers",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given a string `text`, check whether it reads the same forward and backward after ignoring spaces, punctuation, and letter casing.\n\n- Consider only alphanumeric characters (`a-z`, `A-Z`, `0-9`) and treat uppercase and lowercase letters as equal.\n- Ignore all whitespace, punctuation, and symbol characters.\n- Return `True` if `text` is empty or contains no alphanumeric characters after cleaning.\n\nReturn a `bool` (`True` or `False`).",
+    "sampleInput": [
+      {
+        "name": "input_text",
+        "columns": [
+          "text"
+        ],
+        "rows": [
+          [
+            "A man, a plan, a canal: Panama"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "result",
+      "columns": [
+        "is_palindrome"
+      ],
+      "rows": [
+        [
+          true
+        ]
+      ]
+    },
+    "hint": "Move two pointers inward from both ends of `text`, skipping non-alphanumeric characters with `.isalnum()` and comparing `.lower()` characters.",
+    "hints": [
+      "Scanning inward from `left = 0` and `right = len(text) - 1` checks symmetry in O(1) extra space without building a filtered string.",
+      "Advance `left` while `left < right and not text[left].isalnum()` and decrement `right` similarly, then compare `text[left].lower() == text[right].lower()`."
+    ],
+    "starterCode": "def is_clean_palindrome(text: str) -> bool:\n    pass\n",
+    "solutionCode": "def is_clean_palindrome(text: str) -> bool:\n    left = 0\n    right = len(text) - 1\n    while left < right:\n        while left < right and not text[left].isalnum():\n            left += 1\n        while left < right and not text[right].isalnum():\n            right -= 1\n        if text[left].lower() != text[right].lower():\n            return False\n        left += 1\n        right -= 1\n    return True\n",
+    "solutionExplanation": "Inward two pointers skip non-alphanumeric characters in place and compare lowercased characters once per index, achieving O(N) time and O(1) auxiliary space.",
+    "entryFn": "is_clean_palindrome",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "classic punctuated palindrome",
+        "isHidden": false,
+        "argsJson": "[\"A man, a plan, a canal: Panama\"]",
+        "expected": true
+      },
+      {
+        "id": "t2",
+        "name": "non-palindrome phrase",
+        "isHidden": true,
+        "argsJson": "[\"race a car\"]",
+        "expected": false
+      },
+      {
+        "id": "t3",
+        "name": "punctuation and spaces only",
+        "isHidden": true,
+        "argsJson": "[\"   !!!   \"]",
+        "expected": true
+      },
+      {
+        "id": "t4",
+        "name": "alphanumeric mismatch with digit",
+        "isHidden": true,
+        "argsJson": "[\"0P\"]",
+        "expected": false
+      },
+      {
+        "id": "t5",
+        "name": "digits and letters palindrome",
+        "isHidden": true,
+        "argsJson": "[\"1a2b2a1\"]",
+        "expected": true
+      }
+    ]
+  },
+  {
+    "id": "py-easy-graph-root-tasks",
+    "title": "Find Root Pipeline Tasks",
+    "difficulty": "Easy",
+    "pattern": "Graphs & Trees",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Given a list of pipeline task names `tasks` and directed dependency pairs `edges` where each `[upstream, downstream]` entry means `upstream` must run before `downstream`, find all tasks with zero upstream prerequisites.\n\n- A task has zero prerequisites if it never appears as the `downstream` element in any pair in `edges`.\n- Isolated tasks in `tasks` that appear in neither side of `edges` have zero prerequisites and must be included.\n- Deduplicate any repeated names in `tasks` and return `[]` if `tasks` is empty.\n\nReturn a `list[str]` of root task names sorted alphabetically.",
+    "sampleInput": [
+      {
+        "name": "tasks & edges",
+        "columns": [
+          "upstream",
+          "downstream"
+        ],
+        "rows": [
+          [
+            "extract_users",
+            "mart_revenue"
+          ],
+          [
+            "extract_orders",
+            "stg_orders"
+          ],
+          [
+            "stg_orders",
+            "mart_revenue"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "root_tasks",
+      "columns": [
+        "task"
+      ],
+      "rows": [
+        [
+          "extract_orders"
+        ],
+        [
+          "extract_users"
+        ]
+      ]
+    },
+    "hint": "Collect every `downstream` task into a set, then filter `tasks` to those absent from that set and sort alphabetically.",
+    "hints": [
+      "A task has in-degree 0 if and only if it never appears as `edge[1]` in `edges`.",
+      "Build `has_upstream = {dst for _, dst in edges}` and return `sorted({t for t in tasks if t not in has_upstream})` in O(V log V + E) time."
+    ],
+    "starterCode": "def find_root_tasks(tasks: list[str], edges: list[list[str]]) -> list[str]:\n    pass\n",
+    "solutionCode": "def find_root_tasks(tasks: list[str], edges: list[list[str]]) -> list[str]:\n    has_upstream = {dst for _, dst in edges}\n    roots = {t for t in tasks if t not in has_upstream}\n    return sorted(roots)\n",
+    "solutionExplanation": "Collecting all downstream nodes in a hash set takes O(E) time. Filtering `tasks` via O(1) membership checks and sorting the root tasks takes O(V log V), making total runtime O(V log V + E).",
+    "entryFn": "find_root_tasks",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "multi-branch DAG with two roots",
+        "isHidden": false,
+        "argsJson": "[[\"extract_users\", \"extract_orders\", \"stg_orders\", \"mart_revenue\"], [[\"extract_users\", \"mart_revenue\"], [\"extract_orders\", \"stg_orders\"], [\"stg_orders\", \"mart_revenue\"]]]",
+        "expected": [
+          "extract_orders",
+          "extract_users"
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "no edges all isolated tasks",
+        "isHidden": true,
+        "argsJson": "[[\"b\", \"a\", \"c\"], []]",
+        "expected": [
+          "a",
+          "b",
+          "c"
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "cycle with zero roots",
+        "isHidden": true,
+        "argsJson": "[[\"a\", \"b\"], [[\"a\", \"b\"], [\"b\", \"a\"]]]",
+        "expected": []
+      },
+      {
+        "id": "t4",
+        "name": "empty task list",
+        "isHidden": true,
+        "argsJson": "[[], []]",
+        "expected": []
+      }
+    ]
+  },
+  {
+    "id": "py-easy-graph-tree-depth",
+    "title": "Maximum Nesting Depth of Task Tree",
+    "difficulty": "Easy",
+    "pattern": "Graphs & Trees",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given a dictionary-based tree `node`, calculate its maximum nesting depth in levels.\n\n- An empty dictionary `{}` has a depth of `0`.\n- A leaf node such as `{\"name\": \"x\"}` (with no `\"children\"` key or an empty `\"children\": []` list) has a depth of `1`.\n- Each nested dictionary inside `node[\"children\"]` adds levels beneath its parent (`1 + max` depth among its children).\n\nReturn a single `int` representing the maximum depth of the tree.",
+    "sampleInput": [
+      {
+        "name": "node",
+        "columns": [
+          "tree_json"
+        ],
+        "rows": [
+          [
+            "{\"name\": \"root\", \"children\": [{\"name\": \"leaf_a\"}, {\"name\": \"branch_b\", \"children\": [{\"name\": \"leaf_c\"}]}]}"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "depth",
+      "columns": [
+        "max_depth"
+      ],
+      "rows": [
+        [
+          3
+        ]
+      ]
+    },
+    "hint": "Return `0` if `node` is empty, `1` if `children` is missing or empty, and otherwise `1 + max(max_nesting_depth(child) for child in children)`.",
+    "hints": [
+      "Handle the empty-dict base case `if not node: return 0` before reading `node.get('children')`.",
+      "You can compute `1 + max(max_nesting_depth(c) for c in children)` recursively or track `(curr_node, depth)` pairs on an explicit traversal list."
+    ],
+    "starterCode": "def max_nesting_depth(node: dict) -> int:\n    pass\n",
+    "solutionCode": "def max_nesting_depth(node: dict) -> int:\n    if not node:\n        return 0\n    children = node.get(\"children\") or []\n    if not children:\n        return 1\n    return 1 + max(max_nesting_depth(child) for child in children)\n",
+    "solutionExplanation": "A depth-first traversal visits each node once in O(N) time and returns `1 + max(child_depths)`, handling empty dicts (depth `0`) and leaf dicts without children (depth `1`) in O(H) call-stack space for tree height H.",
+    "entryFn": "max_nesting_depth",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "three-level asymmetric tree",
+        "isHidden": false,
+        "argsJson": "[{\"name\": \"root\", \"children\": [{\"name\": \"leaf_a\"}, {\"name\": \"branch_b\", \"children\": [{\"name\": \"leaf_c\"}]}]}]",
+        "expected": 3
+      },
+      {
+        "id": "t2",
+        "name": "empty dictionary root",
+        "isHidden": true,
+        "argsJson": "[{}]",
+        "expected": 0
+      },
+      {
+        "id": "t3",
+        "name": "single leaf node without children key",
+        "isHidden": true,
+        "argsJson": "[{\"name\": \"single_leaf\"}]",
+        "expected": 1
+      },
+      {
+        "id": "t4",
+        "name": "node with empty children list",
+        "isHidden": true,
+        "argsJson": "[{\"name\": \"root\", \"children\": []}]",
+        "expected": 1
+      }
+    ]
+  },
+  {
+    "id": "py-easy-heap-top3-scores",
+    "title": "Top K Highest Sensor Readings",
+    "difficulty": "Easy",
+    "pattern": "Heaps & Queues",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Given a list of numeric sensor readings `values` and an integer `k`, return the `k` highest readings sorted from highest to lowest.\n\n- Preserve duplicate values when multiple readings tie within the top `k`.\n- If `len(values) < k`, return all elements from `values` sorted from highest to lowest.\n- Return `[]` if `k <= 0` or `values` is empty.\n\nReturn a `list` of at most `k` numbers in descending order.",
+    "sampleInput": [
+      {
+        "name": "values (k=3)",
+        "columns": [
+          "sensor_idx",
+          "reading"
+        ],
+        "rows": [
+          [
+            0,
+            42
+          ],
+          [
+            1,
+            18
+          ],
+          [
+            2,
+            95
+          ],
+          [
+            3,
+            73
+          ],
+          [
+            4,
+            95
+          ],
+          [
+            5,
+            60
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "top_readings",
+      "columns": [
+        "reading"
+      ],
+      "rows": [
+        [
+          95
+        ],
+        [
+          95
+        ],
+        [
+          73
+        ]
+      ]
+    },
+    "hint": "Guard `k <= 0` and empty `values`, then use `heapq.nlargest(k, values)` (or descending sort + `[:k]`).",
+    "hints": [
+      "Return `[]` early whenever `k <= 0` or `not values`.",
+      "`heapq.nlargest(k, values)` maintains a min-heap of size `k` in O(N log k) time and automatically returns elements sorted highest-to-lowest."
+    ],
+    "starterCode": "def top_k_readings(values: list[int], k: int) -> list[int]:\n    pass\n",
+    "solutionCode": "import heapq\n\ndef top_k_readings(values: list[int], k: int) -> list[int]:\n    if k <= 0 or not values:\n        return []\n    return heapq.nlargest(k, values)\n",
+    "solutionExplanation": "`heapq.nlargest(k, values)` keeps a size-`k` min-heap during a single scan in O(N log k) time and O(k) space (outperforming full O(N log N) sorting when `k << N`) and outputs the top `k` items in descending order.",
+    "entryFn": "top_k_readings",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "top 3 readings with duplicate max",
+        "isHidden": false,
+        "argsJson": "[[42, 18, 95, 73, 95, 60], 3]",
+        "expected": [
+          95,
+          95,
+          73
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "fewer values than k",
+        "isHidden": true,
+        "argsJson": "[[10, 30], 5]",
+        "expected": [
+          30,
+          10
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "k equals zero",
+        "isHidden": true,
+        "argsJson": "[[10, 20, 30], 0]",
+        "expected": []
+      },
+      {
+        "id": "t4",
+        "name": "empty readings list",
+        "isHidden": true,
+        "argsJson": "[[], 3]",
+        "expected": []
+      }
+    ]
+  },
+  {
+    "id": "py-easy-stack-clean-path",
+    "title": "Normalize Unix and Object Store Paths",
+    "difficulty": "Easy",
+    "pattern": "Intervals & Stacks",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Given a Unix or object-store path string `path`, simplify it into a canonical absolute path starting with `/`.\n\n- Collapse consecutive `/` slashes into a single `/`, ignore `.` (current directory) segments, and resolve `..` (parent directory) by stepping up one segment.\n- Stepping up from the root directory `/` stays at `/`.\n- Omit any trailing slash unless the simplified path is the root `/` itself.\n\nReturn a canonical `str` starting with `/`.",
+    "sampleInput": [
+      {
+        "name": "raw_path",
+        "columns": [
+          "path"
+        ],
+        "rows": [
+          [
+            "/warehouse//bronze/./orders/../customers/"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "canonical",
+      "columns": [
+        "normalized_path"
+      ],
+      "rows": [
+        [
+          "/warehouse/bronze/customers"
+        ]
+      ]
+    },
+    "hint": "Split `path` on `'/'`, maintain a stack of directory segments, pop on `'..'`, skip `''` and `'.'`, and join with `'/'`.",
+    "hints": [
+      "Splitting on `'/'` produces empty strings for repeated or leading/trailing slashes; skip `seg == ''` and `seg == '.'`.",
+      "When `seg == '..'`, call `parts.pop()` only if `parts` is non-empty so you never pop past root; return `'/' + '/'.join(parts)`."
+    ],
+    "starterCode": "def normalize_path(path: str) -> str:\n    pass\n",
+    "solutionCode": "def normalize_path(path: str) -> str:\n    parts = []\n    for seg in path.split(\"/\"):\n        if not seg or seg == \".\":\n            continue\n        if seg == \"..\":\n            if parts:\n                parts.pop()\n        else:\n            parts.append(seg)\n    return \"/\" + \"/\".join(parts)\n",
+    "solutionExplanation": "Splitting on `/` and processing each token with a stack handles arbitrary slash runs, `.` no-ops, and bounded `..` pops in O(N) time and O(N) space for path length N.",
+    "entryFn": "normalize_path",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "mixed slashes dot and parent segment",
+        "isHidden": false,
+        "argsJson": "[\"/warehouse//bronze/./orders/../customers/\"]",
+        "expected": "/warehouse/bronze/customers"
+      },
+      {
+        "id": "t2",
+        "name": "parent segments beyond root",
+        "isHidden": true,
+        "argsJson": "[\"/../../..\"]",
+        "expected": "/"
+      },
+      {
+        "id": "t3",
+        "name": "multiple consecutive parent jumps",
+        "isHidden": true,
+        "argsJson": "[\"/a/b/c/../../d/\"]",
+        "expected": "/a/d"
+      },
+      {
+        "id": "t4",
+        "name": "slashes only",
+        "isHidden": true,
+        "argsJson": "[\"///\"]",
+        "expected": "/"
+      },
+      {
+        "id": "t5",
+        "name": "empty string defaults to root",
+        "isHidden": true,
+        "argsJson": "[\"\"]",
+        "expected": "/"
+      }
+    ]
+  },
+  {
+    "id": "py-easy-intervals-overlap",
+    "title": "Detect Job Schedule Conflicts",
+    "difficulty": "Easy",
+    "pattern": "Intervals & Stacks",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Given a list of `[start, end]` job execution intervals, determine whether any two intervals strictly overlap.\n\n- Input intervals may arrive in any order, and each interval has `start <= end`.\n- Touching endpoints such as `[1, 3]` and `[3, 5]` do NOT conflict.\n- Return `False` if `intervals` contains 0 or 1 interval.\n\nReturn a `bool`: `True` if any two intervals strictly overlap, otherwise `False`.",
+    "sampleInput": [
+      {
+        "name": "intervals",
+        "columns": [
+          "start",
+          "end"
+        ],
+        "rows": [
+          [
+            10,
+            15
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            3,
+            6
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "conflict",
+      "columns": [
+        "has_conflict"
+      ],
+      "rows": [
+        [
+          true
+        ]
+      ]
+    },
+    "hint": "Sort intervals by start time, then check if any adjacent pair has `next_start < prev_end`.",
+    "hints": [
+      "After sorting intervals by `(start, end)`, any strict overlap in the schedule must occur between at least one adjacent pair.",
+      "Use strict inequality `ordered[i][0] < ordered[i - 1][1]` so touching boundaries like `[1, 3]` and `[3, 5]` do not report a conflict."
+    ],
+    "starterCode": "def has_schedule_conflict(intervals: list[list[int]]) -> bool:\n    pass\n",
+    "solutionCode": "def has_schedule_conflict(intervals: list[list[int]]) -> bool:\n    if len(intervals) < 2:\n        return False\n    ordered = sorted(intervals, key=lambda iv: (iv[0], iv[1]))\n    for i in range(1, len(ordered)):\n        if ordered[i][0] < ordered[i - 1][1]:\n            return True\n    return False\n",
+    "solutionExplanation": "Sorting by `(start, end)` takes O(N log N) time; a single linear scan then checks whether any interval starts strictly before the previous interval ends (`ordered[i][0] < ordered[i - 1][1]`).",
+    "entryFn": "has_schedule_conflict",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "unsorted overlapping intervals",
+        "isHidden": false,
+        "argsJson": "[[[10, 15], [1, 4], [3, 6]]]",
+        "expected": true
+      },
+      {
+        "id": "t2",
+        "name": "touching endpoints do not conflict",
+        "isHidden": true,
+        "argsJson": "[[[5, 8], [1, 3], [3, 5]]]",
+        "expected": false
+      },
+      {
+        "id": "t3",
+        "name": "nested interval completely inside another",
+        "isHidden": true,
+        "argsJson": "[[[2, 10], [4, 6]]]",
+        "expected": true
+      },
+      {
+        "id": "t4",
+        "name": "single interval",
+        "isHidden": true,
+        "argsJson": "[[[1, 5]]]",
+        "expected": false
+      },
+      {
+        "id": "t5",
+        "name": "empty interval list",
+        "isHidden": true,
+        "argsJson": "[[]]",
+        "expected": false
+      }
+    ]
+  },
+  {
+    "id": "py-easy-cdc-latest-price",
+    "title": "Latest Product Price Snapshot",
+    "difficulty": "Easy",
+    "pattern": "CDC & Reconciliation",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Given a list of price update rows `events` formatted as `[sku, price, ts]`, reconstruct each SKU's latest price.\n\n- Events may arrive out of timestamp order; for each `sku`, keep the `price` from the event with the highest `ts`.\n- If two events for the same `sku` share the same `ts`, keep the event that appears later in `events`.\n- Return `[]` if `events` is empty.\n\nReturn a `list[list]` of `[sku, price]` pairs sorted ascending by `sku`.",
+    "sampleInput": [
+      {
+        "name": "events",
+        "columns": [
+          "sku",
+          "price",
+          "ts"
+        ],
+        "rows": [
+          [
+            "sku_b",
+            19.99,
+            100
+          ],
+          [
+            "sku_a",
+            9.5,
+            200
+          ],
+          [
+            "sku_b",
+            24.99,
+            300
+          ],
+          [
+            "sku_a",
+            12.0,
+            150
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "latest_snapshot",
+      "columns": [
+        "sku",
+        "price"
+      ],
+      "rows": [
+        [
+          "sku_a",
+          9.5
+        ],
+        [
+          "sku_b",
+          24.99
+        ]
+      ]
+    },
+    "hint": "Keep a map from `sku` to `(ts, price)`, replacing an entry whenever `ts >= best_ts`, then emit sorted `[sku, price]` pairs.",
+    "hints": [
+      "Using `ts >= latest[sku][0]` ensures out-of-order older updates are ignored while equal-timestamp updates resolve to the later row in `events`.",
+      "At the end, return `[[sku, info[1]] for sku, info in sorted(latest.items())]`."
+    ],
+    "starterCode": "def latest_prices(events: list[list]) -> list[list]:\n    pass\n",
+    "solutionCode": "def latest_prices(events: list[list]) -> list[list]:\n    latest = {}\n    for sku, price, ts in events:\n        if sku not in latest or ts >= latest[sku][0]:\n            latest[sku] = (ts, price)\n    return [[sku, info[1]] for sku, info in sorted(latest.items())]\n",
+    "solutionExplanation": "A single O(N) pass maintains each SKU's highest-timestamp `(ts, price)` tuple in a dictionary, followed by an O(U log U) sort across the U unique SKUs.",
+    "entryFn": "latest_prices",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "out-of-order updates across two SKUs",
+        "isHidden": false,
+        "argsJson": "[[[\"sku_b\", 19.99, 100], [\"sku_a\", 9.5, 200], [\"sku_b\", 24.99, 300], [\"sku_a\", 12.0, 150]]]",
+        "expected": [
+          [
+            "sku_a",
+            9.5
+          ],
+          [
+            "sku_b",
+            24.99
+          ]
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "same timestamp prefers later row",
+        "isHidden": true,
+        "argsJson": "[[[\"sku_x\", 10.0, 50], [\"sku_x\", 12.5, 50]]]",
+        "expected": [
+          [
+            "sku_x",
+            12.5
+          ]
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "single event",
+        "isHidden": true,
+        "argsJson": "[[[\"sku_1\", 5, 1]]]",
+        "expected": [
+          [
+            "sku_1",
+            5
+          ]
+        ]
+      },
+      {
+        "id": "t4",
+        "name": "empty event list",
+        "isHidden": true,
+        "argsJson": "[[]]",
+        "expected": []
+      }
+    ]
+  },
+  {
+    "id": "py-easy-stream-batch-chunks",
+    "title": "Split Record Stream into Fixed Batches",
+    "difficulty": "Easy",
+    "pattern": "Streaming & Watermarks",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Given a list `records` and an integer `batch_size`, split `records` into consecutive batches of size `batch_size`.\n\n- Preserve the original element order within and across batches.\n- If `len(records)` is not divisible by `batch_size`, the final batch holds the remaining elements.\n- Return `[]` if `records` is empty or `batch_size <= 0`.\n\nReturn a `list[list]` of consecutive record batches.",
+    "sampleInput": [
+      {
+        "name": "records (batch_size=2)",
+        "columns": [
+          "idx",
+          "record"
+        ],
+        "rows": [
+          [
+            0,
+            "r1"
+          ],
+          [
+            1,
+            "r2"
+          ],
+          [
+            2,
+            "r3"
+          ],
+          [
+            3,
+            "r4"
+          ],
+          [
+            4,
+            "r5"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "batches",
+      "columns": [
+        "batch"
+      ],
+      "rows": [
+        [
+          "[\"r1\", \"r2\"]"
+        ],
+        [
+          "[\"r3\", \"r4\"]"
+        ],
+        [
+          "[\"r5\"]"
+        ]
+      ]
+    },
+    "hint": "Step `i` through `range(0, len(records), batch_size)` and slice `records[i : i + batch_size]`.",
+    "hints": [
+      "Check `if batch_size <= 0 or not records: return []` before calling `range(...)` with step `batch_size` (since step `0` raises `ValueError`).",
+      "Slicing `records[i : i + batch_size]` automatically clamps to `len(records)` for the final partial batch."
+    ],
+    "starterCode": "def chunk_records(records: list, batch_size: int) -> list[list]:\n    pass\n",
+    "solutionCode": "def chunk_records(records: list, batch_size: int) -> list[list]:\n    if batch_size <= 0 or not records:\n        return []\n    return [records[i : i + batch_size] for i in range(0, len(records), batch_size)]\n",
+    "solutionExplanation": "Stepping with `range(0, len(records), batch_size)` and slicing `records[i : i + batch_size]` partitions all N items in O(N) time and space, safely handling trailing partial batches and invalid `batch_size <= 0`.",
+    "entryFn": "chunk_records",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "uneven trailing batch",
+        "isHidden": false,
+        "argsJson": "[[\"r1\", \"r2\", \"r3\", \"r4\", \"r5\"], 2]",
+        "expected": [
+          [
+            "r1",
+            "r2"
+          ],
+          [
+            "r3",
+            "r4"
+          ],
+          [
+            "r5"
+          ]
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "exact multiple of batch_size",
+        "isHidden": true,
+        "argsJson": "[[1, 2, 3, 4], 2]",
+        "expected": [
+          [
+            1,
+            2
+          ],
+          [
+            3,
+            4
+          ]
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "batch_size larger than record count",
+        "isHidden": true,
+        "argsJson": "[[\"a\", \"b\"], 5]",
+        "expected": [
+          [
+            "a",
+            "b"
+          ]
+        ]
+      },
+      {
+        "id": "t4",
+        "name": "empty records list",
+        "isHidden": true,
+        "argsJson": "[[], 3]",
+        "expected": []
+      },
+      {
+        "id": "t5",
+        "name": "zero batch_size guard",
+        "isHidden": true,
+        "argsJson": "[[\"a\", \"b\"], 0]",
+        "expected": []
+      }
+    ]
+  }
+]

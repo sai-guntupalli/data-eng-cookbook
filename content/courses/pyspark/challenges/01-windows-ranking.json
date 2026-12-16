@@ -1,0 +1,1492 @@
+[
+  {
+    "id": "spark-top-n-per-group",
+    "title": "Top-N Salaries per Department",
+    "difficulty": "Medium",
+    "pattern": "Window Functions",
+    "style": "leetcode",
+    "runtime": "pyspark",
+    "prompt": "Given `employees_df(dept, emp_id, salary)` and an integer `k`, identify the `k` highest-paid employees within each department.\n\n- Rank employees within each `dept` from highest `salary` to lowest.\n- Break salary ties by `emp_id` ascending.\n- Keep up to `k` employees per department (if a department has fewer than `k` employees, return all of them), assigning a 1-based rank `rn`.\n\nReturn columns `[\"dept\", \"emp_id\", \"salary\", \"rn\"]` ordered by `dept` ascending, `rn` ascending.",
+    "sampleInput": [
+      {
+        "name": "employees_df",
+        "columns": [
+          "dept",
+          "emp_id",
+          "salary"
+        ],
+        "rows": [
+          [
+            "eng",
+            103,
+            180
+          ],
+          [
+            "eng",
+            101,
+            180
+          ],
+          [
+            "eng",
+            102,
+            160
+          ],
+          [
+            "data",
+            201,
+            150
+          ],
+          [
+            "data",
+            202,
+            175
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "dept",
+        "emp_id",
+        "salary",
+        "rn"
+      ],
+      "rows": [
+        [
+          "data",
+          202,
+          175,
+          1
+        ],
+        [
+          "data",
+          201,
+          150,
+          2
+        ],
+        [
+          "eng",
+          101,
+          180,
+          1
+        ],
+        [
+          "eng",
+          103,
+          180,
+          2
+        ]
+      ]
+    },
+    "hint": "Partition by dept and order by salary descending, emp_id ascending using F.row_number().",
+    "starterCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef top_k_per_dept(employees_df, k):\n    # Write your PySpark transformation here\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef top_k_per_dept(employees_df, k):\n    w = Window.partitionBy(\"dept\").orderBy(F.desc(\"salary\"), F.asc(\"emp_id\"))\n    return (\n        employees_df\n        .withColumn(\"rn\", F.row_number().over(w))\n        .filter(F.col(\"rn\") <= k)\n        .select(\"dept\", \"emp_id\", \"salary\", \"rn\")\n        .orderBy(\"dept\", \"rn\")\n    )\n",
+    "entryFn": "top_k_per_dept",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Sample with salary tie and k=2",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"dept\",\"emp_id\",\"salary\"],\"rows\":[[\"eng\",103,180],[\"eng\",101,180],[\"eng\",102,160],[\"data\",201,150],[\"data\",202,175]]}],\"args\":[2]}",
+        "expected": {
+          "columns": [
+            "dept",
+            "emp_id",
+            "salary",
+            "rn"
+          ],
+          "rows": [
+            [
+              "data",
+              202,
+              175,
+              1
+            ],
+            [
+              "data",
+              201,
+              150,
+              2
+            ],
+            [
+              "eng",
+              101,
+              180,
+              1
+            ],
+            [
+              "eng",
+              103,
+              180,
+              2
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Department smaller than k and k=1",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"dept\",\"emp_id\",\"salary\"],\"rows\":[[\"ops\",10,110],[\"ml\",20,210],[\"ml\",21,210],[\"ml\",22,190]]}],\"args\":[1]}",
+        "expected": {
+          "columns": [
+            "dept",
+            "emp_id",
+            "salary",
+            "rn"
+          ],
+          "rows": [
+            [
+              "ml",
+              20,
+              210,
+              1
+            ],
+            [
+              "ops",
+              10,
+              110,
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Empty input DataFrame",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"dept\",\"emp_id\",\"salary\"],\"rows\":[]}],\"args\":[3]}",
+        "expected": {
+          "columns": [
+            "dept",
+            "emp_id",
+            "salary",
+            "rn"
+          ],
+          "rows": []
+        }
+      }
+    ],
+    "hints": [
+      "Define a Window partitioned by `dept` and ordered by `F.desc('salary'), F.asc('emp_id')` so ties break deterministically.",
+      "Use `F.row_number().over(w)` (not `rank()`, which could keep more than `k` rows on ties), then filter `rn <= k`."
+    ],
+    "solutionExplanation": "We partition the DataFrame by `dept` and sort by `salary` descending with `emp_id` ascending as a deterministic tie-breaker. Assigning `row_number()` guarantees unique sequential ranks `1, 2, ...` per department, so filtering `rn <= k` keeps at most `k` rows per group."
+  },
+  {
+    "id": "spark-cumulative-revenue",
+    "title": "Row-Exact Cumulative Revenue",
+    "difficulty": "Easy",
+    "pattern": "Window Functions",
+    "style": "leetcode",
+    "runtime": "pyspark",
+    "prompt": "Given `tx_df(account_id, tx_date, tx_id, amount)`, compute each account's running balance after every individual transaction.\n\n- Order each account's transactions chronologically by `tx_date` ascending, breaking same-day ties by `tx_id` ascending.\n- Accumulate `running_total` one transaction at a time (same-date transactions must update the running total individually rather than sharing the same end-of-day total), including negative amounts (refunds).\n- Round `running_total` to 2 decimal places.\n\nReturn columns `[\"account_id\", \"tx_date\", \"tx_id\", \"amount\", \"running_total\"]` ordered by `account_id` ascending, `tx_date` ascending, `tx_id` ascending.",
+    "sampleInput": [
+      {
+        "name": "tx_df",
+        "columns": [
+          "account_id",
+          "tx_date",
+          "tx_id",
+          "amount"
+        ],
+        "rows": [
+          [
+            "a1",
+            "2025-01-01",
+            1,
+            100.0
+          ],
+          [
+            "a1",
+            "2025-01-01",
+            2,
+            50.0
+          ],
+          [
+            "a1",
+            "2025-01-02",
+            3,
+            -20.0
+          ],
+          [
+            "a2",
+            "2025-01-01",
+            4,
+            200.0
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "account_id",
+        "tx_date",
+        "tx_id",
+        "amount",
+        "running_total"
+      ],
+      "rows": [
+        [
+          "a1",
+          "2025-01-01",
+          1,
+          100.0,
+          100.0
+        ],
+        [
+          "a1",
+          "2025-01-01",
+          2,
+          50.0,
+          150.0
+        ],
+        [
+          "a1",
+          "2025-01-02",
+          3,
+          -20.0,
+          130.0
+        ],
+        [
+          "a2",
+          "2025-01-01",
+          4,
+          200.0,
+          200.0
+        ]
+      ]
+    },
+    "hint": "Use Window.partitionBy('account_id').orderBy('tx_date', 'tx_id').rowsBetween(Window.unboundedPreceding, Window.currentRow).",
+    "starterCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef running_revenue(tx_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef running_revenue(tx_df):\n    w = (\n        Window.partitionBy(\"account_id\")\n        .orderBy(\"tx_date\", \"tx_id\")\n        .rowsBetween(Window.unboundedPreceding, Window.currentRow)\n    )\n    return (\n        tx_df\n        .withColumn(\"running_total\", F.sum(\"amount\").over(w))\n        .withColumn(\"running_total\", F.round(\"running_total\", 2))\n        .select(\"account_id\", \"tx_date\", \"tx_id\", \"amount\", \"running_total\")\n        .orderBy(\"account_id\", \"tx_date\", \"tx_id\")\n    )\n",
+    "entryFn": "running_revenue",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Same-day ties and negative refund",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"account_id\",\"tx_date\",\"tx_id\",\"amount\"],\"rows\":[[\"a1\",\"2025-01-01\",1,100.0],[\"a1\",\"2025-01-01\",2,50.0],[\"a1\",\"2025-01-02\",3,-20.0],[\"a2\",\"2025-01-01\",4,200.0]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "account_id",
+            "tx_date",
+            "tx_id",
+            "amount",
+            "running_total"
+          ],
+          "rows": [
+            [
+              "a1",
+              "2025-01-01",
+              1,
+              100.0,
+              100.0
+            ],
+            [
+              "a1",
+              "2025-01-01",
+              2,
+              50.0,
+              150.0
+            ],
+            [
+              "a1",
+              "2025-01-02",
+              3,
+              -20.0,
+              130.0
+            ],
+            [
+              "a2",
+              "2025-01-01",
+              4,
+              200.0,
+              200.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Unsorted input rows",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"account_id\",\"tx_date\",\"tx_id\",\"amount\"],\"rows\":[[\"b1\",\"2025-01-03\",3,30.0],[\"b1\",\"2025-01-01\",1,10.0],[\"b1\",\"2025-01-02\",2,20.0]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "account_id",
+            "tx_date",
+            "tx_id",
+            "amount",
+            "running_total"
+          ],
+          "rows": [
+            [
+              "b1",
+              "2025-01-01",
+              1,
+              10.0,
+              10.0
+            ],
+            [
+              "b1",
+              "2025-01-02",
+              2,
+              20.0,
+              30.0
+            ],
+            [
+              "b1",
+              "2025-01-03",
+              3,
+              30.0,
+              60.0
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "Without `.rowsBetween(...)`, `orderBy('tx_date', 'tx_id')` defaults to a RANGE frame—always specify `rowsBetween(Window.unboundedPreceding, Window.currentRow)` for strict row-by-row accumulation.",
+      "Round the running sum with `F.round('running_total', 2)` to avoid floating-point drift."
+    ],
+    "solutionExplanation": "Specifying `.rowsBetween(Window.unboundedPreceding, Window.currentRow)` alongside `orderBy('tx_date', 'tx_id')` forces physical row-by-row summation instead of RANGE peer grouping, even if transactions occur on the same `tx_date`."
+  },
+  {
+    "id": "spark-rolling-7d-avg",
+    "title": "7-Day Rolling Sensor Average",
+    "difficulty": "Medium",
+    "pattern": "Window Functions",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given a daily sensor time series `metrics_df(sensor_id, metric_date, value)` with one row per sensor per calendar day, compute a 7-day rolling average `rolling_avg` for each reading.\n\n- For each `sensor_id` ordered by `metric_date` ascending, average `value` across the current day and up to 6 preceding days (early days with fewer than 7 days average all available days so far).\n- Ignore `NULL` / missing `value` readings in the average; if every reading in the 7-day period is `NULL`, `rolling_avg` must be `NULL`.\n- Round `rolling_avg` to 2 decimal places.\n\nReturn columns `[\"sensor_id\", \"metric_date\", \"rolling_avg\"]` ordered by `sensor_id` ascending, `metric_date` ascending.",
+    "sampleInput": [
+      {
+        "name": "metrics_df",
+        "columns": [
+          "sensor_id",
+          "metric_date",
+          "value"
+        ],
+        "rows": [
+          [
+            "s1",
+            "2025-01-01",
+            10.0
+          ],
+          [
+            "s1",
+            "2025-01-02",
+            20.0
+          ],
+          [
+            "s1",
+            "2025-01-03",
+            30.0
+          ],
+          [
+            "s1",
+            "2025-01-04",
+            40.0
+          ],
+          [
+            "s1",
+            "2025-01-05",
+            50.0
+          ],
+          [
+            "s1",
+            "2025-01-06",
+            60.0
+          ],
+          [
+            "s1",
+            "2025-01-07",
+            70.0
+          ],
+          [
+            "s1",
+            "2025-01-08",
+            80.0
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "sensor_id",
+        "metric_date",
+        "rolling_avg"
+      ],
+      "rows": [
+        [
+          "s1",
+          "2025-01-01",
+          10.0
+        ],
+        [
+          "s1",
+          "2025-01-02",
+          15.0
+        ],
+        [
+          "s1",
+          "2025-01-03",
+          20.0
+        ],
+        [
+          "s1",
+          "2025-01-04",
+          25.0
+        ],
+        [
+          "s1",
+          "2025-01-05",
+          30.0
+        ],
+        [
+          "s1",
+          "2025-01-06",
+          35.0
+        ],
+        [
+          "s1",
+          "2025-01-07",
+          40.0
+        ],
+        [
+          "s1",
+          "2025-01-08",
+          50.0
+        ]
+      ]
+    },
+    "hint": "Use rowsBetween(-6, 0) partitioned by sensor_id and ordered by metric_date.",
+    "starterCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef rolling_7day_avg(metrics_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef rolling_7day_avg(metrics_df):\n    w = Window.partitionBy(\"sensor_id\").orderBy(\"metric_date\").rowsBetween(-6, 0)\n    return (\n        metrics_df\n        .withColumn(\"rolling_avg\", F.avg(\"value\").over(w))\n        .withColumn(\"rolling_avg\", F.round(\"rolling_avg\", 2))\n        .select(\"sensor_id\", \"metric_date\", \"rolling_avg\")\n        .orderBy(\"sensor_id\", \"metric_date\")\n    )\n",
+    "entryFn": "rolling_7day_avg",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "8-day continuous window shift",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"sensor_id\",\"metric_date\",\"value\"],\"rows\":[[\"s1\",\"2025-01-01\",10.0],[\"s1\",\"2025-01-02\",20.0],[\"s1\",\"2025-01-03\",30.0],[\"s1\",\"2025-01-04\",40.0],[\"s1\",\"2025-01-05\",50.0],[\"s1\",\"2025-01-06\",60.0],[\"s1\",\"2025-01-07\",70.0],[\"s1\",\"2025-01-08\",80.0]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "sensor_id",
+            "metric_date",
+            "rolling_avg"
+          ],
+          "rows": [
+            [
+              "s1",
+              "2025-01-01",
+              10.0
+            ],
+            [
+              "s1",
+              "2025-01-02",
+              15.0
+            ],
+            [
+              "s1",
+              "2025-01-03",
+              20.0
+            ],
+            [
+              "s1",
+              "2025-01-04",
+              25.0
+            ],
+            [
+              "s1",
+              "2025-01-05",
+              30.0
+            ],
+            [
+              "s1",
+              "2025-01-06",
+              35.0
+            ],
+            [
+              "s1",
+              "2025-01-07",
+              40.0
+            ],
+            [
+              "s1",
+              "2025-01-08",
+              50.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Null values inside window",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"sensor_id\",\"metric_date\",\"value\"],\"rows\":[[\"s2\",\"2025-01-01\",null],[\"s2\",\"2025-01-02\",10.0],[\"s2\",\"2025-01-03\",null],[\"s2\",\"2025-01-04\",20.0]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "sensor_id",
+            "metric_date",
+            "rolling_avg"
+          ],
+          "rows": [
+            [
+              "s2",
+              "2025-01-01",
+              null
+            ],
+            [
+              "s2",
+              "2025-01-02",
+              10.0
+            ],
+            [
+              "s2",
+              "2025-01-03",
+              10.0
+            ],
+            [
+              "s2",
+              "2025-01-04",
+              15.0
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "A 7-day rolling window ending on the current row covers the 6 preceding rows plus the current row: `.rowsBetween(-6, 0)`.",
+      "`F.avg('value').over(w)` automatically ignores `None` readings inside the 7-row frame and averages only non-null values."
+    ],
+    "solutionExplanation": "Partitioning by `sensor_id`, ordering by `metric_date`, and framing with `rowsBetween(-6, 0)` slides a 7-row window ending at the current day. `F.avg` skips nulls natively, and `F.round(..., 2)` formats the output."
+  },
+  {
+    "id": "spark-consecutive-streaks",
+    "title": "Longest Consecutive Active Streak",
+    "difficulty": "Hard",
+    "pattern": "Gaps & Sessions",
+    "style": "leetcode",
+    "runtime": "pyspark",
+    "prompt": "Given `activity_df(user_id, active_date)`, find each user's longest streak of consecutive calendar days with activity.\n\n- A user may appear multiple times on the same `active_date`; count each calendar date only once per user.\n- A streak consists of consecutive calendar days with no skipped days (including across month boundaries).\n- If a user has multiple streaks tied for the longest length, select the streak with the earliest `streak_start`.\n\nReturn columns `[\"user_id\", \"streak_start\", \"streak_end\", \"streak_len\"]` ordered by `user_id` ascending.",
+    "sampleInput": [
+      {
+        "name": "activity_df",
+        "columns": [
+          "user_id",
+          "active_date"
+        ],
+        "rows": [
+          [
+            "u1",
+            "2025-02-01"
+          ],
+          [
+            "u1",
+            "2025-02-02"
+          ],
+          [
+            "u1",
+            "2025-02-02"
+          ],
+          [
+            "u1",
+            "2025-02-03"
+          ],
+          [
+            "u1",
+            "2025-02-05"
+          ],
+          [
+            "u1",
+            "2025-02-06"
+          ],
+          [
+            "u2",
+            "2025-02-10"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "user_id",
+        "streak_start",
+        "streak_end",
+        "streak_len"
+      ],
+      "rows": [
+        [
+          "u1",
+          "2025-02-01",
+          "2025-02-03",
+          3
+        ],
+        [
+          "u2",
+          "2025-02-10",
+          "2025-02-10",
+          1
+        ]
+      ]
+    },
+    "hint": "Deduplicate (user_id, active_date) first, then subtract row_number() from datediff(active_date, lit('1970-01-01')) to form constant island_id keys per consecutive streak.",
+    "starterCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef longest_active_streaks(activity_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef longest_active_streaks(activity_df):\n    dedup = activity_df.select(\"user_id\", \"active_date\").distinct()\n    w_seq = Window.partitionBy(\"user_id\").orderBy(\"active_date\")\n    islands = (\n        dedup\n        .withColumn(\"day_num\", F.datediff(\"active_date\", F.lit(\"1970-01-01\")))\n        .withColumn(\"rn\", F.row_number().over(w_seq))\n        .withColumn(\"island_id\", F.col(\"day_num\") - F.col(\"rn\"))\n        .groupBy(\"user_id\", \"island_id\")\n        .agg(\n            F.min(\"active_date\").alias(\"streak_start\"),\n            F.max(\"active_date\").alias(\"streak_end\"),\n            F.count(\"*\").alias(\"streak_len\"),\n        )\n    )\n    w_best = Window.partitionBy(\"user_id\").orderBy(F.desc(\"streak_len\"), F.asc(\"streak_start\"))\n    return (\n        islands\n        .withColumn(\"rk\", F.row_number().over(w_best))\n        .filter(F.col(\"rk\") == 1)\n        .select(\"user_id\", \"streak_start\", \"streak_end\", \"streak_len\")\n        .orderBy(\"user_id\")\n    )\n",
+    "entryFn": "longest_active_streaks",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Duplicate dates and multi-island user",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"user_id\",\"active_date\"],\"rows\":[[\"u1\",\"2025-02-01\"],[\"u1\",\"2025-02-02\"],[\"u1\",\"2025-02-02\"],[\"u1\",\"2025-02-03\"],[\"u1\",\"2025-02-05\"],[\"u1\",\"2025-02-06\"],[\"u2\",\"2025-02-10\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "user_id",
+            "streak_start",
+            "streak_end",
+            "streak_len"
+          ],
+          "rows": [
+            [
+              "u1",
+              "2025-02-01",
+              "2025-02-03",
+              3
+            ],
+            [
+              "u2",
+              "2025-02-10",
+              "2025-02-10",
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Tie-break picks earliest streak across month boundary",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"user_id\",\"active_date\"],\"rows\":[[\"u3\",\"2025-01-31\"],[\"u3\",\"2025-02-01\"],[\"u3\",\"2025-02-10\"],[\"u3\",\"2025-02-11\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "user_id",
+            "streak_start",
+            "streak_end",
+            "streak_len"
+          ],
+          "rows": [
+            [
+              "u3",
+              "2025-01-31",
+              "2025-02-01",
+              2
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "First deduplicate `(user_id, active_date)` so multiple logins on the same day don't break consecutive day arithmetic.",
+      "Convert `active_date` to an integer day index via `F.datediff('active_date', F.lit('1970-01-01'))` and subtract `row_number()` ordered by `active_date`: consecutive days share the exact same `day_num - rn` island key!"
+    ],
+    "solutionExplanation": "This classic Gaps & Islands pattern subtracts a sequential `row_number()` from `datediff(active_date, '1970-01-01')` after deduplicating `(user_id, active_date)`. Every consecutive streak produces a constant `island_id`, which we aggregate to `(streak_start, streak_end, streak_len)` and rank by longest streak (earliest start on ties)."
+  },
+  {
+    "id": "spark-sessionization-30min",
+    "title": "30-Minute Clickstream Sessionization",
+    "difficulty": "Hard",
+    "pattern": "Gaps & Sessions",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given `events_df(user_id, event_ts)` where `event_ts` is in integer epoch seconds, group each user's events into browsing sessions based on an inactivity timeout `gap_seconds`.\n\n- Order each user's events by `event_ts` ascending (input rows may be unsorted).\n- Start a new session on a user's first event or whenever the time elapsed since their previous event is strictly greater than `gap_seconds` (an exact gap equal to `gap_seconds` stays in the same session).\n- Number each user's sessions sequentially starting at `1` (`session_id`) and compute `session_start` (earliest `event_ts`), `session_end` (latest `event_ts`), and `event_count` per session.\n\nReturn columns `[\"user_id\", \"session_id\", \"session_start\", \"session_end\", \"event_count\"]` ordered by `user_id` ascending, `session_id` ascending.",
+    "sampleInput": [
+      {
+        "name": "events_df",
+        "columns": [
+          "user_id",
+          "event_ts"
+        ],
+        "rows": [
+          [
+            "u1",
+            1000
+          ],
+          [
+            "u1",
+            2000
+          ],
+          [
+            "u1",
+            2800
+          ],
+          [
+            "u1",
+            5000
+          ],
+          [
+            "u2",
+            100
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "user_id",
+        "session_id",
+        "session_start",
+        "session_end",
+        "event_count"
+      ],
+      "rows": [
+        [
+          "u1",
+          1,
+          1000,
+          2800,
+          3
+        ],
+        [
+          "u1",
+          2,
+          5000,
+          5000,
+          1
+        ],
+        [
+          "u2",
+          1,
+          100,
+          100,
+          1
+        ]
+      ]
+    },
+    "hint": "Use lag('event_ts') to flag session starts (1 or 0), then take a cumulative sum over rowsBetween(Window.unboundedPreceding, Window.currentRow) to produce session_id.",
+    "starterCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef sessionize_events(events_df, gap_seconds):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef sessionize_events(events_df, gap_seconds):\n    w_ord = Window.partitionBy(\"user_id\").orderBy(\"event_ts\")\n    w_cum = w_ord.rowsBetween(Window.unboundedPreceding, Window.currentRow)\n    flagged = (\n        events_df\n        .withColumn(\"prev_ts\", F.lag(\"event_ts\", 1).over(w_ord))\n        .withColumn(\n            \"is_new\",\n            F.when(F.col(\"prev_ts\").isNull() | ((F.col(\"event_ts\") - F.col(\"prev_ts\")) > gap_seconds), 1).otherwise(0),\n        )\n        .withColumn(\"session_id\", F.sum(\"is_new\").over(w_cum))\n    )\n    return (\n        flagged\n        .groupBy(\"user_id\", \"session_id\")\n        .agg(\n            F.min(\"event_ts\").alias(\"session_start\"),\n            F.max(\"event_ts\").alias(\"session_end\"),\n            F.count(\"*\").alias(\"event_count\"),\n        )\n        .orderBy(\"user_id\", \"session_id\")\n    )\n",
+    "entryFn": "sessionize_events",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "30-min gap=1800 across two users",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"user_id\",\"event_ts\"],\"rows\":[[\"u1\",1000],[\"u1\",2000],[\"u1\",2800],[\"u1\",5000],[\"u2\",100]]}],\"args\":[1800]}",
+        "expected": {
+          "columns": [
+            "user_id",
+            "session_id",
+            "session_start",
+            "session_end",
+            "event_count"
+          ],
+          "rows": [
+            [
+              "u1",
+              1,
+              1000,
+              2800,
+              3
+            ],
+            [
+              "u1",
+              2,
+              5000,
+              5000,
+              1
+            ],
+            [
+              "u2",
+              1,
+              100,
+              100,
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Exact boundary diff == gap stays in same session; unsorted input",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"user_id\",\"event_ts\"],\"rows\":[[\"u3\",3601],[\"u3\",1800],[\"u3\",0]]}],\"args\":[1800]}",
+        "expected": {
+          "columns": [
+            "user_id",
+            "session_id",
+            "session_start",
+            "session_end",
+            "event_count"
+          ],
+          "rows": [
+            [
+              "u3",
+              1,
+              0,
+              1800,
+              2
+            ],
+            [
+              "u3",
+              2,
+              3601,
+              3601,
+              1
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "Use `F.lag('event_ts', 1).over(Window.partitionBy('user_id').orderBy('event_ts'))` to inspect the previous event timestamp.",
+      "Flag `is_new = 1` when `prev_ts` is null or `(event_ts - prev_ts) > gap_seconds`, then take a cumulative sum with `rowsBetween(Window.unboundedPreceding, Window.currentRow)` to assign `session_id`."
+    ],
+    "solutionExplanation": "By comparing each event against `lag('event_ts')` within each user, any gap exceeding `gap_seconds` (or the user's first event) emits a `1` flag. A cumulative sum of `is_new` increments `session_id` cleanly, after which `groupBy('user_id', 'session_id')` computes start, end, and count."
+  },
+  {
+    "id": "spark-yoy-mom-growth",
+    "title": "Month-over-Month Revenue Growth",
+    "difficulty": "Medium",
+    "pattern": "Window Functions",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given `monthly_df(product_id, month_key, revenue)` where `month_key` is formatted as `'YYYY-MM'`, calculate each product's prior-month revenue and month-over-month percentage growth.\n\n- For each `product_id` ordered by `month_key` ascending, retrieve the previous row's revenue as `prev_revenue` (`NULL` on the product's first month).\n- Compute `pct_growth` as `((revenue - prev_revenue) / prev_revenue) * 100`, rounded to 2 decimal places.\n- Set `pct_growth` to `NULL` when `prev_revenue` is `NULL` or `0` to avoid division by zero.\n\nReturn columns `[\"product_id\", \"month_key\", \"revenue\", \"prev_revenue\", \"pct_growth\"]` ordered by `product_id` ascending, `month_key` ascending.",
+    "sampleInput": [
+      {
+        "name": "monthly_df",
+        "columns": [
+          "product_id",
+          "month_key",
+          "revenue"
+        ],
+        "rows": [
+          [
+            "p1",
+            "2025-01",
+            100.0
+          ],
+          [
+            "p1",
+            "2025-02",
+            125.0
+          ],
+          [
+            "p1",
+            "2025-03",
+            100.0
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "product_id",
+        "month_key",
+        "revenue",
+        "prev_revenue",
+        "pct_growth"
+      ],
+      "rows": [
+        [
+          "p1",
+          "2025-01",
+          100.0,
+          null,
+          null
+        ],
+        [
+          "p1",
+          "2025-02",
+          125.0,
+          100.0,
+          25.0
+        ],
+        [
+          "p1",
+          "2025-03",
+          100.0,
+          125.0,
+          -20.0
+        ]
+      ]
+    },
+    "hint": "Guard against prev_revenue == 0 or null with F.when before dividing.",
+    "starterCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef mom_revenue_growth(monthly_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef mom_revenue_growth(monthly_df):\n    w = Window.partitionBy(\"product_id\").orderBy(\"month_key\")\n    with_prev = monthly_df.withColumn(\"prev_revenue\", F.lag(\"revenue\", 1).over(w))\n    return (\n        with_prev\n        .withColumn(\n            \"pct_growth\",\n            F.when(F.col(\"prev_revenue\").isNull() | (F.col(\"prev_revenue\") == 0), F.lit(None))\n            .otherwise(F.round(((F.col(\"revenue\") - F.col(\"prev_revenue\")) / F.col(\"prev_revenue\")) * 100.0, 2)),\n        )\n        .select(\"product_id\", \"month_key\", \"revenue\", \"prev_revenue\", \"pct_growth\")\n        .orderBy(\"product_id\", \"month_key\")\n    )\n",
+    "entryFn": "mom_revenue_growth",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Growth and contraction",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"product_id\",\"month_key\",\"revenue\"],\"rows\":[[\"p1\",\"2025-01\",100.0],[\"p1\",\"2025-02\",125.0],[\"p1\",\"2025-03\",100.0]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "product_id",
+            "month_key",
+            "revenue",
+            "prev_revenue",
+            "pct_growth"
+          ],
+          "rows": [
+            [
+              "p1",
+              "2025-01",
+              100.0,
+              null,
+              null
+            ],
+            [
+              "p1",
+              "2025-02",
+              125.0,
+              100.0,
+              25.0
+            ],
+            [
+              "p1",
+              "2025-03",
+              100.0,
+              125.0,
+              -20.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Zero prior revenue avoids division by zero",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"product_id\",\"month_key\",\"revenue\"],\"rows\":[[\"p2\",\"2025-01\",0.0],[\"p2\",\"2025-02\",50.0]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "product_id",
+            "month_key",
+            "revenue",
+            "prev_revenue",
+            "pct_growth"
+          ],
+          "rows": [
+            [
+              "p2",
+              "2025-01",
+              0.0,
+              null,
+              null
+            ],
+            [
+              "p2",
+              "2025-02",
+              50.0,
+              0.0,
+              null
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "Order each `product_id` partition by `month_key` and use `F.lag('revenue', 1).over(w)` to fetch `prev_revenue`.",
+      "Guard against `prev_revenue IS NULL` or `prev_revenue == 0` using `F.when(...).otherwise(...)` before dividing."
+    ],
+    "solutionExplanation": "`lag('revenue', 1)` pulls the prior month's revenue per product. Guarding `prev_revenue.isNull() | (prev_revenue == 0)` prevents division-by-zero errors and returns `None` cleanly for the opening month or zero baselines."
+  },
+  {
+    "id": "spark-latest-record-dedup",
+    "title": "Deterministic CDC Compaction & Tombstone Removal",
+    "difficulty": "Easy",
+    "pattern": "CDC & SCD",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given a change-data-capture (CDC) feed `cdc_df(entity_id, updated_ts, seq, op, payload)`, compact the log into the current state of active entities.\n\n- For each `entity_id`, keep only the single latest event ordered by `updated_ts` descending, breaking timestamp ties by `seq` descending.\n- Remove entities whose latest event is a delete (`op == 'D'`), while retaining entities that were deleted earlier and later re-inserted (`op == 'I'`).\n\nReturn columns `[\"entity_id\", \"updated_ts\", \"payload\"]` ordered by `entity_id` ascending.",
+    "sampleInput": [
+      {
+        "name": "cdc_df",
+        "columns": [
+          "entity_id",
+          "updated_ts",
+          "seq",
+          "op",
+          "payload"
+        ],
+        "rows": [
+          [
+            1,
+            100,
+            1,
+            "I",
+            "v1"
+          ],
+          [
+            1,
+            100,
+            2,
+            "U",
+            "v2"
+          ],
+          [
+            2,
+            105,
+            1,
+            "I",
+            "x1"
+          ],
+          [
+            2,
+            110,
+            1,
+            "D",
+            "x1"
+          ],
+          [
+            3,
+            120,
+            1,
+            "I",
+            "ok"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "entity_id",
+        "updated_ts",
+        "payload"
+      ],
+      "rows": [
+        [
+          1,
+          100,
+          "v2"
+        ],
+        [
+          3,
+          120,
+          "ok"
+        ]
+      ]
+    },
+    "hint": "Rank by updated_ts desc, seq desc FIRST, filter rn == 1, and ONLY THEN filter op != 'D' (never filter op != 'D' before deduplicating!).",
+    "starterCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef dedup_latest_cdc(cdc_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef dedup_latest_cdc(cdc_df):\n    w = Window.partitionBy(\"entity_id\").orderBy(F.desc(\"updated_ts\"), F.desc(\"seq\"))\n    return (\n        cdc_df\n        .withColumn(\"rn\", F.row_number().over(w))\n        .filter((F.col(\"rn\") == 1) & (F.col(\"op\") != \"D\"))\n        .select(\"entity_id\", \"updated_ts\", \"payload\")\n        .orderBy(\"entity_id\")\n    )\n",
+    "entryFn": "dedup_latest_cdc",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Same-ts tie-break and tombstone deletion",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"entity_id\",\"updated_ts\",\"seq\",\"op\",\"payload\"],\"rows\":[[1,100,1,\"I\",\"v1\"],[1,100,2,\"U\",\"v2\"],[2,105,1,\"I\",\"x1\"],[2,110,1,\"D\",\"x1\"],[3,120,1,\"I\",\"ok\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "entity_id",
+            "updated_ts",
+            "payload"
+          ],
+          "rows": [
+            [
+              1,
+              100,
+              "v2"
+            ],
+            [
+              3,
+              120,
+              "ok"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Resurrected entity after prior delete",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"entity_id\",\"updated_ts\",\"seq\",\"op\",\"payload\"],\"rows\":[[10,50,1,\"I\",\"a\"],[10,60,1,\"D\",\"a\"],[10,70,1,\"I\",\"reborn\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "entity_id",
+            "updated_ts",
+            "payload"
+          ],
+          "rows": [
+            [
+              10,
+              70,
+              "reborn"
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "Partition by `entity_id` and order by `F.desc('updated_ts'), F.desc('seq')` using `row_number()`.",
+      "Critical order: filter `rn == 1` FIRST, and filter `op != 'D'` at the same time or AFTER—never filter `op != 'D'` before ranking, or old inserts resurrect!"
+    ],
+    "solutionExplanation": "We rank all changelog events per `entity_id` from newest to oldest (`updated_ts desc, seq desc`), keep only `rn == 1`, and then discard tombstones (`op != 'D'`). This ensures deleted entities stay deleted unless a newer insert arrives later."
+  },
+  {
+    "id": "spark-scd2-change-detection",
+    "title": "SCD Type 2 History Compression",
+    "difficulty": "Hard",
+    "pattern": "CDC & SCD",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given daily customer subscription snapshots `snaps_df(customer_id, snap_date, tier)`, compress consecutive identical snapshots into Slowly Changing Dimension Type 2 (SCD Type 2) validity intervals.\n\n- For each `customer_id` ordered by `snap_date` ascending, collapse consecutive rows with the same `tier` into a single interval starting at the first `snap_date` of that run (`valid_from`).\n- If a customer switches back to a previously held `tier` later (for example, `free` -> `pro` -> `free`), treat that as a new distinct interval.\n- When a tier changes on a subsequent `snap_date`, set the prior interval's `valid_to` to that new `snap_date` and `is_current` to `False`; for the latest interval, set `valid_to` to `NULL` and `is_current` to `True`.\n\nReturn columns `[\"customer_id\", \"tier\", \"valid_from\", \"valid_to\", \"is_current\"]` ordered by `customer_id` ascending, `valid_from` ascending.",
+    "sampleInput": [
+      {
+        "name": "snaps_df",
+        "columns": [
+          "customer_id",
+          "snap_date",
+          "tier"
+        ],
+        "rows": [
+          [
+            "c1",
+            "2025-01-01",
+            "free"
+          ],
+          [
+            "c1",
+            "2025-01-02",
+            "free"
+          ],
+          [
+            "c1",
+            "2025-01-03",
+            "pro"
+          ],
+          [
+            "c1",
+            "2025-01-04",
+            "pro"
+          ],
+          [
+            "c1",
+            "2025-01-05",
+            "free"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "customer_id",
+        "tier",
+        "valid_from",
+        "valid_to",
+        "is_current"
+      ],
+      "rows": [
+        [
+          "c1",
+          "free",
+          "2025-01-01",
+          "2025-01-03",
+          false
+        ],
+        [
+          "c1",
+          "pro",
+          "2025-01-03",
+          "2025-01-05",
+          false
+        ],
+        [
+          "c1",
+          "free",
+          "2025-01-05",
+          null,
+          true
+        ]
+      ]
+    },
+    "hint": "Use lag('tier') to detect rows where tier != prev_tier (or prev_tier is null), keep only those change-point rows, then use lead('snap_date') over the compressed rows to compute valid_to.",
+    "starterCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef build_scd2_history(snaps_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef build_scd2_history(snaps_df):\n    w = Window.partitionBy(\"customer_id\").orderBy(\"snap_date\")\n    changes = (\n        snaps_df\n        .withColumn(\"prev_tier\", F.lag(\"tier\", 1).over(w))\n        .filter(F.col(\"prev_tier\").isNull() | (F.col(\"tier\") != F.col(\"prev_tier\")))\n    )\n    return (\n        changes\n        .withColumn(\"valid_from\", F.col(\"snap_date\"))\n        .withColumn(\"valid_to\", F.lead(\"snap_date\", 1).over(w))\n        .withColumn(\"is_current\", F.col(\"valid_to\").isNull())\n        .select(\"customer_id\", \"tier\", \"valid_from\", \"valid_to\", \"is_current\")\n        .orderBy(\"customer_id\", \"valid_from\")\n    )\n",
+    "entryFn": "build_scd2_history",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Tier flip back and forth preserves both free intervals",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"customer_id\",\"snap_date\",\"tier\"],\"rows\":[[\"c1\",\"2025-01-01\",\"free\"],[\"c1\",\"2025-01-02\",\"free\"],[\"c1\",\"2025-01-03\",\"pro\"],[\"c1\",\"2025-01-04\",\"pro\"],[\"c1\",\"2025-01-05\",\"free\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "customer_id",
+            "tier",
+            "valid_from",
+            "valid_to",
+            "is_current"
+          ],
+          "rows": [
+            [
+              "c1",
+              "free",
+              "2025-01-01",
+              "2025-01-03",
+              false
+            ],
+            [
+              "c1",
+              "pro",
+              "2025-01-03",
+              "2025-01-05",
+              false
+            ],
+            [
+              "c1",
+              "free",
+              "2025-01-05",
+              null,
+              true
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Single-state customer across multiple days",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"customer_id\",\"snap_date\",\"tier\"],\"rows\":[[\"c2\",\"2025-01-01\",\"enterprise\"],[\"c2\",\"2025-01-02\",\"enterprise\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "customer_id",
+            "tier",
+            "valid_from",
+            "valid_to",
+            "is_current"
+          ],
+          "rows": [
+            [
+              "c2",
+              "enterprise",
+              "2025-01-01",
+              null,
+              true
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "Use `F.lag('tier', 1).over(Window.partitionBy('customer_id').orderBy('snap_date'))` to find change points where `prev_tier` is null or `tier != prev_tier`.",
+      "After filtering down to ONLY change-point rows, use `F.lead('snap_date', 1).over(w)` to set each interval's `valid_to` and `valid_to.isNull()` for `is_current`."
+    ],
+    "solutionExplanation": "Detecting state transitions via `lag('tier')` collapses consecutive identical days down to true change points (preserving back-and-forth transitions like `free -> pro -> free`). Applying `lead('snap_date')` over the compressed change rows sets `valid_to` to the start of the next state."
+  },
+  {
+    "id": "spark-forward-fill-ignorenulls",
+    "title": "Forward-Fill Missing Prices",
+    "difficulty": "Medium",
+    "pattern": "Window Functions",
+    "style": "leetcode",
+    "runtime": "pyspark",
+    "prompt": "Given `quotes_df(ticker, trade_seq, price)` where some `price` readings are missing (`NULL`), produce a continuous price series by carrying forward the last observed price.\n\n- Process each `ticker` independently in ascending order of `trade_seq`.\n- Replace each `NULL` `price` with the most recent prior non-null `price` for that `ticker` (`filled_price`).\n- Leave leading `NULL` prices (before any non-null price has been observed for that ticker) as `NULL`.\n\nReturn columns `[\"ticker\", \"trade_seq\", \"filled_price\"]` ordered by `ticker` ascending, `trade_seq` ascending.",
+    "sampleInput": [
+      {
+        "name": "quotes_df",
+        "columns": [
+          "ticker",
+          "trade_seq",
+          "price"
+        ],
+        "rows": [
+          [
+            "AAPL",
+            1,
+            null
+          ],
+          [
+            "AAPL",
+            2,
+            185.5
+          ],
+          [
+            "AAPL",
+            3,
+            null
+          ],
+          [
+            "AAPL",
+            4,
+            null
+          ],
+          [
+            "AAPL",
+            5,
+            187.0
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "ticker",
+        "trade_seq",
+        "filled_price"
+      ],
+      "rows": [
+        [
+          "AAPL",
+          1,
+          null
+        ],
+        [
+          "AAPL",
+          2,
+          185.5
+        ],
+        [
+          "AAPL",
+          3,
+          185.5
+        ],
+        [
+          "AAPL",
+          4,
+          185.5
+        ],
+        [
+          "AAPL",
+          5,
+          187.0
+        ]
+      ]
+    },
+    "hint": "Use F.last('price', ignorenulls=True) over rowsBetween(Window.unboundedPreceding, Window.currentRow).",
+    "starterCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef forward_fill_prices(quotes_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef forward_fill_prices(quotes_df):\n    w = (\n        Window.partitionBy(\"ticker\")\n        .orderBy(\"trade_seq\")\n        .rowsBetween(Window.unboundedPreceding, Window.currentRow)\n    )\n    return (\n        quotes_df\n        .withColumn(\"filled_price\", F.last(\"price\", ignorenulls=True).over(w))\n        .select(\"ticker\", \"trade_seq\", \"filled_price\")\n        .orderBy(\"ticker\", \"trade_seq\")\n    )\n",
+    "entryFn": "forward_fill_prices",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Leading null and consecutive nulls",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"ticker\",\"trade_seq\",\"price\"],\"rows\":[[\"AAPL\",1,null],[\"AAPL\",2,185.5],[\"AAPL\",3,null],[\"AAPL\",4,null],[\"AAPL\",5,187.0]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "ticker",
+            "trade_seq",
+            "filled_price"
+          ],
+          "rows": [
+            [
+              "AAPL",
+              1,
+              null
+            ],
+            [
+              "AAPL",
+              2,
+              185.5
+            ],
+            [
+              "AAPL",
+              3,
+              185.5
+            ],
+            [
+              "AAPL",
+              4,
+              185.5
+            ],
+            [
+              "AAPL",
+              5,
+              187.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "All nulls for one ticker, populated for another",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"ticker\",\"trade_seq\",\"price\"],\"rows\":[[\"MSFT\",1,null],[\"MSFT\",2,null],[\"NVDA\",1,900.0],[\"NVDA\",2,null]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "ticker",
+            "trade_seq",
+            "filled_price"
+          ],
+          "rows": [
+            [
+              "MSFT",
+              1,
+              null
+            ],
+            [
+              "MSFT",
+              2,
+              null
+            ],
+            [
+              "NVDA",
+              1,
+              900.0
+            ],
+            [
+              "NVDA",
+              2,
+              900.0
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "Use `F.last('price', ignorenulls=True).over(w)` to carry forward the most recent non-null quote.",
+      "Define the window with `rowsBetween(Window.unboundedPreceding, Window.currentRow)` ordered by `trade_seq`."
+    ],
+    "solutionExplanation": "Passing `ignorenulls=True` to `F.last()` over `unboundedPreceding .. currentRow` returns the newest non-null value up to the current sequence number, while preserving leading nulls when no prior price exists."
+  }
+]

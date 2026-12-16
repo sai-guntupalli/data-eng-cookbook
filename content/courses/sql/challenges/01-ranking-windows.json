@@ -1,0 +1,1138 @@
+[
+  {
+    "id": "sql-ch-01",
+    "title": "Department Top-2 Distinct Salaries",
+    "difficulty": "Medium",
+    "pattern": "Window Functions",
+    "style": "leetcode",
+    "runtime": "sql",
+    "prompt": "Given `departments` and `employees`, find all employees who earn one of the top 2 distinct salaries within their department.\n\n- Rank distinct `salary` values per department from highest to lowest (`1` for the highest, `2` for the second highest, with ties sharing the same rank and no gaps between distinct salary tiers).\n- Include every employee whose department `salary_rank` is `1` or `2`.\n- Exclude departments that have no employees.\n\nReturn `dept_name`, `emp_name`, `salary`, and `salary_rank`, ordered by `dept_name ASC, salary DESC, emp_name ASC`.",
+    "sampleInput": [
+      {
+        "name": "departments",
+        "columns": [
+          "dept_id",
+          "dept_name"
+        ],
+        "rows": [
+          [
+            10,
+            "Data"
+          ],
+          [
+            20,
+            "Infra"
+          ]
+        ]
+      },
+      {
+        "name": "employees",
+        "columns": [
+          "emp_id",
+          "emp_name",
+          "dept_id",
+          "salary"
+        ],
+        "rows": [
+          [
+            1,
+            "Alice",
+            10,
+            200000
+          ],
+          [
+            2,
+            "Bob",
+            10,
+            180000
+          ],
+          [
+            3,
+            "Carol",
+            10,
+            180000
+          ],
+          [
+            4,
+            "Dave",
+            10,
+            150000
+          ],
+          [
+            5,
+            "Eve",
+            20,
+            190000
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "dept_name",
+        "emp_name",
+        "salary",
+        "salary_rank"
+      ],
+      "rows": [
+        [
+          "Data",
+          "Alice",
+          200000,
+          1
+        ],
+        [
+          "Data",
+          "Bob",
+          180000,
+          2
+        ],
+        [
+          "Data",
+          "Carol",
+          180000,
+          2
+        ],
+        [
+          "Infra",
+          "Eve",
+          190000,
+          1
+        ]
+      ]
+    },
+    "hint": "Use DENSE_RANK() OVER (PARTITION BY dept_id ORDER BY salary DESC) so tied salaries share the same rank without skipping rank 2.",
+    "starterCode": "SELECT\n  d.dept_name,\n  e.emp_name,\n  e.salary,\n  0 AS salary_rank\nFROM employees e\nJOIN departments d ON d.dept_id = e.dept_id;",
+    "solutionCode": "SELECT\n  d.dept_name,\n  e.emp_name,\n  e.salary,\n  DENSE_RANK() OVER (PARTITION BY e.dept_id ORDER BY e.salary DESC) AS salary_rank\nFROM employees e\nJOIN departments d ON d.dept_id = e.dept_id\nQUALIFY salary_rank <= 2\nORDER BY d.dept_name ASC, e.salary DESC, e.emp_name ASC;",
+    "setupSql": "CREATE TABLE departments (dept_id INT, dept_name VARCHAR);\nINSERT INTO departments VALUES (10, 'Data'), (20, 'Infra');\nCREATE TABLE employees (emp_id INT, emp_name VARCHAR, dept_id INT, salary INT);\nINSERT INTO employees VALUES (1, 'Alice', 10, 200000), (2, 'Bob', 10, 180000), (3, 'Carol', 10, 180000), (4, 'Dave', 10, 150000), (5, 'Eve', 20, 190000);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Sample with tied rank-2 salaries",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "dept_name",
+            "emp_name",
+            "salary",
+            "salary_rank"
+          ],
+          "rows": [
+            [
+              "Data",
+              "Alice",
+              200000,
+              1
+            ],
+            [
+              "Data",
+              "Bob",
+              180000,
+              2
+            ],
+            [
+              "Data",
+              "Carol",
+              180000,
+              2
+            ],
+            [
+              "Infra",
+              "Eve",
+              190000,
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "All employees tied at rank 1 plus empty dept",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE departments (dept_id INT, dept_name VARCHAR);\nINSERT INTO departments VALUES (10, 'Data'), (30, 'EmptyDept');\nCREATE TABLE employees (emp_id INT, emp_name VARCHAR, dept_id INT, salary INT);\nINSERT INTO employees VALUES (1, 'Zoe', 10, 150000), (2, 'Amy', 10, 150000), (3, 'Max', 10, 120000), (4, 'Leo', 10, 100000);",
+        "expected": {
+          "columns": [
+            "dept_name",
+            "emp_name",
+            "salary",
+            "salary_rank"
+          ],
+          "rows": [
+            [
+              "Data",
+              "Amy",
+              150000,
+              1
+            ],
+            [
+              "Data",
+              "Zoe",
+              150000,
+              1
+            ],
+            [
+              "Data",
+              "Max",
+              120000,
+              2
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "Think about the difference between ROW_NUMBER(), RANK(), and DENSE_RANK(): when two employees tie for #1, DENSE_RANK() assigns rank 2 to the next distinct salary without skipping.",
+      "Partition by e.dept_id, order by e.salary DESC, and filter QUALIFY salary_rank <= 2 (or wrap in a CTE and filter WHERE salary_rank <= 2)."
+    ],
+    "solutionExplanation": "DENSE_RANK() OVER (PARTITION BY e.dept_id ORDER BY e.salary DESC) gives tied salaries the same rank without gaps, so Bob and Carol both receive rank 2. QUALIFY filters the window result directly before final sorting by dept_name ASC, salary DESC, emp_name ASC."
+  },
+  {
+    "id": "sql-ch-02",
+    "title": "Third Highest Distinct Salary",
+    "difficulty": "Medium",
+    "pattern": "Window Functions",
+    "style": "leetcode",
+    "runtime": "sql",
+    "prompt": "Find the third highest distinct salary across the `employees` table.\n\n- Deduplicate identical salaries before determining the 3rd highest distinct value.\n- Always return exactly 1 row; if fewer than 3 distinct salaries exist, return `NULL` for `third_highest_salary`.\n\nReturn a single column `third_highest_salary`.",
+    "sampleInput": [
+      {
+        "name": "employees",
+        "columns": [
+          "emp_id",
+          "salary"
+        ],
+        "rows": [
+          [
+            1,
+            200000
+          ],
+          [
+            2,
+            200000
+          ],
+          [
+            3,
+            180000
+          ],
+          [
+            4,
+            150000
+          ],
+          [
+            5,
+            120000
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "third_highest_salary"
+      ],
+      "rows": [
+        [
+          150000
+        ]
+      ]
+    },
+    "hint": "Wrap DENSE_RANK() in a CTE and use MAX(CASE WHEN drnk = 3 THEN salary END) so an empty match still emits one NULL row.",
+    "starterCode": "SELECT NULL AS third_highest_salary;",
+    "solutionCode": "WITH ranked AS (\n  SELECT\n    salary,\n    DENSE_RANK() OVER (ORDER BY salary DESC) AS drnk\n  FROM employees\n)\nSELECT MAX(CASE WHEN drnk = 3 THEN salary END) AS third_highest_salary\nFROM ranked;",
+    "setupSql": "CREATE TABLE employees (emp_id INT, salary INT);\nINSERT INTO employees VALUES (1, 200000), (2, 200000), (3, 180000), (4, 150000), (5, 120000);",
+    "comparison": {
+      "orderMatters": false,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Standard 4 distinct salaries with top tie",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "third_highest_salary"
+          ],
+          "rows": [
+            [
+              150000
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Fewer than 3 distinct salaries returns NULL row",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE employees (emp_id INT, salary INT);\nINSERT INTO employees VALUES (1, 180000), (2, 180000), (3, 160000);",
+        "expected": {
+          "columns": [
+            "third_highest_salary"
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "Assign DENSE_RANK() OVER (ORDER BY salary DESC) inside a CTE so duplicate top salaries share rank 1.",
+      "To guarantee exactly 1 NULL row when fewer than 3 distinct salaries exist, wrap the filtered expression inside MAX(CASE WHEN drnk = 3 THEN salary END) with no GROUP BY."
+    ],
+    "solutionExplanation": "Filtering directly with WHERE drnk = 3 returns 0 rows when there are fewer than 3 distinct salaries. Using an aggregate MAX(CASE WHEN drnk = 3 THEN salary END) over the CTE guarantees SQL always emits exactly 1 row—either the 3rd distinct salary or NULL."
+  },
+  {
+    "id": "sql-ch-03",
+    "title": "Deterministic Customer Running Revenue",
+    "difficulty": "Easy",
+    "pattern": "Window Functions",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Compute each customer's cumulative spend (`running_total`) across their orders in `orders`.\n\n- Accumulate each customer's `amount` chronologically by `order_date` ascending, breaking same-day ties by `order_id` ascending.\n- Process same-day orders strictly one order at a time rather than combining all orders on the same date into a single total.\n- Format `order_date` as `'YYYY-MM-DD'` (`VARCHAR`).\n\nReturn `order_id`, `customer_id`, `order_date`, `amount`, and `running_total`, ordered by `customer_id ASC, order_date ASC, order_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "orders",
+        "columns": [
+          "order_id",
+          "customer_id",
+          "order_date",
+          "amount"
+        ],
+        "rows": [
+          [
+            101,
+            1,
+            "2025-01-01",
+            100
+          ],
+          [
+            102,
+            1,
+            "2025-01-01",
+            50
+          ],
+          [
+            103,
+            1,
+            "2025-01-03",
+            75
+          ],
+          [
+            104,
+            2,
+            "2025-01-02",
+            200
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "order_id",
+        "customer_id",
+        "order_date",
+        "amount",
+        "running_total"
+      ],
+      "rows": [
+        [
+          101,
+          1,
+          "2025-01-01",
+          100,
+          100
+        ],
+        [
+          102,
+          1,
+          "2025-01-01",
+          50,
+          150
+        ],
+        [
+          103,
+          1,
+          "2025-01-03",
+          75,
+          225
+        ],
+        [
+          104,
+          2,
+          "2025-01-02",
+          200,
+          200
+        ]
+      ]
+    },
+    "hint": "Include order_id in ORDER BY and specify ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW.",
+    "starterCode": "SELECT\n  order_id,\n  customer_id,\n  CAST(order_date AS VARCHAR) AS order_date,\n  amount,\n  0.0 AS running_total\nFROM orders;",
+    "solutionCode": "SELECT\n  order_id,\n  customer_id,\n  CAST(order_date AS VARCHAR) AS order_date,\n  amount,\n  SUM(amount) OVER (\n    PARTITION BY customer_id\n    ORDER BY order_date ASC, order_id ASC\n    ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW\n  ) AS running_total\nFROM orders\nORDER BY customer_id ASC, order_date ASC, order_id ASC;",
+    "setupSql": "CREATE TABLE orders (order_id INT, customer_id INT, order_date DATE, amount DOUBLE);\nINSERT INTO orders VALUES (101, 1, DATE '2025-01-01', 100.0), (102, 1, DATE '2025-01-01', 50.0), (103, 1, DATE '2025-01-03', 75.0), (104, 2, DATE '2025-01-02', 200.0);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Same-day orders accumulate sequentially",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "order_id",
+            "customer_id",
+            "order_date",
+            "amount",
+            "running_total"
+          ],
+          "rows": [
+            [
+              101,
+              1,
+              "2025-01-01",
+              100,
+              100
+            ],
+            [
+              102,
+              1,
+              "2025-01-01",
+              50,
+              150
+            ],
+            [
+              103,
+              1,
+              "2025-01-03",
+              75,
+              225
+            ],
+            [
+              104,
+              2,
+              "2025-01-02",
+              200,
+              200
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Out-of-order insertion with single-row customer",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE orders (order_id INT, customer_id INT, order_date DATE, amount DOUBLE);\nINSERT INTO orders VALUES (5, 10, DATE '2025-02-10', 40.0), (2, 10, DATE '2025-02-01', 60.0), (3, 10, DATE '2025-02-01', 25.0), (9, 20, DATE '2025-02-05', 300.0);",
+        "expected": {
+          "columns": [
+            "order_id",
+            "customer_id",
+            "order_date",
+            "amount",
+            "running_total"
+          ],
+          "rows": [
+            [
+              2,
+              10,
+              "2025-02-01",
+              60,
+              60
+            ],
+            [
+              3,
+              10,
+              "2025-02-01",
+              25,
+              85
+            ],
+            [
+              5,
+              10,
+              "2025-02-10",
+              40,
+              125
+            ],
+            [
+              9,
+              20,
+              "2025-02-05",
+              300,
+              300
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "Adding ORDER BY inside OVER() defaults to RANGE, which merges same-day orders together.",
+      "Include order_id in ORDER BY (order_date ASC, order_id ASC) and explicitly specify ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW."
+    ],
+    "solutionExplanation": "Default RANGE merges peers sharing the same order_date. Explicitly specifying ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW with order_id as a tie-breaker ensures each order accumulates strictly row-by-row."
+  },
+  {
+    "id": "sql-ch-04",
+    "title": "Median Salary per Department",
+    "difficulty": "Hard",
+    "pattern": "Window Functions",
+    "style": "leetcode",
+    "runtime": "sql",
+    "prompt": "Compute the exact median salary (`median_salary`) for each department (`dept_id`) in `employees`.\n\n- For a department with an odd number of employees, the median is the middle salary; for an even number, it is the average of the two middle salaries.\n- Round `median_salary` to 2 decimal places (`DOUBLE`).\n\nReturn `dept_id` and `median_salary`, ordered by `dept_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "employees",
+        "columns": [
+          "emp_id",
+          "dept_id",
+          "salary"
+        ],
+        "rows": [
+          [
+            1,
+            10,
+            100
+          ],
+          [
+            2,
+            10,
+            120
+          ],
+          [
+            3,
+            10,
+            180
+          ],
+          [
+            4,
+            20,
+            100
+          ],
+          [
+            5,
+            20,
+            150
+          ],
+          [
+            6,
+            20,
+            170
+          ],
+          [
+            7,
+            20,
+            220
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "dept_id",
+        "median_salary"
+      ],
+      "rows": [
+        [
+          10,
+          120
+        ],
+        [
+          20,
+          160
+        ]
+      ]
+    },
+    "hint": "Compute rn = ROW_NUMBER() OVER (PARTITION BY dept_id ORDER BY salary) and cnt = COUNT(*) OVER (PARTITION BY dept_id). Filter WHERE rn IN (FLOOR((cnt + 1) / 2.0), CEIL((cnt + 1) / 2.0)) and take AVG(salary).",
+    "starterCode": "SELECT dept_id, 0.0 AS median_salary\nFROM employees\nGROUP BY dept_id;",
+    "solutionCode": "WITH ordered AS (\n  SELECT\n    dept_id,\n    salary,\n    ROW_NUMBER() OVER (PARTITION BY dept_id ORDER BY salary ASC, emp_id ASC) AS rn,\n    COUNT(*) OVER (PARTITION BY dept_id) AS cnt\n  FROM employees\n)\nSELECT\n  dept_id,\n  ROUND(AVG(salary), 2) AS median_salary\nFROM ordered\nWHERE rn BETWEEN FLOOR((cnt + 1) / 2.0) AND CEIL((cnt + 1) / 2.0)\nGROUP BY dept_id\nORDER BY dept_id ASC;",
+    "setupSql": "CREATE TABLE employees (emp_id INT, dept_id INT, salary DOUBLE);\nINSERT INTO employees VALUES (1, 10, 100.0), (2, 10, 120.0), (3, 10, 180.0), (4, 20, 100.0), (5, 20, 150.0), (6, 20, 170.0), (7, 20, 220.0);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Odd and even department sizes",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "dept_id",
+            "median_salary"
+          ],
+          "rows": [
+            [
+              10,
+              120
+            ],
+            [
+              20,
+              160
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Single-element and 2-element with odd decimal average",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE employees (emp_id INT, dept_id INT, salary DOUBLE);\nINSERT INTO employees VALUES (1, 5, 99.0), (2, 6, 100.0), (3, 6, 105.0);",
+        "expected": {
+          "columns": [
+            "dept_id",
+            "median_salary"
+          ],
+          "rows": [
+            [
+              5,
+              99
+            ],
+            [
+              6,
+              102.5
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "Sort rows within each dept_id using ROW_NUMBER() OVER (PARTITION BY dept_id ORDER BY salary ASC, emp_id ASC) and attach COUNT(*) OVER (PARTITION BY dept_id) AS cnt.",
+      "For odd cnt (e.g. 3), FLOOR((3+1)/2.0)=2 and CEIL((3+1)/2.0)=2 picks the middle row; for even cnt (e.g. 4), FLOOR(2.5)=2 and CEIL(2.5)=3 picks the two middle rows so AVG(salary) yields the exact median."
+    ],
+    "solutionExplanation": "The ANSI window median trick picks rows whose 1-based position rn lies between FLOOR((cnt + 1) / 2.0) and CEIL((cnt + 1) / 2.0). Taking AVG(salary) over those 1 or 2 middle rows handles both odd and even partition sizes identically across every SQL engine."
+  },
+  {
+    "id": "sql-ch-05",
+    "title": "First and Final Status per Support Ticket",
+    "difficulty": "Medium",
+    "pattern": "Window Functions",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Summarize each support ticket's lifecycle in `ticket_events` by reporting its initial status, final status, and total number of events.\n\n- `initial_status` is the `status` at the earliest `updated_at` for that `ticket_id`.\n- `final_status` is the `status` at the latest `updated_at` for that `ticket_id` (if a ticket has only 1 event, `initial_status` and `final_status` are identical).\n- `event_count` is the total number of status events recorded for that `ticket_id`.\n\nReturn `ticket_id`, `initial_status`, `final_status`, and `event_count`, ordered by `ticket_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "ticket_events",
+        "columns": [
+          "ticket_id",
+          "updated_at",
+          "status"
+        ],
+        "rows": [
+          [
+            1,
+            "2025-01-01 09:00:00",
+            "open"
+          ],
+          [
+            1,
+            "2025-01-01 10:00:00",
+            "triaged"
+          ],
+          [
+            1,
+            "2025-01-01 12:00:00",
+            "resolved"
+          ],
+          [
+            2,
+            "2025-01-02 08:00:00",
+            "open"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "ticket_id",
+        "initial_status",
+        "final_status",
+        "event_count"
+      ],
+      "rows": [
+        [
+          1,
+          "open",
+          "resolved",
+          3
+        ],
+        [
+          2,
+          "open",
+          "open",
+          1
+        ]
+      ]
+    },
+    "hint": "Use FIRST_VALUE and LAST_VALUE with ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING (or ARG_MIN / ARG_MAX).",
+    "starterCode": "SELECT ticket_id, '' AS initial_status, '' AS final_status, COUNT(*) AS event_count\nFROM ticket_events\nGROUP BY ticket_id;",
+    "solutionCode": "SELECT DISTINCT\n  ticket_id,\n  FIRST_VALUE(status) OVER (\n    PARTITION BY ticket_id\n    ORDER BY updated_at ASC\n    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING\n  ) AS initial_status,\n  LAST_VALUE(status) OVER (\n    PARTITION BY ticket_id\n    ORDER BY updated_at ASC\n    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING\n  ) AS final_status,\n  COUNT(*) OVER (PARTITION BY ticket_id) AS event_count\nFROM ticket_events\nORDER BY ticket_id ASC;",
+    "setupSql": "CREATE TABLE ticket_events (ticket_id INT, updated_at TIMESTAMP, status VARCHAR);\nINSERT INTO ticket_events VALUES (1, TIMESTAMP '2025-01-01 09:00:00', 'open'), (1, TIMESTAMP '2025-01-01 10:00:00', 'triaged'), (1, TIMESTAMP '2025-01-01 12:00:00', 'resolved'), (2, TIMESTAMP '2025-01-02 08:00:00', 'open');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Multi-step and single-step tickets",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "ticket_id",
+            "initial_status",
+            "final_status",
+            "event_count"
+          ],
+          "rows": [
+            [
+              1,
+              "open",
+              "resolved",
+              3
+            ],
+            [
+              2,
+              "open",
+              "open",
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Reopened ticket ending back at open",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE ticket_events (ticket_id INT, updated_at TIMESTAMP, status VARCHAR);\nINSERT INTO ticket_events VALUES (10, TIMESTAMP '2025-02-01 10:00:00', 'open'), (10, TIMESTAMP '2025-02-01 11:00:00', 'closed'), (10, TIMESTAMP '2025-02-01 15:00:00', 'reopened');",
+        "expected": {
+          "columns": [
+            "ticket_id",
+            "initial_status",
+            "final_status",
+            "event_count"
+          ],
+          "rows": [
+            [
+              10,
+              "open",
+              "reopened",
+              3
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "Remember that LAST_VALUE() with ORDER BY defaults to ending at CURRENT ROW, so it stops early unless you extend the window frame.",
+      "Use ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING for both FIRST_VALUE(status) and LAST_VALUE(status), then collapse with SELECT DISTINCT."
+    ],
+    "solutionExplanation": "Extending the frame to UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING lets FIRST_VALUE and LAST_VALUE span every event in the ticket partition, while COUNT(*) OVER (PARTITION BY ticket_id) computes the total events before SELECT DISTINCT collapses to 1 row per ticket."
+  },
+  {
+    "id": "sql-ch-06",
+    "title": "Top-2 Products by Category Revenue Share",
+    "difficulty": "Medium",
+    "pattern": "Window Functions",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Identify the top 2 revenue-generating products in each `category` from `sales`, along with each product's share of total category revenue.\n\n- Sum `revenue` per `(category, product_id)` to compute `product_revenue`.\n- Compute `pct_of_category` as each product's percentage of total revenue across all products in its `category` (`0`–`100`, rounded to 2 decimal places).\n- Keep at most the top 2 products per `category` by `product_revenue` descending, breaking ties by `product_id` ascending.\n\nReturn `category`, `product_id`, `product_revenue`, and `pct_of_category`, ordered by `category ASC, product_revenue DESC, product_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "sales",
+        "columns": [
+          "sale_id",
+          "category",
+          "product_id",
+          "revenue"
+        ],
+        "rows": [
+          [
+            1,
+            "Cloud",
+            "P1",
+            300
+          ],
+          [
+            2,
+            "Cloud",
+            "P1",
+            200
+          ],
+          [
+            3,
+            "Cloud",
+            "P2",
+            300
+          ],
+          [
+            4,
+            "Cloud",
+            "P3",
+            200
+          ],
+          [
+            5,
+            "Storage",
+            "S1",
+            100
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "category",
+        "product_id",
+        "product_revenue",
+        "pct_of_category"
+      ],
+      "rows": [
+        [
+          "Cloud",
+          "P1",
+          500,
+          50
+        ],
+        [
+          "Cloud",
+          "P2",
+          300,
+          30
+        ],
+        [
+          "Storage",
+          "S1",
+          100,
+          100
+        ]
+      ]
+    },
+    "hint": "Aggregate to (category, product_id) first, then apply SUM(product_revenue) OVER (PARTITION BY category) and QUALIFY ROW_NUMBER() <= 2.",
+    "starterCode": "SELECT category, product_id, SUM(revenue) AS product_revenue, 0.0 AS pct_of_category\nFROM sales\nGROUP BY category, product_id;",
+    "solutionCode": "WITH prod_rev AS (\n  SELECT\n    category,\n    product_id,\n    SUM(revenue) AS product_revenue\n  FROM sales\n  GROUP BY category, product_id\n)\nSELECT\n  category,\n  product_id,\n  product_revenue,\n  ROUND(100.0 * product_revenue / SUM(product_revenue) OVER (PARTITION BY category), 2) AS pct_of_category\nFROM prod_rev\nQUALIFY ROW_NUMBER() OVER (PARTITION BY category ORDER BY product_revenue DESC, product_id ASC) <= 2\nORDER BY category ASC, product_revenue DESC, product_id ASC;",
+    "setupSql": "CREATE TABLE sales (sale_id INT, category VARCHAR, product_id VARCHAR, revenue DOUBLE);\nINSERT INTO sales VALUES (1, 'Cloud', 'P1', 300.0), (2, 'Cloud', 'P1', 200.0), (3, 'Cloud', 'P2', 300.0), (4, 'Cloud', 'P3', 200.0), (5, 'Storage', 'S1', 100.0);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Sample multi-sale product aggregation",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "category",
+            "product_id",
+            "product_revenue",
+            "pct_of_category"
+          ],
+          "rows": [
+            [
+              "Cloud",
+              "P1",
+              500,
+              50
+            ],
+            [
+              "Cloud",
+              "P2",
+              300,
+              30
+            ],
+            [
+              "Storage",
+              "S1",
+              100,
+              100
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Revenue tie broken deterministically by product_id",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE sales (sale_id INT, category VARCHAR, product_id VARCHAR, revenue DOUBLE);\nINSERT INTO sales VALUES (1, 'AI', 'B', 100.0), (2, 'AI', 'A', 100.0), (3, 'AI', 'C', 100.0);",
+        "expected": {
+          "columns": [
+            "category",
+            "product_id",
+            "product_revenue",
+            "pct_of_category"
+          ],
+          "rows": [
+            [
+              "AI",
+              "A",
+              100,
+              33.33
+            ],
+            [
+              "AI",
+              "B",
+              100,
+              33.33
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "First aggregate raw sales rows to (category, product_id) grain in a CTE so each product has one total revenue.",
+      "Compute category share via product_revenue / SUM(product_revenue) OVER (PARTITION BY category), and use QUALIFY ROW_NUMBER() OVER (PARTITION BY category ORDER BY product_revenue DESC, product_id ASC) <= 2."
+    ],
+    "solutionExplanation": "Pre-aggregating to (category, product_id) prevents duplicate sales rows from distorting rankings. Window SUM() OVER (PARTITION BY category) computes the category denominator in one pass, and QUALIFY ROW_NUMBER() <= 2 keeps the top 2 products deterministically."
+  },
+  {
+    "id": "sql-ch-07",
+    "title": "Employees Above Both Department and Company Average",
+    "difficulty": "Easy",
+    "pattern": "Window Functions",
+    "style": "leetcode",
+    "runtime": "sql",
+    "prompt": "Find all employees in `employees` whose `salary` exceeds both their own department's average salary and the overall company average salary.\n\n- Compare each employee's `salary` against the mean `salary` of their `dept_id` and the mean `salary` across the entire `employees` table.\n- Require `salary` to be strictly greater than both benchmarks (exact equality does not qualify).\n\nReturn `emp_id`, `emp_name`, `dept_id`, and `salary`, ordered by `emp_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "employees",
+        "columns": [
+          "emp_id",
+          "emp_name",
+          "dept_id",
+          "salary"
+        ],
+        "rows": [
+          [
+            1,
+            "Grace",
+            10,
+            220000
+          ],
+          [
+            2,
+            "Heidi",
+            10,
+            140000
+          ],
+          [
+            3,
+            "Ivan",
+            20,
+            190000
+          ],
+          [
+            4,
+            "Judy",
+            20,
+            170000
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "emp_id",
+        "emp_name",
+        "dept_id",
+        "salary"
+      ],
+      "rows": [
+        [
+          1,
+          "Grace",
+          10,
+          220000
+        ],
+        [
+          3,
+          "Ivan",
+          20,
+          190000
+        ]
+      ]
+    },
+    "hint": "Compute AVG(salary) OVER (PARTITION BY dept_id) and AVG(salary) OVER () in a single pass and filter with QUALIFY or a CTE.",
+    "starterCode": "SELECT emp_id, emp_name, dept_id, salary\nFROM employees;",
+    "solutionCode": "WITH bench AS (\n  SELECT\n    emp_id,\n    emp_name,\n    dept_id,\n    salary,\n    AVG(salary) OVER (PARTITION BY dept_id) AS dept_avg,\n    AVG(salary) OVER () AS company_avg\n  FROM employees\n)\nSELECT emp_id, emp_name, dept_id, salary\nFROM bench\nWHERE salary > dept_avg AND salary > company_avg\nORDER BY emp_id ASC;",
+    "setupSql": "CREATE TABLE employees (emp_id INT, emp_name VARCHAR, dept_id INT, salary DOUBLE);\nINSERT INTO employees VALUES (1, 'Grace', 10, 220000.0), (2, 'Heidi', 10, 140000.0), (3, 'Ivan', 20, 190000.0), (4, 'Judy', 20, 170000.0);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Above both benchmarks",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "emp_id",
+            "emp_name",
+            "dept_id",
+            "salary"
+          ],
+          "rows": [
+            [
+              1,
+              "Grace",
+              10,
+              220000
+            ],
+            [
+              3,
+              "Ivan",
+              20,
+              190000
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Above dept average but below company average is excluded",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE employees (emp_id INT, emp_name VARCHAR, dept_id INT, salary DOUBLE);\nINSERT INTO employees VALUES (1, 'A', 10, 100.0), (2, 'B', 10, 80.0), (3, 'C', 20, 300.0);",
+        "expected": {
+          "columns": [
+            "emp_id",
+            "emp_name",
+            "dept_id",
+            "salary"
+          ],
+          "rows": []
+        }
+      }
+    ],
+    "hints": [
+      "You can compute both AVG(salary) OVER (PARTITION BY dept_id) and AVG(salary) OVER () in a single CTE scan.",
+      "Filter in the outer query with WHERE salary > dept_avg AND salary > company_avg."
+    ],
+    "solutionExplanation": "Two window averages in one pass avoid multiple self-joins or subqueries. Only employees strictly exceeding both their department benchmark and the company-wide benchmark pass the outer WHERE predicate."
+  },
+  {
+    "id": "sql-ch-08",
+    "title": "First Date Crossing Cumulative Spend Milestone",
+    "difficulty": "Hard",
+    "pattern": "Window Functions",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Find the first date on which each customer's cumulative spend in `orders` reached or exceeded `500.0`.\n\n- Accumulate each customer's `amount` chronologically by `order_date` ascending, breaking same-day ties by `order_id` ascending.\n- Capture only the earliest order where `cumulative_spend >= 500.0`, reporting its `order_date` as `milestone_date` formatted `'YYYY-MM-DD'` (`VARCHAR`).\n- Exclude customers whose total spend never reaches `500.0`.\n\nReturn `customer_id`, `milestone_date`, and `cumulative_spend`, ordered by `customer_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "orders",
+        "columns": [
+          "order_id",
+          "customer_id",
+          "order_date",
+          "amount"
+        ],
+        "rows": [
+          [
+            1,
+            1,
+            "2025-01-01",
+            200
+          ],
+          [
+            2,
+            1,
+            "2025-01-05",
+            350
+          ],
+          [
+            3,
+            1,
+            "2025-01-10",
+            100
+          ],
+          [
+            4,
+            2,
+            "2025-01-02",
+            450
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "customer_id",
+        "milestone_date",
+        "cumulative_spend"
+      ],
+      "rows": [
+        [
+          1,
+          "2025-01-05",
+          550
+        ]
+      ]
+    },
+    "hint": "Compute running SUM(amount) with ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW, filter cumulative_spend >= 500.0, then take QUALIFY ROW_NUMBER() = 1 per customer.",
+    "starterCode": "SELECT customer_id, '' AS milestone_date, 0.0 AS cumulative_spend\nFROM orders;",
+    "solutionCode": "WITH running AS (\n  SELECT\n    customer_id,\n    order_date,\n    order_id,\n    SUM(amount) OVER (\n      PARTITION BY customer_id\n      ORDER BY order_date ASC, order_id ASC\n      ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW\n    ) AS cumulative_spend\n  FROM orders\n)\nSELECT\n  customer_id,\n  CAST(order_date AS VARCHAR) AS milestone_date,\n  cumulative_spend\nFROM running\nWHERE cumulative_spend >= 500.0\nQUALIFY ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY order_date ASC, order_id ASC) = 1\nORDER BY customer_id ASC;",
+    "setupSql": "CREATE TABLE orders (order_id INT, customer_id INT, order_date DATE, amount DOUBLE);\nINSERT INTO orders VALUES (1, 1, DATE '2025-01-01', 200.0), (2, 1, DATE '2025-01-05', 350.0), (3, 1, DATE '2025-01-10', 100.0), (4, 2, DATE '2025-01-02', 450.0);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "One customer crosses milestone, one does not",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "customer_id",
+            "milestone_date",
+            "cumulative_spend"
+          ],
+          "rows": [
+            [
+              1,
+              "2025-01-05",
+              550
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Same-day multiple orders crossing exactly 500.0",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE orders (order_id INT, customer_id INT, order_date DATE, amount DOUBLE);\nINSERT INTO orders VALUES (10, 5, DATE '2025-03-01', 300.0), (11, 5, DATE '2025-03-01', 200.0), (12, 5, DATE '2025-03-01', 100.0);",
+        "expected": {
+          "columns": [
+            "customer_id",
+            "milestone_date",
+            "cumulative_spend"
+          ],
+          "rows": [
+            [
+              5,
+              "2025-03-01",
+              500
+            ]
+          ]
+        }
+      }
+    ],
+    "hints": [
+      "Compute cumulative spend per customer using SUM(amount) OVER (PARTITION BY customer_id ORDER BY order_date ASC, order_id ASC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW).",
+      "Filter WHERE cumulative_spend >= 500.0, then keep the earliest crossing row per customer with QUALIFY ROW_NUMBER() = 1."
+    ],
+    "solutionExplanation": "Strict row-by-row running SUM identifies every order where cumulative spend is >= 500.0. Filtering >= 500.0 and taking ROW_NUMBER() = 1 ordered by (order_date, order_id) returns the exact first milestone crossing and excludes customers who never reach 500.0."
+  }
+]

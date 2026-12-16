@@ -1,0 +1,1820 @@
+[
+  {
+    "id": "spark-easy-window-rank-scores",
+    "title": "Student Exam Score Ranking",
+    "difficulty": "Easy",
+    "pattern": "Window Functions",
+    "style": "leetcode",
+    "runtime": "pyspark",
+    "prompt": "Given `scores_df(student_id, subject, score)`, rank every student's exam score within each `subject` from highest to lowest.\n\n- Assign rank `1` to the highest `score` in each `subject`.\n- Tied scores within the same `subject` must receive the same `rank`, and the next lower distinct score must receive the immediately following integer rank without skipping any rank numbers (for example, `1, 1, 2`).\n- Retain all input rows (input rows may be unsorted).\n\nReturn columns `[\"subject\", \"student_id\", \"score\", \"rank\"]` ordered by `subject` ascending, `rank` ascending, `student_id` ascending.",
+    "sampleInput": [
+      {
+        "name": "scores_df",
+        "columns": [
+          "student_id",
+          "subject",
+          "score"
+        ],
+        "rows": [
+          [
+            "s2",
+            "math",
+            95
+          ],
+          [
+            "s1",
+            "math",
+            95
+          ],
+          [
+            "s3",
+            "math",
+            88
+          ],
+          [
+            "s4",
+            "physics",
+            90
+          ],
+          [
+            "s5",
+            "physics",
+            80
+          ],
+          [
+            "s6",
+            "physics",
+            80
+          ],
+          [
+            "s7",
+            "physics",
+            70
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "subject",
+        "student_id",
+        "score",
+        "rank"
+      ],
+      "rows": [
+        [
+          "math",
+          "s1",
+          95,
+          1
+        ],
+        [
+          "math",
+          "s2",
+          95,
+          1
+        ],
+        [
+          "math",
+          "s3",
+          88,
+          2
+        ],
+        [
+          "physics",
+          "s4",
+          90,
+          1
+        ],
+        [
+          "physics",
+          "s5",
+          80,
+          2
+        ],
+        [
+          "physics",
+          "s6",
+          80,
+          2
+        ],
+        [
+          "physics",
+          "s7",
+          70,
+          3
+        ]
+      ]
+    },
+    "hint": "Define a Window partitioned by 'subject' and ordered by F.col('score').desc(), then apply F.dense_rank().over(w).",
+    "hints": [
+      "Use `F.dense_rank()` rather than `F.rank()` so tied scores do not create gaps in subsequent rank numbers.",
+      "Finish with `.orderBy('subject', 'rank', 'student_id')` to break output ties deterministically."
+    ],
+    "starterCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef rank_exam_scores(scores_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef rank_exam_scores(scores_df):\n    w = Window.partitionBy(\"subject\").orderBy(F.col(\"score\").desc())\n    return (\n        scores_df\n        .withColumn(\"rank\", F.dense_rank().over(w))\n        .select(\"subject\", \"student_id\", \"score\", \"rank\")\n        .orderBy(\"subject\", \"rank\", \"student_id\")\n    )\n",
+    "solutionExplanation": "Partitioning by `subject` and ordering by `score` descending with `F.dense_rank()` assigns equal ranks to ties and increments by `1` for the next distinct lower score without leaving gaps.",
+    "entryFn": "rank_exam_scores",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Top ties and middle ties across two subjects",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"student_id\",\"subject\",\"score\"],\"rows\":[[\"s2\",\"math\",95],[\"s1\",\"math\",95],[\"s3\",\"math\",88],[\"s4\",\"physics\",90],[\"s5\",\"physics\",80],[\"s6\",\"physics\",80],[\"s7\",\"physics\",70]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "subject",
+            "student_id",
+            "score",
+            "rank"
+          ],
+          "rows": [
+            [
+              "math",
+              "s1",
+              95,
+              1
+            ],
+            [
+              "math",
+              "s2",
+              95,
+              1
+            ],
+            [
+              "math",
+              "s3",
+              88,
+              2
+            ],
+            [
+              "physics",
+              "s4",
+              90,
+              1
+            ],
+            [
+              "physics",
+              "s5",
+              80,
+              2
+            ],
+            [
+              "physics",
+              "s6",
+              80,
+              2
+            ],
+            [
+              "physics",
+              "s7",
+              70,
+              3
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "All tied scores and single-student subject",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"student_id\",\"subject\",\"score\"],\"rows\":[[\"s3\",\"chem\",85],[\"s1\",\"chem\",85],[\"s2\",\"chem\",85],[\"s9\",\"bio\",77]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "subject",
+            "student_id",
+            "score",
+            "rank"
+          ],
+          "rows": [
+            [
+              "bio",
+              "s9",
+              77,
+              1
+            ],
+            [
+              "chem",
+              "s1",
+              85,
+              1
+            ],
+            [
+              "chem",
+              "s2",
+              85,
+              1
+            ],
+            [
+              "chem",
+              "s3",
+              85,
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Empty scores table returns empty output",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"student_id\",\"subject\",\"score\"],\"rows\":[]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "subject",
+            "student_id",
+            "score",
+            "rank"
+          ],
+          "rows": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "spark-easy-window-prev-order",
+    "title": "Previous Order Amount per Customer",
+    "difficulty": "Easy",
+    "pattern": "Window Functions",
+    "style": "leetcode",
+    "runtime": "pyspark",
+    "prompt": "Given `orders_df(order_id, customer_id, order_date, amount)` where `order_date` is formatted as `'YYYY-MM-DD'`, attach each customer's immediately previous order amount to every order.\n\n- Order each customer's orders chronologically by `order_date` ascending, breaking same-day ties by `order_id` ascending.\n- Set `prev_amount` to the `amount` of that customer's immediately preceding order, or `NULL` on the customer's first chronological order.\n- Retain every order row in the output (input rows may be unsorted).\n\nReturn columns `[\"customer_id\", \"order_id\", \"order_date\", \"amount\", \"prev_amount\"]` ordered by `customer_id` ascending, `order_date` ascending, `order_id` ascending.",
+    "sampleInput": [
+      {
+        "name": "orders_df",
+        "columns": [
+          "order_id",
+          "customer_id",
+          "order_date",
+          "amount"
+        ],
+        "rows": [
+          [
+            103,
+            "c1",
+            "2025-01-10",
+            75.0
+          ],
+          [
+            101,
+            "c1",
+            "2025-01-01",
+            50.0
+          ],
+          [
+            102,
+            "c1",
+            "2025-01-05",
+            120.0
+          ],
+          [
+            202,
+            "c2",
+            "2025-01-03",
+            40.0
+          ],
+          [
+            201,
+            "c2",
+            "2025-01-03",
+            30.0
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "customer_id",
+        "order_id",
+        "order_date",
+        "amount",
+        "prev_amount"
+      ],
+      "rows": [
+        [
+          "c1",
+          101,
+          "2025-01-01",
+          50.0,
+          null
+        ],
+        [
+          "c1",
+          102,
+          "2025-01-05",
+          120.0,
+          50.0
+        ],
+        [
+          "c1",
+          103,
+          "2025-01-10",
+          75.0,
+          120.0
+        ],
+        [
+          "c2",
+          201,
+          "2025-01-03",
+          30.0,
+          null
+        ],
+        [
+          "c2",
+          202,
+          "2025-01-03",
+          40.0,
+          30.0
+        ]
+      ]
+    },
+    "hint": "Use Window.partitionBy('customer_id').orderBy('order_date', 'order_id') with F.lag('amount', 1).over(w).",
+    "hints": [
+      "Include `'order_id'` as the secondary key in `.orderBy('order_date', 'order_id')` so same-day orders have deterministic order.",
+      "`F.lag('amount', 1)` automatically returns `None` (`NULL`) for the first row in each customer partition."
+    ],
+    "starterCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef attach_prev_order_amount(orders_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef attach_prev_order_amount(orders_df):\n    w = Window.partitionBy(\"customer_id\").orderBy(\"order_date\", \"order_id\")\n    return (\n        orders_df\n        .withColumn(\"prev_amount\", F.lag(\"amount\", 1).over(w))\n        .select(\"customer_id\", \"order_id\", \"order_date\", \"amount\", \"prev_amount\")\n        .orderBy(\"customer_id\", \"order_date\", \"order_id\")\n    )\n",
+    "solutionExplanation": "Partitioning by `customer_id` and ordering by `(order_date, order_id)` lets `F.lag('amount', 1)` look back one row within each customer's timeline and emit `None` on their first order.",
+    "entryFn": "attach_prev_order_amount",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Unsorted orders and same-day tie broken by order_id",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"order_id\",\"customer_id\",\"order_date\",\"amount\"],\"rows\":[[103,\"c1\",\"2025-01-10\",75.0],[101,\"c1\",\"2025-01-01\",50.0],[102,\"c1\",\"2025-01-05\",120.0],[202,\"c2\",\"2025-01-03\",40.0],[201,\"c2\",\"2025-01-03\",30.0]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "customer_id",
+            "order_id",
+            "order_date",
+            "amount",
+            "prev_amount"
+          ],
+          "rows": [
+            [
+              "c1",
+              101,
+              "2025-01-01",
+              50.0,
+              null
+            ],
+            [
+              "c1",
+              102,
+              "2025-01-05",
+              120.0,
+              50.0
+            ],
+            [
+              "c1",
+              103,
+              "2025-01-10",
+              75.0,
+              120.0
+            ],
+            [
+              "c2",
+              201,
+              "2025-01-03",
+              30.0,
+              null
+            ],
+            [
+              "c2",
+              202,
+              "2025-01-03",
+              40.0,
+              30.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Single-order customer and prior null amount preserved",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"order_id\",\"customer_id\",\"order_date\",\"amount\"],\"rows\":[[1,\"c3\",\"2025-02-01\",null],[2,\"c3\",\"2025-02-04\",25.5],[3,\"c4\",\"2025-02-02\",99.0]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "customer_id",
+            "order_id",
+            "order_date",
+            "amount",
+            "prev_amount"
+          ],
+          "rows": [
+            [
+              "c3",
+              1,
+              "2025-02-01",
+              null,
+              null
+            ],
+            [
+              "c3",
+              2,
+              "2025-02-04",
+              25.5,
+              null
+            ],
+            [
+              "c4",
+              3,
+              "2025-02-02",
+              99.0,
+              null
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Empty orders table returns empty output",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"order_id\",\"customer_id\",\"order_date\",\"amount\"],\"rows\":[]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "customer_id",
+            "order_id",
+            "order_date",
+            "amount",
+            "prev_amount"
+          ],
+          "rows": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "spark-easy-gaps-inactive-flag",
+    "title": "Returning User After Inactivity Flag",
+    "difficulty": "Easy",
+    "pattern": "Gaps & Sessions",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given `logins_df(user_id, login_date)` containing distinct `(user_id, login_date)` pairs formatted as `'YYYY-MM-DD'`, identify logins where a user returned after more than 7 days of inactivity.\n\n- Order each user's logins chronologically by `login_date` ascending (input rows may be unsorted).\n- Compute `days_since_prev` as the calendar day difference between the current `login_date` and that user's immediately preceding `login_date` (`NULL` on the user's first login).\n- Set boolean `is_returning` to `true` when `days_since_prev > 7`, and `false` otherwise (including on a user's first login and when `days_since_prev == 7`).\n\nReturn columns `[\"user_id\", \"login_date\", \"days_since_prev\", \"is_returning\"]` ordered by `user_id` ascending, `login_date` ascending.",
+    "sampleInput": [
+      {
+        "name": "logins_df",
+        "columns": [
+          "user_id",
+          "login_date"
+        ],
+        "rows": [
+          [
+            "u1",
+            "2025-01-16"
+          ],
+          [
+            "u1",
+            "2025-01-01"
+          ],
+          [
+            "u1",
+            "2025-01-08"
+          ],
+          [
+            "u2",
+            "2025-01-05"
+          ],
+          [
+            "u2",
+            "2025-01-08"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "user_id",
+        "login_date",
+        "days_since_prev",
+        "is_returning"
+      ],
+      "rows": [
+        [
+          "u1",
+          "2025-01-01",
+          null,
+          false
+        ],
+        [
+          "u1",
+          "2025-01-08",
+          7,
+          false
+        ],
+        [
+          "u1",
+          "2025-01-16",
+          8,
+          true
+        ],
+        [
+          "u2",
+          "2025-01-05",
+          null,
+          false
+        ],
+        [
+          "u2",
+          "2025-01-08",
+          3,
+          false
+        ]
+      ]
+    },
+    "hint": "Use F.lag('login_date', 1) over Window.partitionBy('user_id').orderBy('login_date'), compute F.datediff(login_date, prev_date), and default NULL comparisons to False with F.when(...).otherwise(False).",
+    "hints": [
+      "In PySpark, `F.col('days_since_prev') > 7` evaluates to `NULL` when `days_since_prev` is `NULL`; wrap it in `F.when(F.col('days_since_prev') > 7, F.lit(True)).otherwise(F.lit(False))`.",
+      "An exact 7-day gap (`2025-01-01` to `2025-01-08`) has `days_since_prev == 7`, so `is_returning` must be `False`."
+    ],
+    "starterCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef flag_inactive_returns(logins_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\nfrom pyspark.sql.window import Window\n\ndef flag_inactive_returns(logins_df):\n    w = Window.partitionBy(\"user_id\").orderBy(\"login_date\")\n    return (\n        logins_df\n        .withColumn(\"prev_date\", F.lag(\"login_date\", 1).over(w))\n        .withColumn(\"days_since_prev\", F.datediff(F.col(\"login_date\"), F.col(\"prev_date\")))\n        .withColumn(\n            \"is_returning\",\n            F.when(F.col(\"days_since_prev\") > 7, F.lit(True)).otherwise(F.lit(False)),\n        )\n        .select(\"user_id\", \"login_date\", \"days_since_prev\", \"is_returning\")\n        .orderBy(\"user_id\", \"login_date\")\n    )\n",
+    "solutionExplanation": "Fetching the prior login with `F.lag('login_date', 1)` per user and computing `F.datediff(login_date, prev_date)` gives exact calendar day gaps across month boundaries, while `F.when(...).otherwise(False)` prevents `NULL` propagation on the first login.",
+    "entryFn": "flag_inactive_returns",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Unsorted logins with exact 7-day and 8-day gaps",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"user_id\",\"login_date\"],\"rows\":[[\"u1\",\"2025-01-16\"],[\"u1\",\"2025-01-01\"],[\"u1\",\"2025-01-08\"],[\"u2\",\"2025-01-05\"],[\"u2\",\"2025-01-08\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "user_id",
+            "login_date",
+            "days_since_prev",
+            "is_returning"
+          ],
+          "rows": [
+            [
+              "u1",
+              "2025-01-01",
+              null,
+              false
+            ],
+            [
+              "u1",
+              "2025-01-08",
+              7,
+              false
+            ],
+            [
+              "u1",
+              "2025-01-16",
+              8,
+              true
+            ],
+            [
+              "u2",
+              "2025-01-05",
+              null,
+              false
+            ],
+            [
+              "u2",
+              "2025-01-08",
+              3,
+              false
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Month boundary rollover and single-login user",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"user_id\",\"login_date\"],\"rows\":[[\"u3\",\"2025-02-04\"],[\"u3\",\"2025-01-28\"],[\"u3\",\"2025-02-12\"],[\"u4\",\"2025-02-01\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "user_id",
+            "login_date",
+            "days_since_prev",
+            "is_returning"
+          ],
+          "rows": [
+            [
+              "u3",
+              "2025-01-28",
+              null,
+              false
+            ],
+            [
+              "u3",
+              "2025-02-04",
+              7,
+              false
+            ],
+            [
+              "u3",
+              "2025-02-12",
+              8,
+              true
+            ],
+            [
+              "u4",
+              "2025-02-01",
+              null,
+              false
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Empty logins table returns empty output",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"user_id\",\"login_date\"],\"rows\":[]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "user_id",
+            "login_date",
+            "days_since_prev",
+            "is_returning"
+          ],
+          "rows": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "spark-easy-gaps-session-duration",
+    "title": "Pre-Tagged Session Duration Summary",
+    "difficulty": "Easy",
+    "pattern": "Gaps & Sessions",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given pre-tagged clickstream events `events_df(user_id, session_id, event_ts)` where `event_ts` is an ISO timestamp string (`'YYYY-MM-DD HH:MM:SS'`), summarize each user session.\n\n- Group events by `(user_id, session_id)` (input rows may be unsorted).\n- Compute `session_start` (earliest `event_ts`), `session_end` (latest `event_ts`), and `event_count` (total events in that session).\n- Compute `duration_mins` as the elapsed minutes between `session_start` and `session_end`, rounded to 2 decimal places (`0.0` for single-event sessions).\n\nReturn columns `[\"user_id\", \"session_id\", \"session_start\", \"session_end\", \"duration_mins\", \"event_count\"]` ordered by `user_id` ascending, `session_id` ascending.",
+    "sampleInput": [
+      {
+        "name": "events_df",
+        "columns": [
+          "user_id",
+          "session_id",
+          "event_ts"
+        ],
+        "rows": [
+          [
+            "u1",
+            "s1",
+            "2025-03-01 10:15:30"
+          ],
+          [
+            "u1",
+            "s1",
+            "2025-03-01 10:00:00"
+          ],
+          [
+            "u1",
+            "s1",
+            "2025-03-01 10:05:00"
+          ],
+          [
+            "u1",
+            "s2",
+            "2025-03-01 14:00:00"
+          ],
+          [
+            "u2",
+            "s1",
+            "2025-03-01 09:00:00"
+          ],
+          [
+            "u2",
+            "s1",
+            "2025-03-01 09:01:40"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "user_id",
+        "session_id",
+        "session_start",
+        "session_end",
+        "duration_mins",
+        "event_count"
+      ],
+      "rows": [
+        [
+          "u1",
+          "s1",
+          "2025-03-01 10:00:00",
+          "2025-03-01 10:15:30",
+          15.5,
+          3
+        ],
+        [
+          "u1",
+          "s2",
+          "2025-03-01 14:00:00",
+          "2025-03-01 14:00:00",
+          0.0,
+          1
+        ],
+        [
+          "u2",
+          "s1",
+          "2025-03-01 09:00:00",
+          "2025-03-01 09:01:40",
+          1.67,
+          2
+        ]
+      ]
+    },
+    "hint": "Group by ('user_id', 'session_id') with F.min('event_ts'), F.max('event_ts'), and F.count('*'), then use F.unix_timestamp() to compute elapsed seconds divided by 60.0.",
+    "hints": [
+      "Subtract `F.unix_timestamp('session_start')` from `F.unix_timestamp('session_end')` to get elapsed seconds cleanly across hour and midnight boundaries.",
+      "Divide elapsed seconds by `60.0` and wrap with `F.round(..., 2)` to obtain `duration_mins`."
+    ],
+    "starterCode": "from pyspark.sql import functions as F\n\ndef summarize_session_durations(events_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\n\ndef summarize_session_durations(events_df):\n    return (\n        events_df\n        .groupBy(\"user_id\", \"session_id\")\n        .agg(\n            F.min(\"event_ts\").alias(\"session_start\"),\n            F.max(\"event_ts\").alias(\"session_end\"),\n            F.count(\"*\").alias(\"event_count\"),\n        )\n        .withColumn(\n            \"duration_mins\",\n            F.round(\n                (F.unix_timestamp(F.col(\"session_end\")) - F.unix_timestamp(F.col(\"session_start\"))) / F.lit(60.0),\n                2,\n            ),\n        )\n        .select(\"user_id\", \"session_id\", \"session_start\", \"session_end\", \"duration_mins\", \"event_count\")\n        .orderBy(\"user_id\", \"session_id\")\n    )\n",
+    "solutionExplanation": "Aggregating by `(user_id, session_id)` yields `session_start`, `session_end`, and `event_count` in one pass, and `F.unix_timestamp()` converts ISO timestamps to epoch seconds so sub-minute and cross-day durations compute accurately.",
+    "entryFn": "summarize_session_durations",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Multi-event, single-event, and fractional-minute sessions",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"user_id\",\"session_id\",\"event_ts\"],\"rows\":[[\"u1\",\"s1\",\"2025-03-01 10:15:30\"],[\"u1\",\"s1\",\"2025-03-01 10:00:00\"],[\"u1\",\"s1\",\"2025-03-01 10:05:00\"],[\"u1\",\"s2\",\"2025-03-01 14:00:00\"],[\"u2\",\"s1\",\"2025-03-01 09:00:00\"],[\"u2\",\"s1\",\"2025-03-01 09:01:40\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "user_id",
+            "session_id",
+            "session_start",
+            "session_end",
+            "duration_mins",
+            "event_count"
+          ],
+          "rows": [
+            [
+              "u1",
+              "s1",
+              "2025-03-01 10:00:00",
+              "2025-03-01 10:15:30",
+              15.5,
+              3
+            ],
+            [
+              "u1",
+              "s2",
+              "2025-03-01 14:00:00",
+              "2025-03-01 14:00:00",
+              0.0,
+              1
+            ],
+            [
+              "u2",
+              "s1",
+              "2025-03-01 09:00:00",
+              "2025-03-01 09:01:40",
+              1.67,
+              2
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Session crossing midnight boundary",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"user_id\",\"session_id\",\"event_ts\"],\"rows\":[[\"u5\",\"s9\",\"2025-03-02 00:05:00\"],[\"u5\",\"s9\",\"2025-03-01 23:50:00\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "user_id",
+            "session_id",
+            "session_start",
+            "session_end",
+            "duration_mins",
+            "event_count"
+          ],
+          "rows": [
+            [
+              "u5",
+              "s9",
+              "2025-03-01 23:50:00",
+              "2025-03-02 00:05:00",
+              15.0,
+              2
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Empty events table returns empty output",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"user_id\",\"session_id\",\"event_ts\"],\"rows\":[]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "user_id",
+            "session_id",
+            "session_start",
+            "session_end",
+            "duration_mins",
+            "event_count"
+          ],
+          "rows": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "spark-easy-analytics-monthly-active",
+    "title": "Monthly Active Users and Event Volume",
+    "difficulty": "Easy",
+    "pattern": "Analytics & Cohorts",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given `events_df(event_id, user_id, event_date)` where `event_date` is formatted as `'YYYY-MM-DD'`, compute monthly active users and total event volume.\n\n- Extract the `'YYYY-MM'` calendar month as `month` from `event_date`.\n- Count distinct non-null `user_id` values per `month` as `mau`.\n- Count all event rows per `month` as `total_events`.\n\nReturn columns `[\"month\", \"mau\", \"total_events\"]` ordered by `month` ascending.",
+    "sampleInput": [
+      {
+        "name": "events_df",
+        "columns": [
+          "event_id",
+          "user_id",
+          "event_date"
+        ],
+        "rows": [
+          [
+            1,
+            "u1",
+            "2025-01-03"
+          ],
+          [
+            2,
+            "u1",
+            "2025-01-15"
+          ],
+          [
+            3,
+            "u2",
+            "2025-01-20"
+          ],
+          [
+            4,
+            "u1",
+            "2025-01-25"
+          ],
+          [
+            5,
+            "u2",
+            "2025-02-02"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "month",
+        "mau",
+        "total_events"
+      ],
+      "rows": [
+        [
+          "2025-01",
+          2,
+          4
+        ],
+        [
+          "2025-02",
+          1,
+          1
+        ]
+      ]
+    },
+    "hint": "Derive 'month' with F.date_format('event_date', 'yyyy-MM'), groupBy('month'), and aggregate F.countDistinct('user_id') and F.count('*').",
+    "hints": [
+      "Use `F.countDistinct('user_id')` so repeat events by the same user within a month count once toward `mau`, and `NULL` user IDs are ignored.",
+      "`F.count('*')` counts all rows in the month for `total_events`."
+    ],
+    "starterCode": "from pyspark.sql import functions as F\n\ndef monthly_active_users(events_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\n\ndef monthly_active_users(events_df):\n    return (\n        events_df\n        .withColumn(\"month\", F.date_format(F.col(\"event_date\"), \"yyyy-MM\"))\n        .groupBy(\"month\")\n        .agg(\n            F.countDistinct(\"user_id\").alias(\"mau\"),\n            F.count(\"*\").alias(\"total_events\"),\n        )\n        .select(\"month\", \"mau\", \"total_events\")\n        .orderBy(\"month\")\n    )\n",
+    "solutionExplanation": "Formatting `event_date` to `'yyyy-MM'` creates the monthly grouping key; `F.countDistinct('user_id')` computes unique active users while ignoring `NULL`s, and `F.count('*')` counts total event rows.",
+    "entryFn": "monthly_active_users",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Repeat user events across two months",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"event_id\",\"user_id\",\"event_date\"],\"rows\":[[1,\"u1\",\"2025-01-03\"],[2,\"u1\",\"2025-01-15\"],[3,\"u2\",\"2025-01-20\"],[4,\"u1\",\"2025-01-25\"],[5,\"u2\",\"2025-02-02\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "month",
+            "mau",
+            "total_events"
+          ],
+          "rows": [
+            [
+              "2025-01",
+              2,
+              4
+            ],
+            [
+              "2025-02",
+              1,
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Year rollover and null user_id event",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"event_id\",\"user_id\",\"event_date\"],\"rows\":[[10,\"u5\",\"2025-01-01\"],[11,\"u4\",\"2024-12-31\"],[12,null,\"2024-12-31\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "month",
+            "mau",
+            "total_events"
+          ],
+          "rows": [
+            [
+              "2024-12",
+              1,
+              2
+            ],
+            [
+              "2025-01",
+              1,
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Empty events table returns empty output",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"event_id\",\"user_id\",\"event_date\"],\"rows\":[]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "month",
+            "mau",
+            "total_events"
+          ],
+          "rows": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "spark-easy-analytics-signup-cohort-size",
+    "title": "Monthly User Signup Cohort Sizes",
+    "difficulty": "Easy",
+    "pattern": "Analytics & Cohorts",
+    "style": "leetcode",
+    "runtime": "pyspark",
+    "prompt": "Given `users_df(user_id, signup_date)` where `signup_date` is formatted as `'YYYY-MM-DD'`, group users into monthly signup cohorts and count each cohort's size.\n\n- Exclude any rows where `signup_date` is `NULL`.\n- Derive each user's `cohort_month` formatted as `'YYYY-MM'` from `signup_date`.\n- Count distinct non-null `user_id` values in each `cohort_month` as `new_users`.\n\nReturn columns `[\"cohort_month\", \"new_users\"]` ordered by `cohort_month` ascending.",
+    "sampleInput": [
+      {
+        "name": "users_df",
+        "columns": [
+          "user_id",
+          "signup_date"
+        ],
+        "rows": [
+          [
+            "u3",
+            "2025-02-14"
+          ],
+          [
+            "u1",
+            "2025-01-02"
+          ],
+          [
+            "u2",
+            "2025-01-29"
+          ],
+          [
+            "u4",
+            "2025-03-01"
+          ],
+          [
+            "u5",
+            "2025-01-15"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "cohort_month",
+        "new_users"
+      ],
+      "rows": [
+        [
+          "2025-01",
+          3
+        ],
+        [
+          "2025-02",
+          1
+        ],
+        [
+          "2025-03",
+          1
+        ]
+      ]
+    },
+    "hint": "Filter out NULL signup_date rows, format signup_date with F.date_format(..., 'yyyy-MM') as cohort_month, and aggregate F.countDistinct('user_id').",
+    "hints": [
+      "Filter `F.col('signup_date').isNotNull()` before grouping so missing signup dates do not form a `NULL` cohort.",
+      "Use `F.countDistinct('user_id')` so duplicate user rows in the same signup month are counted only once."
+    ],
+    "starterCode": "from pyspark.sql import functions as F\n\ndef count_signup_cohorts(users_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\n\ndef count_signup_cohorts(users_df):\n    return (\n        users_df\n        .filter(F.col(\"signup_date\").isNotNull())\n        .withColumn(\"cohort_month\", F.date_format(F.col(\"signup_date\"), \"yyyy-MM\"))\n        .groupBy(\"cohort_month\")\n        .agg(F.countDistinct(\"user_id\").alias(\"new_users\"))\n        .select(\"cohort_month\", \"new_users\")\n        .orderBy(\"cohort_month\")\n    )\n",
+    "solutionExplanation": "Filtering out `NULL` `signup_date` rows, truncating dates to `'yyyy-MM'` via `F.date_format()`, and aggregating `F.countDistinct('user_id')` produces clean monthly cohort sizes.",
+    "entryFn": "count_signup_cohorts",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Unsorted signups across three months",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"user_id\",\"signup_date\"],\"rows\":[[\"u3\",\"2025-02-14\"],[\"u1\",\"2025-01-02\"],[\"u2\",\"2025-01-29\"],[\"u4\",\"2025-03-01\"],[\"u5\",\"2025-01-15\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "cohort_month",
+            "new_users"
+          ],
+          "rows": [
+            [
+              "2025-01",
+              3
+            ],
+            [
+              "2025-02",
+              1
+            ],
+            [
+              "2025-03",
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Duplicate user row and null signup_date excluded",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"user_id\",\"signup_date\"],\"rows\":[[\"u1\",\"2025-04-01\"],[\"u1\",\"2025-04-01\"],[\"u2\",null],[\"u3\",\"2025-04-20\"]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "cohort_month",
+            "new_users"
+          ],
+          "rows": [
+            [
+              "2025-04",
+              2
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Empty users table returns empty output",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"user_id\",\"signup_date\"],\"rows\":[]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "cohort_month",
+            "new_users"
+          ],
+          "rows": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "spark-easy-perf-partition-counts",
+    "title": "Hot Partition Key Skew Inspector",
+    "difficulty": "Easy",
+    "pattern": "Performance & Skew",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given `records_df(record_id, partition_key)` and an integer `threshold`, count records per partition key and flag hot keys that may cause task skew.\n\n- Group `records_df` by `partition_key` (keeping `NULL` keys as their own group if present) and count total rows as `record_count`.\n- Set boolean `is_hot` to `true` when `record_count` is strictly greater than `threshold` (`record_count > threshold`), and `false` otherwise.\n\nReturn columns `[\"partition_key\", \"record_count\", \"is_hot\"]` ordered by `record_count` descending, `partition_key` ascending.",
+    "sampleInput": [
+      {
+        "name": "records_df",
+        "columns": [
+          "record_id",
+          "partition_key"
+        ],
+        "rows": [
+          [
+            1,
+            "hot_a"
+          ],
+          [
+            2,
+            "hot_a"
+          ],
+          [
+            3,
+            "hot_a"
+          ],
+          [
+            4,
+            "hot_a"
+          ],
+          [
+            5,
+            "exact_b"
+          ],
+          [
+            6,
+            "exact_b"
+          ],
+          [
+            7,
+            "small_c"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "partition_key",
+        "record_count",
+        "is_hot"
+      ],
+      "rows": [
+        [
+          "hot_a",
+          4,
+          true
+        ],
+        [
+          "exact_b",
+          2,
+          false
+        ],
+        [
+          "small_c",
+          1,
+          false
+        ]
+      ]
+    },
+    "hint": "Use groupBy('partition_key').agg(F.count('*').alias('record_count')), then compare F.col('record_count') > F.lit(threshold).",
+    "hints": [
+      "The threshold check is strictly greater than (`>`): a partition key with `record_count == threshold` must have `is_hot == False`.",
+      "Order by `F.col('record_count').desc()` first, then `F.col('partition_key').asc()`."
+    ],
+    "starterCode": "from pyspark.sql import functions as F\n\ndef inspect_partition_skew(records_df, threshold):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\n\ndef inspect_partition_skew(records_df, threshold):\n    return (\n        records_df\n        .groupBy(\"partition_key\")\n        .agg(F.count(\"*\").alias(\"record_count\"))\n        .withColumn(\"is_hot\", F.col(\"record_count\") > F.lit(threshold))\n        .select(\"partition_key\", \"record_count\", \"is_hot\")\n        .orderBy(F.col(\"record_count\").desc(), F.col(\"partition_key\").asc())\n    )\n",
+    "solutionExplanation": "Grouping by `partition_key` and counting all rows surfaces both hot keys and `NULL` skew; comparing `record_count > F.lit(threshold)` produces the boolean `is_hot` flag.",
+    "entryFn": "inspect_partition_skew",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Hot key above threshold and exact boundary key",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"record_id\",\"partition_key\"],\"rows\":[[1,\"hot_a\"],[2,\"hot_a\"],[3,\"hot_a\"],[4,\"hot_a\"],[5,\"exact_b\"],[6,\"exact_b\"],[7,\"small_c\"]]}],\"args\":[2]}",
+        "expected": {
+          "columns": [
+            "partition_key",
+            "record_count",
+            "is_hot"
+          ],
+          "rows": [
+            [
+              "hot_a",
+              4,
+              true
+            ],
+            [
+              "exact_b",
+              2,
+              false
+            ],
+            [
+              "small_c",
+              1,
+              false
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Null partition key skew above threshold",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"record_id\",\"partition_key\"],\"rows\":[[1,null],[2,null],[3,null],[4,\"k1\"],[5,\"k1\"],[6,\"k2\"]]}],\"args\":[1]}",
+        "expected": {
+          "columns": [
+            "partition_key",
+            "record_count",
+            "is_hot"
+          ],
+          "rows": [
+            [
+              null,
+              3,
+              true
+            ],
+            [
+              "k1",
+              2,
+              true
+            ],
+            [
+              "k2",
+              1,
+              false
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Empty records table returns empty output",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"record_id\",\"partition_key\"],\"rows\":[]}],\"args\":[5]}",
+        "expected": {
+          "columns": [
+            "partition_key",
+            "record_count",
+            "is_hot"
+          ],
+          "rows": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "spark-easy-perf-skew-ratio",
+    "title": "Table Partition Skew Ratio Calculator",
+    "difficulty": "Easy",
+    "pattern": "Performance & Skew",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given shard row counts `partitions_df(table_name, partition_id, row_count)`, compute each table's partition skew ratio.\n\n- For each `table_name`, compute `max_rows` (maximum `row_count` across its partitions) and `avg_rows` (average `row_count` across its partitions, rounded to 2 decimal places).\n- Compute `skew_ratio` as `max_rows / avg_rows` using the unrounded partition average, rounded to 2 decimal places (`0.0` if the average is `0`).\n\nReturn columns `[\"table_name\", \"max_rows\", \"avg_rows\", \"skew_ratio\"]` ordered by `skew_ratio` descending, `table_name` ascending.",
+    "sampleInput": [
+      {
+        "name": "partitions_df",
+        "columns": [
+          "table_name",
+          "partition_id",
+          "row_count"
+        ],
+        "rows": [
+          [
+            "orders",
+            0,
+            100
+          ],
+          [
+            "orders",
+            1,
+            100
+          ],
+          [
+            "orders",
+            2,
+            700
+          ],
+          [
+            "users",
+            0,
+            250
+          ],
+          [
+            "users",
+            1,
+            250
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "table_name",
+        "max_rows",
+        "avg_rows",
+        "skew_ratio"
+      ],
+      "rows": [
+        [
+          "orders",
+          700,
+          300.0,
+          2.33
+        ],
+        [
+          "users",
+          250,
+          250.0,
+          1.0
+        ]
+      ]
+    },
+    "hint": "Group by 'table_name' with F.max('row_count') and F.avg('row_count'), then guard against division by zero with F.when(raw_avg == 0, 0.0).",
+    "hints": [
+      "Compute `skew_ratio` from the unrounded `F.avg('row_count')` before rounding `avg_rows` to 2 decimal places.",
+      "Wrap the ratio in `F.when(F.col('raw_avg') == 0, F.lit(0.0)).otherwise(F.round(F.col('max_rows') / F.col('raw_avg'), 2))`."
+    ],
+    "starterCode": "from pyspark.sql import functions as F\n\ndef compute_partition_skew_ratio(partitions_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\n\ndef compute_partition_skew_ratio(partitions_df):\n    return (\n        partitions_df\n        .groupBy(\"table_name\")\n        .agg(\n            F.max(\"row_count\").alias(\"max_rows\"),\n            F.avg(\"row_count\").alias(\"raw_avg\"),\n        )\n        .withColumn(\"avg_rows\", F.round(F.col(\"raw_avg\"), 2))\n        .withColumn(\n            \"skew_ratio\",\n            F.when(F.col(\"raw_avg\") == 0, F.lit(0.0))\n            .otherwise(F.round(F.col(\"max_rows\") / F.col(\"raw_avg\"), 2)),\n        )\n        .select(\"table_name\", \"max_rows\", \"avg_rows\", \"skew_ratio\")\n        .orderBy(F.col(\"skew_ratio\").desc(), F.col(\"table_name\").asc())\n    )\n",
+    "solutionExplanation": "Aggregating `max('row_count')` and `avg('row_count')` per table reveals whether one partition dominates the rest (`skew_ratio >> 1.0`), while guarding `raw_avg == 0` avoids null or zero-division errors on empty shards.",
+    "entryFn": "compute_partition_skew_ratio",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Skewed orders table vs balanced users table",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"table_name\",\"partition_id\",\"row_count\"],\"rows\":[[\"orders\",0,100],[\"orders\",1,100],[\"orders\",2,700],[\"users\",0,250],[\"users\",1,250]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "table_name",
+            "max_rows",
+            "avg_rows",
+            "skew_ratio"
+          ],
+          "rows": [
+            [
+              "orders",
+              700,
+              300.0,
+              2.33
+            ],
+            [
+              "users",
+              250,
+              250.0,
+              1.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Zero-row partitions, single-partition table, and 2.25 ratio",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"table_name\",\"partition_id\",\"row_count\"],\"rows\":[[\"empty_tbl\",0,0],[\"empty_tbl\",1,0],[\"tiny_tbl\",0,42],[\"events\",0,10],[\"events\",1,20],[\"events\",2,90]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "table_name",
+            "max_rows",
+            "avg_rows",
+            "skew_ratio"
+          ],
+          "rows": [
+            [
+              "events",
+              90,
+              40.0,
+              2.25
+            ],
+            [
+              "tiny_tbl",
+              42,
+              42.0,
+              1.0
+            ],
+            [
+              "empty_tbl",
+              0,
+              0.0,
+              0.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Empty partitions table returns empty output",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"table_name\",\"partition_id\",\"row_count\"],\"rows\":[]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "table_name",
+            "max_rows",
+            "avg_rows",
+            "skew_ratio"
+          ],
+          "rows": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "spark-easy-joins-customer-orders",
+    "title": "Customer Order Count and Spend Summary",
+    "difficulty": "Easy",
+    "pattern": "Joins",
+    "style": "leetcode",
+    "runtime": "pyspark",
+    "prompt": "Given registered customers `customers_df(customer_id, name)` and orders `orders_df(order_id, customer_id, amount)`, produce an order count and total spend summary for every registered customer.\n\n- Include every customer from `customers_df`, even if they have zero orders (or if `orders_df` is empty); ignore orders whose `customer_id` is absent from `customers_df`.\n- Compute `order_count` as the customer's total number of orders (`0` if none).\n- Compute `total_spend` as the sum of `amount` across their orders, rounded to 2 decimal places (`0.0` if they have no orders or all amounts are `NULL`).\n\nReturn columns `[\"customer_id\", \"name\", \"order_count\", \"total_spend\"]` ordered by `customer_id` ascending.",
+    "sampleInput": [
+      {
+        "name": "customers_df",
+        "columns": [
+          "customer_id",
+          "name"
+        ],
+        "rows": [
+          [
+            "c1",
+            "Alice"
+          ],
+          [
+            "c2",
+            "Bob"
+          ],
+          [
+            "c3",
+            "Cara"
+          ]
+        ]
+      },
+      {
+        "name": "orders_df",
+        "columns": [
+          "order_id",
+          "customer_id",
+          "amount"
+        ],
+        "rows": [
+          [
+            1,
+            "c1",
+            45.5
+          ],
+          [
+            2,
+            "c1",
+            19.5
+          ],
+          [
+            3,
+            "c3",
+            120.0
+          ],
+          [
+            4,
+            "c99",
+            500.0
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "customer_id",
+        "name",
+        "order_count",
+        "total_spend"
+      ],
+      "rows": [
+        [
+          "c1",
+          "Alice",
+          2,
+          65.0
+        ],
+        [
+          "c2",
+          "Bob",
+          0,
+          0.0
+        ],
+        [
+          "c3",
+          "Cara",
+          1,
+          120.0
+        ]
+      ]
+    },
+    "hint": "Aggregate orders_df by customer_id first (or left join then group), then left-join onto customers_df and use F.coalesce(..., F.lit(0)) for missing counts and spend.",
+    "hints": [
+      "Pre-aggregating `orders_df` by `customer_id` before `customers_df.join(..., on='customer_id', how='left')` avoids shuffling `name` during the aggregation.",
+      "Replace `NULL` values for customers with zero orders using `F.coalesce(F.col('order_count'), F.lit(0))` and `F.coalesce(F.col('total_spend'), F.lit(0.0))`."
+    ],
+    "starterCode": "from pyspark.sql import functions as F\n\ndef summarize_customer_orders(customers_df, orders_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\n\ndef summarize_customer_orders(customers_df, orders_df):\n    order_agg = (\n        orders_df\n        .groupBy(\"customer_id\")\n        .agg(\n            F.count(\"order_id\").alias(\"order_count\"),\n            F.sum(\"amount\").alias(\"raw_spend\"),\n        )\n        .withColumn(\"total_spend\", F.round(F.coalesce(F.col(\"raw_spend\"), F.lit(0.0)), 2))\n        .select(\"customer_id\", \"order_count\", \"total_spend\")\n    )\n    return (\n        customers_df\n        .join(order_agg, on=\"customer_id\", how=\"left\")\n        .withColumn(\"order_count\", F.coalesce(F.col(\"order_count\"), F.lit(0)))\n        .withColumn(\"total_spend\", F.coalesce(F.col(\"total_spend\"), F.lit(0.0)))\n        .select(\"customer_id\", \"name\", \"order_count\", \"total_spend\")\n        .orderBy(\"customer_id\")\n    )\n",
+    "solutionExplanation": "Aggregating `orders_df` per `customer_id` and performing a `left` join from `customers_df` retains customers with zero orders, drops orphan orders, and fills missing metrics with `0` and `0.0` via `F.coalesce()`.",
+    "entryFn": "summarize_customer_orders",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Zero-order customer and orphan order excluded",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"customer_id\",\"name\"],\"rows\":[[\"c1\",\"Alice\"],[\"c2\",\"Bob\"],[\"c3\",\"Cara\"]]},{\"columns\":[\"order_id\",\"customer_id\",\"amount\"],\"rows\":[[1,\"c1\",45.5],[2,\"c1\",19.5],[3,\"c3\",120.0],[4,\"c99\",500.0]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "customer_id",
+            "name",
+            "order_count",
+            "total_spend"
+          ],
+          "rows": [
+            [
+              "c1",
+              "Alice",
+              2,
+              65.0
+            ],
+            [
+              "c2",
+              "Bob",
+              0,
+              0.0
+            ],
+            [
+              "c3",
+              "Cara",
+              1,
+              120.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Empty orders table keeps all customers with zeros",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"customer_id\",\"name\"],\"rows\":[[\"c2\",\"Bob\"],[\"c1\",\"Alice\"]]},{\"columns\":[\"order_id\",\"customer_id\",\"amount\"],\"rows\":[]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "customer_id",
+            "name",
+            "order_count",
+            "total_spend"
+          ],
+          "rows": [
+            [
+              "c1",
+              "Alice",
+              0,
+              0.0
+            ],
+            [
+              "c2",
+              "Bob",
+              0,
+              0.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Null order amount defaults spend to 0.0 and rounds decimals",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"customer_id\",\"name\"],\"rows\":[[\"c1\",\"Alice\"],[\"c2\",\"Bob\"]]},{\"columns\":[\"order_id\",\"customer_id\",\"amount\"],\"rows\":[[1,\"c1\",12.345],[2,\"c1\",7.655],[3,\"c2\",null]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "customer_id",
+            "name",
+            "order_count",
+            "total_spend"
+          ],
+          "rows": [
+            [
+              "c1",
+              "Alice",
+              2,
+              20.0
+            ],
+            [
+              "c2",
+              "Bob",
+              1,
+              0.0
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "spark-easy-agg-daily-kpi",
+    "title": "Daily Paid Order KPIs",
+    "difficulty": "Easy",
+    "pattern": "Aggregations",
+    "style": "scenario",
+    "runtime": "pyspark",
+    "prompt": "Given `orders_df(order_id, order_date, status, amount)` where `order_date` is formatted as `'YYYY-MM-DD'`, calculate daily revenue KPIs for paid orders.\n\n- Include only orders where `status == 'paid'` (exclude `'cancelled'`, `'pending'`, and any other non-paid statuses).\n- Group qualifying orders by `order_date` and omit dates with zero paid orders.\n- Compute `paid_orders` (count of paid orders), `gross_revenue` (sum of `amount`, rounded to 2 decimal places), and `avg_order_value` (average `amount` per paid order, rounded to 2 decimal places).\n\nReturn columns `[\"order_date\", \"paid_orders\", \"gross_revenue\", \"avg_order_value\"]` ordered by `order_date` ascending.",
+    "sampleInput": [
+      {
+        "name": "orders_df",
+        "columns": [
+          "order_id",
+          "order_date",
+          "status",
+          "amount"
+        ],
+        "rows": [
+          [
+            1,
+            "2025-03-01",
+            "paid",
+            50.0
+          ],
+          [
+            2,
+            "2025-03-01",
+            "cancelled",
+            200.0
+          ],
+          [
+            3,
+            "2025-03-01",
+            "paid",
+            70.0
+          ],
+          [
+            4,
+            "2025-03-01",
+            "pending",
+            30.0
+          ],
+          [
+            5,
+            "2025-03-02",
+            "paid",
+            40.0
+          ],
+          [
+            6,
+            "2025-03-02",
+            "paid",
+            35.0
+          ],
+          [
+            7,
+            "2025-03-02",
+            "paid",
+            25.0
+          ],
+          [
+            8,
+            "2025-03-03",
+            "cancelled",
+            90.0
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "order_date",
+        "paid_orders",
+        "gross_revenue",
+        "avg_order_value"
+      ],
+      "rows": [
+        [
+          "2025-03-01",
+          2,
+          120.0,
+          60.0
+        ],
+        [
+          "2025-03-02",
+          3,
+          100.0,
+          33.33
+        ]
+      ]
+    },
+    "hint": "Filter F.col('status') == 'paid' first, groupBy('order_date') with F.count('*'), F.sum('amount'), and F.avg('amount'), then round with F.round(..., 2).",
+    "hints": [
+      "Filter to `status == 'paid'` before grouping so days with only cancelled or pending orders do not appear in the output.",
+      "Compute `F.sum('amount')` and `F.avg('amount')` inside `.agg(...)`, then apply `F.round(..., 2)` in `.withColumn(...)`."
+    ],
+    "starterCode": "from pyspark.sql import functions as F\n\ndef daily_paid_kpis(orders_df):\n    pass\n",
+    "solutionCode": "from pyspark.sql import functions as F\n\ndef daily_paid_kpis(orders_df):\n    return (\n        orders_df\n        .filter(F.col(\"status\") == \"paid\")\n        .groupBy(\"order_date\")\n        .agg(\n            F.count(\"*\").alias(\"paid_orders\"),\n            F.sum(\"amount\").alias(\"raw_revenue\"),\n            F.avg(\"amount\").alias(\"raw_aov\"),\n        )\n        .withColumn(\"gross_revenue\", F.round(F.col(\"raw_revenue\"), 2))\n        .withColumn(\"avg_order_value\", F.round(F.col(\"raw_aov\"), 2))\n        .select(\"order_date\", \"paid_orders\", \"gross_revenue\", \"avg_order_value\")\n        .orderBy(\"order_date\")\n    )\n",
+    "solutionExplanation": "Filtering `status == 'paid'` before `groupBy('order_date')` eliminates cancelled/pending rows early, and `F.round()` on both `sum` and `avg` avoids floating-point precision drift in `gross_revenue` and `avg_order_value`.",
+    "entryFn": "daily_paid_kpis",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Paid, cancelled, and pending orders across three dates",
+        "isHidden": false,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"order_id\",\"order_date\",\"status\",\"amount\"],\"rows\":[[1,\"2025-03-01\",\"paid\",50.0],[2,\"2025-03-01\",\"cancelled\",200.0],[3,\"2025-03-01\",\"paid\",70.0],[4,\"2025-03-01\",\"pending\",30.0],[5,\"2025-03-02\",\"paid\",40.0],[6,\"2025-03-02\",\"paid\",35.0],[7,\"2025-03-02\",\"paid\",25.0],[8,\"2025-03-03\",\"cancelled\",90.0]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "order_date",
+            "paid_orders",
+            "gross_revenue",
+            "avg_order_value"
+          ],
+          "rows": [
+            [
+              "2025-03-01",
+              2,
+              120.0,
+              60.0
+            ],
+            [
+              "2025-03-02",
+              3,
+              100.0,
+              33.33
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Unsorted dates across month boundary with fractional totals",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"order_id\",\"order_date\",\"status\",\"amount\"],\"rows\":[[10,\"2025-03-01\",\"paid\",20.01],[11,\"2025-02-28\",\"paid\",15.5],[12,\"2025-03-01\",\"paid\",19.99]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "order_date",
+            "paid_orders",
+            "gross_revenue",
+            "avg_order_value"
+          ],
+          "rows": [
+            [
+              "2025-02-28",
+              1,
+              15.5,
+              15.5
+            ],
+            [
+              "2025-03-01",
+              2,
+              40.0,
+              20.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "No paid orders returns empty output",
+        "isHidden": true,
+        "argsJson": "{\"dataframes\":[{\"columns\":[\"order_id\",\"order_date\",\"status\",\"amount\"],\"rows\":[[20,\"2025-04-01\",\"cancelled\",10.0],[21,\"2025-04-01\",\"pending\",25.0]]}],\"args\":[]}",
+        "expected": {
+          "columns": [
+            "order_date",
+            "paid_orders",
+            "gross_revenue",
+            "avg_order_value"
+          ],
+          "rows": []
+        }
+      }
+    ]
+  }
+]

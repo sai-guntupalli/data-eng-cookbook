@@ -1,0 +1,180 @@
+{
+  "slug": "data-modeling",
+  "order": 3,
+  "title": "Data Modeling",
+  "shortTitle": "Data Modeling",
+  "category": "Foundations",
+  "engineType": "sql",
+  "engineLabel": "SQL & Schema Lab",
+  "accentColor": "#9334E6",
+  "summary": "From ER diagrams and 1NF-BCNF normalization to Kimball star schemas, SCD Types 0-6, bridges, Data Vault 2.0, OBT, data contracts, and end-to-end warehouse case studies.",
+  "tags": [
+    "ER Diagrams",
+    "Normalization",
+    "Kimball",
+    "Star Schema",
+    "SCD Type 2",
+    "Bridge Tables",
+    "Data Vault 2.0",
+    "OBT",
+    "Data Contracts"
+  ],
+  "modules": [
+    {
+      "id": "mod-1",
+      "order": 1,
+      "title": "Modeling Foundations & ER Diagrams",
+      "lessons": [
+        {
+          "slug": "entities-attributes-er-diagrams",
+          "title": "Entities, Attributes, Relationships, Cardinality & ER Diagrams",
+          "file": "01-entities-attributes-er-diagrams.md"
+        },
+        {
+          "slug": "conceptual-logical-physical-models",
+          "title": "Conceptual vs Logical vs Physical Data Models",
+          "file": "02-conceptual-logical-physical-models.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-2",
+      "order": 2,
+      "title": "Normalization & OLTP vs OLAP",
+      "lessons": [
+        {
+          "slug": "normalization-1nf-to-bcnf",
+          "title": "1NF, 2NF, 3NF & BCNF — Why Normalization Stops Update Anomalies",
+          "file": "03-normalization-1nf-to-bcnf.md"
+        },
+        {
+          "slug": "oltp-vs-olap-schemas",
+          "title": "OLTP vs OLAP: Choosing Normalized vs Dimensional Schemas",
+          "file": "04-oltp-vs-olap-schemas.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-3",
+      "order": 3,
+      "title": "Kimball Dimensional Modeling Core",
+      "lessons": [
+        {
+          "slug": "bus-matrix-grain-and-fact-types",
+          "title": "Bus Matrix, Grain Declaration & Fact Types (Transaction, Periodic, Accumulating)",
+          "file": "05-bus-matrix-grain-and-fact-types.md"
+        },
+        {
+          "slug": "fact-additivity-and-measures",
+          "title": "Fact Tables: Additive, Semi-Additive & Non-Additive Measures",
+          "file": "06-fact-additivity-and-measures.md"
+        },
+        {
+          "slug": "dimensions-conformed-star-snowflake",
+          "title": "Dimension Tables, Conformed Dimensions & Star vs Snowflake Schema",
+          "file": "07-dimensions-conformed-star-snowflake.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-4",
+      "order": 4,
+      "title": "Commonly Used Modeling Patterns, Keys & Anti-Patterns Reference",
+      "lessons": [
+        {
+          "slug": "keys-and-audit-columns-reference",
+          "title": "Key & Column Reference: Natural, Surrogate, Composite, Hash Keys & Audit Columns",
+          "file": "08-keys-and-audit-columns-reference.md"
+        },
+        {
+          "slug": "modeling-checklists-and-antipatterns",
+          "title": "Modeling Checklists & Anti-Patterns: Fan-Out, Chasm Trap, Mixed-Grain & Dimension Patterns",
+          "file": "09-modeling-checklists-and-antipatterns.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-5",
+      "order": 5,
+      "title": "Slowly Changing Dimensions (SCD Types 0–6) & Temporal Joins",
+      "lessons": [
+        {
+          "slug": "scd-types-0-1-2-3",
+          "title": "SCD Types 0, 1, 2 & 3 (Overwrite vs History Tracking)",
+          "file": "10-scd-types-0-1-2-3.md"
+        },
+        {
+          "slug": "scd-types-4-6-and-late-arriving",
+          "title": "SCD Types 4 & 6 (Mini-Dimensions & Hybrid) + Late-Arriving Facts & Dimensions",
+          "file": "11-scd-types-4-6-and-late-arriving.md"
+        },
+        {
+          "slug": "temporal-as-of-joins-and-pit",
+          "title": "Temporal As-Of Joins & Point-in-Time Snapshot Tables",
+          "file": "12-temporal-as-of-joins-and-pit.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-6",
+      "order": 6,
+      "title": "Complex Dimensional Relationships",
+      "lessons": [
+        {
+          "slug": "bridge-tables-and-allocations",
+          "title": "Many-to-Many Bridge Tables, Allocation Factors & Multi-Valued Dimensions",
+          "file": "13-bridge-tables-and-allocations.md"
+        },
+        {
+          "slug": "recursive-hierarchies-and-role-playing",
+          "title": "Recursive Hierarchies (Parent-Child) & Role-Playing Dimensions",
+          "file": "14-recursive-hierarchies-and-role-playing.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-7",
+      "order": 7,
+      "title": "Alternative & Modern Lakehouse Modeling Paradigms",
+      "lessons": [
+        {
+          "slug": "inmon-cif-and-data-vault-2",
+          "title": "Inmon CIF & Data Vault 2.0 (Hubs, Links, Satellites, PIT & Bridge)",
+          "file": "15-inmon-cif-and-data-vault-2.md"
+        },
+        {
+          "slug": "one-big-table-and-activity-schema",
+          "title": "One Big Table (OBT) & Activity Schema for Cloud Warehouses",
+          "file": "16-one-big-table-and-activity-schema.md"
+        },
+        {
+          "slug": "semi-structured-events-and-cdc",
+          "title": "Modeling Semi-Structured Events (Arrays, Structs, JSON) & CDC Streams",
+          "file": "17-semi-structured-events-and-cdc.md"
+        },
+        {
+          "slug": "data-contracts-and-semantic-layers",
+          "title": "Data Contracts, Backward-Compatible Schema Evolution & Semantic Layers",
+          "file": "18-data-contracts-and-semantic-layers.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-8",
+      "order": 8,
+      "title": "End-to-End Industry Modeling Case Studies",
+      "lessons": [
+        {
+          "slug": "case-study-ecommerce-marketplace",
+          "title": "Case Study: Designing an E-Commerce & Two-Sided Marketplace Warehouse",
+          "file": "19-case-study-ecommerce-marketplace.md"
+        },
+        {
+          "slug": "case-study-saas-billing-rideshare",
+          "title": "Case Study: Designing a SaaS Subscription Billing & Rideshare Warehouse",
+          "file": "20-case-study-saas-billing-rideshare.md"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,152 @@
+[
+  {
+    "id": "delta-drill-1",
+    "difficulty": "Foundations",
+    "topic": "Parquet Columnar Anatomy & Compression",
+    "question": "Why does storing analytics data in Apache Parquet dramatically beat CSV or Avro for BI aggregations, and how do Row Groups, Column Chunks, and the Footer make queries fast?",
+    "interviewerLooksFor": "Clear distinction between row vs columnar layout, backward Footer reading via byte-range GETs, column projection, Row Group min/max skipping, and two-stage encoding + compression.",
+    "modelAnswer": "### 1. Columnar Projection + Two-Stage Compression\n- **Row formats (CSV/Avro)** store all columns of a row together, forcing analytical queries (`SELECT event_date, SUM(amount)`) to read and parse unused wide JSON/text columns.\n- **Parquet** groups values of the same column contiguously into **Column Chunks** inside ~128 MB **Row Groups**, letting engines project *only* needed columns and apply type-aware **encoding** (`RLE_DICTIONARY`, `DELTA_BINARY_PACKED`, `BIT_PACKED`) before **compression** (`ZSTD`/`Snappy`).\n\n### 2. Backward Read Path via Footer\nEngines read a Parquet file from the **end first**:\n1. Fetch the trailing **Footer** (schema, Row Group byte offsets, and per-Column-Chunk `min`, `max`, `null_count`).\n2. Prune entire Row Groups whose `[min, max]` doesn't overlap `WHERE` predicates (plus v2 **Page Index** ~1 MB page skipping).\n3. Issue byte-range HTTP `GET`s strictly for the surviving Column Chunks.\n\n### Interview Trap\nTiny Row Groups (e.g., 2 MB) bloat the Footer and ruin dictionary/ZSTD ratios; stick to **~128 MB Row Groups**.",
+    "rubric": [
+      "Explain column projection skipping unread columns vs row-oriented full-row scans.",
+      "Describe the Parquet hierarchy: Footer -> Row Groups (~128 MB) -> Column Chunks -> Pages (~1 MB).",
+      "Explain how engines read the Footer first and prune Row Groups using min/max/null_count stats.",
+      "Distinguish type-aware encoding (Dictionary/RLE/Delta) from block compression (ZSTD/Snappy)."
+    ],
+    "relatedLesson": "dl-parquet-anatomy-row-groups-pages-footer"
+  },
+  {
+    "id": "delta-drill-2",
+    "difficulty": "Foundations",
+    "topic": "Delta Lake Transaction Log (_delta_log)",
+    "question": "Amazon S3 is an immutable object store with no multi-file transactions. How does Delta Lake guarantee ACID Snapshot Isolation without a central database lock?",
+    "interviewerLooksFor": "Explanation of ordered JSON commits (`0000...N.json`), atomic put-if-absent commit protocol, Parquet checkpoints (`_last_checkpoint`), and why direct S3 file edits break Delta.",
+    "modelAnswer": "### How `_delta_log/` Delivers ACID on S3\n1. **Write Data Invisibly First:** Writers write new `.parquet` files into the table directory. Readers ignore them because they aren't listed in `_delta_log/` yet.\n2. **Atomic Commit File:** Writers atomically create the next sequential JSON file (`00000000000000000011.json`) via conditional put (`If-None-Match` / lock store). Only one writer can win version `11`.\n3. **Snapshot Isolation on Read:** A reader checks `_last_checkpoint`, loads `N.checkpoint.parquet`, and replays only JSON commits up to the version at query start. Concurrent writes or deletes never corrupt an in-flight read.\n\n| Artifact | Purpose |\n| :--- | :--- |\n| `0000...N.json` | Atomic `add`, `remove`, `metaData`, `protocol`, `commitInfo` actions |\n| `N.checkpoint.parquet` | Full reconciled state every 10 commits (avoids replaying from `v0`) |\n| `_last_checkpoint` | Instant pointer to latest checkpoint without listing `_delta_log/` |\n\n### Critical Rule\nNever run `aws s3 rm` on Parquet files inside a Delta table—readers trust `_delta_log/` and will crash with `FileNotFoundException`.",
+    "rubric": [
+      "Explain writing Parquet files first and committing atomically via sequential `_delta_log/*.json` files.",
+      "Describe Snapshot Isolation: readers resolve a fixed version via `_last_checkpoint` + incremental JSONs.",
+      "Explain why Parquet Checkpoints prevent unbounded log-replay latency.",
+      "Warn against mutating underlying Parquet files directly via S3 CLI."
+    ],
+    "relatedLesson": "dl-transaction-log-and-checkpoints"
+  },
+  {
+    "id": "delta-drill-3",
+    "difficulty": "Foundations",
+    "topic": "Schema Enforcement vs Evolution & Column Mapping",
+    "question": "A teammate says 'let's turn on `autoMerge.enabled = true` globally so pipeline writes never fail on schema changes.' Why is that risky, and how do `mergeSchema` and Column Mapping differ?",
+    "interviewerLooksFor": "Contrast between schema-on-write safety vs silent drift from global auto-merge, plus how `columnMapping.mode = 'name'` enables metadata-only renames/drops.",
+    "modelAnswer": "### Why Global Auto-Merge Is Dangerous\nDelta Lake's default **Schema Enforcement** catches upstream producer bugs (typos like `custmer_id`, accidental `STRING` in an `INT` column) at write time. Enabling `spark.databricks.delta.schema.autoMerge.enabled = true` globally lets every typo append bogus nullable columns across Gold tables.\n\n### Safe Pattern\n- Keep global auto-merge **off**; pass `.option(\"mergeSchema\", \"true\")` (or `MERGE WITH SCHEMA EVOLUTION`) **only** on controlled Bronze/Silver pipelines.\n- Reserve `.option(\"overwriteSchema\", \"true\")` for intentional breaking rebuilds.\n\n### Column Mapping (`delta.columnMapping.mode = 'name'`)\n`mergeSchema` only **adds** new columns. Because standard Parquet embeds column names in every file footer, renaming or dropping columns normally requires rewriting the whole table. Setting `delta.columnMapping.mode = 'name'` maps logical names in `_delta_log` to physical IDs (`col-1a2b`), making `RENAME COLUMN` and `DROP COLUMN` instant metadata-only commits.",
+    "rubric": [
+      "Explain that Schema Enforcement blocks silent schema drift and type mismatches at write time.",
+      "Recommend per-write `mergeSchema` over global `autoMerge.enabled` to prevent upstream typos polluting Gold tables.",
+      "Explain that `columnMapping.mode = 'name'` decouples logical names from physical Parquet column names for metadata-only renames/drops.",
+      "Note that `DROP COLUMN` hides data logically; `REORG ... APPLY (PURGE)` + `VACUUM` is needed to purge bytes."
+    ],
+    "relatedLesson": "dl-schema-enforcement-evolution-column-mapping"
+  },
+  {
+    "id": "delta-drill-4",
+    "difficulty": "Intermediate",
+    "topic": "Optimistic Concurrency Control (OCC)",
+    "question": "Your streaming ingestion job appends to `dt=today` every minute while an `OPTIMIZE` job and a GDPR `DELETE` job run concurrently on `dt=last_week`. Which pairs conflict under Delta's OCC, and how do you eliminate retries?",
+    "interviewerLooksFor": "Exact OCC conflict matrix (`Append+Append`, `Append+Optimize`, `Optimize+Delete` on same files), difference between `WriteSerializable` and `Serializable`, and partition-predicate scoping.",
+    "modelAnswer": "### Delta OCC Conflict Matrix (Default `WriteSerializable`)\nWhen Writer B sees a newer commit landed since it started, Delta checks whether its read files/predicates overlap with the winning commit:\n\n| Pair | Outcome | Reason |\n| :--- | :--- | :--- |\n| **Streaming `APPEND` (`dt=today`) + `OPTIMIZE` (`dt=last_week`)** | **Both succeed** | Blind appends read zero existing files; partitions are disjoint |\n| **Streaming `APPEND` + GDPR `DELETE` (`dt=last_week`)** | **Both succeed** | Disjoint partition predicates (`partitionValues` don't overlap) |\n| **`OPTIMIZE` (`dt=last_week`) + GDPR `DELETE` (`dt=last_week`)** | **Conflict!** (`ConcurrentDeleteReadException`) | `OPTIMIZE` tried to rewrite a Parquet file that `DELETE` removed |\n\n### How to Eliminate Conflicts\n1. **Always add explicit partition filters** in `MERGE`/`DELETE`/`OPTIMIZE` (`WHERE dt = ...`) so Delta narrows conflict detection.\n2. Enable **Deletion Vectors + Row-Level Concurrency** so `DELETE`/`MERGE` only conflict when touching the *exact same rows*, not whole files.\n3. Schedule `OPTIMIZE` on settled partitions outside active `DELETE` windows.",
+    "rubric": [
+      "Identify that blind `APPEND` + `OPTIMIZE` or disjoint-partition writes succeed without conflict under `WriteSerializable`.",
+      "Identify that `OPTIMIZE` + `DELETE`/`UPDATE` on the same files/partition trigger `ConcurrentDeleteReadException`.",
+      "Recommend scoping `MERGE`/`DELETE`/`OPTIMIZE` predicates by partition key.",
+      "Mention Deletion Vectors and Row-Level Concurrency for reducing file-level contention."
+    ],
+    "relatedLesson": "dl-occ-and-write-conflict-isolation"
+  },
+  {
+    "id": "delta-drill-5",
+    "difficulty": "Intermediate",
+    "topic": "MERGE INTO & Change Data Feed (CDF)",
+    "question": "You want downstream Gold tables to consume incremental CDC changes from a Silver Delta table via Change Data Feed (`_change_type`). What subtle bugs happen during `MERGE INTO` and CDF consumption, and how do you prevent them?",
+    "interviewerLooksFor": "Deduplicating source keys before `MERGE`, guarding `NOT MATCHED` against `DELETE` tombstones, filtering `update_preimage` in CDF, and handling `VACUUM`/version boundaries.",
+    "modelAnswer": "### 1. `MERGE INTO` Pitfalls & Fixes\n- **Multiple-Match Crash:** If `source` contains two updates for the same `order_id` in one batch, Delta throws `UnsupportedOperationException`. Always deduplicate `source` first (`QUALIFY ROW_NUMBER() OVER (PARTITION BY order_id ORDER BY event_ts DESC) = 1`).\n- **Phantom Deleted Inserts:** Always write `WHEN NOT MATCHED AND s.op <> 'DELETE' THEN INSERT *` so an unmatched CDC tombstone doesn't insert a new dead row.\n\n### 2. Change Data Feed (`_change_type`) Pitfalls\nEnabling `'delta.enableChangeDataFeed' = 'true'` emits four change types:\n- `insert`, `update_preimage` (before), `update_postimage` (after), `delete`.\n\n```sql\n-- Downstream latest-state sync: ALWAYS exclude update_preimage!\nSELECT _change_type, customer_id, tier, mrr_usd\nFROM table_changes('silver.customers', 10, 15)\nWHERE _change_type <> 'update_preimage'\nQUALIFY ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY _commit_version DESC) = 1;\n```\n\nIf you forget to exclude `update_preimage`, every updated row appears twice—corrupting downstream tables!",
+    "rubric": [
+      "Deduplicate source batch keys prior to `MERGE INTO` to avoid multiple-match failures.",
+      "Guard `WHEN NOT MATCHED` so incoming `DELETE` events are not inserted.",
+      "Explain the four `_change_type` values (`insert`, `update_preimage`, `update_postimage`, `delete`).",
+      "Filter out `update_preimage` and take the latest `_commit_version` per key when syncing state."
+    ],
+    "relatedLesson": "dl-merge-into-and-change-data-feed"
+  },
+  {
+    "id": "delta-drill-6",
+    "difficulty": "Intermediate",
+    "topic": "Z-ORDER vs Liquid Clustering",
+    "question": "Why did Delta Lake introduce Liquid Clustering (`CLUSTER BY`), and when should you choose it over classic `PARTITIONED BY` + `OPTIMIZE ZORDER BY`?",
+    "interviewerLooksFor": "Understanding of over-partitioning traps, non-incremental Z-ORDER rewrites vs incremental Hilbert-curve Liquid Clustering, and zero-rewrite key evolution.",
+    "modelAnswer": "### Why `PARTITIONED BY + ZORDER BY` Struggles at Scale\n1. **Over-Partitioning Trap:** Partitioning tables under ~1 TB (or on medium/high-cardinality keys like `tenant_id` or `hour`) creates tens of thousands of tiny files.\n2. **Rigid Partition Keys:** Changing `PARTITIONED BY` requires rewriting the entire table.\n3. **Non-Incremental `ZORDER BY`:** Running `OPTIMIZE t ZORDER BY (a, b)` repeatedly rewrites files in a partition even if most were already clustered.\n\n### How Liquid Clustering (`CLUSTER BY`) Fixes All Three\n- Uses a **Hilbert space-filling curve** (tighter multi-column locality than Z-Order) with **zero Hive partition directories**.\n- **Incremental:** `OPTIMIZE` tracks clustering metadata in `_delta_log` and only clusters newly arrived/unclustered files.\n- **Zero-Rewrite Evolution:** `ALTER TABLE gold.events CLUSTER BY (tenant_id, region)` takes effect immediately for future `OPTIMIZE` runs without rewriting historical data.\n\n### Rule of Thumb\nUse **Liquid Clustering** (`CLUSTER BY` up to 4 keys) for almost all new Delta tables; reserve `PARTITIONED BY` only for multi-TB tables needing hard physical directory isolation (e.g., regional compliance drops).",
+    "rubric": [
+      "Explain small-file / high-cardinality traps of over-partitioning with `PARTITIONED BY`.",
+      "Contrast non-incremental `ZORDER BY` rewrites against incremental Hilbert-curve Liquid Clustering.",
+      "Highlight `ALTER TABLE ... CLUSTER BY` evolving clustering keys without rewriting historical files.",
+      "Give clear guidance: default to Liquid Clustering for new tables unless hard physical partition boundaries are required."
+    ],
+    "relatedLesson": "dl-zorder-liquid-clustering-and-deletion-vectors"
+  },
+  {
+    "id": "delta-drill-7",
+    "difficulty": "Intermediate",
+    "topic": "Time Travel, Shallow Clone & VACUUM Conflicts",
+    "question": "A data scientist creates a `SHALLOW CLONE` of `prod.orders` for a 3-week ML experiment. Two weeks later, their notebook fails with `FileNotFoundException`. What happened, and how do `SHALLOW CLONE`, `DEEP CLONE`, `RESTORE`, and `VACUUM` interact?",
+    "interviewerLooksFor": "Recognition that Shallow Clone shares source Parquet files and breaks when source `VACUUM` expires old versions after `deletedFileRetentionDuration` (7 days).",
+    "modelAnswer": "### Root Cause: Source `VACUUM` Purged Shared Parquet Files\nA **`SHALLOW CLONE`** copies only `_delta_log` metadata pointers—it still points directly at `prod.orders`'s Parquet files. By default, `prod.orders` has `delta.deletedFileRetentionDuration = 'interval 7 days'`. Once `prod.orders` compacted or updated files and ran `VACUUM` after day 7, those older Parquet files referenced by the Shallow Clone were physically deleted from S3!\n\n### How to Fix & Choose Right\n| Tool | Copies Parquet? | Survives Source `VACUUM`? | Best For |\n| :--- | :--- | :--- | :--- |\n| **`SHALLOW CLONE`** | No | **No** | Short-lived QA/CI branches (< retention window) |\n| **`DEEP CLONE`** | Yes (incremental) | **Yes** | Multi-week ML training snapshots, DR backups |\n| **`RESTORE`** | No (metadata commit) | Only within retention window | Rolling back accidental `DELETE`/`MERGE` in prod |\n\nUse **`DEEP CLONE`** for any clone that must outlive the source table's `VACUUM` retention window.",
+    "rubric": [
+      "Diagnose that `SHALLOW CLONE` only references source Parquet files via metadata.",
+      "Explain that source-table `VACUUM` after 7 days deletes unreferenced Parquet files even if a downstream Shallow Clone still points to them.",
+      "Recommend `DEEP CLONE` for long-lived ML experiments, backups, or cross-account isolation.",
+      "Distinguish `RESTORE` (appending a rollback commit on the source) from cloning."
+    ],
+    "relatedLesson": "dl-time-travel-restore-and-cloning"
+  },
+  {
+    "id": "delta-drill-8",
+    "difficulty": "Deep Dive",
+    "topic": "Deletion Vectors (Merge-on-Read) & GDPR Purges",
+    "question": "With `delta.enableDeletionVectors = true`, an engineer runs `DELETE FROM silver.users WHERE user_id = 999` for a GDPR erasure request and considers the job done. Why could this fail a compliance audit, and what is the exact sequence to physically purge the data?",
+    "interviewerLooksFor": "Understanding that Deletion Vectors are Merge-on-Read Roaring bitmaps leaving original Parquet bytes intact, requiring `REORG TABLE ... APPLY (PURGE)` + `VACUUM` (and checking `VACUUM` retention).",
+    "modelAnswer": "### Why `DELETE` Alone Fails a Physical Erasure Audit\nWhen **Deletion Vectors (DVs)** are enabled, `DELETE` performs a **Merge-on-Read (MoR)** operation: instead of rewriting the 256 MB Parquet file, Delta writes a tiny 4 KB **Roaring Bitmap** marking row position `i` as deleted. The user's PII **still physically resides inside the immutable Parquet file on S3** (and even without DVs, Copy-on-Write leaves the old Parquet file on S3 until `VACUUM`!).\n\n### Exact GDPR Physical Purge Workflow\n1. **Logical Delete:** `DELETE FROM silver.users WHERE user_id = 999;` (marks row in DV; hidden from queries immediately).\n2. **Materialize DVs into New Parquet Files:** Run **`REORG TABLE silver.users APPLY (PURGE);`** (or `OPTIMIZE` where applicable) to rewrite affected Parquet files *without* the deleted rows and drop the old file + DV pointers from the active snapshot.\n3. **Physical Deletion from Object Storage:** Run **`VACUUM silver.users`** once the retention window passes (or override retention carefully on compliance schedules) so the old Parquet files containing `user_id = 999` are actually deleted from S3.\n\n*(Note: if `columnMapping.mode = 'name'` was used to `DROP COLUMN`, `REORG ... APPLY (PURGE)` + `VACUUM` is likewise mandatory to scrub dropped column bytes.)*",
+    "rubric": [
+      "Explain that Deletion Vectors use Merge-on-Read Roaring bitmaps, leaving soft-deleted bytes intact inside base Parquet files.",
+      "Include `REORG TABLE ... APPLY (PURGE)` to rewrite base Parquet files without the deleted rows.",
+      "Include `VACUUM` after retention (or controlled compliance window) to physically remove the old Parquet files from S3.",
+      "Mention that Copy-on-Write deletes also leave prior Parquet versions on S3 until `VACUUM` completes."
+    ],
+    "relatedLesson": "dl-zorder-liquid-clustering-and-deletion-vectors"
+  },
+  {
+    "id": "delta-drill-9",
+    "difficulty": "Deep Dive",
+    "topic": "Troubleshooting Small Files, Skew & Data Skipping",
+    "question": "A 5 TB Delta table partitioned by `(event_date, country)` has `DESCRIBE DETAIL` showing 900,000 files averaging 5.8 MB, and queries filtering `WHERE tenant_id = 42` scan almost the entire table. Walk through your systematic diagnosis and remediation plan.",
+    "interviewerLooksFor": "Structured diagnosis covering high-cardinality partition explosion, writer skew/small files, `dataSkippingNumIndexedCols = 32` column ordering, and migration to Liquid Clustering + `optimizeWrite`.",
+    "modelAnswer": "### 1. Diagnose the Root Causes\n- **Over-Partitioning (`event_date, country`):** Skewed/small countries (`AD`, `LU`) create thousands of <1 MB files per day, while `US` creates writer skew.\n- **Zero Skipping on `tenant_id`:** Either `tenant_id` isn't clustered (every file spans `1..N`), OR `tenant_id` sits past **column 32** (`delta.dataSkippingNumIndexedCols = 32` default), so `_delta_log` isn't even storing its min/max stats!\n\n### 2. Immediate & Long-Term Remediation\n1. **Check Column Position:** Verify `tenant_id` is in the first 32 columns (or set `delta.dataSkippingNumIndexedCols`).\n2. **Stop Creating Small Files at Write Time:** Enable `delta.autoOptimize.optimizeWrite = true` and `delta.autoOptimize.autoCompact = true`.\n3. **Migrate to Liquid Clustering:** Remove `(event_date, country)` Hive partitions via `CREATE OR REPLACE TABLE ... CLUSTER BY (event_date, tenant_id)` with `delta.targetFileSize = '268435456'` (256 MB) + `delta.enableDeletionVectors = true`.\n4. **Compact & Vacuum:** Run `OPTIMIZE` to hit ~20,000 healthy 256 MB files (45x fewer S3 GETs!) and `VACUUM` after 7 days.",
+    "rubric": [
+      "Identify high-cardinality/skewed `(event_date, country)` partitioning as the driver of 5.8 MB small-file bloat.",
+      "Check both clustering (`CLUSTER BY`/`ZORDER`) AND `delta.dataSkippingNumIndexedCols = 32` for why `tenant_id` fails to skip.",
+      "Enable `optimizeWrite` and `autoCompact` to fix write-time file sizing.",
+      "Recommend migrating to Liquid Clustering (`CLUSTER BY (event_date, tenant_id)`) with ~256 MB target files."
+    ],
+    "relatedLesson": "dl-fixing-small-files-high-cardinality-and-skew"
+  },
+  {
+    "id": "delta-drill-10",
+    "difficulty": "Deep Dive",
+    "topic": "Delta UniForm, Delta Sharing & Multi-Engine Architecture",
+    "question": "Your company's core data platform writes all tables in Delta Lake on Spark, but half the analysts query via Snowflake or Trino and external partners need daily feeds. How do you serve everyone without duplicating terabytes of Parquet files?",
+    "interviewerLooksFor": "Using Delta UniForm (`iceberg` metadata generation) for multi-engine catalog reads and Delta Sharing (pre-signed URLs + CDF) for external zero-copy partner access.",
+    "modelAnswer": "### Architecture: Write Parquet Once, Serve Everywhere\n1. **Internal Multi-Engine Access via Delta UniForm:**\n   Enable `'delta.universalFormat.enabledFormats' = 'iceberg'` (with `'delta.columnMapping.mode' = 'name'` and `'delta.enableIcebergCompatV2' = 'true'`). Whenever Spark commits to `_delta_log`, UniForm asynchronously emits tiny **Iceberg `metadata.json` + manifest files** pointing to the exact same Parquet files (~0.01% metadata overhead). Snowflake and Trino read native Iceberg snapshots with full min/max pruning and zero data copy.\n2. **External Partner Sharing via Delta Sharing:**\n   Expose tables through a **Delta Sharing** server (`CREATE SHARE ... ADD TABLE ... WITH HISTORY`). Recipients (Snowflake, DuckDB, pandas, Power BI) authenticate via bearer/OIDC token and receive **short-lived pre-signed S3/ADLS URLs** directly to predicate-pruned Parquet files—no SFTP exports, no ETL duplication, and incremental CDF support (`WITH HISTORY`).\n\n### Key Caveat\nUniForm is **single-writer (Delta)**—Snowflake/Trino get fast read-only Iceberg access; writes still flow through Delta.",
+    "rubric": [
+      "Propose Delta UniForm (`universalFormat.enabledFormats = 'iceberg'`) to expose Iceberg metadata over the same Parquet files.",
+      "Note UniForm prerequisites (`columnMapping.mode = 'name'`, `enableIcebergCompatV2 = 'true'`) and single-writer Delta constraint.",
+      "Propose Delta Sharing for external recipients using pre-signed URLs directly to pruned Parquet files (and `WITH HISTORY` for CDF).",
+      "Highlight zero Parquet data duplication across internal engines and external partners."
+    ],
+    "relatedLesson": "dl-delta-sharing-and-uniform"
+  }
+]

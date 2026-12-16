@@ -1,0 +1,1338 @@
+[
+  {
+    "id": "lh-ch-1",
+    "title": "Iceberg Manifest & Parquet Min/Max File Pruning",
+    "difficulty": "Medium",
+    "pattern": "Metadata & Pruning",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Identify the active Parquet data files in `iceberg_manifest_entries(manifest_id, status, file_id, partition_date, min_ts, max_ts, min_tenant_id, max_tenant_id, null_count_tenant, record_count, file_size_mb)` that survive Iceberg metadata pruning for the single-row predicate `query_filter(ts_start, ts_end, target_tenant_id)`.\n\n- Exclude manifest entries whose `status = 'DELETED'`.\n- Retain a file only if its timestamp bounds `[min_ts, max_ts]` overlap the half-open query window `[ts_start, ts_end)` (`max_ts >= ts_start` and `min_ts < ts_end`).\n- Retain a file only if both `min_tenant_id` and `max_tenant_id` are non-null and `min_tenant_id <= target_tenant_id <= max_tenant_id` (all-NULL tenant files are pruned for equality filters).\n- Return `file_id`, `partition_date` (`YYYY-MM-DD` string), `record_count`, and `file_size_mb`, ordered by `file_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "iceberg_manifest_entries",
+        "columns": [
+          "manifest_id",
+          "status",
+          "file_id",
+          "partition_date",
+          "min_ts",
+          "max_ts",
+          "min_tenant_id",
+          "max_tenant_id",
+          "null_count_tenant",
+          "record_count",
+          "file_size_mb"
+        ],
+        "rows": [
+          [
+            "m-1",
+            "DELETED",
+            "f-01",
+            "2025-03-10",
+            "2025-03-10 00:00:00",
+            "2025-03-10 23:59:59",
+            100,
+            500,
+            0,
+            400000,
+            52.0
+          ],
+          [
+            "m-1",
+            "ADDED",
+            "f-02",
+            "2025-03-10",
+            "2025-03-10 01:00:00",
+            "2025-03-10 18:00:00",
+            200,
+            450,
+            0,
+            820000,
+            108.5
+          ],
+          [
+            "m-1",
+            "EXISTING",
+            "f-03",
+            "2025-03-11",
+            "2025-03-11 00:00:00",
+            "2025-03-11 12:00:00",
+            null,
+            null,
+            500000,
+            500000,
+            64.0
+          ],
+          [
+            "m-2",
+            "ADDED",
+            "f-04",
+            "2025-03-11",
+            "2025-03-11 06:00:00",
+            "2025-03-11 22:00:00",
+            400,
+            900,
+            120,
+            910000,
+            118.0
+          ],
+          [
+            "m-2",
+            "ADDED",
+            "f-05",
+            "2025-03-12",
+            "2025-03-12 00:00:00",
+            "2025-03-12 08:00:00",
+            300,
+            600,
+            0,
+            610000,
+            79.0
+          ]
+        ]
+      },
+      {
+        "name": "query_filter",
+        "columns": [
+          "ts_start",
+          "ts_end",
+          "target_tenant_id"
+        ],
+        "rows": [
+          [
+            "2025-03-10 00:00:00",
+            "2025-03-12 00:00:00",
+            425
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "file_id",
+        "partition_date",
+        "record_count",
+        "file_size_mb"
+      ],
+      "rows": [
+        [
+          "f-02",
+          "2025-03-10",
+          820000,
+          108.5
+        ],
+        [
+          "f-04",
+          "2025-03-11",
+          910000,
+          118.0
+        ]
+      ]
+    },
+    "hint": "Cross-join `iceberg_manifest_entries` with `query_filter`, exclude `status = 'DELETED'`, apply half-open overlap `max_ts >= ts_start AND min_ts < ts_end`, and guard against all-NULL tenant bounds.",
+    "hints": [
+      "First filter out `status = 'DELETED'` rows because Iceberg manifests retain deleted file entries for lineage.",
+      "Use `e.max_ts >= q.ts_start AND e.min_ts < q.ts_end` for half-open window overlap, and require `e.min_tenant_id IS NOT NULL AND e.max_tenant_id IS NOT NULL` alongside `e.min_tenant_id <= q.target_tenant_id AND e.max_tenant_id >= q.target_tenant_id`."
+    ],
+    "starterCode": "SELECT\n  e.file_id,\n  CAST(e.partition_date AS VARCHAR) AS partition_date,\n  e.record_count,\n  e.file_size_mb\nFROM iceberg_manifest_entries e\nCROSS JOIN query_filter q\nWHERE e.status <> 'DELETED'\nORDER BY e.file_id ASC;",
+    "solutionCode": "SELECT\n  e.file_id,\n  CAST(e.partition_date AS VARCHAR) AS partition_date,\n  e.record_count,\n  e.file_size_mb\nFROM iceberg_manifest_entries e\nCROSS JOIN query_filter q\nWHERE e.status <> 'DELETED'\n  AND e.max_ts >= q.ts_start\n  AND e.min_ts < q.ts_end\n  AND e.min_tenant_id IS NOT NULL\n  AND e.max_tenant_id IS NOT NULL\n  AND e.min_tenant_id <= q.target_tenant_id\n  AND e.max_tenant_id >= q.target_tenant_id\nORDER BY e.file_id ASC;",
+    "solutionExplanation": "Iceberg skips files in memory using manifest column metrics before opening any Parquet file. Checking `status <> 'DELETED'` removes deleted entries, half-open interval overlap (`max_ts >= ts_start AND min_ts < ts_end`) excludes out-of-range windows such as `f-05`, and checking non-NULL `min_tenant_id`/`max_tenant_id` bounds skips all-NULL files like `f-03`.",
+    "setupSql": "CREATE TABLE iceberg_manifest_entries (manifest_id VARCHAR, status VARCHAR, file_id VARCHAR, partition_date DATE, min_ts TIMESTAMP, max_ts TIMESTAMP, min_tenant_id BIGINT, max_tenant_id BIGINT, null_count_tenant BIGINT, record_count BIGINT, file_size_mb DOUBLE); INSERT INTO iceberg_manifest_entries VALUES ('m-1', 'DELETED', 'f-01', DATE '2025-03-10', TIMESTAMP '2025-03-10 00:00:00', TIMESTAMP '2025-03-10 23:59:59', 100, 500, 0, 400000, 52.0), ('m-1', 'ADDED', 'f-02', DATE '2025-03-10', TIMESTAMP '2025-03-10 01:00:00', TIMESTAMP '2025-03-10 18:00:00', 200, 450, 0, 820000, 108.5), ('m-1', 'EXISTING', 'f-03', DATE '2025-03-11', TIMESTAMP '2025-03-11 00:00:00', TIMESTAMP '2025-03-11 12:00:00', NULL, NULL, 500000, 500000, 64.0), ('m-2', 'ADDED', 'f-04', DATE '2025-03-11', TIMESTAMP '2025-03-11 06:00:00', TIMESTAMP '2025-03-11 22:00:00', 400, 900, 120, 910000, 118.0), ('m-2', 'ADDED', 'f-05', DATE '2025-03-12', TIMESTAMP '2025-03-12 00:00:00', TIMESTAMP '2025-03-12 08:00:00', 300, 600, 0, 610000, 79.0); CREATE TABLE query_filter (ts_start TIMESTAMP, ts_end TIMESTAMP, target_tenant_id BIGINT); INSERT INTO query_filter VALUES (TIMESTAMP '2025-03-10 00:00:00', TIMESTAMP '2025-03-12 00:00:00', 425);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1-sample",
+        "name": "Excludes DELETED, all-NULL, and out-of-window files",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "file_id",
+            "partition_date",
+            "record_count",
+            "file_size_mb"
+          ],
+          "rows": [
+            [
+              "f-02",
+              "2025-03-10",
+              820000,
+              108.5
+            ],
+            [
+              "f-04",
+              "2025-03-11",
+              910000,
+              118.0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2-boundary-and-all-null",
+        "name": "Half-open ts_end boundary excluded, max_ts=ts_start included, tenant edge hit",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE iceberg_manifest_entries (manifest_id VARCHAR, status VARCHAR, file_id VARCHAR, partition_date DATE, min_ts TIMESTAMP, max_ts TIMESTAMP, min_tenant_id BIGINT, max_tenant_id BIGINT, null_count_tenant BIGINT, record_count BIGINT, file_size_mb DOUBLE); INSERT INTO iceberg_manifest_entries VALUES ('m-1', 'ADDED', 'f-10', DATE '2025-04-01', TIMESTAMP '2025-03-31 20:00:00', TIMESTAMP '2025-04-01 00:00:00', 900, 900, 0, 100000, 14.0), ('m-1', 'ADDED', 'f-11', DATE '2025-04-02', TIMESTAMP '2025-04-02 00:00:00', TIMESTAMP '2025-04-02 05:00:00', 800, 950, 0, 200000, 26.0), ('m-1', 'EXISTING', 'f-12', DATE '2025-04-01', TIMESTAMP '2025-04-01 10:00:00', TIMESTAMP '2025-04-01 11:00:00', NULL, NULL, 300000, 300000, 38.0), ('m-1', 'ADDED', 'f-13', DATE '2025-04-01', TIMESTAMP '2025-04-01 12:00:00', TIMESTAMP '2025-04-01 18:00:00', 100, 899, 5, 450000, 58.5); CREATE TABLE query_filter (ts_start TIMESTAMP, ts_end TIMESTAMP, target_tenant_id BIGINT); INSERT INTO query_filter VALUES (TIMESTAMP '2025-04-01 00:00:00', TIMESTAMP '2025-04-02 00:00:00', 900);",
+        "expected": {
+          "columns": [
+            "file_id",
+            "partition_date",
+            "record_count",
+            "file_size_mb"
+          ],
+          "rows": [
+            [
+              "f-10",
+              "2025-04-01",
+              100000,
+              14.0
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "lh-ch-2",
+    "title": "Small-Files Compaction Bin-Pack Candidate Selector",
+    "difficulty": "Hard",
+    "pattern": "Metadata & Pruning",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Build a partition-level Iceberg bin-pack compaction plan from `table_files(file_id, partition_key, file_size_mb, record_count, delete_file_count)` and single-row `compaction_config(target_file_size_mb, small_file_threshold_mb, min_input_files)`.\n\n- Treat a file as a compaction candidate if `file_size_mb < small_file_threshold_mb` or `delete_file_count > 0`; healthy large files (`file_size_mb >= small_file_threshold_mb` and `delete_file_count = 0`) are excluded.\n- Include a partition in the compaction plan only if it has at least `min_input_files` candidate files or at least 1 candidate file with `delete_file_count > 0`.\n- For each eligible partition, compute `files_to_compact`, `total_input_mb` (rounded to 2 decimal places), `total_records`, `estimated_output_files` (`total_input_mb / target_file_size_mb` rounded up to the next whole integer, minimum `1`), and `net_file_reduction` (`files_to_compact - estimated_output_files`).\n- Return `partition_key`, `files_to_compact`, `total_input_mb`, `total_records`, `estimated_output_files`, and `net_file_reduction`, ordered by `net_file_reduction DESC, partition_key ASC`.",
+    "sampleInput": [
+      {
+        "name": "table_files",
+        "columns": [
+          "file_id",
+          "partition_key",
+          "file_size_mb",
+          "record_count",
+          "delete_file_count"
+        ],
+        "rows": [
+          [
+            "f1",
+            "dt=2025-03-01",
+            10.0,
+            80000,
+            0
+          ],
+          [
+            "f2",
+            "dt=2025-03-01",
+            15.0,
+            120000,
+            0
+          ],
+          [
+            "f3",
+            "dt=2025-03-01",
+            20.0,
+            160000,
+            0
+          ],
+          [
+            "f4",
+            "dt=2025-03-01",
+            25.0,
+            200000,
+            0
+          ],
+          [
+            "f5",
+            "dt=2025-03-01",
+            200.0,
+            1600000,
+            0
+          ],
+          [
+            "f6",
+            "dt=2025-03-02",
+            25.0,
+            200000,
+            0
+          ],
+          [
+            "f7",
+            "dt=2025-03-02",
+            25.0,
+            200000,
+            0
+          ],
+          [
+            "f8",
+            "dt=2025-03-02",
+            25.0,
+            200000,
+            0
+          ],
+          [
+            "f9",
+            "dt=2025-03-02",
+            25.0,
+            200000,
+            0
+          ],
+          [
+            "f10",
+            "dt=2025-03-02",
+            25.0,
+            200000,
+            0
+          ],
+          [
+            "f11",
+            "dt=2025-03-02",
+            25.0,
+            200000,
+            0
+          ],
+          [
+            "f12",
+            "dt=2025-03-03",
+            18.0,
+            140000,
+            0
+          ],
+          [
+            "f13",
+            "dt=2025-03-03",
+            160.0,
+            1300000,
+            0
+          ]
+        ]
+      },
+      {
+        "name": "compaction_config",
+        "columns": [
+          "target_file_size_mb",
+          "small_file_threshold_mb",
+          "min_input_files"
+        ],
+        "rows": [
+          [
+            128.0,
+            32.0,
+            2
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "partition_key",
+        "files_to_compact",
+        "total_input_mb",
+        "total_records",
+        "estimated_output_files",
+        "net_file_reduction"
+      ],
+      "rows": [
+        [
+          "dt=2025-03-02",
+          6,
+          150.0,
+          1200000,
+          2,
+          4
+        ],
+        [
+          "dt=2025-03-01",
+          4,
+          70.0,
+          560000,
+          1,
+          3
+        ]
+      ]
+    },
+    "hint": "Filter `table_files` to candidate files first, group by `partition_key`, keep partitions satisfying `COUNT(*) >= MAX(min_input_files) OR SUM(delete_file_count) > 0`, then calculate `CEIL(total_input_mb / target_file_size_mb)`.",
+    "hints": [
+      "In the `candidates` CTE, keep only files matching `file_size_mb < small_file_threshold_mb OR delete_file_count > 0` so healthy 200 MB files stay untouched.",
+      "Group by `partition_key` to compute `files_to_compact` and `estimated_output_files`, then filter in a second CTE or `HAVING` for `files_to_compact >= min_input_files OR total_deletes > 0`."
+    ],
+    "starterCode": "WITH candidates AS (\n  SELECT\n    f.*,\n    c.target_file_size_mb,\n    c.min_input_files\n  FROM table_files f\n  CROSS JOIN compaction_config c\n  WHERE f.file_size_mb < c.small_file_threshold_mb\n     OR f.delete_file_count > 0\n)\nSELECT\n  partition_key,\n  COUNT(*) AS files_to_compact,\n  ROUND(SUM(file_size_mb), 2) AS total_input_mb,\n  CAST(SUM(record_count) AS BIGINT) AS total_records,\n  1 AS estimated_output_files,\n  0 AS net_file_reduction\nFROM candidates\nGROUP BY partition_key\nORDER BY net_file_reduction DESC, partition_key ASC;",
+    "solutionCode": "WITH candidates AS (\n  SELECT\n    f.file_id,\n    f.partition_key,\n    f.file_size_mb,\n    f.record_count,\n    f.delete_file_count,\n    c.target_file_size_mb,\n    c.min_input_files\n  FROM table_files f\n  CROSS JOIN compaction_config c\n  WHERE f.file_size_mb < c.small_file_threshold_mb\n     OR f.delete_file_count > 0\n),\nagg AS (\n  SELECT\n    partition_key,\n    CAST(COUNT(*) AS BIGINT) AS files_to_compact,\n    ROUND(SUM(file_size_mb), 2) AS total_input_mb,\n    CAST(SUM(record_count) AS BIGINT) AS total_records,\n    GREATEST(1, CAST(CEIL(SUM(file_size_mb) / MAX(target_file_size_mb)) AS BIGINT)) AS estimated_output_files,\n    CAST(SUM(delete_file_count) AS BIGINT) AS total_deletes,\n    MAX(min_input_files) AS min_input_files\n  FROM candidates\n  GROUP BY partition_key\n)\nSELECT\n  partition_key,\n  files_to_compact,\n  total_input_mb,\n  total_records,\n  estimated_output_files,\n  files_to_compact - estimated_output_files AS net_file_reduction\nFROM agg\nWHERE files_to_compact >= min_input_files\n   OR total_deletes > 0\nORDER BY net_file_reduction DESC, partition_key ASC;",
+    "solutionExplanation": "Iceberg's `rewrite_data_files` ignores already well-sized files without delete markers (`f5` and `f13`) and groups remaining small or delete-heavy files into target-sized bins. Partitions like `dt=2025-03-03` with only 1 small file and zero delete files are skipped to avoid pointless rewrites.",
+    "setupSql": "CREATE TABLE table_files (file_id VARCHAR, partition_key VARCHAR, file_size_mb DOUBLE, record_count BIGINT, delete_file_count INT); INSERT INTO table_files VALUES ('f1', 'dt=2025-03-01', 10.0, 80000, 0), ('f2', 'dt=2025-03-01', 15.0, 120000, 0), ('f3', 'dt=2025-03-01', 20.0, 160000, 0), ('f4', 'dt=2025-03-01', 25.0, 200000, 0), ('f5', 'dt=2025-03-01', 200.0, 1600000, 0), ('f6', 'dt=2025-03-02', 25.0, 200000, 0), ('f7', 'dt=2025-03-02', 25.0, 200000, 0), ('f8', 'dt=2025-03-02', 25.0, 200000, 0), ('f9', 'dt=2025-03-02', 25.0, 200000, 0), ('f10', 'dt=2025-03-02', 25.0, 200000, 0), ('f11', 'dt=2025-03-02', 25.0, 200000, 0), ('f12', 'dt=2025-03-03', 18.0, 140000, 0), ('f13', 'dt=2025-03-03', 160.0, 1300000, 0); CREATE TABLE compaction_config (target_file_size_mb DOUBLE, small_file_threshold_mb DOUBLE, min_input_files INT); INSERT INTO compaction_config VALUES (128.0, 32.0, 2);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1-sample",
+        "name": "Excludes healthy files and single-small-file partition without deletes",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "partition_key",
+            "files_to_compact",
+            "total_input_mb",
+            "total_records",
+            "estimated_output_files",
+            "net_file_reduction"
+          ],
+          "rows": [
+            [
+              "dt=2025-03-02",
+              6,
+              150.0,
+              1200000,
+              2,
+              4
+            ],
+            [
+              "dt=2025-03-01",
+              4,
+              70.0,
+              560000,
+              1,
+              3
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2-delete-file-trigger-and-exact-bin",
+        "name": "Single large file with delete files still compacted; exact target multiple yields 1 output file",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE table_files (file_id VARCHAR, partition_key VARCHAR, file_size_mb DOUBLE, record_count BIGINT, delete_file_count INT); INSERT INTO table_files VALUES ('a1', 'dt=2025-04-01', 64.0, 500000, 1), ('a2', 'dt=2025-04-01', 64.0, 500000, 1), ('b1', 'dt=2025-04-02', 250.0, 1900000, 2), ('c1', 'dt=2025-04-03', 256.0, 2000000, 0); CREATE TABLE compaction_config (target_file_size_mb DOUBLE, small_file_threshold_mb DOUBLE, min_input_files INT); INSERT INTO compaction_config VALUES (128.0, 32.0, 2);",
+        "expected": {
+          "columns": [
+            "partition_key",
+            "files_to_compact",
+            "total_input_mb",
+            "total_records",
+            "estimated_output_files",
+            "net_file_reduction"
+          ],
+          "rows": [
+            [
+              "dt=2025-04-01",
+              2,
+              128.0,
+              1000000,
+              1,
+              1
+            ],
+            [
+              "dt=2025-04-02",
+              1,
+              250.0,
+              1900000,
+              2,
+              -1
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "lh-ch-3",
+    "title": "Merge-on-Read Positional & Equality Delete Reconciliation",
+    "difficulty": "Hard",
+    "pattern": "Metadata & Pruning",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Reconcile active records in an Iceberg Merge-on-Read snapshot across `data_rows(file_path, row_pos, data_seq, order_id, customer_id, amount_usd)`, `pos_deletes(file_path, row_pos, delete_seq)`, and `eq_deletes(order_id, delete_seq)`.\n\n- Exclude a data row if `pos_deletes` contains a matching `(file_path, row_pos)` with `delete_seq >= data_seq`.\n- Exclude a data row if `eq_deletes` contains a matching `order_id` with `delete_seq > data_seq` (strictly greater, so rows re-inserted at the same or higher sequence number survive earlier equality deletes).\n- Return all surviving rows with `order_id`, `customer_id`, `amount_usd`, `file_path`, and `row_pos`, ordered by `order_id ASC, row_pos ASC`.",
+    "sampleInput": [
+      {
+        "name": "data_rows",
+        "columns": [
+          "file_path",
+          "row_pos",
+          "data_seq",
+          "order_id",
+          "customer_id",
+          "amount_usd"
+        ],
+        "rows": [
+          [
+            "d1.parquet",
+            0,
+            1,
+            "ORD-10",
+            "C-1",
+            120.0
+          ],
+          [
+            "d1.parquet",
+            1,
+            1,
+            "ORD-11",
+            "C-2",
+            250.0
+          ],
+          [
+            "d1.parquet",
+            2,
+            1,
+            "ORD-12",
+            "C-1",
+            75.0
+          ],
+          [
+            "d2.parquet",
+            0,
+            3,
+            "ORD-13",
+            "C-3",
+            410.0
+          ],
+          [
+            "d2.parquet",
+            1,
+            6,
+            "ORD-11",
+            "C-2",
+            295.0
+          ]
+        ]
+      },
+      {
+        "name": "pos_deletes",
+        "columns": [
+          "file_path",
+          "row_pos",
+          "delete_seq"
+        ],
+        "rows": [
+          [
+            "d1.parquet",
+            0,
+            2
+          ]
+        ]
+      },
+      {
+        "name": "eq_deletes",
+        "columns": [
+          "order_id",
+          "delete_seq"
+        ],
+        "rows": [
+          [
+            "ORD-11",
+            4
+          ],
+          [
+            "ORD-13",
+            4
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "order_id",
+        "customer_id",
+        "amount_usd",
+        "file_path",
+        "row_pos"
+      ],
+      "rows": [
+        [
+          "ORD-11",
+          "C-2",
+          295.0,
+          "d2.parquet",
+          1
+        ],
+        [
+          "ORD-12",
+          "C-1",
+          75.0,
+          "d1.parquet",
+          2
+        ]
+      ]
+    },
+    "hint": "Use two `NOT EXISTS` predicates against `pos_deletes` (`p.delete_seq >= d.data_seq`) and `eq_deletes` (`e.delete_seq > d.data_seq`).",
+    "hints": [
+      "For positional deletes, match `p.file_path = d.file_path AND p.row_pos = d.row_pos AND p.delete_seq >= d.data_seq` inside `NOT EXISTS`.",
+      "For equality deletes, match `e.order_id = d.order_id AND e.delete_seq > d.data_seq` (strictly greater!) so `ORD-11` re-inserted at `data_seq = 6` survives the older equality delete at `delete_seq = 4`."
+    ],
+    "starterCode": "SELECT\n  d.order_id,\n  d.customer_id,\n  d.amount_usd,\n  d.file_path,\n  d.row_pos\nFROM data_rows d\nORDER BY d.order_id ASC, d.row_pos ASC;",
+    "solutionCode": "SELECT\n  d.order_id,\n  d.customer_id,\n  d.amount_usd,\n  d.file_path,\n  d.row_pos\nFROM data_rows d\nWHERE NOT EXISTS (\n  SELECT 1\n  FROM pos_deletes p\n  WHERE p.file_path = d.file_path\n    AND p.row_pos = d.row_pos\n    AND p.delete_seq >= d.data_seq\n)\nAND NOT EXISTS (\n  SELECT 1\n  FROM eq_deletes e\n  WHERE e.order_id = d.order_id\n    AND e.delete_seq > d.data_seq\n)\nORDER BY d.order_id ASC, d.row_pos ASC;",
+    "solutionExplanation": "Iceberg tracks a commit sequence number on every data and delete file. Positional deletes match exact physical `(file_path, row_pos)` coordinates (`>=`), whereas equality deletes apply only to older data files (`e.delete_seq > d.data_seq`) so re-inserted keys at the same or higher sequence number remain visible.",
+    "setupSql": "CREATE TABLE data_rows (file_path VARCHAR, row_pos INT, data_seq INT, order_id VARCHAR, customer_id VARCHAR, amount_usd DOUBLE); INSERT INTO data_rows VALUES ('d1.parquet', 0, 1, 'ORD-10', 'C-1', 120.0), ('d1.parquet', 1, 1, 'ORD-11', 'C-2', 250.0), ('d1.parquet', 2, 1, 'ORD-12', 'C-1', 75.0), ('d2.parquet', 0, 3, 'ORD-13', 'C-3', 410.0), ('d2.parquet', 1, 6, 'ORD-11', 'C-2', 295.0); CREATE TABLE pos_deletes (file_path VARCHAR, row_pos INT, delete_seq INT); INSERT INTO pos_deletes VALUES ('d1.parquet', 0, 2); CREATE TABLE eq_deletes (order_id VARCHAR, delete_seq INT); INSERT INTO eq_deletes VALUES ('ORD-11', 4), ('ORD-13', 4);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1-sample",
+        "name": "Re-inserted ORD-11 at seq 6 survives equality delete at seq 4",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "order_id",
+            "customer_id",
+            "amount_usd",
+            "file_path",
+            "row_pos"
+          ],
+          "rows": [
+            [
+              "ORD-11",
+              "C-2",
+              295.0,
+              "d2.parquet",
+              1
+            ],
+            [
+              "ORD-12",
+              "C-1",
+              75.0,
+              "d1.parquet",
+              2
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2-same-seq-and-file-scoped-pos",
+        "name": "Positional delete scoped strictly to file_path; same-seq equality delete does not hide insert",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE data_rows (file_path VARCHAR, row_pos INT, data_seq INT, order_id VARCHAR, customer_id VARCHAR, amount_usd DOUBLE); INSERT INTO data_rows VALUES ('d1.parquet', 0, 5, 'ORD-20', 'C-1', 50.0), ('d2.parquet', 0, 5, 'ORD-21', 'C-2', 80.0), ('d3.parquet', 0, 8, 'ORD-22', 'C-3', 99.0), ('d1.parquet', 1, 5, 'ORD-22', 'C-3', 45.0); CREATE TABLE pos_deletes (file_path VARCHAR, row_pos INT, delete_seq INT); INSERT INTO pos_deletes VALUES ('d1.parquet', 0, 5); CREATE TABLE eq_deletes (order_id VARCHAR, delete_seq INT); INSERT INTO eq_deletes VALUES ('ORD-22', 8);",
+        "expected": {
+          "columns": [
+            "order_id",
+            "customer_id",
+            "amount_usd",
+            "file_path",
+            "row_pos"
+          ],
+          "rows": [
+            [
+              "ORD-21",
+              "C-2",
+              80.0,
+              "d2.parquet",
+              0
+            ],
+            [
+              "ORD-22",
+              "C-3",
+              99.0,
+              "d3.parquet",
+              0
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "lh-ch-4",
+    "title": "Time-Travel Snapshot State Reconstruction",
+    "difficulty": "Medium",
+    "pattern": "Transactions & Governance",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Reconstruct the active Iceberg snapshot file list at `time_travel_target(as_of_ts)` from `snapshot_log(snapshot_id, committed_at, operation)` and `file_actions(snapshot_id, action, file_path, partition_date, record_count, size_bytes)`.\n\n- Consider only snapshots committed at or before `as_of_ts` (`committed_at <= as_of_ts`), returning zero rows if `as_of_ts` precedes the first snapshot.\n- For each `file_path`, take its latest action ordered by `committed_at DESC, snapshot_id DESC`, breaking same-snapshot ties in favor of `'ADD'` over `'REMOVE'`.\n- Retain only files whose latest action is `'ADD'`.\n- Return `snapshot_id`, `file_path`, `partition_date` (`YYYY-MM-DD` string), `record_count`, and `size_bytes`, ordered by `file_path ASC`.",
+    "sampleInput": [
+      {
+        "name": "snapshot_log",
+        "columns": [
+          "snapshot_id",
+          "committed_at",
+          "operation"
+        ],
+        "rows": [
+          [
+            100,
+            "2025-03-10 08:00:00",
+            "APPEND"
+          ],
+          [
+            101,
+            "2025-03-10 10:00:00",
+            "REPLACE"
+          ],
+          [
+            102,
+            "2025-03-10 12:00:00",
+            "APPEND"
+          ]
+        ]
+      },
+      {
+        "name": "file_actions",
+        "columns": [
+          "snapshot_id",
+          "action",
+          "file_path",
+          "partition_date",
+          "record_count",
+          "size_bytes"
+        ],
+        "rows": [
+          [
+            100,
+            "ADD",
+            "f1.parquet",
+            "2025-03-10",
+            100000,
+            12000000
+          ],
+          [
+            100,
+            "ADD",
+            "f2.parquet",
+            "2025-03-10",
+            120000,
+            14500000
+          ],
+          [
+            101,
+            "REMOVE",
+            "f1.parquet",
+            "2025-03-10",
+            100000,
+            12000000
+          ],
+          [
+            101,
+            "REMOVE",
+            "f2.parquet",
+            "2025-03-10",
+            120000,
+            14500000
+          ],
+          [
+            101,
+            "ADD",
+            "f_compacted.parquet",
+            "2025-03-10",
+            220000,
+            25000000
+          ],
+          [
+            102,
+            "ADD",
+            "f3.parquet",
+            "2025-03-10",
+            45000,
+            5800000
+          ]
+        ]
+      },
+      {
+        "name": "time_travel_target",
+        "columns": [
+          "as_of_ts"
+        ],
+        "rows": [
+          [
+            "2025-03-10 11:00:00"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "snapshot_id",
+        "file_path",
+        "partition_date",
+        "record_count",
+        "size_bytes"
+      ],
+      "rows": [
+        [
+          101,
+          "f_compacted.parquet",
+          "2025-03-10",
+          220000,
+          25000000
+        ]
+      ]
+    },
+    "hint": "Join `file_actions` with `snapshot_log` filtered by `committed_at <= as_of_ts`, use `QUALIFY ROW_NUMBER() OVER (PARTITION BY file_path ORDER BY committed_at DESC, snapshot_id DESC, CASE WHEN action = 'ADD' THEN 1 ELSE 2 END ASC) = 1`, and keep `action = 'ADD'`.",
+    "hints": [
+      "Join `file_actions` to `snapshot_log` and cross-join `time_travel_target` to filter `s.committed_at <= t.as_of_ts`.",
+      "Deduplicate per `file_path` using `ROW_NUMBER()` ordered by `s.committed_at DESC, s.snapshot_id DESC, CASE WHEN a.action = 'ADD' THEN 1 ELSE 2 END ASC`, then keep only rows where `action = 'ADD'`."
+    ],
+    "starterCode": "SELECT\n  a.snapshot_id,\n  a.file_path,\n  CAST(a.partition_date AS VARCHAR) AS partition_date,\n  a.record_count,\n  a.size_bytes\nFROM file_actions a\nJOIN snapshot_log s ON a.snapshot_id = s.snapshot_id\nCROSS JOIN time_travel_target t\nWHERE s.committed_at <= t.as_of_ts\nORDER BY a.file_path ASC;",
+    "solutionCode": "WITH latest AS (\n  SELECT\n    a.snapshot_id,\n    a.action,\n    a.file_path,\n    a.partition_date,\n    a.record_count,\n    a.size_bytes\n  FROM file_actions a\n  INNER JOIN snapshot_log s\n    ON a.snapshot_id = s.snapshot_id\n  CROSS JOIN time_travel_target t\n  WHERE s.committed_at <= t.as_of_ts\n  QUALIFY ROW_NUMBER() OVER (\n    PARTITION BY a.file_path\n    ORDER BY s.committed_at DESC, s.snapshot_id DESC, CASE WHEN a.action = 'ADD' THEN 1 ELSE 2 END ASC\n  ) = 1\n)\nSELECT\n  snapshot_id,\n  file_path,\n  CAST(partition_date AS VARCHAR) AS partition_date,\n  record_count,\n  size_bytes\nFROM latest\nWHERE action = 'ADD'\nORDER BY file_path ASC;",
+    "solutionExplanation": "Each Iceberg snapshot captures an immutable view of active data files. Filtering snapshots up to `as_of_ts` and selecting each file's latest state (`ADD` vs `REMOVE`) reproduces the exact file list that a `TIMESTAMP AS OF` query scans.",
+    "setupSql": "CREATE TABLE snapshot_log (snapshot_id BIGINT, committed_at TIMESTAMP, operation VARCHAR); INSERT INTO snapshot_log VALUES (100, TIMESTAMP '2025-03-10 08:00:00', 'APPEND'), (101, TIMESTAMP '2025-03-10 10:00:00', 'REPLACE'), (102, TIMESTAMP '2025-03-10 12:00:00', 'APPEND'); CREATE TABLE file_actions (snapshot_id BIGINT, action VARCHAR, file_path VARCHAR, partition_date DATE, record_count BIGINT, size_bytes BIGINT); INSERT INTO file_actions VALUES (100, 'ADD', 'f1.parquet', DATE '2025-03-10', 100000, 12000000), (100, 'ADD', 'f2.parquet', DATE '2025-03-10', 120000, 14500000), (101, 'REMOVE', 'f1.parquet', DATE '2025-03-10', 100000, 12000000), (101, 'REMOVE', 'f2.parquet', DATE '2025-03-10', 120000, 14500000), (101, 'ADD', 'f_compacted.parquet', DATE '2025-03-10', 220000, 25000000), (102, 'ADD', 'f3.parquet', DATE '2025-03-10', 45000, 5800000); CREATE TABLE time_travel_target (as_of_ts TIMESTAMP); INSERT INTO time_travel_target VALUES (TIMESTAMP '2025-03-10 11:00:00');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1-sample",
+        "name": "Mid-history snapshot shows compacted state before snapshot 102",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "snapshot_id",
+            "file_path",
+            "partition_date",
+            "record_count",
+            "size_bytes"
+          ],
+          "rows": [
+            [
+              101,
+              "f_compacted.parquet",
+              "2025-03-10",
+              220000,
+              25000000
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2-same-snapshot-dv-replace",
+        "name": "Exact timestamp boundary and same-snapshot REMOVE+ADD replacement",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE snapshot_log (snapshot_id BIGINT, committed_at TIMESTAMP, operation VARCHAR); INSERT INTO snapshot_log VALUES (200, TIMESTAMP '2025-04-01 09:00:00', 'APPEND'), (201, TIMESTAMP '2025-04-01 10:00:00', 'DELETE'); CREATE TABLE file_actions (snapshot_id BIGINT, action VARCHAR, file_path VARCHAR, partition_date DATE, record_count BIGINT, size_bytes BIGINT); INSERT INTO file_actions VALUES (200, 'ADD', 'p1.parquet', DATE '2025-04-01', 50000, 6000000), (200, 'ADD', 'p2.parquet', DATE '2025-04-01', 60000, 7200000), (201, 'REMOVE', 'p1.parquet', DATE '2025-04-01', 50000, 6000000), (201, 'ADD', 'p1.parquet', DATE '2025-04-01', 49800, 6000000); CREATE TABLE time_travel_target (as_of_ts TIMESTAMP); INSERT INTO time_travel_target VALUES (TIMESTAMP '2025-04-01 10:00:00');",
+        "expected": {
+          "columns": [
+            "snapshot_id",
+            "file_path",
+            "partition_date",
+            "record_count",
+            "size_bytes"
+          ],
+          "rows": [
+            [
+              201,
+              "p1.parquet",
+              "2025-04-01",
+              49800,
+              6000000
+            ],
+            [
+              200,
+              "p2.parquet",
+              "2025-04-01",
+              60000,
+              7200000
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t3-before-first-snapshot",
+        "name": "Timestamp before table creation returns zero active files",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE snapshot_log (snapshot_id BIGINT, committed_at TIMESTAMP, operation VARCHAR); INSERT INTO snapshot_log VALUES (10, TIMESTAMP '2025-05-01 00:00:00', 'APPEND'); CREATE TABLE file_actions (snapshot_id BIGINT, action VARCHAR, file_path VARCHAR, partition_date DATE, record_count BIGINT, size_bytes BIGINT); INSERT INTO file_actions VALUES (10, 'ADD', 'f0.parquet', DATE '2025-05-01', 1000, 128000); CREATE TABLE time_travel_target (as_of_ts TIMESTAMP); INSERT INTO time_travel_target VALUES (TIMESTAMP '2025-04-30 23:59:59');",
+        "expected": {
+          "columns": [
+            "snapshot_id",
+            "file_path",
+            "partition_date",
+            "record_count",
+            "size_bytes"
+          ],
+          "rows": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "ice-ch-5",
+    "title": "Write-Audit-Publish (WAP) Branch Validation Gate",
+    "difficulty": "Easy",
+    "pattern": "Transactions & Governance",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Evaluate staged Iceberg Write-Audit-Publish (WAP) branch runs in `wap_branch_runs(branch_name, snapshot_id, staged_rows, null_key_rows, duplicate_key_rows, prev_main_rows)` against single-row `audit_thresholds(max_null_rows, max_dup_rows, max_row_drop_pct)` before promoting any branch to `main`.\n\n- Compute `drop_pct` as `(prev_main_rows - staged_rows) * 100.0 / prev_main_rows` rounded to 2 decimal places (negative when a branch grows row count).\n- Set `publish_decision` to `'READY_TO_PUBLISH'` only if `staged_rows > 0`, `null_key_rows <= max_null_rows`, `duplicate_key_rows <= max_dup_rows`, and `drop_pct <= max_row_drop_pct`; otherwise set it to `'BLOCKED_AUDIT_FAILED'`.\n- Return `branch_name`, `snapshot_id`, `staged_rows`, `drop_pct`, and `publish_decision`, ordered by `snapshot_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "wap_branch_runs",
+        "columns": [
+          "branch_name",
+          "snapshot_id",
+          "staged_rows",
+          "null_key_rows",
+          "duplicate_key_rows",
+          "prev_main_rows"
+        ],
+        "rows": [
+          [
+            "wap_20250311",
+            1004,
+            1020000,
+            0,
+            0,
+            1000000
+          ],
+          [
+            "wap_bad_nulls",
+            1005,
+            1010000,
+            15,
+            0,
+            1000000
+          ],
+          [
+            "wap_bad_drop",
+            1006,
+            420000,
+            0,
+            0,
+            1000000
+          ],
+          [
+            "wap_bad_dups",
+            1007,
+            1005000,
+            0,
+            12,
+            1000000
+          ]
+        ]
+      },
+      {
+        "name": "audit_thresholds",
+        "columns": [
+          "max_null_rows",
+          "max_dup_rows",
+          "max_row_drop_pct"
+        ],
+        "rows": [
+          [
+            0,
+            0,
+            10.0
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "branch_name",
+        "snapshot_id",
+        "staged_rows",
+        "drop_pct",
+        "publish_decision"
+      ],
+      "rows": [
+        [
+          "wap_20250311",
+          1004,
+          1020000,
+          -2.0,
+          "READY_TO_PUBLISH"
+        ],
+        [
+          "wap_bad_nulls",
+          1005,
+          1010000,
+          -1.0,
+          "BLOCKED_AUDIT_FAILED"
+        ],
+        [
+          "wap_bad_drop",
+          1006,
+          420000,
+          58.0,
+          "BLOCKED_AUDIT_FAILED"
+        ],
+        [
+          "wap_bad_dups",
+          1007,
+          1005000,
+          -0.5,
+          "BLOCKED_AUDIT_FAILED"
+        ]
+      ]
+    },
+    "hint": "Cross-join `wap_branch_runs` with `audit_thresholds`, calculate `drop_pct` first (or inside a CTE), and use a `CASE` expression checking all four publish invariants.",
+    "hints": [
+      "Use `ROUND((b.prev_main_rows - b.staged_rows) * 100.0 / b.prev_main_rows, 2)` so percentage math stays floating-point.",
+      "Wrap the `drop_pct` calculation in a CTE so your `CASE` gate can compare `drop_pct <= max_row_drop_pct` cleanly alongside `staged_rows > 0`, `null_key_rows <= max_null_rows`, and `duplicate_key_rows <= max_dup_rows`."
+    ],
+    "starterCode": "SELECT\n  b.branch_name,\n  b.snapshot_id,\n  b.staged_rows,\n  ROUND((b.prev_main_rows - b.staged_rows) * 100.0 / b.prev_main_rows, 2) AS drop_pct,\n  'PENDING' AS publish_decision\nFROM wap_branch_runs b\nCROSS JOIN audit_thresholds t\nORDER BY b.snapshot_id ASC;",
+    "solutionCode": "WITH metrics AS (\n  SELECT\n    b.branch_name,\n    b.snapshot_id,\n    b.staged_rows,\n    b.null_key_rows,\n    b.duplicate_key_rows,\n    ROUND((b.prev_main_rows - b.staged_rows) * 100.0 / b.prev_main_rows, 2) AS drop_pct,\n    t.max_null_rows,\n    t.max_dup_rows,\n    t.max_row_drop_pct\n  FROM wap_branch_runs b\n  CROSS JOIN audit_thresholds t\n)\nSELECT\n  branch_name,\n  snapshot_id,\n  staged_rows,\n  drop_pct,\n  CASE\n    WHEN staged_rows > 0\n     AND null_key_rows <= max_null_rows\n     AND duplicate_key_rows <= max_dup_rows\n     AND drop_pct <= max_row_drop_pct\n    THEN 'READY_TO_PUBLISH'\n    ELSE 'BLOCKED_AUDIT_FAILED'\n  END AS publish_decision\nFROM metrics\nORDER BY snapshot_id ASC;",
+    "solutionExplanation": "In a Write-Audit-Publish workflow, bad batches are written to an isolated Iceberg branch (`wap_*`) while production queries keep reading `main`. Automated SQL quality assertions check primary-key null counts, uniqueness, and unexpected row drops before deciding whether `system.fast_forward` may promote the branch snapshot.",
+    "setupSql": "CREATE TABLE wap_branch_runs (branch_name VARCHAR, snapshot_id BIGINT, staged_rows BIGINT, null_key_rows BIGINT, duplicate_key_rows BIGINT, prev_main_rows BIGINT); INSERT INTO wap_branch_runs VALUES ('wap_20250311', 1004, 1020000, 0, 0, 1000000), ('wap_bad_nulls', 1005, 1010000, 15, 0, 1000000), ('wap_bad_drop', 1006, 420000, 0, 0, 1000000), ('wap_bad_dups', 1007, 1005000, 0, 12, 1000000); CREATE TABLE audit_thresholds (max_null_rows BIGINT, max_dup_rows BIGINT, max_row_drop_pct DOUBLE); INSERT INTO audit_thresholds VALUES (0, 0, 10.0);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1-sample",
+        "name": "Passes clean branch and blocks nulls, duplicates, and sharp row drops",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "branch_name",
+            "snapshot_id",
+            "staged_rows",
+            "drop_pct",
+            "publish_decision"
+          ],
+          "rows": [
+            [
+              "wap_20250311",
+              1004,
+              1020000,
+              -2.0,
+              "READY_TO_PUBLISH"
+            ],
+            [
+              "wap_bad_nulls",
+              1005,
+              1010000,
+              -1.0,
+              "BLOCKED_AUDIT_FAILED"
+            ],
+            [
+              "wap_bad_drop",
+              1006,
+              420000,
+              58.0,
+              "BLOCKED_AUDIT_FAILED"
+            ],
+            [
+              "wap_bad_dups",
+              1007,
+              1005000,
+              -0.5,
+              "BLOCKED_AUDIT_FAILED"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2-boundary-and-empty-stage",
+        "name": "Exact drop threshold passes when staged_rows > 0; zero staged rows fails",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE wap_branch_runs (branch_name VARCHAR, snapshot_id BIGINT, staged_rows BIGINT, null_key_rows BIGINT, duplicate_key_rows BIGINT, prev_main_rows BIGINT); INSERT INTO wap_branch_runs VALUES ('wap_exact_ok', 2001, 900000, 2, 1, 1000000), ('wap_empty', 2002, 0, 0, 0, 1000000); CREATE TABLE audit_thresholds (max_null_rows BIGINT, max_dup_rows BIGINT, max_row_drop_pct DOUBLE); INSERT INTO audit_thresholds VALUES (2, 1, 10.0);",
+        "expected": {
+          "columns": [
+            "branch_name",
+            "snapshot_id",
+            "staged_rows",
+            "drop_pct",
+            "publish_decision"
+          ],
+          "rows": [
+            [
+              "wap_exact_ok",
+              2001,
+              900000,
+              10.0,
+              "READY_TO_PUBLISH"
+            ],
+            [
+              "wap_empty",
+              2002,
+              0,
+              100.0,
+              "BLOCKED_AUDIT_FAILED"
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "ice-ch-6",
+    "title": "Column-ID Schema Evolution Mapping Across Files",
+    "difficulty": "Medium",
+    "pattern": "Transactions & Governance",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Resolve how Apache Iceberg reads active columns across historical Parquet files by matching integer `field_id` between `table_schema_fields(field_id, current_col_name, field_status, data_type, display_order)` and `parquet_file_columns(file_id, field_id, stored_col_name)`, preventing dropped columns from resurrecting when names are reused.\n\n- Evaluate every distinct `file_id` in `parquet_file_columns` against every schema field where `field_status = 'ACTIVE'`, matching strictly on `(file_id, field_id)`.\n- Set `mapping_status` to `'DEFAULT_NULL'` when `field_id` is absent from that file (`stored_col_name` is `NULL`), `'MAPPED_RENAMED'` when `stored_col_name <> current_col_name`, or `'DIRECT_MATCH'` when `stored_col_name = current_col_name`.\n- Return `file_id`, `field_id`, `current_col_name`, `stored_col_name`, and `mapping_status`, ordered by `file_id ASC, display_order ASC`.",
+    "sampleInput": [
+      {
+        "name": "table_schema_fields",
+        "columns": [
+          "field_id",
+          "current_col_name",
+          "field_status",
+          "data_type",
+          "display_order"
+        ],
+        "rows": [
+          [
+            1,
+            "event_id",
+            "ACTIVE",
+            "STRING",
+            1
+          ],
+          [
+            2,
+            "account_id",
+            "ACTIVE",
+            "BIGINT",
+            2
+          ],
+          [
+            3,
+            "legacy_tag",
+            "DROPPED",
+            "STRING",
+            null
+          ],
+          [
+            4,
+            "trace_id",
+            "ACTIVE",
+            "STRING",
+            3
+          ],
+          [
+            5,
+            "legacy_tag",
+            "ACTIVE",
+            "STRING",
+            4
+          ]
+        ]
+      },
+      {
+        "name": "parquet_file_columns",
+        "columns": [
+          "file_id",
+          "field_id",
+          "stored_col_name"
+        ],
+        "rows": [
+          [
+            "f-v1.parquet",
+            1,
+            "event_id"
+          ],
+          [
+            "f-v1.parquet",
+            2,
+            "user_id"
+          ],
+          [
+            "f-v1.parquet",
+            3,
+            "legacy_tag"
+          ],
+          [
+            "f-v2.parquet",
+            1,
+            "event_id"
+          ],
+          [
+            "f-v2.parquet",
+            2,
+            "account_id"
+          ],
+          [
+            "f-v2.parquet",
+            4,
+            "trace_id"
+          ],
+          [
+            "f-v2.parquet",
+            5,
+            "legacy_tag"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "file_id",
+        "field_id",
+        "current_col_name",
+        "stored_col_name",
+        "mapping_status"
+      ],
+      "rows": [
+        [
+          "f-v1.parquet",
+          1,
+          "event_id",
+          "event_id",
+          "DIRECT_MATCH"
+        ],
+        [
+          "f-v1.parquet",
+          2,
+          "account_id",
+          "user_id",
+          "MAPPED_RENAMED"
+        ],
+        [
+          "f-v1.parquet",
+          4,
+          "trace_id",
+          null,
+          "DEFAULT_NULL"
+        ],
+        [
+          "f-v1.parquet",
+          5,
+          "legacy_tag",
+          null,
+          "DEFAULT_NULL"
+        ],
+        [
+          "f-v2.parquet",
+          1,
+          "event_id",
+          "event_id",
+          "DIRECT_MATCH"
+        ],
+        [
+          "f-v2.parquet",
+          2,
+          "account_id",
+          "account_id",
+          "DIRECT_MATCH"
+        ],
+        [
+          "f-v2.parquet",
+          4,
+          "trace_id",
+          "trace_id",
+          "DIRECT_MATCH"
+        ],
+        [
+          "f-v2.parquet",
+          5,
+          "legacy_tag",
+          "legacy_tag",
+          "DIRECT_MATCH"
+        ]
+      ]
+    },
+    "hint": "Build a `files` CTE with `SELECT DISTINCT file_id FROM parquet_file_columns`, cross-join with `table_schema_fields WHERE field_status = 'ACTIVE'`, and `LEFT JOIN parquet_file_columns` on both `file_id` and `field_id`.",
+    "hints": [
+      "Filter `table_schema_fields` to `field_status = 'ACTIVE'` first so dropped `field_id = 3` is excluded.",
+      "Notice in `f-v1.parquet` that `field_id = 5` (`legacy_tag`) does NOT match `field_id = 3` (`legacy_tag`), so it safely evaluates to `DEFAULT_NULL` instead of resurrecting dropped data."
+    ],
+    "starterCode": "WITH files AS (\n  SELECT DISTINCT file_id FROM parquet_file_columns\n),\nactive_fields AS (\n  SELECT field_id, current_col_name, display_order\n  FROM table_schema_fields\n  WHERE field_status = 'ACTIVE'\n)\nSELECT\n  f.file_id,\n  a.field_id,\n  a.current_col_name,\n  p.stored_col_name,\n  'TODO' AS mapping_status\nFROM files f\nCROSS JOIN active_fields a\nLEFT JOIN parquet_file_columns p\n  ON p.file_id = f.file_id AND p.field_id = a.field_id\nORDER BY f.file_id ASC, a.display_order ASC;",
+    "solutionCode": "WITH files AS (\n  SELECT DISTINCT file_id FROM parquet_file_columns\n),\nactive_fields AS (\n  SELECT field_id, current_col_name, display_order\n  FROM table_schema_fields\n  WHERE field_status = 'ACTIVE'\n)\nSELECT\n  f.file_id,\n  a.field_id,\n  a.current_col_name,\n  p.stored_col_name,\n  CASE\n    WHEN p.field_id IS NULL THEN 'DEFAULT_NULL'\n    WHEN p.stored_col_name <> a.current_col_name THEN 'MAPPED_RENAMED'\n    ELSE 'DIRECT_MATCH'\n  END AS mapping_status\nFROM files f\nCROSS JOIN active_fields a\nLEFT JOIN parquet_file_columns p\n  ON p.file_id = f.file_id\n AND p.field_id = a.field_id\nORDER BY f.file_id ASC, a.display_order ASC;",
+    "solutionExplanation": "Because Iceberg assigns monotonically increasing integer `field_id` values and never reuses dropped IDs, renaming `user_id` to `account_id` (`field_id = 2`) still reads historical `f-v1.parquet` cleanly (`MAPPED_RENAMED`), while re-adding `legacy_tag` receives a new ID (`5`) and safely reads `NULL` from `f-v1.parquet` instead of resurrecting dropped `field_id = 3` data.",
+    "setupSql": "CREATE TABLE table_schema_fields (field_id INT, current_col_name VARCHAR, field_status VARCHAR, data_type VARCHAR, display_order INT); INSERT INTO table_schema_fields VALUES (1, 'event_id', 'ACTIVE', 'STRING', 1), (2, 'account_id', 'ACTIVE', 'BIGINT', 2), (3, 'legacy_tag', 'DROPPED', 'STRING', NULL), (4, 'trace_id', 'ACTIVE', 'STRING', 3), (5, 'legacy_tag', 'ACTIVE', 'STRING', 4); CREATE TABLE parquet_file_columns (file_id VARCHAR, field_id INT, stored_col_name VARCHAR); INSERT INTO parquet_file_columns VALUES ('f-v1.parquet', 1, 'event_id'), ('f-v1.parquet', 2, 'user_id'), ('f-v1.parquet', 3, 'legacy_tag'), ('f-v2.parquet', 1, 'event_id'), ('f-v2.parquet', 2, 'account_id'), ('f-v2.parquet', 4, 'trace_id'), ('f-v2.parquet', 5, 'legacy_tag');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1-sample",
+        "name": "Resolves renamed field_id=2 and prevents zombie resurrection of dropped field_id=3",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "file_id",
+            "field_id",
+            "current_col_name",
+            "stored_col_name",
+            "mapping_status"
+          ],
+          "rows": [
+            [
+              "f-v1.parquet",
+              1,
+              "event_id",
+              "event_id",
+              "DIRECT_MATCH"
+            ],
+            [
+              "f-v1.parquet",
+              2,
+              "account_id",
+              "user_id",
+              "MAPPED_RENAMED"
+            ],
+            [
+              "f-v1.parquet",
+              4,
+              "trace_id",
+              null,
+              "DEFAULT_NULL"
+            ],
+            [
+              "f-v1.parquet",
+              5,
+              "legacy_tag",
+              null,
+              "DEFAULT_NULL"
+            ],
+            [
+              "f-v2.parquet",
+              1,
+              "event_id",
+              "event_id",
+              "DIRECT_MATCH"
+            ],
+            [
+              "f-v2.parquet",
+              2,
+              "account_id",
+              "account_id",
+              "DIRECT_MATCH"
+            ],
+            [
+              "f-v2.parquet",
+              4,
+              "trace_id",
+              "trace_id",
+              "DIRECT_MATCH"
+            ],
+            [
+              "f-v2.parquet",
+              5,
+              "legacy_tag",
+              "legacy_tag",
+              "DIRECT_MATCH"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2-reorder-and-multi-rename",
+        "name": "Reordered display_order and multiple renamed columns resolve by field_id",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE table_schema_fields (field_id INT, current_col_name VARCHAR, field_status VARCHAR, data_type VARCHAR, display_order INT); INSERT INTO table_schema_fields VALUES (10, 'region_code', 'ACTIVE', 'STRING', 2), (11, 'order_id', 'ACTIVE', 'BIGINT', 1), (12, 'temp_col', 'DROPPED', 'STRING', NULL); CREATE TABLE parquet_file_columns (file_id VARCHAR, field_id INT, stored_col_name VARCHAR); INSERT INTO parquet_file_columns VALUES ('p-01.parquet', 10, 'country'), ('p-01.parquet', 11, 'id'), ('p-01.parquet', 12, 'temp_col');",
+        "expected": {
+          "columns": [
+            "file_id",
+            "field_id",
+            "current_col_name",
+            "stored_col_name",
+            "mapping_status"
+          ],
+          "rows": [
+            [
+              "p-01.parquet",
+              11,
+              "order_id",
+              "id",
+              "MAPPED_RENAMED"
+            ],
+            [
+              "p-01.parquet",
+              10,
+              "region_code",
+              "country",
+              "MAPPED_RENAMED"
+            ]
+          ]
+        }
+      }
+    ]
+  }
+]

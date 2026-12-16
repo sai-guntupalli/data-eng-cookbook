@@ -1,0 +1,214 @@
+[
+  {
+    "id": "py-drill-1",
+    "difficulty": "Intermediate",
+    "topic": "Streaming & Memory",
+    "question": "A nightly Python worker reads a 40 GB gzipped NDJSON export from S3, validates each JSON line, and writes Parquet batches. It keeps getting OOM-killed at 8 GB RAM despite using `gzip.open()`. Diagnose the top causes and redesign the loop for constant O(1) memory.",
+    "interviewerLooksFor": "Awareness of gzip decompression amplification, lazy generator streaming vs. list materialization, bounded batch flushing, and explicit reference dropping.",
+    "modelAnswer": "### Why `gzip.open()` Still OOMs\n`gzip.open()` reads compressed bytes lazily, **unless** downstream code materializes the stream into a list (e.g., `f.readlines()`, `[json.loads(line) for line in f]`, or accumulating all valid dicts before writing Parquet). A 40 GB `.gz` file routinely expands to **200–300 GB** of raw text, and Python `dict` objects add another 3–5x heap overhead.\n\n### Constant-Memory Redesign\n1. **Stream line-by-line with generators:** Iterate `for raw in gzip.open(..., 'rt', encoding='utf-8')` and `yield` parsed records.\n2. **Slice into bounded batches:** Use `itertools.islice(stream, batch_size)` (e.g., `50_000` rows or a byte-size budget).\n3. **Flush & release per batch:** Convert each batch to a Parquet row group/part file, upload it, and let the batch variable go out of scope so memory returns to baseline.\n4. **Bound dead-letter storage:** Stream invalid lines directly to a buffered DLQ file/sink instead of appending them to an in-memory `errors = []` list.\n\n| Pattern | Peak RAM (40 GB `.gz`) | Outcome |\n|---|---|---|\n| `readlines()` / list comp | 250+ GB | Instant OOM kill |\n| Generator + `islice` (50k rows) | ~150–300 MB flat | Completes safely in 8 GB |",
+    "rubric": [
+      "Identify uncompressed memory amplification (40 GB .gz can expand to 200+ GB raw text) and explain why materializing lists (`readlines()`, `[json.loads(l) for l in f]`) explodes heap usage.",
+      "Replace full-file loading with a lazy generator pipeline (`for line in gzip.open(..., 'rt')`) paired with `itertools.islice` or byte-budget batching.",
+      "Flush each bounded batch (e.g., 50k–100k rows) to Parquet/S3 and drop batch references so GC reclaims dicts before pulling the next chunk.",
+      "Route malformed lines to a bounded dead-letter buffer/sink rather than holding error objects in RAM."
+    ],
+    "relatedLesson": "py-generators-and-iterators"
+  },
+  {
+    "id": "py-drill-2",
+    "difficulty": "Deep Dive",
+    "topic": "GIL & Concurrency",
+    "question": "An engineer wrapped a pure-Python regex/JSON transformation over 10 million records in `ThreadPoolExecutor(max_workers=16)` and throughput actually dropped by 20%. Explain why at the CPython runtime level and specify how to parallelize both I/O-bound and CPU-bound stages properly.",
+    "interviewerLooksFor": "Clear explanation of the CPython Global Interpreter Lock (GIL), thread-switching contention on CPU-bound bytecode, and picking asyncio/threads vs. multiprocessing/native extensions.",
+    "modelAnswer": "### Root Cause at the CPython Level\nCPython protects internal object reference counts with the **Global Interpreter Lock (GIL)**: only **one thread** executes Python bytecode at a time per process. When 16 threads run CPU-bound regex and `json.loads` loops concurrently:\n- Only 1 core makes progress on Python bytecode at any instant.\n- Every `sys.getswitchinterval()` (default `5 ms`), threads contend on the GIL mutex and OS scheduler wakeups, causing **20%+ negative scaling** vs. a single-threaded loop.\n\n### Right Tool per Workload\n| Stage | Bottleneck | Recommended Concurrency | Why |\n|---|---|---|---|\n| API pagination / S3 I/O | Network wait | `asyncio` or `ThreadPoolExecutor` | OS socket/file syscalls release the GIL |\n| Pure-Python regex / transforms | CPU cycles | `ProcessPoolExecutor` (use `spawn` if mixed with threads) | Separate OS processes each get their own GIL and CPU core |\n| Large-scale JSON / columnar math | CPU + memory | `orjson`, `PyArrow`, `Polars`, `DuckDB` | C/Rust kernels release the GIL and vectorize in native code |",
+    "rubric": [
+      "Explain that CPython's GIL serializes Python bytecode execution to one thread at a time; 16 CPU-bound threads thrash on GIL acquisition/release (`sys.getswitchinterval()`) without parallel speedup.",
+      "Use `asyncio` or `ThreadPoolExecutor` only for blocking I/O (HTTP pagination, S3 multipart uploads, DB queries) where OS syscalls release the GIL.",
+      "Use `ProcessPoolExecutor` (with `spawn` context on multi-threaded workers to avoid `fork` deadlocks) or GIL-releasing native extensions (`orjson`, `PyArrow`, `Polars`, `DuckDB`) for CPU-heavy parsing/transforms."
+    ],
+    "relatedLesson": "py-profiling-and-memory-traps"
+  },
+  {
+    "id": "py-drill-3",
+    "difficulty": "Intermediate",
+    "topic": "Hash Tables & Joins",
+    "question": "Your Python enrichment job joins 50M clickstream events against a 15M-user lookup table loaded into a Python `dict[str, dict]`, blowing past a 16 GB container limit. How do you estimate the memory footprint and redesign the join?",
+    "interviewerLooksFor": "Realistic estimation of CPython dict/object overhead, compact in-memory representations (tuples/slots/column projection), and out-of-core fallbacks (partitioned join, sort-merge, DuckDB).",
+    "modelAnswer": "### Estimating the Memory Footprint\nA naive `dict[str, dict]` for 15M users is **much larger** than raw CSV bytes:\n- Outer `dict` hash table: ~15M entries at max ~2/3 load factor (~24M slots × 24 bytes + resize spike).\n- Each `str` key + nested `dict` value + string field values: typically **400–600 bytes per user**.\n- `15M × 500 bytes ≈ 7.5 GB` steady state, spiking above **12–16 GB** during dict resizing and GC.\n\n### Redesign Options (Ordered by Simplicity)\n1. **Project & compact the build side:** Keep only join columns; replace per-row `dict`s with `tuple`s or `@dataclass(slots=True)` and intern repeated strings (`country`, `plan_tier`).\n2. **Hash-partition onto disk (Grace Hash Join):** Partition both streams into `P` buckets (`hash(user_id) % P`) so each bucket holds `15M / P` users and joins comfortably in RAM.\n3. **Sort-merge or embedded analytical engine:** Sort both datasets by `user_id` and run a streaming two-pointer merge, or delegate the join to an out-of-core columnar engine (`DuckDB` / `Polars`).",
+    "rubric": [
+      "Explain per-entry CPython object overhead: a 15M-key `dict` of `dict`s allocates ~400–600 bytes per entry (~6–9 GB+ plus 2x resize spikes at 2/3 load factor).",
+      "Compact the build side by projecting only required columns, using `@dataclass(slots=True)` or `tuple` values instead of per-row dicts, or interning low-cardinality strings (`sys.intern` / integer IDs).",
+      "If the dimension still exceeds safe worker RAM (~30–40% of container memory), switch to partitioned hash buckets on disk, external sort-merge join, or an out-of-core embedded engine like DuckDB."
+    ],
+    "relatedLesson": "py-dicts-sets-hashing"
+  },
+  {
+    "id": "py-drill-4",
+    "difficulty": "Deep Dive",
+    "topic": "Idempotency & Watermarks",
+    "question": "A streaming Python consumer deduplicates events using an in-memory `seen_ids = set()` and writes with `APPEND` to Parquet. During an upstream Kafka rebalance and worker crash-restart, duplicates appear in downstream warehouse tables. Why did dedup fail and how do you make it end-to-end idempotent?",
+    "interviewerLooksFor": "Understanding ephemeral worker state vs. at-least-once delivery, unbounded set OOM risk, and deterministic sink-side idempotency (`MERGE`/partition overwrite).",
+    "modelAnswer": "### Why In-Memory Dedup Fails\n1. **State disappears on crash/rebalance:** When a worker restarts or another consumer takes over the partition, `seen_ids` starts empty and reprocesses committed-lag messages (`at-least-once` delivery).\n2. **Cross-worker blind spots:** Partition reassignments route duplicate keys to different workers.\n3. **Unbounded OOM trap:** Keeping every `event_id` in a `set()` forever eventually exhausts worker RAM.\n\n### End-to-End Idempotent Architecture\n- **Bounded state + watermarks:** Retain dedup keys only within `max_event_ts - allowed_lateness` (or an external TTL store like RocksDB/Redis).\n- **Idempotent sink writes:** Write staged micro-batches and run an atomic warehouse `MERGE INTO` keyed on `(event_id)` (or deterministic `INSERT OVERWRITE` by partition window), rather than blind `APPEND`.\n- **Commit offsets after sink commit:** Only checkpoint source offsets once the warehouse write succeeds.",
+    "rubric": [
+      "Point out that an in-memory `set()` vanishes on crash/restart and misses duplicates across partitions or retries (`at-least-once` delivery).",
+      "Explain unbounded `set()` growth causing eventual OOM unless bounded by an event-time watermark (`max_ts - allowed_lateness`) or TTL/LRU eviction.",
+      "Achieve end-to-end idempotency via deterministic partition overwrites, atomic warehouse `MERGE INTO` on `(event_id)` / composite natural key, or transactional offset+output commits."
+    ],
+    "relatedLesson": "py-streaming-chunking-memory"
+  },
+  {
+    "id": "py-drill-5",
+    "difficulty": "Intermediate",
+    "topic": "API Pagination & Retries",
+    "question": "A Python extractor pulls 500k records daily from a third-party REST API using `?offset=N&limit=100` and retries every non-200 status with fixed 2-second sleeps. Users report both missing records and 429 bans. Identify every flaw and specify the production fix.",
+    "interviewerLooksFor": "Cursor vs. offset pagination drift, HTTP status classification (transient vs. fatal), Retry-After + Full Jitter exponential backoff, and timeouts/checkpointing.",
+    "modelAnswer": "### Flaws in the Current Extractor\n1. **Offset drift & O(N) scans:** If rows are inserted or deleted while paging `?offset=N`, items shift across page boundaries—causing skipped or duplicated records.\n2. **Blind retries on fatal 4xx errors:** Retrying `400/401/403/404` wastes budget and alerts security/rate-limit monitors.\n3. **Fixed 2s sleep causes thundering herds:** Multiple retries hit the rate limiter in lockstep, triggering `429` bans.\n\n### Production Fix\n- **Keyset/cursor pagination:** Page using `?after=<cursor>` (or `updated_at >= watermark` with overlap + downstream dedup).\n- **Retry only transient errors:** `{429, 500, 502, 503, 504}` + network timeouts; fail fast on `400/401/403/404`.\n- **Respect `Retry-After` + Full Jitter:** Sleep `random.uniform(0, min(cap, base * 2 ** attempt))`, set explicit `timeout=(connect_s, read_s)`, and checkpoint the last durable cursor after each page.",
+    "rubric": [
+      "Explain offset drift on mutating datasets (inserts/deletes shift offset windows, causing skipped or duplicated items) and O(N) deep-offset query degradation; switch to keyset/cursor pagination plus idempotent record-ID dedup.",
+      "Classify HTTP errors: retry only transient codes (`429`, `500/502/503/504`, timeouts) and fail fast on `400/401/403/404`.",
+      "Replace fixed 2s sleep with `Retry-After` honoring plus exponential backoff with Full Jitter (`uniform(0, min(cap, base * 2^attempt))`), explicit `timeout=(connect, read)` tuples, and page-cursor checkpointing."
+    ],
+    "relatedLesson": "py-nested-json-and-flattening"
+  },
+  {
+    "id": "py-drill-6",
+    "difficulty": "Intermediate",
+    "topic": "Vectorization & Performance",
+    "question": "A Pandas transform computes tiered customer fees across 8M rows using `df.apply(calc_fee, axis=1)` and takes 14 minutes. Walk through why it is slow and rank three concrete optimization strategies by speedup and readability.",
+    "interviewerLooksFor": "Understanding why row-wise Python callbacks defeat C/Arrow vectorization, and ranking vectorized masks, raw array iteration, and out-of-core engines.",
+    "modelAnswer": "### Why `df.apply(axis=1)` Takes 14 Minutes\nFor 8M rows, `axis=1` constructs **8 million temporary `pd.Series` objects**, executes Python attribute/index lookups inside bytecode on every row, and forces the GIL to serialize everything—often 100–500x slower than columnar C loops.\n\n### Ranked Optimization Strategies\n| Rank | Strategy | Typical Speedup | When to Choose |\n|---|---|---|---|\n| 1 | Vectorized `np.select` / `np.where` / PyArrow expressions | **100–1000x** | Tiered rules expressible as boolean column masks |\n| 2 | Iterate raw NumPy arrays via `zip(df['a'].to_numpy(), ...)` or `itertuples(index=False, name=None)` | **10–40x** | Complex stateful Python branching that cannot be vectorized |\n| 3 | Move batch transform to **DuckDB** or **Polars** | **50–500x + lower RAM** | Multi-GB transforms needing multi-threaded C++/Rust execution |",
+    "rubric": [
+      "Explain that `df.apply(axis=1)` allocates 8M `pd.Series` row wrappers and executes Python bytecode per row, defeating NumPy/Arrow vectorization.",
+      "Rank 1 (fastest, ~100–1000x): vectorize branching with `np.select` / `np.where` boolean masks or `dtype_backend='pyarrow'` compute functions.",
+      "Rank 2 (when custom Python logic is unavoidable): iterate raw arrays via `zip(df['a'].to_numpy(), df['b'].to_numpy())` or `itertuples(index=False, name=None)`, never `iterrows()`.",
+      "Rank 3 (architecture): migrate single-node multi-GB batch transforms to Polars or DuckDB for multi-threaded C++/Rust execution."
+    ],
+    "relatedLesson": "py-profiling-and-memory-traps"
+  },
+  {
+    "id": "py-drill-7",
+    "difficulty": "Deep Dive",
+    "topic": "CDC & Sort-Merge Reconciliation",
+    "question": "You must reconcile a 200M-row Postgres snapshot against a 200M-row Snowflake table nightly on a 16 GB worker node to emit `INSERT`, `UPDATE`, and `DELETE` manifests. Why does a Python `dict` diff fail, and how do you architect it cleanly?",
+    "interviewerLooksFor": "Recognizing memory infeasibility of in-RAM dicts at 200M rows, projecting `(pk, hash)` sorted streams, deterministic cross-process hashing, and O(1)-memory two-pointer merge diff.",
+    "modelAnswer": "### Why In-Memory `dict` Diff Fails\nLoading 200M rows into Python dicts requires ~80–120+ GB of heap—guaranteed OOM on a 16 GB node.\n\n### Streaming Sort-Merge Reconciliation\n1. **Push down projection & deterministic hash:** Export only `(primary_key, row_hash)` ordered by `primary_key` from both Postgres and Snowflake (using `SHA2`/`MD5`/`blake2b`—**never** Python's `hash()`, which is randomly salted per process!).\n2. **Two-pointer streaming merge (`O(N + M)` time, `O(1)` RAM):**\n   - `src_key < tgt_key` → emit `INSERT`, advance `src`.\n   - `src_key > tgt_key` → emit `DELETE`, advance `tgt`.\n   - `src_key == tgt_key` → emit `UPDATE` only if `src_hash != tgt_hash`, advance both.\n3. **Drain tails:** Remaining `src` rows are `INSERT`s; remaining `tgt` rows are `DELETE`s.",
+    "rubric": [
+      "Show that loading 200M full row dicts into Python RAM exceeds 16 GB by an order of magnitude.",
+      "Project only `(primary_key, canonical_blake2b_hash)` sorted by `primary_key` on both sides (via `ORDER BY pk` export or external k-way merge sort).",
+      "Walk both sorted streams with a two-pointer sort-merge diff in O(N + M) time and O(1) working memory, using a deterministic cross-process hash (`blake2b`/`sha256`, never Python's salted `hash()`) and draining tail inserts/deletes."
+    ],
+    "relatedLesson": "py-bigo-hashmap-patterns"
+  },
+  {
+    "id": "py-drill-8",
+    "difficulty": "Intermediate",
+    "topic": "Schema Evolution & Validation",
+    "question": "An upstream webhook producer occasionally changes `amount` from float to string, injects unexpected nested keys, or sends `null` for `user_id`. Contrast fail-fast vs. DLQ quarantine strategies and design a resilient Python validation boundary.",
+    "interviewerLooksFor": "Explicit separation of parsing, coercion, and contract checks; Dead-Letter Queue routing with metadata; and circuit-breaker thresholds against systemic schema drift.",
+    "modelAnswer": "### Fail-Fast vs. DLQ Quarantine\n- **Fail-fast:** Halts the entire job on the first bad row. Good for strict financial ledgers; bad for high-volume webhooks where 1 malformed event blocks millions of healthy ones.\n- **DLQ Quarantine:** Routes invalid records (with error code, timestamp, and raw payload) to a dead-letter sink while healthy rows flow downstream.\n\n### Resilient 3-Stage Boundary\n1. **Structural parse:** Decode JSON and verify top-level `dict`.\n2. **Explicit coercion:** Cast `Decimal(str(amt))` for money, normalize UTC timestamps (`fromisoformat`), and handle unknown nested keys cleanly (ignore or park in an `extra_attrs` JSON column).\n3. **Contract checks + Circuit Breaker:** Quarantine rows missing `user_id` into the DLQ, **but** trip an alert and abort if `dlq_count / total > 2%` so a breaking upstream deployment doesn't silently drain 100% of production traffic into the DLQ.",
+    "rubric": [
+      "Separate validation into structural parse, explicit type coercion (`Decimal` for money, `fromisoformat` for UTC timestamps), and business-contract checks.",
+      "Route invalid records with structured error codes and raw payload to a Dead-Letter Queue (DLQ) so healthy rows meet SLA without data loss.",
+      "Attach a circuit-breaker threshold (e.g., halt and alert if `dlq_rate > 2%`) so systemic upstream breaking changes do not silently drain all data into the DLQ."
+    ],
+    "relatedLesson": "py-schema-validation-and-coercion"
+  },
+  {
+    "id": "py-drill-9",
+    "difficulty": "Intermediate",
+    "topic": "DAG Orchestration",
+    "question": "Your team's metadata-driven SQL runner parses 1,200 model dependency edges from YAML files and executes models in parallel waves. Describe the exact algorithm to determine wave execution order, handle duplicate edge declarations, and isolate cycles.",
+    "interviewerLooksFor": "Kahn's BFS algorithm seeded from the full node inventory, edge deduplication, level-by-level wave batching, and cycle isolation via remaining non-zero indegrees.",
+    "modelAnswer": "### Kahn's Wave Algorithm\n1. **Seed full node inventory:** Initialize `indegree = {node: 0 for node in all_nodes}` so isolated models with zero edges are never dropped.\n2. **Deduplicate edges:** Put `(upstream, downstream)` pairs into a `set` before building `adj` and incrementing `indegree[downstream]`—duplicate YAML declarations would otherwise inflate indegree and deadlock the run.\n3. **Level-by-level waves:** Start with all `indegree == 0` nodes (sorted or in a min-heap for determinism). Each iteration launches all currently ready nodes as one parallel wave, decrements downstream `indegree`, and collects newly zeroed nodes for the next wave.\n4. **Cycle detection:** If `processed_count < len(all_nodes)`, abort before running any SQL and report `[n for n, d in indegree.items() if d > 0]` to isolate the cycle.",
+    "rubric": [
+      "Seed `indegree` from the complete node inventory (so isolated nodes with 0 edges are not lost) and deduplicate `(upstream, downstream)` edges with a `set` before counting indegrees.",
+      "Use Kahn's BFS algorithm draining all zero-indegree nodes per level to emit parallelizable execution waves (using a min-heap inside each level for deterministic tie-breaking).",
+      "If `len(processed) < len(nodes)`, fail fast before executing any SQL and report the subset of nodes still having `indegree > 0` to pinpoint the cycle."
+    ],
+    "relatedLesson": "py-dag-topological-sort"
+  },
+  {
+    "id": "py-drill-10",
+    "difficulty": "Deep Dive",
+    "topic": "Streaming Bounds & Data Structures",
+    "question": "You need to compute rolling 60-second p99/max latency and top-20 slowest endpoints over an unbounded Kafka topic on a single Python consumer without sorting the full history. Which stdlib data structures do you choose and what are their time/space complexities?",
+    "interviewerLooksFor": "Exact stdlib choices (`collections.deque`, monotonic deque, bounded `heapq` min-heap), O-notation complexity, and awareness of `list.pop(0)` / tuple comparison traps.",
+    "modelAnswer": "### Optimal Stdlib Data Structures\n1. **60-second sliding window (`collections.deque`):** Append `(ts, latency)` on the right in `O(1)` and evict expired entries `while dq and dq[0][0] <= ts - 60: dq.popleft()` in `O(1)` amortized. (Never `list.pop(0)`, which is `O(W)` per eviction!)\n2. **Exact rolling max (`monotonic decreasing deque`):** Pop smaller elements from the right before pushing `(ts, latency)`, keeping the window maximum at `dq[0]` in `O(1)` amortized.\n3. **Top-20 slowest endpoints (`heapq` size-20 min-heap):** Maintain `(latency, seq_id, endpoint)` so ties never compare endpoints/dicts (`TypeError`). Keep only 20 entries in `O(N log 20)` time and `O(20)` space.\n\n| Metric | Structure | Time / Event | Space |\n|---|---|---|---|\n| 60s window buffer | `deque` | `O(1)` amortized | `O(W)` |\n| 60s rolling max | Monotonic `deque` | `O(1)` amortized | `O(W)` |\n| Top-K heavy hitters | Bounded `heapq` | `O(log K)` | `O(K)` |",
+    "rubric": [
+      "Use `collections.deque` as a time-bounded sliding window (`while dq and dq[0][0] <= ts - 60: dq.popleft()`), or a monotonic decreasing `deque` for exact O(1) amortized rolling max.",
+      "Use a fixed-size `heapq` min-heap of size `K=20` with tie-breaker `(latency, seq_id, endpoint)` to maintain top-20 heavy hitters in O(N log K) time and O(K) memory.",
+      "Highlight why `list.pop(0)` (O(N) shift) and un-tie-broken `(score, dict)` heap tuples (`TypeError`) are classic production bugs."
+    ],
+    "relatedLesson": "py-intervals-heaps-lru"
+  },
+  {
+    "id": "py-drill-11",
+    "difficulty": "Foundations",
+    "topic": "Equality, Identity & Mutable Defaults",
+    "question": "Explain the difference between `is` and `==` in Python, and why writing `def add_tag(tag, tags=[]):` causes subtle data corruption across pipeline runs.",
+    "interviewerLooksFor": "Distinguishing value equality (`==`) from object identity (`is`), knowing `is None` is canonical, and understanding that default arguments are evaluated once at `def` time.",
+    "modelAnswer": "### `is` vs. `==`\n- `==` compares **value equality** (calling `__eq__`), e.g., `[1, 2] == [1, 2]` is `True`.\n- `is` compares **memory identity** (`id(a) == id(b)`). Two separately built lists or strings with identical contents can return `False` for `a is b`.\n- **Rule:** Always use `is None` / `is not None` for singleton `None`, and use `==` for numbers, strings, and containers.\n\n### The Mutable Default Gotcha\nPython evaluates default parameter values **once when `def` runs**, not on each function call. With `def add_tag(tag, tags=[]):`, every call without `tags` mutates the **exact same list**, leaking records from one batch into the next.\n\n```python\n# Right: use None sentinel and allocate inside the body\ndef add_tag(tag: str, tags: list[str] | None = None) -> list[str]:\n    out = [] if tags is None else list(tags)\n    out.append(tag)\n    return out\n```",
+    "rubric": [
+      "Explain that `==` checks value equality while `is` checks object memory identity (`id()`).",
+      "State that `is None` / `is not None` is the standard check for `None`, whereas `is` on ints/strings/lists causes intermittent bugs.",
+      "Explain that mutable default arguments (`tags=[]`) are allocated once at function definition time and shared across calls; fix with `tags=None` and initialize inside the function."
+    ],
+    "relatedLesson": "py-functions-args-hints"
+  },
+  {
+    "id": "py-drill-12",
+    "difficulty": "Foundations",
+    "topic": "Core Data Structures & Big-O",
+    "question": "An ETL script filters 1 million incoming event IDs against an exclusion list of 50,000 blocked IDs using `if event_id not in blocked_list:`. Why does this job take minutes instead of under a second, and how do `list`, `tuple`, `set`, and `dict` compare for membership checks?",
+    "interviewerLooksFor": "Recognizing O(N * M) quadratic scan from `in list`, switching to O(1) hashed `set` lookup, and understanding mutability/hashability tradeoffs.",
+    "modelAnswer": "### Why `not in blocked_list` Crawls\nChecking `x in a_list` performs a **linear scan** (`O(M)`). Doing that for `N = 1,000,000` events against `M = 50,000` blocked IDs executes up to **50 billion comparisons** (`O(N * M)`).\n\nConverting `blocked = set(blocked_list)` once upfront hashes the 50,000 IDs in `O(M)`, reducing every lookup to **`O(1)` average time** (`O(N + M)` total—usually < 0.2s).\n\n| Structure | Ordered | Mutable | Lookup (`x in s`) | Best DE Use Case |\n|---|---|---|---|---|\n| `list` | Yes | Yes | `O(N)` linear | Ordered batches, stacks |\n| `tuple` | Yes | No | `O(N)` linear | Fixed records, dict keys |\n| `set` | No | Yes | `O(1)` hash | Dedup, membership filters, set diffs |\n| `dict` | Insertion | Yes | `O(1)` hash | Lookups, counting, joins |",
+    "rubric": [
+      "Identify `x in list` as an O(M) linear scan, creating O(N * M) quadratic runtime inside a loop.",
+      "Convert the lookup collection to a `set` (or `frozenset`) once outside the loop for O(1) average lookup and O(N + M) total time.",
+      "Contrast `list`, `tuple`, `set`, and `dict` on mutability, ordering, and hashability requirements."
+    ],
+    "relatedLesson": "py-tuples-namedtuples-sets"
+  },
+  {
+    "id": "py-drill-13",
+    "difficulty": "Foundations",
+    "topic": "Context Managers & Error Handling",
+    "question": "Why should pipeline code always open files and database connections with `with` (context managers) and avoid bare `except:` clauses when handling row-level errors?",
+    "interviewerLooksFor": "Deterministic resource cleanup (`__enter__`/`__exit__`) even on exceptions, vs. catching `KeyboardInterrupt`/`SystemExit` or masking bugs with bare `except:`.",
+    "modelAnswer": "### Why Context Managers (`with`) Matter\n`with open(path) as f:` guarantees `__exit__` closes the file descriptor **even if an exception is raised mid-loop**—preventing leaked file handles (`Too many open files`), truncated write buffers, and hung database locks.\n\n### Why Bare `except:` Is Dangerous\n- `except:` catches **`BaseException`**, swallowing `KeyboardInterrupt` (Ctrl+C), `SystemExit`, and `MemoryError`—making stuck workers impossible to stop cleanly.\n- It also hides programmer bugs like `KeyError`, `NameError`, or `TypeError` alongside expected parse errors.\n\n**Production pattern:** Catch specific exception classes (`except (ValueError, json.JSONDecodeError) as err:`), use `else:` for code that should run only when `try` succeeded, and `finally:` (or `with`) for guaranteed cleanup.",
+    "rubric": [
+      "Explain that `with` guarantees `__exit__` cleanup (flushing buffers and closing handles/connections) even when exceptions occur.",
+      "Explain that bare `except:` catches `BaseException` (`KeyboardInterrupt`, `SystemExit`) and masks real bugs (`KeyError`, `TypeError`).",
+      "Demonstrate catching narrow exception tuples and using `try / except / else / finally` cleanly."
+    ],
+    "relatedLesson": "py-exceptions-custom-errors"
+  },
+  {
+    "id": "py-drill-14",
+    "difficulty": "Foundations",
+    "topic": "Data Classes & Memory Layout",
+    "question": "Compare plain `dict`, `@dataclass`, and `@dataclass(slots=True, frozen=True)` for representing millions of structured records in a Python ETL pipeline.",
+    "interviewerLooksFor": "Tradeoffs between schema safety, IDE/static typing, immutability/hashability (`frozen`), and per-instance `__dict__` memory savings (`slots=True`).",
+    "modelAnswer": "### Comparing Record Representations\n| Representation | Schema Safety & Typing | Memory per Instance | Hashable? | Best For |\n|---|---|---|---|---|\n| Plain `dict` | Weak (typo keys fail at runtime) | High (per-object hash table) | No | Raw unvalidated JSON payloads |\n| `@dataclass` | Strong (typed attributes, auto `__init__`/`__repr__`) | Medium (still allocates `__dict__`) | Only if `frozen=True` | Standard domain models & configs |\n| `@dataclass(slots=True, frozen=True)` | Strong + immutable | **Lowest** (fixed C-level slot array, no `__dict__`) | **Yes** (usable in sets/dict keys) | High-volume records, event keys, value objects |\n\nAdding `slots=True` (Python 3.10+) eliminates the per-instance `__dict__`, typically cutting object RAM by **30–50%** and catching accidental attribute typos at runtime (`AttributeError`).",
+    "rubric": [
+      "Contrast plain `dict` (flexible but typeless and high RAM) against `@dataclass` (explicit schema, type hints, auto-generated dunder methods).",
+      "Explain `slots=True` eliminates per-instance `__dict__` to reduce memory footprint and speed up attribute access.",
+      "Explain `frozen=True` makes instances immutable and hashable so records can serve as dictionary keys or set elements."
+    ],
+    "relatedLesson": "py-dataclass-abc-protocols"
+  },
+  {
+    "id": "py-drill-15",
+    "difficulty": "Deep Dive",
+    "topic": "Asyncio & Concurrency Bounds",
+    "question": "You need to ingest data from 2,000 paginated API endpoints concurrently using `asyncio` without getting IP-banned or OOMing the worker. How do you structure concurrency limits, timeouts, and backpressure?",
+    "interviewerLooksFor": "Bounding in-flight requests with `asyncio.Semaphore`, reusing a single HTTP client session, per-request timeouts + retries, and streaming/bounded queues for backpressure.",
+    "modelAnswer": "### Common `asyncio` Pitfall\nLaunching `asyncio.gather(*(fetch(u) for u in urls))` over 2,000 endpoints fires **2,000 simultaneous connections**, exhausting file descriptors, triggering `429` rate limits, and buffering 2,000 responses in RAM.\n\n### Production Async Ingestion Pattern\n1. **Bound concurrency with `asyncio.Semaphore(N)`:** Wrap each `fetch` inside `async with sem:` (e.g., `N = 20`) to cap active sockets.\n2. **Share one connection pool:** Reuse one `aiohttp.ClientSession` / `httpx.AsyncClient` rather than opening a new TLS handshake per request.\n3. **Apply per-request timeouts + jittered retries:** Guard each call with `asyncio.wait_for(..., timeout=10.0)` and handle `429 Retry-After`.\n4. **Backpressure with `asyncio.Queue(maxsize=K)`:** Producer coroutines enqueue parsed batches into a bounded `Queue`; if the downstream warehouse/S3 writer slows down, `await queue.put(batch)` automatically pauses upstream HTTP reads.",
+    "rubric": [
+      "Warn against unbounded `asyncio.gather()` across thousands of endpoints (FD exhaustion, 429 bans, RAM spikes).",
+      "Use `asyncio.Semaphore` to cap concurrent in-flight HTTP calls and reuse a single persistent client session/pool.",
+      "Use bounded `asyncio.Queue(maxsize=...)` between fetchers and sink writers to enforce end-to-end backpressure, plus explicit request timeouts and jittered retries."
+    ],
+    "relatedLesson": "py-asyncio-ingestion"
+  }
+]

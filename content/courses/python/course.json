@@ -1,0 +1,251 @@
+{
+  "slug": "python",
+  "order": 2,
+  "title": "Python",
+  "shortTitle": "Python",
+  "category": "Foundations",
+  "engineType": "python",
+  "engineLabel": "Interactive Python Lab",
+  "accentColor": "#0F9D58",
+  "summary": "Master Python from A to Z for data engineering: fundamentals, core data structures, 35+ built-ins and standard library tools, file and API ETL pipelines, error handling, OOP, lazy generators, concurrency, testing, and interview algorithms.",
+  "tags": [
+    "Python",
+    "Standard Library",
+    "ETL",
+    "Generators",
+    "Algorithms",
+    "Testing"
+  ],
+  "modules": [
+    {
+      "id": "mod-1",
+      "order": 1,
+      "title": "Python Fundamentals & Control Flow",
+      "lessons": [
+        {
+          "slug": "variables-numbers-strings-fstrings",
+          "title": "1.1 Variables, Numbers, Strings & F-String Formatting",
+          "file": "1.1-variables-numbers-strings-fstrings.md"
+        },
+        {
+          "slug": "conditionals-truthiness-comparisons",
+          "title": "1.2 Conditionals, Truthiness & Comparisons (is vs ==)",
+          "file": "1.2-conditionals-truthiness-comparisons.md"
+        },
+        {
+          "slug": "loops-enumerate-zip",
+          "title": "1.3 Loops (for, while, enumerate, zip, break/continue)",
+          "file": "1.3-loops-enumerate-zip.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-2",
+      "order": 2,
+      "title": "Core Data Structures & Comprehensions",
+      "lessons": [
+        {
+          "slug": "lists-slicing-sorting-mutability",
+          "title": "2.1 Lists, Slicing, Sorting & Mutability Semantics",
+          "file": "2.1-lists-slicing-sorting-mutability.md"
+        },
+        {
+          "slug": "tuples-namedtuples-sets",
+          "title": "2.2 Tuples, NamedTuples & Sets (Membership & Set Math)",
+          "file": "2.2-tuples-namedtuples-sets.md"
+        },
+        {
+          "slug": "dicts-hashing-counting",
+          "title": "2.3 Dictionaries, Hashing Internals & Counting",
+          "file": "2.3-dicts-hashing-counting.md"
+        },
+        {
+          "slug": "comprehensions-cleanly-written",
+          "title": "2.4 List, Dict & Set Comprehensions Cleanly Written",
+          "file": "2.4-comprehensions-cleanly-written.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-3",
+      "order": 3,
+      "title": "Functions, Scope & Decorators",
+      "lessons": [
+        {
+          "slug": "functions-args-kwargs-hints-gotchas",
+          "title": "3.1 Defining Functions, *args, **kwargs, Type Hints & Mutable Default Gotchas",
+          "file": "3.1-functions-args-kwargs-hints-gotchas.md"
+        },
+        {
+          "slug": "scope-legb-closures-decorators",
+          "title": "3.2 Scope (LEGB), Closures & Decorators (Retry, Timing)",
+          "file": "3.2-scope-legb-closures-decorators.md"
+        },
+        {
+          "slug": "lambdas-callables-composition",
+          "title": "3.3 Lambdas, Callables & Functional Composition",
+          "file": "3.3-lambdas-callables-composition.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-4",
+      "order": 4,
+      "title": "Commonly Used Built-ins & Standard Library Reference (35+ Tools)",
+      "lessons": [
+        {
+          "slug": "core-builtins-strings-regex",
+          "title": "4.1 Core Built-ins & String/Regex Methods",
+          "file": "4.1-core-builtins-strings-regex.md"
+        },
+        {
+          "slug": "collections-itertools-functools",
+          "title": "4.2 collections, itertools & functools",
+          "file": "4.2-collections-itertools-functools.md"
+        },
+        {
+          "slug": "datetime-timezones-structured-io",
+          "title": "4.3 datetime, Timezones & Structured I/O Helpers",
+          "file": "4.3-datetime-timezones-structured-io.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-5",
+      "order": 5,
+      "title": "Files, Formats & API ETL Pipelines",
+      "lessons": [
+        {
+          "slug": "pathlib-context-managers-streaming",
+          "title": "5.1 pathlib, Context Managers (with) & Streaming Large Files",
+          "file": "5.1-pathlib-context-managers-streaming.md"
+        },
+        {
+          "slug": "csv-tsv-json-jsonl-parsing",
+          "title": "5.2 CSV, TSV & JSON / JSONL Parsing and Schema Normalization",
+          "file": "5.2-csv-tsv-json-jsonl-parsing.md"
+        },
+        {
+          "slug": "flattening-nested-apis-pagination",
+          "title": "5.3 Flattening Nested API Payloads & Pagination Loops",
+          "file": "5.3-flattening-nested-apis-pagination.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-6",
+      "order": 6,
+      "title": "Error Handling, Logging & Config Management",
+      "lessons": [
+        {
+          "slug": "exceptions-custom-error-classes",
+          "title": "6.1 Exceptions (try/except/else/finally) & Custom Error Classes",
+          "file": "6.1-exceptions-custom-error-classes.md"
+        },
+        {
+          "slug": "structured-logging-env-config",
+          "title": "6.2 Structured Logging vs print & Environment Configuration",
+          "file": "6.2-structured-logging-env-config.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-7",
+      "order": 7,
+      "title": "Object-Oriented Python & Data Classes",
+      "lessons": [
+        {
+          "slug": "classes-init-methods-dunders",
+          "title": "7.1 Classes, __init__, Methods & Special (Dunder) Methods",
+          "file": "7.1-classes-init-methods-dunders.md"
+        },
+        {
+          "slug": "dataclass-inheritance-composition-abc",
+          "title": "7.2 @dataclass, Inheritance, Composition & ABC Protocols",
+          "file": "7.2-dataclass-inheritance-composition-abc.md"
+        },
+        {
+          "slug": "enums-validation-pipeline-abstractions",
+          "title": "7.3 Enums, Validation & Clean Pipeline Abstractions",
+          "file": "7.3-enums-validation-pipeline-abstractions.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-8",
+      "order": 8,
+      "title": "Iterators, Generators & Memory Efficiency",
+      "lessons": [
+        {
+          "slug": "iterables-iterators-protocol",
+          "title": "8.1 Iterables vs Iterators & the Iterator Protocol",
+          "file": "8.1-iterables-iterators-protocol.md"
+        },
+        {
+          "slug": "generators-yield-lazy-pipelines",
+          "title": "8.2 Generators (yield) & Lazy ETL Streaming Pipelines",
+          "file": "8.2-generators-yield-lazy-pipelines.md"
+        },
+        {
+          "slug": "streaming-chunking-bounded-memory",
+          "title": "8.3 Streaming Chunking & Memory-Bounded Transformations",
+          "file": "8.3-streaming-chunking-bounded-memory.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-9",
+      "order": 9,
+      "title": "Concurrency, Testing & Modern Python Tooling",
+      "lessons": [
+        {
+          "slug": "gil-threading-vs-multiprocessing",
+          "title": "9.1 GIL, Threading (I/O-Bound) vs Multiprocessing (CPU-Bound)",
+          "file": "9.1-gil-threading-vs-multiprocessing.md"
+        },
+        {
+          "slug": "asyncio-concurrent-api-ingestion",
+          "title": "9.2 asyncio & Concurrent API Ingestion",
+          "file": "9.2-asyncio-concurrent-api-ingestion.md"
+        },
+        {
+          "slug": "pytest-fixtures-parametrize-mocking",
+          "title": "9.3 pytest Unit Testing, Fixtures, Parametrize & Mocking",
+          "file": "9.3-pytest-fixtures-parametrize-mocking.md"
+        },
+        {
+          "slug": "venv-pyproject-ruff-typing",
+          "title": "9.4 Virtual Environments, pyproject.toml, Ruff & Static Typing",
+          "file": "9.4-venv-pyproject-ruff-typing.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-10",
+      "order": 10,
+      "title": "Data Engineering DSA & Interview Algorithms",
+      "lessons": [
+        {
+          "slug": "bigo-hashmap-frequency-patterns",
+          "title": "10.1 Big-O Complexity & Hash Map / Frequency Patterns",
+          "file": "10.1-bigo-hashmap-frequency-patterns.md"
+        },
+        {
+          "slug": "two-pointers-sliding-window-prefix-sums",
+          "title": "10.2 Two Pointers, Sliding Window & Prefix Sums",
+          "file": "10.2-two-pointers-sliding-window-prefix-sums.md"
+        },
+        {
+          "slug": "merging-intervals-heaps-lru-cache",
+          "title": "10.3 Merging Intervals, Heaps (heapq) & LRU Cache",
+          "file": "10.3-merging-intervals-heaps-lru-cache.md"
+        },
+        {
+          "slug": "graphs-cycle-detection-topological-sort",
+          "title": "10.4 Graphs, Cycle Detection & DAG Topological Sort",
+          "file": "10.4-graphs-cycle-detection-topological-sort.md"
+        }
+      ]
+    }
+  ]
+}

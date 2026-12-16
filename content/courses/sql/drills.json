@@ -1,0 +1,214 @@
+[
+  {
+    "id": "sql-drill-1",
+    "difficulty": "Deep Dive",
+    "topic": "Execution Order & Outer Joins",
+    "question": "A query joins `customers` LEFT JOIN `orders` and includes `WHERE o.status = 'completed' OR o.order_id IS NULL` to keep customers with zero completed orders. Why does this still drop active customers in production, and how do you fix it without a subquery?",
+    "interviewerLooksFor": "Clear understanding of LEFT JOIN ON-vs-WHERE evaluation order and the difference between a customer with zero orders vs. a customer who only has non-completed orders.",
+    "modelAnswer": "**Why the bug happens:**\n- `LEFT JOIN` evaluates `ON` *during* matching, then `WHERE` runs *after* NULL-padding.\n- Consider **Dave**, who has one `'pending'` order (`order_id = 107`, `status = 'pending'`).\n- `LEFT JOIN` matches `(Dave, 107, 'pending')`. Then `WHERE` checks `o.status = 'completed'` (`FALSE`) `OR o.order_id IS NULL` (`FALSE`). Both sides are `FALSE`, so **Dave is silently dropped**!\n\n**The Canonical Fix (filter inside `ON`):**\n```sql\nSELECT c.customer_id, COUNT(o.order_id) AS completed_orders\nFROM customers c\nLEFT JOIN orders o\n  ON o.customer_id = c.customer_id\n  AND o.status = 'completed'\nGROUP BY c.customer_id;\n```\nPutting `AND o.status = 'completed'` inside `ON` rejects `'pending'` orders *before* NULL-padding, so Dave receives `(Dave, NULL, NULL)` and stays in the output with `completed_orders = 0`.",
+    "rubric": [
+      "Identify that a customer with only 'pending' or 'cancelled' orders has a non-NULL `o.order_id` and `o.status <> 'completed'`, so both sides of OR evaluate FALSE and the customer is dropped.",
+      "Explain logical execution order: `ON` filters `orders` before emitting NULL-padded left rows, whereas `WHERE` filters the post-join relation.",
+      "Provide the fix: move `AND o.status = 'completed'` into the `LEFT JOIN ... ON` clause."
+    ],
+    "relatedLesson": "sql-14-outer-cross-joins"
+  },
+  {
+    "id": "sql-drill-2",
+    "difficulty": "Intermediate",
+    "topic": "Chasm Traps & Grain Control",
+    "question": "You join `orders` (1M rows) to `order_items` (3M rows) and `order_payments` (1.5M rows) on `order_id` and compute `SUM(orders.amount)` and `SUM(order_payments.paid_amount)`. Both sums are inflated, and `SUM(DISTINCT orders.amount)` was proposed as a quick fix. Why is `SUM(DISTINCT ...)` dangerous, and what is the canonical architectural fix?",
+    "interviewerLooksFor": "Recognition of the M:N chasm trap, why DISTINCT hides real revenue when two orders share the same dollar amount, and CTE pre-aggregation to 1:1 grain.",
+    "modelAnswer": "**Why both sums explode:**\nJoining two independent `1:N` child tables (`order_items` and `order_payments`) to `orders` creates a Cartesian product *within each `order_id`*: an order with `3` items and `2` payments becomes `3 x 2 = 6` rows, multiplying `orders.amount` by `6` and `paid_amount` by `3`.\n\n**Why `SUM(DISTINCT orders.amount)` is dangerous:**\nIf Order `#101` is `$100.00` and Order `#102` is also `$100.00`, `SUM(DISTINCT orders.amount)` collapses two legitimate distinct orders into `$100.00` instead of `$200.00`—silently undercounting revenue!\n\n**Canonical Fix (pre-aggregate each child table to `order_id` first):**\n```sql\nWITH items_agg AS (\n  SELECT order_id, SUM(qty * unit_price) AS items_total FROM order_items GROUP BY order_id\n),\npayments_agg AS (\n  SELECT order_id, SUM(paid_amount) AS paid_total FROM order_payments GROUP BY order_id\n)\nSELECT SUM(o.amount) AS order_rev, SUM(COALESCE(p.paid_total, 0)) AS paid_rev\nFROM orders o\nLEFT JOIN items_agg i ON i.order_id = o.order_id\nLEFT JOIN payments_agg p ON p.order_id = o.order_id;\n```",
+    "rubric": [
+      "Explain the M:N chasm trap: joining two independent 1:N child tables multiplies each order by `num_items * num_payments`.",
+      "Explain why `SUM(DISTINCT orders.amount)` silently undercounts revenue whenever two distinct orders share the same dollar amount.",
+      "Provide the canonical fix: pre-aggregate `order_items` and `order_payments` separately to `order_id` (1:1 grain) in CTEs before joining to `orders`."
+    ],
+    "relatedLesson": "sql-13-inner-joins-grain"
+  },
+  {
+    "id": "sql-drill-3",
+    "difficulty": "Intermediate",
+    "topic": "Three-Valued NULL Semantics",
+    "question": "An anti-join written as `SELECT user_id FROM users WHERE user_id NOT IN (SELECT referrer_id FROM referrals)` returns 0 rows even though 90% of users were never referred. Walk through the exact SQL evaluation mechanism that causes this.",
+    "interviewerLooksFor": "Exact expansion of NOT IN with NULL under SQL three-valued logic (TRUE/FALSE/UNKNOWN) and recommending NOT EXISTS as the null-safe alternative.",
+    "modelAnswer": "**Exact 3VL expansion:**\nIf `referrals.referrer_id` contains even a single `NULL`, e.g. `(10, 20, NULL)`, SQL expands:\n`u.user_id NOT IN (10, 20, NULL)`  ->  `u.user_id <> 10 AND u.user_id <> 20 AND u.user_id <> NULL`\n\n1. Any comparison with `NULL` (`u.user_id <> NULL`) evaluates to **`UNKNOWN`** (never `TRUE` or `FALSE`).\n2. In three-valued logic, `TRUE AND UNKNOWN` = **`UNKNOWN`**.\n3. `WHERE` keeps **only `TRUE`** rows—dropping both `FALSE` and `UNKNOWN`, returning `0` rows!\n\n**Null-Safe Fix:**\n```sql\nSELECT u.user_id\nFROM users u\nWHERE NOT EXISTS (\n  SELECT 1 FROM referrals r WHERE r.referrer_id = u.user_id\n);\n```",
+    "rubric": [
+      "Identify that `referrals.referrer_id` contains at least one `NULL` value.",
+      "Show the expansion: `u.user_id NOT IN (10, 20, NULL)` expands to `u.user_id <> 10 AND u.user_id <> 20 AND u.user_id <> NULL`, where `<> NULL` evaluates to `UNKNOWN`.",
+      "Explain 3VL: `TRUE AND UNKNOWN = UNKNOWN`, and `WHERE` drops both `FALSE` and `UNKNOWN` rows.",
+      "Recommend `NOT EXISTS (SELECT 1 FROM referrals r WHERE r.referrer_id = u.user_id)` as the NULL-safe replacement."
+    ],
+    "relatedLesson": "sql-16-subqueries-exists-in"
+  },
+  {
+    "id": "sql-drill-4",
+    "difficulty": "Intermediate",
+    "topic": "Window Frames (ROWS vs. RANGE)",
+    "question": "An engineer uses `LAST_VALUE(status) OVER (PARTITION BY ticket_id ORDER BY updated_at)` to attach each ticket's final status to every audit event, but reports that `final_status` always equals the row's own `status`. Why does this happen, and what are two ways to fix it?",
+    "interviewerLooksFor": "Knowledge of the implicit ANSI default window frame when ORDER BY is present and both clean ways to resolve LAST_VALUE.",
+    "modelAnswer": "**Why it happens:**\nWhenever `ORDER BY` is included inside `OVER(...)` without an explicit frame, ANSI SQL defaults the frame to:\n`RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`\n\nBecause the frame stops at the current row (or the last peer with the same `updated_at`), `LAST_VALUE(status)` never sees future rows in the partition!\n\n**Two Clean Fixes:**\n1. **Extend the frame explicitly:**\n```sql\nLAST_VALUE(status) OVER (\n  PARTITION BY ticket_id\n  ORDER BY updated_at ASC\n  ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING\n)\n```\n2. **Reverse the sort and use `FIRST_VALUE`:**\n```sql\nFIRST_VALUE(status) OVER (\n  PARTITION BY ticket_id\n  ORDER BY updated_at DESC\n)\n```",
+    "rubric": [
+      "Explain the ANSI default frame: whenever `ORDER BY` is present inside `OVER()`, the frame defaults to `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`.",
+      "Show that `LAST_VALUE` therefore stops at the current row (or last peer with identical `updated_at`), never seeing subsequent rows.",
+      "Provide Fix 1: specify `ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING`.",
+      "Provide Fix 2: reverse the sort (`ORDER BY updated_at DESC`) and use `FIRST_VALUE(status)`."
+    ],
+    "relatedLesson": "sql-21-navigation-value-functions"
+  },
+  {
+    "id": "sql-drill-5",
+    "difficulty": "Deep Dive",
+    "topic": "CDC Deduplication & Tombstones",
+    "question": "Your ingestion pipeline lands Debezium CDC events (`op IN ('c','u','d')`, `ts_ms`, `lsn`) into a bronze table. A junior engineer filters `WHERE op != 'd'` first and then runs `QUALIFY ROW_NUMBER() OVER (PARTITION BY id ORDER BY ts_ms DESC) = 1`. What two production bugs exist in this query?",
+    "interviewerLooksFor": "Spotting both the deleted-record resurrection ('zombie') bug and non-deterministic same-millisecond tie-breaking.",
+    "modelAnswer": "**Bug 1 — Zombie records (resurrecting deleted rows):**\nIf record `id=42` was created at `ts=1000` (`'c'`) and deleted at `ts=2000` (`'d'`), filtering `WHERE op != 'd'` *first* removes the delete tombstone, leaving `'c'` at `ts=1000` as the winning row!\n\n**Bug 2 — Non-deterministic ties:**\nMulti-row updates in a single DB transaction share the exact same millisecond `ts_ms`. Without `lsn DESC` (log sequence number), `ROW_NUMBER()` picks an arbitrary row across runs.\n\n**Right Pattern:**\n```sql\nWITH latest AS (\n  SELECT *\n  FROM bronze_cdc\n  QUALIFY ROW_NUMBER() OVER (\n    PARTITION BY id ORDER BY ts_ms DESC, lsn DESC\n  ) = 1\n)\nSELECT * FROM latest WHERE op <> 'd';\n```",
+    "rubric": [
+      "Bug 1 (Zombie records): filtering `op != 'd'` before deduplicating resurrects earlier `'c'`/`'u'` rows for entities that were later deleted.",
+      "Bug 2 (Non-determinism): ordering only by `ts_ms` can tie on bulk updates within the same millisecond; must include `lsn DESC` as a deterministic tie-breaker.",
+      "State the right pattern: deduplicate across all operations first (`ROW_NUMBER` or `ARG_MAX` ordered by `ts_ms DESC, lsn DESC`), then filter `WHERE op != 'd'` in the outer query."
+    ],
+    "relatedLesson": "sql-29-dedup-latest-snapshot-qualify"
+  },
+  {
+    "id": "sql-drill-6",
+    "difficulty": "Deep Dive",
+    "topic": "Gaps & Islands / Interval Merging",
+    "question": "Why does comparing `start_date <= LAG(end_date) OVER (PARTITION BY user_id ORDER BY start_date)` fail when merging overlapping subscription date intervals into contiguous coverage periods?",
+    "interviewerLooksFor": "Constructing a nested/enclosed interval counterexample and replacing LAG(end_date) with running MAX(end_date).",
+    "modelAnswer": "**Counterexample (nested intervals):**\nSuppose a user has three intervals sorted by `start_date`:\n1. `[Jan 1, Jan 31]`\n2. `[Jan 5, Jan 10]` (completely enclosed inside #1!)\n3. `[Jan 15, Jan 20]`\n\nFor row #3 (`[Jan 15, Jan 20]`), `LAG(end_date)` looks only at row #2 (`Jan 10`). Checking `Jan 15 <= Jan 10` returns `FALSE`, **falsely splitting** a period that is still inside `[Jan 1, Jan 31]`!\n\n**Correct Invariant (running `MAX(end_date)`):**\n```sql\nMAX(end_date) OVER (\n  PARTITION BY user_id\n  ORDER BY start_date ASC, end_date ASC\n  ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING\n) AS prev_max_end\n```\nStart a new island only when `prev_max_end IS NULL OR start_date > prev_max_end` (or `> prev_max_end + 1` to merge adjacent days).",
+    "rubric": [
+      "Construct a counterexample with nested/enclosed intervals: `[Jan 1, Jan 31]`, `[Jan 5, Jan 10]`, `[Jan 15, Jan 20]`.",
+      "Show that for `[Jan 15, Jan 20]`, `LAG(end_date)` is `Jan 10`, so `Jan 15 <= Jan 10` is FALSE—falsely splitting a single contiguous period.",
+      "Provide the correct invariant: compare `start_date` against `MAX(end_date) OVER (PARTITION BY user_id ORDER BY start_date, end_date ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)`."
+    ],
+    "relatedLesson": "sql-30-gaps-islands-sessionization"
+  },
+  {
+    "id": "sql-drill-7",
+    "difficulty": "Deep Dive",
+    "topic": "Sargability & Boundary Correctness",
+    "question": "A daily dashboard query runs `SELECT * FROM events WHERE DATE_TRUNC('day', event_ts) = DATE '2025-01-15'` on a 50TB Parquet/Iceberg table partitioned by `event_date` and sorted on `event_ts`, taking 12 minutes instead of 2 seconds. Explain why and provide the rewritten predicate.",
+    "interviewerLooksFor": "Explaining non-sargability (zone-map / index bypass), missing partition-column predicate, and half-open timestamp bounds.",
+    "modelAnswer": "**Why it scans 50TB:**\n1. **Non-sargable predicate:** Wrapping `event_ts` inside `DATE_TRUNC('day', event_ts)` forces the engine to compute `DATE_TRUNC` on every row before comparing—disabling Parquet/Iceberg min-max row-group zone maps and B-Tree seeks.\n2. **Missing partition filter:** The table is physically partitioned by `event_date`, not `event_ts`, so filtering only on `event_ts` scans all historical date partitions.\n\n**Fast Sargable Rewrite (half-open `[start, next_day)`):**\n```sql\nSELECT *\nFROM events\nWHERE event_date = DATE '2025-01-15'\n  AND event_ts >= TIMESTAMP '2025-01-15 00:00:00'\n  AND event_ts <  TIMESTAMP '2025-01-16 00:00:00';\n```",
+    "rubric": [
+      "Explain non-sargability: wrapping `event_ts` in `DATE_TRUNC` prevents the optimizer from matching Parquet row-group min/max zone maps or index range scans.",
+      "Note that filtering only on `event_ts` misses partition pruning if the table is physically partitioned by `event_date`.",
+      "Provide the half-open sargable rewrite: `event_ts >= TIMESTAMP '2025-01-15 00:00:00' AND event_ts < TIMESTAMP '2025-01-16 00:00:00'` (plus `AND event_date = DATE '2025-01-15'`)."
+    ],
+    "relatedLesson": "sql-28-explain-joins-fanout"
+  },
+  {
+    "id": "sql-drill-8",
+    "difficulty": "Intermediate",
+    "topic": "Clickstream Sessionization",
+    "question": "In a 30-minute inactivity sessionization query, an engineer checks `EXTRACT(MINUTE FROM event_ts - prev_ts) > 30` and reports that users inactive for 3 days are still merged into the same session. Why?",
+    "interviewerLooksFor": "Understanding that EXTRACT(MINUTE FROM INTERVAL) only reads the 0..59 minute component, dropping days and hours, and fixing via full interval comparison.",
+    "modelAnswer": "**Root Cause:**\n`EXTRACT(MINUTE FROM INTERVAL)` extracts **only the minute field (`0..59`)** of an interval—it does **not** convert the whole duration into total minutes!\n\nFor example, if a user returns after `3 days, 0 hours, and 5 minutes`, `EXTRACT(MINUTE FROM '3 days 00:05:00')` returns **`5`**. Since `5 > 30` is `FALSE`, the user's session never splits!\n\n**Fix (compare the full `INTERVAL` directly or use epoch seconds):**\n```sql\nCASE\n  WHEN prev_ts IS NULL OR (event_ts - prev_ts) > INTERVAL '30 minutes' THEN 1\n  ELSE 0\nEND AS is_new_session\n```",
+    "rubric": [
+      "Explain `EXTRACT(MINUTE FROM INTERVAL)` semantics: extracts only the minute component (`0..59`), ignoring days and hours.",
+      "Show that a gap of `'3 days 0 hours 5 minutes'` yields `5`, which is `<= 30`, merging separate sessions.",
+      "Fix by comparing intervals directly (`event_ts - prev_ts > INTERVAL '30 minutes'`) or total epoch seconds (`EPOCH(event_ts) - EPOCH(prev_ts) > 1800`)."
+    ],
+    "relatedLesson": "sql-30-gaps-islands-sessionization"
+  },
+  {
+    "id": "sql-drill-9",
+    "difficulty": "Deep Dive",
+    "topic": "Execution Plans & Join Skew",
+    "question": "In `EXPLAIN ANALYZE` on a distributed SQL warehouse, a Hash Join between `fact_clicks` (2B rows) and `dim_users` (20M rows) shows 99% of tasks finishing in 4 seconds while 1 task runs for 45 minutes and spills 80GB to disk. Diagnose the root cause and outline two SQL-level mitigations.",
+    "interviewerLooksFor": "Diagnosing join key skew (NULL / sentinel -1 / bot user_id) and proposing concrete SQL-level fixes (split NULLs/hot keys or salting/broadcast).",
+    "modelAnswer": "**Diagnosis — Join Key Skew:**\nHash joins partition both tables by `hash(user_id)`. When one key (commonly `NULL` for unauthenticated traffic, `-1` sentinel, or a scraper bot) accounts for tens of millions of `fact_clicks` rows, **100% of those rows hash to a single worker task**, starving memory and spilling 80GB to disk.\n\n**SQL Mitigations:**\n1. **Filter / split `NULL` and sentinel keys:** Since `NULL` never matches an `INNER JOIN`, add `WHERE f.user_id IS NOT NULL`. For a `LEFT JOIN`, separate `user_id IS NULL` (or `-1`) into a `UNION ALL` branch that skips the join entirely.\n2. **Broadcast or Key Salting:** If `dim_users` fits in worker memory, force a **Broadcast Join** (zero fact shuffle). Otherwise, **salt** hot keys across `0..K-1` random buckets on the fact side and replicate those hot `dim_users` keys `K` times (`CROSS JOIN` `0..K-1`) before joining on `(user_id, salt)`.",
+    "rubric": [
+      "Diagnose join key skew: one or a few `user_id` keys (often `NULL`, `-1` anonymous guest, or bots) concentrate massive rows onto one hash partition.",
+      "Mitigation 1 (Null/sentinel split): filter out `NULL` / `-1` keys from the join and handle separately via `UNION ALL`.",
+      "Mitigation 2 (Key salting or Broadcast): salt skewed keys across `0..K-1` buckets and explode matching dimension rows `K` times (or broadcast `dim_users` if small enough)."
+    ],
+    "relatedLesson": "sql-28-explain-joins-fanout"
+  },
+  {
+    "id": "sql-drill-10",
+    "difficulty": "Deep Dive",
+    "topic": "Recursive CTEs & Graph Scale",
+    "question": "A recursive CTE traverses a category/org hierarchy on every BI dashboard request, occasionally failing with `max recursion depth exceeded` and taking 15 seconds under concurrency. What caused the crash, and how would you redesign the data model?",
+    "interviewerLooksFor": "Identifying dirty graph cycles + array path cycle guard, and proposing a batch-materialized Closure Table for low-latency BI serving.",
+    "modelAnswer": "**Root Cause of Crash:**\nDirty source data introduced a cycle (`A -> B -> A` or self-parent `A -> A`), causing the recursive CTE to loop infinitely until hitting the engine's recursion depth cap.\n\n**Immediate SQL Fix (Cycle Guard):**\nTrack visited IDs in an array `path` and block re-visiting: `WHERE NOT LIST_CONTAINS(w.path, e.emp_id) AND w.depth < 25`.\n\n**Architectural Redesign for High-QPS BI Serving:**\nStop running recursion at dashboard query time! Materialize a **Closure Table** `(ancestor_id, descendant_id, depth)` during scheduled batch ETL:\n- Finding all reports or rolling up subtree revenue becomes a single fast indexed `JOIN` (`WHERE ancestor_id = :id`) returning in milliseconds under high concurrency.",
+    "rubric": [
+      "Identify missing cycle protection: dirty cycles (`A -> B -> A`) cause infinite fixpoint loops until hitting the recursion limit.",
+      "State the SQL cycle guard: accumulate visited node IDs in an array path (`NOT LIST_CONTAINS(path, next_id)` / `!= ALL(path)`) plus a defensive depth cap.",
+      "Recommend architectural redesign for high-QPS serving: materialize a **closure table** `(ancestor_id, descendant_id, depth)` in batch ETL so BI queries run a single indexed join without recursion."
+    ],
+    "relatedLesson": "sql-18-recursive-ctes"
+  },
+  {
+    "id": "sql-drill-11",
+    "difficulty": "Foundations",
+    "topic": "WHERE vs. HAVING vs. QUALIFY",
+    "question": "Explain the difference between `WHERE`, `HAVING`, and `QUALIFY`. Why does `WHERE SUM(amount) > 100` fail, and when should you filter in `WHERE` instead of `HAVING` even if both produce the same answer?",
+    "interviewerLooksFor": "Clear grasp of logical execution phases (row -> group -> window) and performance advantage of filtering early in WHERE.",
+    "modelAnswer": "**Logical Filtering Order:**\n1. **`WHERE`** filters **individual raw rows** *before* `GROUP BY` runs (cannot see `SUM()`, `COUNT()`, or window functions).\n2. **`HAVING`** filters **grouped summary rows** *after* `GROUP BY` completes.\n3. **`QUALIFY`** filters **window function outputs** (`ROW_NUMBER()`, `RANK()`) *after* `OVER(...)` evaluates (supported in DuckDB, Snowflake, BigQuery; use a CTE + `WHERE` in Postgres).\n\n**Why filter non-aggregates in `WHERE` instead of `HAVING`:**\nSuppose you write `GROUP BY status, region HAVING status = 'completed'`. Even though it returns the right rows, putting `status = 'completed'` in `HAVING` forces the database to scan, hash, and aggregate `'cancelled'` and `'pending'` rows only to throw them away afterward! Putting row filters in `WHERE` shrinks the dataset *before* grouping.",
+    "rubric": [
+      "Place all three in logical execution order: `WHERE` (pre-group rows) -> `HAVING` (post-group aggregates) -> `QUALIFY` (post-window rows).",
+      "Explain why `WHERE SUM(amount) > 100` fails: aggregates haven't been computed yet during `WHERE`.",
+      "Explain why row-level predicates belong in `WHERE` rather than `HAVING`: avoids hashing/aggregating rows that will be discarded."
+    ],
+    "relatedLesson": "sql-26-logical-execution-order"
+  },
+  {
+    "id": "sql-drill-12",
+    "difficulty": "Foundations",
+    "topic": "Aggregates & NULL Rules",
+    "question": "Compare `COUNT(*)`, `COUNT(col)`, `COUNT(DISTINCT col)`, and `AVG(col)` when a column contains `NULL` values. Give a real pipeline example where choosing the wrong one causes an inaccurate metric.",
+    "interviewerLooksFor": "Exact NULL semantics across COUNT variants and AVG, especially COUNT(*) vs COUNT(right.id) after a LEFT JOIN.",
+    "modelAnswer": "**NULL Rules in Aggregates:**\n- `COUNT(*)`: Counts **all rows**, even if every column is `NULL`.\n- `COUNT(col)`: Counts only rows where `col IS NOT NULL`.\n- `COUNT(DISTINCT col)`: Counts unique **non-`NULL`** values.\n- `AVG(col)`: Computes `SUM(col) / COUNT(col)`—skipping `NULL`s in **both** numerator and denominator!\n\n**Real Pipeline Trap (`LEFT JOIN` + `COUNT(*)`):**\n```sql\nSELECT c.customer_id, COUNT(*) AS wrong_cnt, COUNT(o.order_id) AS right_cnt\nFROM customers c\nLEFT JOIN orders o ON o.customer_id = c.customer_id\nGROUP BY c.customer_id;\n```\nFor a customer with zero orders, `LEFT JOIN` emits 1 NULL-padded row `(Eve, NULL)`. `COUNT(*)` counts that padded row as **`1` order**, whereas `COUNT(o.order_id)` skips `NULL` and accurately returns **`0`**!",
+    "rubric": [
+      "Distinguish `COUNT(*)` (includes NULL rows) from `COUNT(col)` and `COUNT(DISTINCT col)` (skip NULLs).",
+      "Explain that `AVG(col)` skips NULLs in the denominator (`SUM / COUNT(col)`), unlike `AVG(COALESCE(col, 0))`.",
+      "Cite a concrete bug such as `COUNT(*)` returning `1` instead of `0` on unmatched `LEFT JOIN` rows."
+    ],
+    "relatedLesson": "sql-10-aggregate-functions"
+  },
+  {
+    "id": "sql-drill-13",
+    "difficulty": "Foundations",
+    "topic": "Set Operations (UNION vs. UNION ALL)",
+    "question": "What is the difference between `UNION` and `UNION ALL` in terms of output, performance, and `NULL` handling? When is `UNION` actually harmful in data pipelines?",
+    "interviewerLooksFor": "Knowing UNION deduplicates via expensive global sort/hash while UNION ALL streams directly, plus how UNION silently drops legitimate duplicates and treats NULLs as equal.",
+    "modelAnswer": "| Feature | `UNION ALL` | `UNION` |\n|---|---|---|\n| **Duplicates** | Keeps **all** rows from both queries | Removes duplicate rows across the whole result |\n| **Performance** | Fast streaming `O(N)` append | Forces full sort or hash aggregation across all columns |\n| **`NULL` handling** | Keeps every `NULL` row | Treats `NULL = NULL` as equal and collapses duplicate `NULL` rows |\n\n**When `UNION` is harmful:**\n1. **Performance:** Combining 12 monthly event partitions with `UNION` instead of `UNION ALL` triggers a massive unnecessary shuffle/sort over billions of rows.\n2. **Data loss:** If two separate transactions in two regional tables happen to have identical columns (e.g., `(store_id=1, sku='A', qty=1)` without a unique `tx_id` projected), `UNION` silently deletes one of the real sales!",
+    "rubric": [
+      "State that `UNION ALL` keeps all rows (`O(N)` append) while `UNION` removes duplicates via a sort or hash distinct.",
+      "Note that `UNION` treats two `NULL` rows as duplicates and collapses them.",
+      "Give a concrete risk: unnecessary shuffle/sort cost at scale or silently dropping legitimate identical rows."
+    ],
+    "relatedLesson": "sql-15-self-non-equi-set-ops"
+  },
+  {
+    "id": "sql-drill-14",
+    "difficulty": "Foundations",
+    "topic": "DDL, DML & Idempotent Upserts",
+    "question": "Compare `DELETE`, `TRUNCATE`, and `DROP`, and explain why `MERGE` is preferred over `INSERT` for incremental pipelines—including the critical prerequisite on the `USING` source table.",
+    "interviewerLooksFor": "Clear distinction across DELETE/TRUNCATE/DROP (DML vs DDL, WHERE clause, logging, structure) and MERGE source-uniqueness invariant.",
+    "modelAnswer": "**`DELETE` vs. `TRUNCATE` vs. `DROP`:**\n- `DELETE FROM t WHERE ...` (**DML**): Row-by-row logged deletion; supports `WHERE`, fires triggers, keeps table structure.\n- `TRUNCATE TABLE t` (**DDL/Storage**): Empties **all** rows instantly by deallocating data pages (minimal logging; no `WHERE`); keeps table structure/columns.\n- `DROP TABLE t` (**DDL**): Permanently removes both all rows **and** the table schema/metadata.\n\n**Why `MERGE` for Incremental Pipelines:**\n`MERGE INTO target USING source ON key` atomically updates existing keys and inserts new ones, making pipeline re-runs **idempotent** (zero duplicates on retry).\n\n**Critical Prerequisite:** The `USING` source **must have at most 1 row per target key**! If `source` contains 2 updates for the same `id`, `MERGE` fails with an ambiguous/duplicate match error—always deduplicate `source` with `ROW_NUMBER()` first.",
+    "rubric": [
+      "Distinguish `DELETE` (row-level DML with `WHERE`), `TRUNCATE` (fast full-table wipe keeping schema), and `DROP` (deletes data and schema).",
+      "Explain why `MERGE` makes incremental loads idempotent across retries.",
+      "Identify the source-uniqueness invariant: `USING` source must be deduplicated to <= 1 row per join key."
+    ],
+    "relatedLesson": "sql-24-dml-insert-update-merge"
+  },
+  {
+    "id": "sql-drill-15",
+    "difficulty": "Intermediate",
+    "topic": "Ranking Functions & Tie-Breaking",
+    "question": "Compare `ROW_NUMBER()`, `RANK()`, and `DENSE_RANK()`. In an interview problem asking for the *'Top 3 salaries per department'*, why does choosing `ROW_NUMBER()` vs. `DENSE_RANK()` change the answer, and why does `ROW_NUMBER()` require a tie-breaker in production ETL?",
+    "interviewerLooksFor": "Exact numerical behavior on ties (1,2,2,4 vs 1,2,2,3), clarifying 'top 3 earners' vs 'top 3 distinct salary amounts', and deterministic tie-breaking.",
+    "modelAnswer": "Given salaries `[200k, 180k, 180k, 150k]`:\n- **`ROW_NUMBER()`** -> `1, 2, 3, 4` (always unique; arbitrarily picks order among ties unless a tie-breaker is given).\n- **`RANK()`** -> `1, 2, 2, 4` (ties share rank `2`, skips `3`).\n- **`DENSE_RANK()`** -> `1, 2, 2, 3` (ties share rank `2`, **no gaps**).\n\n**Choosing the right one:**\n- If asked for **top 3 distinct salaries**, you **must** use `DENSE_RANK() <= 3` (returns `200k, 180k, 180k, 150k`). Using `ROW_NUMBER() <= 3` would miss `150k` completely and arbitrarily drop one of the `180k` rows.\n- In **production deduplication** (`ROW_NUMBER() = 1`), if two events share the exact same `updated_at`, `ROW_NUMBER() OVER (PARTITION BY id ORDER BY updated_at DESC)` is **non-deterministic**—re-running the pipeline can flip which row survives! Always add a unique tie-breaker (`ORDER BY updated_at DESC, event_id DESC`).",
+    "rubric": [
+      "Show exact outputs on tied inputs: `ROW_NUMBER` (`1,2,3,4`), `RANK` (`1,2,2,4`), `DENSE_RANK` (`1,2,2,3`).",
+      "Explain that 'top N distinct values' requires `DENSE_RANK()` rather than `ROW_NUMBER()` or `RANK()`.",
+      "Explain why production deduplication with `ROW_NUMBER()` must include a unique secondary tie-breaker column in `ORDER BY` for idempotency."
+    ],
+    "relatedLesson": "sql-20-ranking-functions"
+  }
+]

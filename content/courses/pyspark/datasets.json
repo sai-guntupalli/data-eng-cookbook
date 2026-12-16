@@ -1,0 +1,38 @@
+{
+  "orders_events": {
+    "description": "Sample e-commerce orders and small country dimension DataFrames (orders_df, countries_df) for filter, projection, join, and aggregation examples.",
+    "setupPython": "orders_df = spark.createDataFrame([\n    (101, \"US\", \"paid\", 120.0, \"2025-03-01\"),\n    (102, \"US\", \"paid\", 80.0, \"2025-03-01\"),\n    (103, \"DE\", \"refund\", 45.0, \"2025-03-02\"),\n    (104, \"IN\", \"paid\", 210.0, \"2025-03-02\"),\n    (105, \"XX\", \"paid\", 50.0, \"2025-03-03\"),\n    (106, None, \"pending\", 30.0, \"2025-03-03\")\n], [\"order_id\", \"country_code\", \"status\", \"amount\", \"order_date\"])\n\ncountries_df = spark.createDataFrame([\n    (\"US\", \"NA\", 0.08),\n    (\"DE\", \"EU\", 0.19),\n    (\"IN\", \"APAC\", 0.18)\n], [\"country_code\", \"region\", \"tax_rate\"])"
+  },
+  "telemetry_window": {
+    "description": "Time-series sensor metrics and user event DataFrames (metrics_df, cdc_df) with null values and duplicates for window and deduplication lessons.",
+    "setupPython": "metrics_df = spark.createDataFrame([\n    (\"s1\", \"2025-03-01\", 100.0),\n    (\"s1\", \"2025-03-02\", None),\n    (\"s1\", \"2025-03-03\", 130.0),\n    (\"s1\", \"2025-03-04\", None),\n    (\"s2\", \"2025-03-01\", None),\n    (\"s2\", \"2025-03-02\", 50.0),\n    (\"s2\", \"2025-03-03\", 70.0)\n], [\"sensor_id\", \"metric_date\", \"reading\"])\n\ncdc_df = spark.createDataFrame([\n    (1, 1000, \"U\", \"alpha\"),\n    (1, 1005, \"U\", \"beta\"),\n    (2, 1002, \"I\", \"gamma\"),\n    (2, 1010, \"D\", \"gamma\"),\n    (3, 1008, \"I\", \"delta\")\n], [\"entity_id\", \"updated_ts\", \"op\", \"payload\"])"
+  },
+  "skew_tx": {
+    "description": "Skewed merchant transaction DataFrame (skewed_tx_df) and merchant metadata (merchants_df) for skew, salting, and AQE examples.",
+    "setupPython": "skewed_tx_df = spark.createDataFrame([\n    (1, \"M_HOT\", 10.0),\n    (2, \"M_HOT\", 25.0),\n    (3, \"M_HOT\", 15.0),\n    (4, \"M_HOT\", 50.0),\n    (5, \"M_HOT\", 20.0),\n    (6, \"M_HOT\", 30.0),\n    (7, \"M_SMALL\", 40.0),\n    (8, \"M_TINY\", 12.0)\n], [\"tx_id\", \"merchant_id\", \"amount\"])\n\nmerchants_df = spark.createDataFrame([\n    (\"M_HOT\", \"Enterprise\"),\n    (\"M_SMALL\", \"SMB\"),\n    (\"M_TINY\", \"Startup\")\n], [\"merchant_id\", \"tier\"])"
+  },
+  "clickstream_nested": {
+    "description": "Nested array clickstream DataFrame (sessions_df) and multi-version schema batches (batch_v1_df, batch_v2_df) for complex type and schema evolution lessons.",
+    "setupPython": "sessions_df = spark.createDataFrame([\n    (\"u1\", \"home>search>cart\", [\"web\", \"promo\"]),\n    (\"u2\", \"home>product\", []),\n    (\"u3\", \"landing\", None)\n], [\"user_id\", \"path_str\", \"tags\"])\n\nbatch_v1_df = spark.createDataFrame([\n    (1, \"US\", 99.5),\n    (2, \"DE\", 45.0)\n], [\"event_id\", \"country\", \"amount\"])\n\nbatch_v2_df = spark.createDataFrame([\n    (3, 120.0, \"IN\", \"EUR\"),\n    (4, 60.0, \"US\", None)\n], [\"event_id\", \"amount\", \"country\", \"currency\"])"
+  },
+  "string_math_raw": {
+    "description": "Messy customer contact and transaction strings (raw_contacts_df) for string, regex, hashing, and math function examples.",
+    "setupPython": "raw_contacts_df = spark.createDataFrame([\n    (7, \"  alice smith \", \"US-2025-0042\", \"alice@example.com\", -19.567),\n    (42, \"BOB  jones\", \"DE-2025-9\", \"bob@corp.org\", 120.432),\n    (105, None, \"IN-2024-123\", None, 0.0)\n], [\"cust_id\", \"full_name\", \"sku_code\", \"email\", \"balance_adj\"])"
+  },
+  "dates_nulls_raw": {
+    "description": "Invoices DataFrame (invoices_df) with raw date/timestamp strings and nullable monetary columns for date, null, and conditional function examples.",
+    "setupPython": "invoices_df = spark.createDataFrame([\n    (1, \"2025-03-01\", \"2025-03-15 14:35:10\", 200.0, 20.0, \"US\"),\n    (2, \"2025-01-31\", \"2025-02-10 09:05:00\", 150.0, None, \"DE\"),\n    (3, \"2025-03-10\", None, None, 0.0, None)\n], [\"invoice_id\", \"issued_date\", \"paid_ts\", \"subtotal\", \"discount\", \"region\"])"
+  },
+  "json_arrays_raw": {
+    "description": "Semi-structured event DataFrame (events_json_df) with JSON payloads and integer arrays for JSON, struct, explode, and higher-order function examples.",
+    "setupPython": "events_json_df = spark.createDataFrame([\n    (1, \"u1\", \"{\\\"user\\\":{\\\"tier\\\":\\\"pro\\\"},\\\"amount\\\":120}\", \"[10, 25, 40]\", [\"click\", \"buy\", \"click\"]),\n    (2, \"u2\", \"{\\\"user\\\":{\\\"tier\\\":\\\"free\\\"},\\\"amount\\\":0}\", \"[5, 15]\", [\"view\"]),\n    (3, \"u3\", None, \"[]\", None)\n], [\"event_id\", \"user_id\", \"payload_json\", \"scores_json\", \"actions\"])"
+  },
+  "employees_dept": {
+    "description": "Employee salaries DataFrame (employees_df) for grouping, ranking, and window frame examples.",
+    "setupPython": "employees_df = spark.createDataFrame([\n    (\"eng\", 101, \"Ava\", 180),\n    (\"eng\", 102, \"Ben\", 180),\n    (\"eng\", 103, \"Cam\", 150),\n    (\"data\", 201, \"Dan\", 170),\n    (\"data\", 202, \"Eva\", 140),\n    (\"data\", 203, \"Fay\", 140)\n], [\"dept\", \"emp_id\", \"name\", \"salary\"])"
+  },
+  "joins_catalog": {
+    "description": "Users, subscription plans, and blocked user DataFrames (users_df, plans_df, blocked_df) for join types and disambiguation examples.",
+    "setupPython": "users_df = spark.createDataFrame([\n    (1, \"Ava\", \"pro\"),\n    (2, \"Ben\", \"free\"),\n    (3, \"Cam\", \"vip\"),\n    (4, \"Dan\", None)\n], [\"user_id\", \"name\", \"plan_id\"])\n\nplans_df = spark.createDataFrame([\n    (\"pro\", 29.0),\n    (\"free\", 0.0),\n    (\"enterprise\", 199.0)\n], [\"plan_id\", \"monthly_price\"])\n\nblocked_df = spark.createDataFrame([\n    (2, \"spam\"),\n    (99, \"fraud\")\n], [\"user_id\", \"reason\"])"
+  }
+}

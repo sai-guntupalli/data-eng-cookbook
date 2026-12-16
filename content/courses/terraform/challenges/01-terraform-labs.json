@@ -1,0 +1,743 @@
+[
+  {
+    "id": "tf-ch-1",
+    "title": "HCL Dependency DAG Topological Planner",
+    "difficulty": "Medium",
+    "pattern": "State & Graph",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Plan Terraform's parallel creation stages and sequential teardown order from `resources` (`{address: [prerequisite_addresses]}`), where prerequisite lists may contain duplicates.\n\n- Deduplicate each resource's prerequisites, and in each parallel stage select all unscheduled resources whose prerequisites have all been scheduled in prior stages, sorted alphabetically.\n- Flatten the stages into `apply_order` and reverse it for `destroy_order`.\n- If a dependency cycle prevents all resources from being scheduled, return `{\"has_cycle\": True, \"apply_order\": [], \"destroy_order\": [], \"stages\": []}`; otherwise return `{\"has_cycle\": False, \"apply_order\": list[str], \"destroy_order\": list[str], \"stages\": list[list[str]]}`.",
+    "sampleInput": [
+      {
+        "name": "resources",
+        "columns": [
+          "address",
+          "depends_on"
+        ],
+        "rows": [
+          [
+            "aws_kms_key.data",
+            "[]"
+          ],
+          [
+            "aws_s3_bucket.raw",
+            "[\"aws_kms_key.data\"]"
+          ],
+          [
+            "aws_glue_catalog_database.bronze",
+            "[\"aws_s3_bucket.raw\"]"
+          ],
+          [
+            "aws_iam_role.glue",
+            "[\"aws_kms_key.data\", \"aws_s3_bucket.raw\"]"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "dag_plan",
+      "columns": [
+        "has_cycle",
+        "apply_order",
+        "destroy_order",
+        "stages"
+      ],
+      "rows": [
+        [
+          false,
+          "[\"aws_kms_key.data\", \"aws_s3_bucket.raw\", \"aws_glue_catalog_database.bronze\", \"aws_iam_role.glue\"]",
+          "[\"aws_iam_role.glue\", \"aws_glue_catalog_database.bronze\", \"aws_s3_bucket.raw\", \"aws_kms_key.data\"]",
+          "[[\"aws_kms_key.data\"], [\"aws_s3_bucket.raw\"], [\"aws_glue_catalog_database.bronze\", \"aws_iam_role.glue\"]]"
+        ]
+      ]
+    },
+    "hint": "Deduplicate each resource's prerequisite list with `set()`, build an adjacency list `parent -> children` and `in_degree` counts, then process zero-degree nodes in sorted wave batches.",
+    "hints": [
+      "Deduplicate dependencies per node with `set(parents)` so duplicate references do not inflate `in_degree`.",
+      "Collect all nodes with `in_degree == 0` into `wave = sorted(...)`, append `wave` to `stages`, and decrement `in_degree[child]` for each `child` of nodes in `wave`.",
+      "If `len(apply_order) != len(resources)` at the end, a cycle exists—return `has_cycle: True` with empty lists."
+    ],
+    "starterCode": "def plan_resource_order(resources: dict[str, list[str]]) -> dict:\n    pass\n",
+    "solutionCode": "def plan_resource_order(resources: dict[str, list[str]]) -> dict:\n    in_deg = {}\n    children = {addr: [] for addr in resources}\n\n    for addr, deps in resources.items():\n        unique_deps = set(deps)\n        in_deg[addr] = len(unique_deps)\n        for parent in unique_deps:\n            children.setdefault(parent, []).append(addr)\n\n    wave = sorted(addr for addr, deg in in_deg.items() if deg == 0)\n    stages = []\n    apply_order = []\n\n    while wave:\n        stages.append(wave)\n        apply_order.extend(wave)\n        next_wave = []\n        for u in wave:\n            for v in children.get(u, []):\n                in_deg[v] -= 1\n                if in_deg[v] == 0:\n                    next_wave.append(v)\n        wave = sorted(next_wave)\n\n    if len(apply_order) != len(resources):\n        return {\n            \"has_cycle\": True,\n            \"apply_order\": [],\n            \"destroy_order\": [],\n            \"stages\": [],\n        }\n\n    return {\n        \"has_cycle\": False,\n        \"apply_order\": apply_order,\n        \"destroy_order\": list(reversed(apply_order)),\n        \"stages\": stages,\n    }\n",
+    "solutionExplanation": "Terraform builds a Directed Acyclic Graph (DAG) from implicit attribute references and explicit `depends_on` edges. Kahn's wave-by-wave topological sort models concurrent execution: every resource with zero unmet prerequisites executes in the same parallel stage, `apply_order` runs dependencies before dependents, `destroy_order` reverses that sequence, and unvisited nodes prove a dependency cycle.",
+    "entryFn": "plan_resource_order",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "data lake kms, s3, glue db, and iam role dag",
+        "isHidden": false,
+        "argsJson": "[{\"aws_kms_key.data\": [], \"aws_s3_bucket.raw\": [\"aws_kms_key.data\"], \"aws_glue_catalog_database.bronze\": [\"aws_s3_bucket.raw\"], \"aws_iam_role.glue\": [\"aws_kms_key.data\", \"aws_s3_bucket.raw\"]}]",
+        "expected": {
+          "has_cycle": false,
+          "apply_order": [
+            "aws_kms_key.data",
+            "aws_s3_bucket.raw",
+            "aws_glue_catalog_database.bronze",
+            "aws_iam_role.glue"
+          ],
+          "destroy_order": [
+            "aws_iam_role.glue",
+            "aws_glue_catalog_database.bronze",
+            "aws_s3_bucket.raw",
+            "aws_kms_key.data"
+          ],
+          "stages": [
+            [
+              "aws_kms_key.data"
+            ],
+            [
+              "aws_s3_bucket.raw"
+            ],
+            [
+              "aws_glue_catalog_database.bronze",
+              "aws_iam_role.glue"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "cycle detection between iam role and lambda",
+        "isHidden": true,
+        "argsJson": "[{\"aws_kms_key.data\": [], \"aws_iam_role.etl\": [\"aws_lambda_function.ingest\"], \"aws_lambda_function.ingest\": [\"aws_iam_role.etl\", \"aws_kms_key.data\"]}]",
+        "expected": {
+          "has_cycle": true,
+          "apply_order": [],
+          "destroy_order": [],
+          "stages": []
+        }
+      },
+      {
+        "id": "t3",
+        "name": "duplicate dependencies and independent roots",
+        "isHidden": true,
+        "argsJson": "[{\"aws_vpc.lake\": [], \"aws_kms_key.lake\": [], \"aws_s3_bucket.bronze\": [\"aws_kms_key.lake\", \"aws_kms_key.lake\"], \"aws_subnet.priv\": [\"aws_vpc.lake\"], \"aws_glue_crawler.raw\": [\"aws_s3_bucket.bronze\", \"aws_subnet.priv\"]}]",
+        "expected": {
+          "has_cycle": false,
+          "apply_order": [
+            "aws_kms_key.lake",
+            "aws_vpc.lake",
+            "aws_s3_bucket.bronze",
+            "aws_subnet.priv",
+            "aws_glue_crawler.raw"
+          ],
+          "destroy_order": [
+            "aws_glue_crawler.raw",
+            "aws_subnet.priv",
+            "aws_s3_bucket.bronze",
+            "aws_vpc.lake",
+            "aws_kms_key.lake"
+          ],
+          "stages": [
+            [
+              "aws_kms_key.lake",
+              "aws_vpc.lake"
+            ],
+            [
+              "aws_s3_bucket.bronze",
+              "aws_subnet.priv"
+            ],
+            [
+              "aws_glue_crawler.raw"
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "tf-ch-2",
+    "title": "count Index-Shift Destroy Detector vs for_each",
+    "difficulty": "Easy",
+    "pattern": "State & Graph",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Quantify the Terraform plan blast radius of changing `old_names` to `new_names` under `resource_prefix` when using positional `count` indexing versus key-based `for_each`.\n\n- Under `count`, address each slot `i` (`0..max(len(old_names), len(new_names)) - 1`) as `f\"{resource_prefix}[{i}]\"` in ascending index order: classify out-of-range tail removals as `destroys`, tail additions as `creates`, changed values (`old_names[i] != new_names[i]`) as `replaces`, and identical values as `unchanged`.\n- Under `for_each`, address each item by name as `f'{resource_prefix}[\"{name}\"]'` and return sorted address lists for `creates` (`new - old`), `replaces` (`[]`), `destroys` (`old - new`), and `unchanged` (`old & new`).\n- Compute `avoided_disruptions` as `(len(count.replaces) + len(count.destroys)) - len(for_each.destroys)` and return `{\"count\": {...}, \"for_each\": {...}, \"avoided_disruptions\": int}`.",
+    "sampleInput": [
+      {
+        "name": "zone_lists",
+        "columns": [
+          "old_names",
+          "new_names",
+          "resource_prefix"
+        ],
+        "rows": [
+          [
+            "[\"raw\", \"curated\", \"analytics\"]",
+            "[\"curated\", \"analytics\"]",
+            "aws_s3_bucket.zone"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "comparison",
+      "columns": [
+        "count_replaces",
+        "count_destroys",
+        "foreach_destroys",
+        "avoided_disruptions"
+      ],
+      "rows": [
+        [
+          "[\"aws_s3_bucket.zone[0]\", \"aws_s3_bucket.zone[1]\"]",
+          "[\"aws_s3_bucket.zone[2]\"]",
+          "[\"aws_s3_bucket.zone[\\\"raw\\\"]\"]",
+          2
+        ]
+      ]
+    },
+    "hint": "Loop `i` over `range(max(len(old_names), len(new_names)))` for `count`, and use set differences `set(old_names) - set(new_names)` sorted alphabetically for `for_each`.",
+    "hints": [
+      "For `count`, build index-based rules: `i < len(old)` and `i >= len(new)` -> `destroys`; `i >= len(old)` -> `creates`; `old[i] != new[i]` -> `replaces`; else `unchanged`.",
+      "For `for_each`, use `old_set = set(old_names)` and `new_set = set(new_names)` to compute sorted `creates`, `destroys`, and `unchanged` keyed as `f'{resource_prefix}[\"{name}\"]'`.",
+      "Compute `avoided_disruptions` as `(len(count_replaces) + len(count_destroys)) - len(foreach_destroys)`."
+    ],
+    "starterCode": "def compare_count_vs_foreach(old_names: list[str], new_names: list[str], resource_prefix: str) -> dict:\n    pass\n",
+    "solutionCode": "def compare_count_vs_foreach(old_names: list[str], new_names: list[str], resource_prefix: str) -> dict:\n    c_creates, c_replaces, c_destroys, c_unchanged = [], [], [], []\n    max_len = max(len(old_names), len(new_names))\n\n    for i in range(max_len):\n        addr = f\"{resource_prefix}[{i}]\"\n        in_old = i < len(old_names)\n        in_new = i < len(new_names)\n        if in_old and not in_new:\n            c_destroys.append(addr)\n        elif in_new and not in_old:\n            c_creates.append(addr)\n        elif old_names[i] != new_names[i]:\n            c_replaces.append(addr)\n        else:\n            c_unchanged.append(addr)\n\n    old_set, new_set = set(old_names), set(new_names)\n    fe_addr = lambda k: f'{resource_prefix}[\"{k}\"]'\n    fe_creates = [fe_addr(k) for k in sorted(new_set - old_set)]\n    fe_destroys = [fe_addr(k) for k in sorted(old_set - new_set)]\n    fe_unchanged = [fe_addr(k) for k in sorted(old_set & new_set)]\n\n    avoided = (len(c_replaces) + len(c_destroys)) - len(fe_destroys)\n    return {\n        \"count\": {\n            \"creates\": c_creates,\n            \"replaces\": c_replaces,\n            \"destroys\": c_destroys,\n            \"unchanged\": c_unchanged,\n        },\n        \"for_each\": {\n            \"creates\": fe_creates,\n            \"replaces\": [],\n            \"destroys\": fe_destroys,\n            \"unchanged\": fe_unchanged,\n        },\n        \"avoided_disruptions\": avoided,\n    }\n",
+    "solutionExplanation": "When `count` is used over a list, Terraform keys instances by array index (`[0]`, `[1]`, `[2]`). Removing an early item shifts every following index, forcing Terraform to replace or destroy untouched items. `for_each` binds each resource to its stable string key (`[\"raw\"]`), isolating the change to the deleted key alone.",
+    "entryFn": "compare_count_vs_foreach",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "remove first element from lake zones",
+        "isHidden": false,
+        "argsJson": "[[\"raw\", \"curated\", \"analytics\"], [\"curated\", \"analytics\"], \"aws_s3_bucket.zone\"]",
+        "expected": {
+          "count": {
+            "creates": [],
+            "replaces": [
+              "aws_s3_bucket.zone[0]",
+              "aws_s3_bucket.zone[1]"
+            ],
+            "destroys": [
+              "aws_s3_bucket.zone[2]"
+            ],
+            "unchanged": []
+          },
+          "for_each": {
+            "creates": [],
+            "replaces": [],
+            "destroys": [
+              "aws_s3_bucket.zone[\"raw\"]"
+            ],
+            "unchanged": [
+              "aws_s3_bucket.zone[\"analytics\"]",
+              "aws_s3_bucket.zone[\"curated\"]"
+            ]
+          },
+          "avoided_disruptions": 2
+        }
+      },
+      {
+        "id": "t2",
+        "name": "append element to tail (both strategies safe)",
+        "isHidden": true,
+        "argsJson": "[[\"bronze\", \"silver\"], [\"bronze\", \"silver\", \"gold\"], \"aws_glue_catalog_database.tier\"]",
+        "expected": {
+          "count": {
+            "creates": [
+              "aws_glue_catalog_database.tier[2]"
+            ],
+            "replaces": [],
+            "destroys": [],
+            "unchanged": [
+              "aws_glue_catalog_database.tier[0]",
+              "aws_glue_catalog_database.tier[1]"
+            ]
+          },
+          "for_each": {
+            "creates": [
+              "aws_glue_catalog_database.tier[\"gold\"]"
+            ],
+            "replaces": [],
+            "destroys": [],
+            "unchanged": [
+              "aws_glue_catalog_database.tier[\"bronze\"]",
+              "aws_glue_catalog_database.tier[\"silver\"]"
+            ]
+          },
+          "avoided_disruptions": 0
+        }
+      },
+      {
+        "id": "t3",
+        "name": "insert new element at index 0",
+        "isHidden": true,
+        "argsJson": "[[\"silver\", \"gold\"], [\"bronze\", \"silver\", \"gold\"], \"snowflake_schema.layer\"]",
+        "expected": {
+          "count": {
+            "creates": [
+              "snowflake_schema.layer[2]"
+            ],
+            "replaces": [
+              "snowflake_schema.layer[0]",
+              "snowflake_schema.layer[1]"
+            ],
+            "destroys": [],
+            "unchanged": []
+          },
+          "for_each": {
+            "creates": [
+              "snowflake_schema.layer[\"bronze\"]"
+            ],
+            "replaces": [],
+            "destroys": [],
+            "unchanged": [
+              "snowflake_schema.layer[\"gold\"]",
+              "snowflake_schema.layer[\"silver\"]"
+            ]
+          },
+          "avoided_disruptions": 2
+        }
+      }
+    ]
+  },
+  {
+    "id": "tf-ch-3",
+    "title": "State-vs-Actual Drift Diff Generator",
+    "difficulty": "Medium",
+    "pattern": "State & Graph",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Simulate Terraform's three-way `plan` reconciliation across `desired` (`{addr: {\"force_new\": list[str], \"attrs\": dict}}`), `state` (`{addr: dict}`), and `actual` (`{addr: dict}`) in sorted resource address order.\n\n- Flag an address as `drifted = True` (and include it in `drifted_addresses`) whenever `state.get(addr) != actual.get(addr)`.\n- Determine each resource's `action` by comparing `actual` against `desired`: `\"create\"` if absent from `actual` (`changed_attrs = []`), `\"destroy\"` if absent from `desired` (`changed_attrs = []`), or `\"no-op\"` if both are absent.\n- When both `desired` and `actual` exist, compute `changed_attrs` as the sorted keys whose values differ: classify as `\"no-op\"` if empty, `\"replace\"` if any changed key is in `force_new`, or `\"update-in-place\"` otherwise.\n- Return `{\"summary\": counts_by_action, \"drifted_addresses\": sorted_list, \"plan\": list_of_entries}` where `summary` includes all five action keys and each plan entry contains `address`, `action`, `drifted`, and `changed_attrs`.",
+    "sampleInput": [
+      {
+        "name": "three_way_snapshots",
+        "columns": [
+          "address",
+          "state",
+          "actual",
+          "desired"
+        ],
+        "rows": [
+          [
+            "aws_s3_bucket.raw",
+            "{\"bucket\": \"raw\", \"versioning\": true}",
+            "{\"bucket\": \"raw\", \"versioning\": false}",
+            "{\"force_new\": [\"bucket\"], \"attrs\": {\"bucket\": \"raw\", \"versioning\": true}}"
+          ],
+          [
+            "aws_glue_catalog_database.db",
+            "{\"name\": \"bronze_v1\"}",
+            "{\"name\": \"bronze_v1\"}",
+            "{\"force_new\": [\"name\"], \"attrs\": {\"name\": \"bronze_v2\"}}"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "drift_plan",
+      "columns": [
+        "summary",
+        "drifted_addresses",
+        "plan"
+      ],
+      "rows": [
+        [
+          "{\"create\": 0, \"update-in-place\": 1, \"replace\": 1, \"destroy\": 0, \"no-op\": 0}",
+          "[\"aws_s3_bucket.raw\"]",
+          "[{\"address\": \"aws_glue_catalog_database.db\", \"action\": \"replace\", \"drifted\": false, \"changed_attrs\": [\"name\"]}, {\"address\": \"aws_s3_bucket.raw\", \"action\": \"update-in-place\", \"drifted\": true, \"changed_attrs\": [\"versioning\"]}]"
+        ]
+      ]
+    },
+    "hint": "Check `drifted = (state.get(addr) != actual.get(addr))` first, then compute the plan action between `actual` (the refreshed live truth) and `desired` (the HCL code).",
+    "hints": [
+      "Initialize `summary` with all 5 keys (`create`, `update-in-place`, `replace`, `destroy`, `no-op`) set to `0`.",
+      "Compare `state.get(addr)` vs `actual.get(addr)` for `drifted`, and compare `actual.get(addr)` vs `desired[addr]['attrs']` for `action` and `changed_attrs`.",
+      "Only check `force_new` when both `desired_attrs` and `actual_attrs` exist and `changed_attrs` is non-empty."
+    ],
+    "starterCode": "def generate_drift_plan(desired: dict, state: dict, actual: dict) -> dict:\n    pass\n",
+    "solutionCode": "def generate_drift_plan(desired: dict, state: dict, actual: dict) -> dict:\n    summary = {\n        \"create\": 0,\n        \"update-in-place\": 0,\n        \"replace\": 0,\n        \"destroy\": 0,\n        \"no-op\": 0,\n    }\n    drifted_addresses = []\n    plan = []\n\n    all_addrs = sorted(set(desired) | set(state) | set(actual))\n    for addr in all_addrs:\n        st = state.get(addr)\n        act = actual.get(addr)\n        des_spec = desired.get(addr)\n        des = des_spec.get(\"attrs\") if des_spec is not None else None\n        force_new = set(des_spec.get(\"force_new\", [])) if des_spec is not None else set()\n\n        drifted = st != act\n        if drifted:\n            drifted_addresses.append(addr)\n\n        changed_attrs = []\n        if des is not None and act is None:\n            action = \"create\"\n        elif des is None and act is not None:\n            action = \"destroy\"\n        elif des is None and act is None:\n            action = \"no-op\"\n        else:\n            changed_attrs = sorted(\n                k for k in (set(des) | set(act)) if des.get(k) != act.get(k)\n            )\n            if not changed_attrs:\n                action = \"no-op\"\n            elif any(k in force_new for k in changed_attrs):\n                action = \"replace\"\n            else:\n                action = \"update-in-place\"\n\n        summary[action] += 1\n        plan.append({\n            \"address\": addr,\n            \"action\": action,\n            \"drifted\": drifted,\n            \"changed_attrs\": changed_attrs,\n        })\n\n    return {\n        \"summary\": summary,\n        \"drifted_addresses\": drifted_addresses,\n        \"plan\": plan,\n    }\n",
+    "solutionExplanation": "Terraform reconciles three views: `state` (last known snapshot), `actual` (refreshed cloud APIs), and `desired` (HCL code). Comparing `state != actual` identifies manual out-of-band drift, while comparing `actual` against `desired` (and inspecting `ForceNew` schema flags) determines whether Terraform creates, updates in place, replaces (`-/+`), destroys, or no-ops.",
+    "entryFn": "generate_drift_plan",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "console drift on s3 versioning plus force-new glue db rename",
+        "isHidden": false,
+        "argsJson": "[{\"aws_s3_bucket.raw\": {\"force_new\": [\"bucket\"], \"attrs\": {\"bucket\": \"raw\", \"versioning\": true}}, \"aws_glue_catalog_database.db\": {\"force_new\": [\"name\"], \"attrs\": {\"name\": \"bronze_v2\"}}}, {\"aws_s3_bucket.raw\": {\"bucket\": \"raw\", \"versioning\": true}, \"aws_glue_catalog_database.db\": {\"name\": \"bronze_v1\"}}, {\"aws_s3_bucket.raw\": {\"bucket\": \"raw\", \"versioning\": false}, \"aws_glue_catalog_database.db\": {\"name\": \"bronze_v1\"}}]",
+        "expected": {
+          "summary": {
+            "create": 0,
+            "update-in-place": 1,
+            "replace": 1,
+            "destroy": 0,
+            "no-op": 0
+          },
+          "drifted_addresses": [
+            "aws_s3_bucket.raw"
+          ],
+          "plan": [
+            {
+              "address": "aws_glue_catalog_database.db",
+              "action": "replace",
+              "drifted": false,
+              "changed_attrs": [
+                "name"
+              ]
+            },
+            {
+              "address": "aws_s3_bucket.raw",
+              "action": "update-in-place",
+              "drifted": true,
+              "changed_attrs": [
+                "versioning"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "manual deletion in console triggers recreate plus orphan destroy",
+        "isHidden": true,
+        "argsJson": "[{\"aws_iam_role.etl\": {\"force_new\": [\"name\"], \"attrs\": {\"name\": \"etl-role\"}}}, {\"aws_iam_role.etl\": {\"name\": \"etl-role\"}, \"aws_s3_bucket.old\": {\"bucket\": \"old\"}}, {\"aws_s3_bucket.old\": {\"bucket\": \"old\"}}]",
+        "expected": {
+          "summary": {
+            "create": 1,
+            "update-in-place": 0,
+            "replace": 0,
+            "destroy": 1,
+            "no-op": 0
+          },
+          "drifted_addresses": [
+            "aws_iam_role.etl"
+          ],
+          "plan": [
+            {
+              "address": "aws_iam_role.etl",
+              "action": "create",
+              "drifted": true,
+              "changed_attrs": []
+            },
+            {
+              "address": "aws_s3_bucket.old",
+              "action": "destroy",
+              "drifted": false,
+              "changed_attrs": []
+            }
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "console change already matches desired hcl (drifted but no-op)",
+        "isHidden": true,
+        "argsJson": "[{\"aws_iam_role.etl\": {\"force_new\": [], \"attrs\": {\"max_session_duration\": 7200}}}, {\"aws_iam_role.etl\": {\"max_session_duration\": 3600}}, {\"aws_iam_role.etl\": {\"max_session_duration\": 7200}}]",
+        "expected": {
+          "summary": {
+            "create": 0,
+            "update-in-place": 0,
+            "replace": 0,
+            "destroy": 0,
+            "no-op": 1
+          },
+          "drifted_addresses": [
+            "aws_iam_role.etl"
+          ],
+          "plan": [
+            {
+              "address": "aws_iam_role.etl",
+              "action": "no-op",
+              "drifted": true,
+              "changed_attrs": []
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "tf-ch-4",
+    "title": "Environment CIDR & Naming Policy Validator",
+    "difficulty": "Easy",
+    "pattern": "Validation & Policy",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Enforce Policy-as-Code compliance rules over a Terraform plan's `resources` list (`address`, `type`, `name`, `env`, `tags`, plus `cidr` for `aws_vpc` and `encrypted` / `public_access_block` for `aws_s3_bucket`).\n\n- Check `NAMING_CONVENTION` (`name` matches `^(dev|stg|prod)-[a-z0-9-]+-(s3|glue|iam|vpc)$` and starts with `f\"{env}-\"`) and `REQUIRED_TAGS` (`tags` has non-blank strings for `\"env\"`, `\"owner\"`, `\"cost_center\"`, with `tags[\"env\"] == env`).\n- Check `S3_SECURITY` for `aws_s3_bucket` (`encrypted is True` and `public_access_block is True`) and `VPC_CIDR_VALID` for `aws_vpc` (`cidr` is a strict IPv4 CIDR block with no host bits set and `16 <= prefixlen <= 24`).\n- Check `VPC_CIDR_OVERLAP` across all valid `aws_vpc` resources ordered by `address` ascending: whenever two blocks overlap, record one violation on the later `address`.\n- Return `{\"passed\": bool, \"violation_count\": int, \"violations\": list[dict]}` with unique `{\"address\": str, \"rule\": str}` entries sorted by `(address, rule)`.",
+    "sampleInput": [
+      {
+        "name": "planned_resources",
+        "columns": [
+          "address",
+          "type",
+          "name",
+          "env",
+          "cidr",
+          "encrypted",
+          "public_access_block",
+          "tags"
+        ],
+        "rows": [
+          [
+            "aws_vpc.prod",
+            "aws_vpc",
+            "prod-lake-vpc",
+            "prod",
+            "10.20.0.0/16",
+            null,
+            null,
+            "{\"env\": \"prod\", \"owner\": \"de\", \"cost_center\": \"cc1\"}"
+          ],
+          [
+            "aws_s3_bucket.bad",
+            "aws_s3_bucket",
+            "BadBucket",
+            "dev",
+            null,
+            false,
+            true,
+            "{\"env\": \"dev\"}"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "policy_report",
+      "columns": [
+        "passed",
+        "violation_count",
+        "violations"
+      ],
+      "rows": [
+        [
+          false,
+          3,
+          "[{\"address\": \"aws_s3_bucket.bad\", \"rule\": \"NAMING_CONVENTION\"}, {\"address\": \"aws_s3_bucket.bad\", \"rule\": \"REQUIRED_TAGS\"}, {\"address\": \"aws_s3_bucket.bad\", \"rule\": \"S3_SECURITY\"}]"
+        ]
+      ]
+    },
+    "hint": "Use Python's built-in `ipaddress.ip_network(cidr, strict=True)` to validate IPv4 blocks and check `.overlaps()` between sorted VPC pairs.",
+    "hints": [
+      "Compile `NAME_RE = re.compile(r\"^(dev|stg|prod)-[a-z0-9-]+-(s3|glue|iam|vpc)$\")` and also verify `res[\"name\"].startswith(f\"{env}-\")`.",
+      "Track valid `(address, net)` pairs in a list sorted by `address`, then compare all pairs `i < j` with `net_i.overlaps(net_j)` and flag `addr_j`.",
+      "Store `(address, rule)` in a `set` before formatting the sorted `violations` list so duplicate pairs never occur."
+    ],
+    "starterCode": "import ipaddress\nimport re\n\ndef validate_infra_policies(resources: list[dict]) -> dict:\n    pass\n",
+    "solutionCode": "import ipaddress\nimport re\n\nNAME_RE = re.compile(r\"^(dev|stg|prod)-[a-z0-9-]+-(s3|glue|iam|vpc)$\")\nREQUIRED_TAGS = (\"env\", \"owner\", \"cost_center\")\n\ndef validate_infra_policies(resources: list[dict]) -> dict:\n    found = set()\n    valid_vpcs = []\n\n    for res in sorted(resources, key=lambda r: r[\"address\"]):\n        addr = res[\"address\"]\n        rtype = res[\"type\"]\n        name = res.get(\"name\", \"\")\n        env = res.get(\"env\", \"\")\n        tags = res.get(\"tags\") or {}\n\n        if not NAME_RE.match(name) or not name.startswith(f\"{env}-\"):\n            found.add((addr, \"NAMING_CONVENTION\"))\n\n        missing_or_bad_tag = (\n            any(not isinstance(tags.get(k), str) or not tags.get(k).strip() for k in REQUIRED_TAGS)\n            or tags.get(\"env\") != env\n        )\n        if missing_or_bad_tag:\n            found.add((addr, \"REQUIRED_TAGS\"))\n\n        if rtype == \"aws_s3_bucket\":\n            if res.get(\"encrypted\") is not True or res.get(\"public_access_block\") is not True:\n                found.add((addr, \"S3_SECURITY\"))\n\n        if rtype == \"aws_vpc\":\n            cidr = res.get(\"cidr\", \"\")\n            try:\n                net = ipaddress.ip_network(cidr, strict=True)\n                if net.version != 4 or not (16 <= net.prefixlen <= 24):\n                    found.add((addr, \"VPC_CIDR_VALID\"))\n                else:\n                    valid_vpcs.append((addr, net))\n            except ValueError:\n                found.add((addr, \"VPC_CIDR_VALID\"))\n\n    for i in range(len(valid_vpcs)):\n        _, net_a = valid_vpcs[i]\n        for j in range(i + 1, len(valid_vpcs)):\n            addr_b, net_b = valid_vpcs[j]\n            if net_a.overlaps(net_b):\n                found.add((addr_b, \"VPC_CIDR_OVERLAP\"))\n\n    violations = [{\"address\": a, \"rule\": r} for a, r in sorted(found)]\n    return {\n        \"passed\": len(violations) == 0,\n        \"violation_count\": len(violations),\n        \"violations\": violations,\n    }\n",
+    "solutionExplanation": "Policy-as-Code tools (Checkov, OPA) inspect planned resources before `apply`. Regex checks enforce naming parity with `env`, tag checks ensure FinOps attribution, S3 rules enforce encryption and public-access blocking, and `ipaddress.ip_network(..., strict=True)` catches invalid host-bit masks or overlapping VPC CIDR blocks across environments.",
+    "entryFn": "validate_infra_policies",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "passing vpc plus failing unencrypted s3 bucket",
+        "isHidden": false,
+        "argsJson": "[[{\"address\": \"aws_vpc.prod\", \"type\": \"aws_vpc\", \"name\": \"prod-lake-vpc\", \"env\": \"prod\", \"cidr\": \"10.20.0.0/16\", \"tags\": {\"env\": \"prod\", \"owner\": \"de\", \"cost_center\": \"cc1\"}}, {\"address\": \"aws_s3_bucket.bad\", \"type\": \"aws_s3_bucket\", \"name\": \"BadBucket\", \"env\": \"dev\", \"encrypted\": false, \"public_access_block\": true, \"tags\": {\"env\": \"dev\"}}]]",
+        "expected": {
+          "passed": false,
+          "violation_count": 3,
+          "violations": [
+            {
+              "address": "aws_s3_bucket.bad",
+              "rule": "NAMING_CONVENTION"
+            },
+            {
+              "address": "aws_s3_bucket.bad",
+              "rule": "REQUIRED_TAGS"
+            },
+            {
+              "address": "aws_s3_bucket.bad",
+              "rule": "S3_SECURITY"
+            }
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "all compliant resources pass cleanly",
+        "isHidden": true,
+        "argsJson": "[[{\"address\": \"aws_vpc.dev\", \"type\": \"aws_vpc\", \"name\": \"dev-lake-vpc\", \"env\": \"dev\", \"cidr\": \"10.10.0.0/16\", \"tags\": {\"env\": \"dev\", \"owner\": \"platform\", \"cost_center\": \"cc1\"}}, {\"address\": \"aws_s3_bucket.raw\", \"type\": \"aws_s3_bucket\", \"name\": \"dev-raw-s3\", \"env\": \"dev\", \"encrypted\": true, \"public_access_block\": true, \"tags\": {\"env\": \"dev\", \"owner\": \"platform\", \"cost_center\": \"cc1\"}}]]",
+        "expected": {
+          "passed": true,
+          "violation_count": 0,
+          "violations": []
+        }
+      },
+      {
+        "id": "t3",
+        "name": "overlapping vpc cidrs and invalid /28 mask plus env mismatch",
+        "isHidden": true,
+        "argsJson": "[[{\"address\": \"aws_vpc.a_dev\", \"type\": \"aws_vpc\", \"name\": \"dev-net-vpc\", \"env\": \"dev\", \"cidr\": \"10.10.0.0/16\", \"tags\": {\"env\": \"dev\", \"owner\": \"de\", \"cost_center\": \"cc1\"}}, {\"address\": \"aws_vpc.b_stg\", \"type\": \"aws_vpc\", \"name\": \"stg-net-vpc\", \"env\": \"stg\", \"cidr\": \"10.10.4.0/22\", \"tags\": {\"env\": \"stg\", \"owner\": \"de\", \"cost_center\": \"cc1\"}}, {\"address\": \"aws_vpc.c_tiny\", \"type\": \"aws_vpc\", \"name\": \"prod-tiny-vpc\", \"env\": \"dev\", \"cidr\": \"10.30.0.0/28\", \"tags\": {\"env\": \"dev\", \"owner\": \"de\", \"cost_center\": \"cc1\"}}]]",
+        "expected": {
+          "passed": false,
+          "violation_count": 3,
+          "violations": [
+            {
+              "address": "aws_vpc.b_stg",
+              "rule": "VPC_CIDR_OVERLAP"
+            },
+            {
+              "address": "aws_vpc.c_tiny",
+              "rule": "NAMING_CONVENTION"
+            },
+            {
+              "address": "aws_vpc.c_tiny",
+              "rule": "VPC_CIDR_VALID"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "tf-ch-5",
+    "title": "Module Variable Validation & Plan Input Resolver",
+    "difficulty": "Hard",
+    "pattern": "Validation & Policy",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Resolve and validate Terraform module caller `inputs` against a declared variable `schema` (`{var_name: spec}`) in strict plan-evaluation order.\n\n- Report `\"UNDECLARED_VARIABLE\"` for any key in `inputs` absent from `schema`; for each variable in `schema`, report `\"MISSING_REQUIRED\"` if omitted without a `\"default\"` (and exclude it from `resolved_display`), otherwise resolve `inputs[name]` or `spec[\"default\"]`.\n- If the resolved value is `None`, store `None` in `resolved_display` and report `\"NULL_NOT_ALLOWED\"` unless `nullable` is `True`.\n- For non-null values, record `\"(sensitive value)\"` in `resolved_display` when `sensitive` is `True` (else the value), verify `spec[\"type\"]` (`\"string\"`, `\"number\"` excluding booleans, `\"bool\"`, `\"list(string)\"`, `\"map(string)\"`) or report `\"TYPE_MISMATCH\"`, and only if the type matches evaluate `validations` (`allowed_values`, `regex` via search, inclusive `range`, `min_length`), reporting `\"VALIDATION_FAILED\"` at most once per variable.\n- Return `{\"valid\": bool, \"errors\": list[dict], \"resolved_display\": dict}` with `errors` (`{\"variable\", \"code\"}`) sorted by `(variable, code)` and `resolved_display` keys sorted ascending.",
+    "sampleInput": [
+      {
+        "name": "schema_and_inputs",
+        "columns": [
+          "variable",
+          "spec",
+          "input_value"
+        ],
+        "rows": [
+          [
+            "env",
+            "{\"type\": \"string\", \"validations\": [{\"type\": \"allowed_values\", \"values\": [\"dev\", \"prod\"]}]}",
+            "\"qa\""
+          ],
+          [
+            "api_token",
+            "{\"type\": \"string\", \"sensitive\": true}",
+            "\"tok-123\""
+          ],
+          [
+            "retention_days",
+            "{\"type\": \"number\", \"default\": 90, \"validations\": [{\"type\": \"range\", \"min\": 7, \"max\": 365}]}",
+            "(default)"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "resolution_result",
+      "columns": [
+        "valid",
+        "errors",
+        "resolved_display"
+      ],
+      "rows": [
+        [
+          false,
+          "[{\"variable\": \"env\", \"code\": \"VALIDATION_FAILED\"}]",
+          "{\"api_token\": \"(sensitive value)\", \"env\": \"qa\", \"retention_days\": 90}"
+        ]
+      ]
+    },
+    "hint": "Remember that in Python `isinstance(True, int)` is `True`, so explicitly guard `number` checks with `not isinstance(val, bool)`. Sort errors by `(e[\"variable\"], e[\"code\"])`.",
+    "hints": [
+      "Check undeclared keys first (`set(inputs) - set(schema)`), then iterate `sorted(schema)` to resolve defaults vs `MISSING_REQUIRED`.",
+      "Only run `validations` if `val is not None` AND the type check passed; use `break` after the first failed validation rule so `VALIDATION_FAILED` appears at most once per variable.",
+      "Mask `resolved_display[k] = \"(sensitive value)\"` whenever `spec.get(\"sensitive\")` is `True` and `val is not None`."
+    ],
+    "starterCode": "import re\n\ndef resolve_module_variables(schema: dict, inputs: dict) -> dict:\n    pass\n",
+    "solutionCode": "import re\n\ndef _matches_type(val, expected_type: str) -> bool:\n    if expected_type == \"string\":\n        return isinstance(val, str)\n    if expected_type == \"number\":\n        return isinstance(val, (int, float)) and not isinstance(val, bool)\n    if expected_type == \"bool\":\n        return isinstance(val, bool)\n    if expected_type == \"list(string)\":\n        return isinstance(val, list) and all(isinstance(x, str) for x in val)\n    if expected_type == \"map(string)\":\n        return isinstance(val, dict) and all(isinstance(k, str) and isinstance(v, str) for k, v in val.items())\n    return False\n\ndef _passes_rule(val, rule: dict) -> bool:\n    rtype = rule[\"type\"]\n    if rtype == \"allowed_values\":\n        return val in rule[\"values\"]\n    if rtype == \"regex\":\n        return isinstance(val, str) and bool(re.search(rule[\"pattern\"], val))\n    if rtype == \"range\":\n        return rule[\"min\"] <= val <= rule[\"max\"]\n    if rtype == \"min_length\":\n        return len(val) >= rule[\"length\"]\n    return True\n\ndef resolve_module_variables(schema: dict, inputs: dict) -> dict:\n    errors = []\n    resolved_display = {}\n\n    for k in sorted(set(inputs) - set(schema)):\n        errors.append({\"variable\": k, \"code\": \"UNDECLARED_VARIABLE\"})\n\n    for name in sorted(schema):\n        spec = schema[name]\n        if name in inputs:\n            val = inputs[name]\n        elif \"default\" in spec:\n            val = spec[\"default\"]\n        else:\n            errors.append({\"variable\": name, \"code\": \"MISSING_REQUIRED\"})\n            continue\n\n        if val is None:\n            resolved_display[name] = None\n            if not spec.get(\"nullable\", False):\n                errors.append({\"variable\": name, \"code\": \"NULL_NOT_ALLOWED\"})\n            continue\n\n        resolved_display[name] = \"(sensitive value)\" if spec.get(\"sensitive\", False) else val\n\n        if not _matches_type(val, spec[\"type\"]):\n            errors.append({\"variable\": name, \"code\": \"TYPE_MISMATCH\"})\n            continue\n\n        for rule in spec.get(\"validations\", []):\n            if not _passes_rule(val, rule):\n                errors.append({\"variable\": name, \"code\": \"VALIDATION_FAILED\"})\n                break\n\n    errors.sort(key=lambda e: (e[\"variable\"], e[\"code\"]))\n    return {\n        \"valid\": len(errors) == 0,\n        \"errors\": errors,\n        \"resolved_display\": resolved_display,\n    }\n",
+    "solutionExplanation": "Terraform enforces variable contracts in strict order during `plan`: reject undeclared arguments, resolve defaults for omitted optional variables, check `nullable`, validate HCL types (distinguishing `bool` from `number`), execute custom `validation` predicates, and redact `sensitive = true` values from terminal display.",
+    "entryFn": "resolve_module_variables",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "validation failure plus sensitive masking and default application",
+        "isHidden": false,
+        "argsJson": "[{\"env\": {\"type\": \"string\", \"validations\": [{\"type\": \"allowed_values\", \"values\": [\"dev\", \"prod\"]}]}, \"api_token\": {\"type\": \"string\", \"sensitive\": true}, \"retention_days\": {\"type\": \"number\", \"default\": 90, \"validations\": [{\"type\": \"range\", \"min\": 7, \"max\": 365}]}}, {\"env\": \"qa\", \"api_token\": \"tok-123\"}]",
+        "expected": {
+          "valid": false,
+          "errors": [
+            {
+              "variable": "env",
+              "code": "VALIDATION_FAILED"
+            }
+          ],
+          "resolved_display": {
+            "api_token": "(sensitive value)",
+            "env": "qa",
+            "retention_days": 90
+          }
+        }
+      },
+      {
+        "id": "t2",
+        "name": "all valid with nullable null, list(string), and map(string)",
+        "isHidden": true,
+        "argsJson": "[{\"zones\": {\"type\": \"list(string)\", \"validations\": [{\"type\": \"min_length\", \"length\": 2}]}, \"tags\": {\"type\": \"map(string)\"}, \"kms_arn\": {\"type\": \"string\", \"nullable\": true, \"default\": null}, \"bucket_prefix\": {\"type\": \"string\", \"validations\": [{\"type\": \"regex\", \"pattern\": \"^[a-z0-9-]+$\"}]}}, {\"zones\": [\"raw\", \"curated\"], \"tags\": {\"env\": \"prod\"}, \"bucket_prefix\": \"acme-lake\"}]",
+        "expected": {
+          "valid": true,
+          "errors": [],
+          "resolved_display": {
+            "bucket_prefix": "acme-lake",
+            "kms_arn": null,
+            "tags": {
+              "env": "prod"
+            },
+            "zones": [
+              "raw",
+              "curated"
+            ]
+          }
+        }
+      },
+      {
+        "id": "t3",
+        "name": "bool passed to number, null disallowed, missing required, and undeclared key",
+        "isHidden": true,
+        "argsJson": "[{\"workers\": {\"type\": \"number\"}, \"region\": {\"type\": \"string\"}, \"extra_note\": {\"type\": \"string\", \"nullable\": false}}, {\"workers\": true, \"extra_note\": null, \"typo_var\": \"abc\"}]",
+        "expected": {
+          "valid": false,
+          "errors": [
+            {
+              "variable": "extra_note",
+              "code": "NULL_NOT_ALLOWED"
+            },
+            {
+              "variable": "region",
+              "code": "MISSING_REQUIRED"
+            },
+            {
+              "variable": "typo_var",
+              "code": "UNDECLARED_VARIABLE"
+            },
+            {
+              "variable": "workers",
+              "code": "TYPE_MISMATCH"
+            }
+          ],
+          "resolved_display": {
+            "extra_note": null,
+            "workers": true
+          }
+        }
+      }
+    ]
+  }
+]

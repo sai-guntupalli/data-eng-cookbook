@@ -1,0 +1,142 @@
+[
+  {
+    "id": "tf-drill-1",
+    "difficulty": "Foundations",
+    "topic": "Declarative IaC & Core Workflow",
+    "question": "How does Terraform's declarative model differ from an imperative AWS CLI or Boto3 script, and what happens during `init`, `plan`, and `apply`?",
+    "interviewerLooksFor": "Clear distinction between describing desired end-state vs procedural API steps, plus idempotency, state tracking, and saving a reviewed plan file.",
+    "modelAnswer": "### Declarative vs. Imperative\nAn **imperative** script lists step-by-step actions (`create-bucket`, `put-versioning`). If you run it twice, it fails unless you hand-code `if exists` checks, and deleting a line from the script leaves orphan cloud resources behind.\n\nTerraform is **declarative**: you describe the desired end state in HCL, and Terraform computes the minimal API diff automatically.\n\n| Command | Mutates Cloud? | Purpose |\n|---|---|---|\n| `terraform init` | No | Downloads provider plugins, modules, and initializes state backend |\n| `terraform plan` | No | Refreshes live cloud state, diffs against `.tf` and `.tfstate`, previews `+`, `~`, `-`, `-/+` |\n| `terraform apply` | Yes | Executes planned DAG in parallel (`create` -> `destroy` order) and writes new state |\n\n### Follow-Up Trap\nIn CI/CD, save `terraform plan -out=tfplan` and run `terraform apply tfplan` so `apply` executes only the exact inspected diff.",
+    "rubric": [
+      "Contrast procedural API scripting (imperative) with desired-end-state modeling (declarative) and idempotency.",
+      "Explain why declarative state enables automatic updates and clean deletions when resource blocks are removed.",
+      "Accurately describe `init` (plugins/backend), `plan` (read-only diff), and `apply` (execution + state update)."
+    ],
+    "relatedLesson": "tf-imperative-vs-declarative-iac"
+  },
+  {
+    "id": "tf-drill-2",
+    "difficulty": "Foundations",
+    "topic": "Resources vs. Data Sources & Dependency DAG",
+    "question": "When should you use a `data` source instead of a `resource` block, and how does Terraform determine the order in which resources are created and destroyed?",
+    "interviewerLooksFor": "Understanding ownership boundaries (`resource` = CRUD lifecycle vs `data` = read-only lookup) and implicit DAG edges vs `depends_on`.",
+    "modelAnswer": "### `resource` vs. `data` Source\n- **`resource`**: Terraform owns its entire lifecycle (creates, updates, and destroys it when removed from HCL).\n- **`data` source**: Read-only lookup against existing infrastructure (e.g., `data.aws_vpc.shared` or `data.aws_caller_identity.current`). Terraform never modifies or destroys a `data` source.\n\n### How Terraform Builds the Dependency DAG\n1. **Implicit dependencies (preferred):** Referencing `aws_s3_bucket.raw.arn` inside `aws_iam_policy.glue` automatically creates a directed graph edge (`s3_bucket -> iam_policy`).\n2. **Explicit `depends_on`:** Used only for hidden runtime dependencies with no attribute reference (e.g., waiting for `aws_iam_role_policy_attachment` before invoking a Lambda/Glue job).\n3. **Destruction order:** `terraform destroy` reverses the DAG so dependents are deleted before prerequisites.",
+    "rubric": [
+      "Distinguish full CRUD ownership (`resource`) from read-only external lookups (`data`).",
+      "Explain that implicit attribute references construct the Directed Acyclic Graph (DAG) automatically.",
+      "Reserve `depends_on` strictly for hidden side-effect ordering without attribute references."
+    ],
+    "relatedLesson": "tf-providers-resources-data-sources-dag"
+  },
+  {
+    "id": "tf-drill-3",
+    "difficulty": "Foundations",
+    "topic": "Remote State & Locking",
+    "question": "Why does local `terraform.tfstate` fail for data engineering teams, and how do S3 remote backends with state locking and `sensitive = true` interact?",
+    "interviewerLooksFor": "Calling out team sync failures, concurrent write corruption, plaintext secrets in state, and the fact that `sensitive = true` only masks CLI output.",
+    "modelAnswer": "### Why Local State Fails Teams\n1. **No shared truth:** Teammates and CI runners see empty state and try to recreate existing prod buckets.\n2. **Race conditions:** Two engineers applying concurrently overwrite each other's state writes.\n3. **Secret exposure:** Committing `terraform.tfstate` to Git leaks credentials permanently in commit history.\n\n### S3 Remote Backend + Locking\nConfigure `backend \"s3\"` with **encryption (`encrypt = true` + KMS)**, **S3 Versioning** (for rollback), and **locking** (`use_lockfile = true` in Terraform 1.10+ or `dynamodb_table` on older versions) so concurrent runs fail fast.\n\n### Critical Security Nuance\nSetting `sensitive = true` on a `variable` or `output` **only redacts terminal/CI logs**—Terraform still writes the raw value in JSON inside `terraform.tfstate`. Protect state buckets with strict IAM and prefer Secrets Manager ARNs or `ephemeral` values over raw passwords.",
+    "rubric": [
+      "Identify shared team sync, concurrent apply corruption, and plaintext secrets in Git as local-state failures.",
+      "Require remote S3 backend with KMS encryption, versioning, and state locking (`use_lockfile` or DynamoDB).",
+      "Clarify that `sensitive = true` hides CLI output only and does NOT encrypt values inside `terraform.tfstate`."
+    ],
+    "relatedLesson": "tf-remote-state-s3-locking-secrets"
+  },
+  {
+    "id": "tf-drill-4",
+    "difficulty": "Intermediate",
+    "topic": "count vs. for_each Index-Shift Trap",
+    "question": "A teammate used `count = length(var.lake_zones)` for `[\"raw\", \"curated\", \"analytics\"]` S3 buckets and now removes `\"raw\"` from the list. Explain what `terraform plan` will do, why it is dangerous, and how to fix it safely without data loss.",
+    "interviewerLooksFor": "Spotting positional index shifting (`[0], [1], [2]`), explaining why `for_each` solves it, and using `moved` blocks (or `state mv`) to migrate safely without destroying buckets.",
+    "modelAnswer": "### What Happens with `count`\nTerraform keys `count` resources by array index: `[0]=\"raw\"`, `[1]=\"curated\"`, `[2]=\"analytics\"`. Removing `\"raw\"` shifts the list to `[0]=\"curated\"`, `[1]=\"analytics\"`:\n- `[0]` tries to replace `raw` with `curated` (destroying `raw` and failing on duplicate bucket name!).\n- `[1]` tries to replace `curated` with `analytics`.\n- `[2]` destroys `analytics`.\n\n### Safe Fix: Migrate to `for_each` + `moved` Blocks\nSwitch the resource to `for_each = toset(var.lake_zones)` (which keys by string `[\"curated\"]`), and add declarative `moved` blocks **before** deleting `\"raw\"`:\n```hcl\nmoved { from = aws_s3_bucket.zone[1]; to = aws_s3_bucket.zone[\"curated\"] }\nmoved { from = aws_s3_bucket.zone[2]; to = aws_s3_bucket.zone[\"analytics\"] }\n```\nVerify `0 to destroy` for `curated` and `analytics`, apply, then remove `\"raw\"` cleanly.",
+    "rubric": [
+      "Explain positional `[0], [1], [2]` index shifting causing cascading replacements and destruction of `curated` and `analytics`.",
+      "Recommend `for_each = toset(...)` or a map for stable string-keyed state addresses (`[\"curated\"]`).",
+      "Provide a zero-downtime migration path using `moved` blocks (or `terraform state mv`) before removing `\"raw\"`."
+    ],
+    "relatedLesson": "tf-count-vs-for-each-index-shifts"
+  },
+  {
+    "id": "tf-drill-5",
+    "difficulty": "Intermediate",
+    "topic": "State Surgery & Refactoring",
+    "question": "You want to rename `aws_glue_catalog_database.raw` into `module.bronze.aws_glue_catalog_database.this` and adopt an existing console-created S3 bucket into Terraform. Walk through the safest modern workflow.",
+    "interviewerLooksFor": "Using declarative `moved` and `import` blocks reviewed in PRs rather than ad-hoc local `state mv` edits, plus verifying `0 to destroy`.",
+    "modelAnswer": "### 1. Refactoring into a Module (`moved` Block)\nInstead of deleting and recreating the Glue database (which drops table metadata!), add a declarative `moved` block:\n```hcl\nmoved {\n  from = aws_glue_catalog_database.raw\n  to   = module.bronze.aws_glue_catalog_database.this\n}\n```\nTeams and CI review the `moved` plan in a Pull Request; `apply` updates state with zero cloud API mutations.\n\n### 2. Adopting a Console Bucket (`import` Block, TF 1.5+)\nAdd a declarative `import` block and generate starter HCL if needed:\n```hcl\nimport {\n  to = aws_s3_bucket.legacy\n  id = \"acme-legacy-landing\"\n}\n```\nRun `terraform plan -generate-config-out=generated.tf`, clean up the generated resource (never leave conflicting attributes), verify `plan` shows `1 to import, 0 to add, 0 to destroy`, and apply.",
+    "rubric": [
+      "Use a declarative `moved { from = ... to = ... }` block so the rename is PR-reviewed and causes zero Glue DB destruction.",
+      "Use a declarative `import { to = ... id = ... }` block (optionally with `-generate-config-out`) to adopt the console S3 bucket.",
+      "Always verify `0 to destroy` in `terraform plan` before running `apply`."
+    ],
+    "relatedLesson": "tf-state-surgery-mv-rm-import-moved"
+  },
+  {
+    "id": "tf-drill-6",
+    "difficulty": "Intermediate",
+    "topic": "Multi-Environment Architecture",
+    "question": "Compare Terraform CLI Workspaces, Directory-per-Environment, and Terragrunt for managing `dev`, `staging`, and `prod` data platforms. Which should you choose and why?",
+    "interviewerLooksFor": "Recognizing that CLI workspaces share a single backend/code version and risk human error across prod vs dev, while directory-per-env + versioned modules (or Terragrunt at scale) isolate accounts and allow phased rollouts.",
+    "modelAnswer": "### Architecture Comparison\n| Approach | State & Account Isolation | Independent Module Versions? | Best Use Case |\n|---|---|---|---|\n| **CLI Workspaces** | Multiple keys in 1 backend | No (all envs run same `.tf` branch) | Ephemeral PR preview stacks in sandbox |\n| **Dir-per-Environment** | Separate backends & AWS accounts | **Yes** (`dev` tests `v2.1`, `prod` stays `v2.0`) | Most production data platforms |\n| **Terragrunt** | Auto-generated per-env backends | **Yes** + DRY wrapper & cross-stack `run-all` | Large orgs with 20+ stacks |\n\n### Recommendation\nChoose **Directory-per-Environment** (`envs/dev`, `envs/staging`, `envs/prod`) calling **versioned modules**—or **Terragrunt** if backend boilerplate and cross-stack orchestration grow large. Never isolate `prod` from `dev` solely via `terraform.workspace` conditionals.",
+    "rubric": [
+      "Contrast shared-backend CLI Workspaces against isolated-backend Directory-per-Environment and Terragrunt.",
+      "Explain why independent module version pinning (`dev` -> `staging` -> `prod`) and separate cloud accounts matter.",
+      "Identify ephemeral sandbox previews as the main valid use case for CLI workspaces."
+    ],
+    "relatedLesson": "tf-directories-vs-workspaces-vs-terragrunt"
+  },
+  {
+    "id": "tf-drill-7",
+    "difficulty": "Intermediate",
+    "topic": "Lifecycle Rules & Zero-Downtime",
+    "question": "Why can setting `lifecycle { create_before_destroy = true }` cause `apply` to fail on an IAM role or security group with a hardcoded `name`, and how do you use `prevent_destroy` and `ignore_changes` safely?",
+    "interviewerLooksFor": "Spotting the unique-name collision during overlap and knowing `name_prefix` fixes it, plus understanding the scope limits of `prevent_destroy`.",
+    "modelAnswer": "### The `create_before_destroy` Name Collision\n`create_before_destroy = true` creates the replacement resource **while the old one still exists** (`+/-`). If you set a fixed `name = \"prod-glue-role\"`, AWS rejects creating the second role with `EntityAlreadyExists`.\n- **Fix:** Replace `name` with `name_prefix = \"prod-glue-\"` (or omit `name` so Terraform generates a unique suffix).\n\n### Using `prevent_destroy` & `ignore_changes` Safely\n- **`prevent_destroy = true`:** Blocks accidental ForceNew replacements or deletions while the resource block exists in `.tf`. *(Caveat: if a PR deletes the entire `resource` block from HCL, `lifecycle` is gone too—pair with AWS SCPs and PR approvals!)*\n- **`ignore_changes`:** List only exact externally managed attributes (e.g., `ignore_changes = [desired_capacity]` on EMR/autoscaling) rather than `ignore_changes = all`, which blinds Terraform to real drift.",
+    "rubric": [
+      "Explain that `create_before_destroy` overlaps old and new resources, causing name collisions unless `name_prefix` is used.",
+      "Note `prevent_destroy` protects against destructive edits while the block exists in `.tf`, but does not fire if the entire block is deleted.",
+      "Advise targeting specific attributes in `ignore_changes` rather than `all`."
+    ],
+    "relatedLesson": "tf-lifecycle-rules-in-practice"
+  },
+  {
+    "id": "tf-drill-8",
+    "difficulty": "Deep Dive",
+    "topic": "Drift Detection & Reconciliation",
+    "question": "An engineer disabled S3 bucket versioning in the AWS Console at 2 AM to debug an issue, and separately a teammate opened a PR bumping S3 lifecycle expiration from 90 to 180 days. Walk through how Terraform sees both changes, and compare fixing drift via `apply` vs `apply -refresh-only`.",
+    "interviewerLooksFor": "Clear 3-way diff explanation (`state` vs `actual` vs `desired`), knowing `plan` refreshes against live cloud first, and distinguishing `apply` (restores Git truth) from `apply -refresh-only` (accepts cloud into state).",
+    "modelAnswer": "### How Terraform Evaluates the 3 Snapshots\n1. **`state`:** `versioning=true, expire=90`\n2. **`actual` (live AWS after refresh):** `versioning=false, expire=90` (manual drift!)\n3. **`desired` (PR HCL):** `versioning=true, expire=180`\n\nDuring `terraform plan`, Terraform refreshes `actual` from AWS, notes the out-of-band drift on `versioning`, and computes the plan from `actual -> desired`: it schedules an in-place update fixing **both** `versioning: false -> true` and `expire: 90 -> 180`.\n\n### Two Reconciliation Paths\n- **Git is truth (`terraform apply`):** Overwrites the 2 AM console change back to `versioning=true` and sets `expire=180`.\n- **Keep the console change (`terraform apply -refresh-only` + HCL update):** Syncs `versioning=false` into state without touching AWS, then you update `.tf` to match so `plan` converges to `No changes`. *(Never use deprecated `terraform refresh` blindly—it writes state without confirmation!)*",
+    "rubric": [
+      "Walk through all three snapshots (`state`, refreshed `actual`, `desired` HCL) showing both changes appear in the plan.",
+      "Contrast `terraform apply` (reverts cloud to Git HCL) with `terraform apply -refresh-only` (updates state to accept live cloud).",
+      "Warn against legacy `terraform refresh` without review and recommend scheduled `plan -refresh-only -detailed-exitcode` drift alerts."
+    ],
+    "relatedLesson": "tf-detecting-drift-manual-changes-refactors"
+  },
+  {
+    "id": "tf-drill-9",
+    "difficulty": "Deep Dive",
+    "topic": "GitOps CI/CD & Policy-as-Code",
+    "question": "Design a secure GitOps CI/CD pipeline for Terraform managing production AWS + Snowflake data infrastructure. Include authentication, static/policy checks, plan-to-apply integrity, and blast-radius controls.",
+    "interviewerLooksFor": "Keyless OIDC auth, multi-layer checks (`fmt`, `validate`, `tflint`, `Checkov`/OPA on `plan.json`), saved `tfplan` or Atlantis/runner serialization with state locking, and layered stacks.",
+    "modelAnswer": "### End-to-End GitOps Architecture\n1. **Keyless Authentication (OIDC):** GitHub Actions exchanges a short-lived OIDC JWT for an AWS IAM role (`sts:AssumeRoleWithWebIdentity`)—zero static AWS keys in CI secrets. PR jobs assume a read-only/plan role; `main` merge jobs assume the deploy role.\n2. **Shift-Left Policy Pipeline on PR:**\n   - `terraform fmt -check -recursive` & `terraform validate`\n   - `tflint --recursive` (catches invalid provider instance types/unused vars)\n   - `terraform plan -out=tfplan && terraform show -json tfplan > plan.json`\n   - `Checkov` / `OPA Conftest` scanning `plan.json` (blocks unencrypted S3, public buckets, wildcard IAM `*`, overlapping CIDRs)\n   - Post plan diff + policy report as PR comment.\n3. **Serialized Apply on Merge:** Protected `prod` environment requires code-owner + platform approval, concurrency lock (`cancel-in-progress: false`), and executes the reviewed plan.\n4. **Blast-Radius Control:** Split stacks into `foundation` (VPC/KMS/S3) -> `platform` (Snowflake/Glue) -> `workloads` so daily job PRs never risk core buckets.",
+    "rubric": [
+      "Use keyless OIDC federation with separate least-privilege read/plan vs deploy roles instead of static access keys.",
+      "Combine `fmt`, `validate`, `tflint`, and `Checkov`/OPA scanning `terraform show -json tfplan` on PRs.",
+      "Enforce serialized `apply` only after merge + approval, alongside layered state boundaries to limit blast radius."
+    ],
+    "relatedLesson": "tf-plan-on-pr-apply-on-merge-tflint-checkov"
+  },
+  {
+    "id": "tf-drill-10",
+    "difficulty": "Deep Dive",
+    "topic": "Multi-Provider Composition & Circular Dependencies",
+    "question": "You are automating a Snowflake + AWS S3 Storage Integration (or Databricks External Location + IAM Role) in Terraform, where AWS IAM Trust Policy needs Snowflake's generated `STORAGE_AWS_IAM_USER_ARN` & `EXTERNAL_ID`, while Snowflake's integration needs the AWS IAM Role ARN. How do you solve this chicken-and-egg cycle cleanly?",
+    "interviewerLooksFor": "Identifying the DAG cycle immediately and resolving it cleanly via deterministic role naming in `locals` or splitting role creation vs trust-policy attachment / two-layer stacks.",
+    "modelAnswer": "### Why Naive HCL Fails with `Error: Cycle`\nIf `snowflake_storage_integration.lake` references `aws_iam_role.snowflake.arn`, and `aws_iam_role.snowflake`'s `assume_role_policy` references `snowflake_storage_integration.lake.storage_aws_iam_user_arn`, Terraform aborts with a cycle error during DAG construction.\n\n### Two Clean Solutions\n1. **Deterministic Role ARN in `locals` (Single-Stack Fix):**\n   Construct the predictable IAM Role ARN string (`\"arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/${local.role_name}\"`) instead of referencing `aws_iam_role.snowflake.arn` inside `snowflake_storage_integration`. Wait—then `aws_iam_role` waits for `snowflake_storage_integration`, while `aws_iam_role_policy_attachment` attaches permissions cleanly!\n   *(Note: if Snowflake validates the role exists during creation, use Solution 2.)*\n2. **Two-Step / Null-Bootstrap or Separate Stacks (Production Standard):**\n   - Create `aws_iam_role.snowflake` first with a placeholder self-principal trust policy (or in Layer 1 Foundation).\n   - Create `snowflake_storage_integration` reading `aws_iam_role.snowflake.arn`.\n   - Update/manage the final trust policy in Layer 2 (or via a separate policy update step) once Snowflake's `external_id` is known.",
+    "rubric": [
+      "Diagnose the exact mutual-reference cycle between the AWS IAM role trust policy and the Snowflake/Databricks integration.",
+      "Break the cycle using deterministic ARN construction in `locals` or separating IAM role creation from trust-policy binding across layers.",
+      "Note provider validation nuances (Snowflake/Databricks validating role existence at creation time)."
+    ],
+    "relatedLesson": "tf-managing-dev-staging-prod-data-stacks"
+  }
+]

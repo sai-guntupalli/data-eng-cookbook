@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.superpowers/
+playwright-report/
+test-results/
+public/pyodide/
+*.tsbuildinfo
+.DS_Store

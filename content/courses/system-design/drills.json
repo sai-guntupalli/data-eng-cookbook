@@ -1,0 +1,152 @@
+[
+  {
+    "id": "sd-drill-1",
+    "difficulty": "Intermediate",
+    "topic": "Scoping & Back-of-the-Envelope Sizing",
+    "question": "An interviewer asks you to design a clickstream analytics pipeline for 50M DAU generating 30 events/user/day (~900 bytes raw JSON each) with a 4x peak traffic spike. Walk through the exact capacity math for Kafka partitions, broker disk (3-day retention, RF=3), and 3-year compressed Parquet lakehouse storage.",
+    "interviewerLooksFor": "Structured unit conversions (events/day -> MB/s -> peak MB/s), headroom-aware Kafka partition and RF=3 broker disk math, and columnar compression plus file-size targets.",
+    "modelAnswer": "### 1. Daily Volume & Throughput\n- **Daily events:** `50M * 30 = 1.5B events/day`\n- **Daily raw bytes:** `1.5B * 900 B = 1.35 TB/day`\n- **Average ingress:** `1.35 TB / 86,400 s ≈ 15.6 MB/s` (~`17,361 events/s`)\n- **4x peak ingress:** `15.6 MB/s * 4 ≈ 62.5 MB/s` (~`69,444 events/s`)\n\n### 2. Kafka Partitions & Broker Disk\n- **Partitions:** At a safe `~8–10 MB/s` per partition consumer ceiling, `ceil(62.5 / 10) = 7` minimum partitions. Provision **12–16 partitions** (power-of-two friendly, leaves consumer scaling headroom).\n- **Broker disk:** `1.35 TB/day * 3 days * 3 (RF) = 12.15 TB` raw data, or **~15–18 TB** provisioned keeping disk utilization under 75%.\n\n### 3. 3-Year Lakehouse Storage & File Layout\n- **Daily Parquet (4x–5x Zstd compression):** `1.35 TB / 5 = ~270 GB/day` (`~337 GB/day` at 4x).\n- **3-year footprint:** `270 GB/day * 1,095 days ≈ 296 TB` (or `~369 TB` at 4x compression).\n- **File sizing:** Target `256 MB` compacted Parquet files (`~1,050 files/day`) partitioned by `days(event_ts)`, never hourly or per-user directories.",
+    "rubric": [
+      "Compute daily volume: 1.5B events/day * 900 B = 1.35 TB/day raw (~15.6 MB/s average, ~62.5 MB/s at 4x peak).",
+      "Size Kafka partitions using peak throughput divided by safe partition ingress (~8–10 MB/s), yielding 7–8 minimum partitions (12–16 with headroom) and RF=3 broker disk of ~12.15 TB.",
+      "Apply columnar Parquet/Zstd compression (~4x–5x) to estimate ~270–337 GB/day and ~300–370 TB over 3 years.",
+      "Target 128–512 MB Parquet files (~1,000–2,000 files/day) partitioned by event date rather than hourly or user-level directories."
+    ],
+    "relatedLesson": "sd-02-back-of-envelope-sizing"
+  },
+  {
+    "id": "sd-drill-2",
+    "difficulty": "Deep Dive",
+    "topic": "Lambda vs. Kappa & Replayability",
+    "question": "Your company currently runs a Lambda architecture: a Flink job feeding Redis for real-time product metrics and a nightly Spark SQL pipeline feeding Snowflake. Product managers complain that yesterday's funnel numbers shift by 3–6% every morning at 7 AM. Diagnose why this happens and propose a unified replacement.",
+    "interviewerLooksFor": "Pinpointing dual-codebase semantic drift between streaming and batch engines, and replacing Lambda with a single canonical transform over replayable storage.",
+    "modelAnswer": "### Root Cause: Dual-Codebase Semantic Drift\nLambda maintains **two separate codebases** (Flink Java/Python vs. Spark SQL) computing the same business KPIs. A 3–6% morning shift comes from subtle divergences:\n- Different sessionization timeout or timezone boundaries (`UTC` vs. local).\n- Different bot-filtering rules or NULL handling.\n- Late-arriving mobile events missed by Flink's short watermark but captured in Spark's nightly sweep.\n\n### Unified Replacement (Kappa / Unified Lakehouse)\n1. **Single Transform Definition:** Collapse into one Flink or Spark Structured Streaming pipeline writing to an **Apache Iceberg / Delta Lake** Silver/Gold layer, with a fast sink projecting aggregates to Redis.\n2. **Immutable Bronze Replay Log:** Retain raw events in Kafka tiered storage + append-only Bronze Iceberg so bug fixes replay historical partitions through the **exact same code**.\n3. **Bounded Late-Data Reconciliation:** Handle 99% of events in a `15m` streaming watermark and run an idempotent `48h MERGE` (or late-event side output) using the same shared SQL/transform logic.",
+    "rubric": [
+      "Identify dual-codebase semantic drift (different session gap logic, timezone handling, bot filtering, or late-event watermarks between Flink and Spark SQL).",
+      "Propose collapsing into a Kappa or Unified Lakehouse (Iceberg) architecture with a single canonical transform definition.",
+      "Describe keeping an immutable Bronze Iceberg/Kafka tiered log so historical replays use the exact same code/SQL against bounded partitions.",
+      "Address late-arriving mobile events via a bounded streaming watermark plus an idempotent 48h `MERGE` reconciliation on the same Silver/Gold tables."
+    ],
+    "relatedLesson": "sd-07-kappa-lambda-medallion"
+  },
+  {
+    "id": "sd-drill-3",
+    "difficulty": "Intermediate",
+    "topic": "Medallion Boundaries & Small-File Compaction",
+    "question": "A streaming job writes micro-batches every 60 seconds into an Iceberg Silver table partitioned by `(event_date, country)`. After 3 months, Trino BI queries on Gold marts slow down 10x and S3 GET API costs spike. What failed in the Medallion layout and how do you fix it without breaking 1-minute streaming writes?",
+    "interviewerLooksFor": "Diagnosing partition-cardinality fan-out and manifest bloat, then decoupling write cadence from read layout via asynchronous compaction and hidden partitioning.",
+    "modelAnswer": "### Why It Failed\nWriting every `60s` (`1,440 commits/day`) across `N` countries (e.g., `80` countries) creates up to `~115,000` tiny `<5 MB` Parquet files per day plus thousands of small Iceberg manifest files. Query planners spend seconds opening tiny manifests and S3 issues thousands of `GET` calls per scan.\n\n### Fix Without Slowing 1-Minute Ingestion\n1. **Drop Over-Granular Partitioning:** Evolve the partition spec (`ALTER TABLE ... DROP PARTITION FIELD country`) so physical partitions use `days(event_ts)` only, and sort/Z-order by `(country, user_id)`.\n2. **Decouple Ingestion from Compaction:** Let streaming writers keep committing every 60s, while an asynchronous job runs `CALL system.rewrite_data_files(strategy => 'sort')` every 1–4 hours targeting **256 MB** files.\n3. **Compact & Expire Metadata:** Enable manifest merging (`commit.manifest-merge.enabled = true`), run `rewrite_manifests()`, and schedule `expire_snapshots` + `remove_orphan_files` to reclaim uncompacted files safely.",
+    "rubric": [
+      "Diagnose the small-file problem: 1,440 commits/day * N countries creates tens of thousands of tiny <5 MB Parquet files and bloated Iceberg manifest lists.",
+      "Decouple streaming ingestion (frequent small commits) from asynchronous Iceberg `rewrite_data_files` compaction targeting 256 MB files.",
+      "Remove over-granular `country` directory partitioning in favor of daily `event_date` partitioning plus sorting/Z-ordering by `(country, user_id)`.",
+      "Schedule `expire_snapshots` and `remove_orphan_files` so old uncompacted data files are reclaimed safely without breaking active readers."
+    ],
+    "relatedLesson": "sd-07-kappa-lambda-medallion"
+  },
+  {
+    "id": "sd-drill-4",
+    "difficulty": "Deep Dive",
+    "topic": "Write-Audit-Publish & Data Contracts",
+    "question": "An upstream checkout microservice silently changed `discount_cents` from positive integers to negative strings during a Friday deploy. Your nightly dbt run loaded the corrupted values into `gold.fct_revenue`, breaking the CFO dashboard before Monday morning. Redesign the ingestion and publication boundary.",
+    "interviewerLooksFor": "Combining shift-left schema contracts at ingress with Write-Audit-Publish (WAP) atomic promotion at the warehouse/lakehouse boundary.",
+    "modelAnswer": "### Defense-in-Depth Redesign\n\n| Layer | Mechanism | What It Stops |\n|---|---|---|\n| **1. Ingress Contract** | Avro/Protobuf + Schema Registry (`BACKWARD_TRANSITIVE`) | Rejects `int -> string` breaking type changes at producer CI or routes bad events to a DLQ |\n| **2. Write (Isolated)** | Write batch to an Iceberg branch (`audit_2026_05`) or zero-copy clone | Prevents unverified rows from ever being visible to `main` consumers |\n| **3. Audit (Circuit Breaker)** | Blocking checks: PK uniqueness, `discount_cents >= 0`, 7-day volume drift `< 15%` | Catches semantic bugs (`negative` values) that pass type checks |\n| **4. Publish (Atomic)** | `CALL system.fast_forward('gold.fct_revenue', 'main', 'audit_2026_05')` | Zero partial states; if any blocker fails, hold branch and page on-call |\n\n### Why Both Layers Matter\nSchema Registry stops structural breaks (`string` vs. `int`) immediately at the producer, while WAP stops *semantic* regressions (e.g., negative numbers or 40% row drops) from ever reaching BI dashboards.",
+    "rubric": [
+      "Enforce a shift-left Data Contract (Avro/Protobuf/JSON Schema with `BACKWARD_TRANSITIVE` compatibility) at Kafka/API ingress to reject or DLQ type-incompatible payloads.",
+      "Implement Write-Audit-Publish (WAP): stage incoming Silver/Gold writes to an isolated Iceberg branch or Snowflake zero-copy clone.",
+      "Run blocking semantic audits on the staged snapshot (PK uniqueness, non-negative bounds, 7-day baseline row-count drift) before publishing.",
+      "Promote via atomic metadata fast-forward (`main -> audit_branch`) only when all blockers pass; otherwise hold the branch, keep `main` clean, and page on-call."
+    ],
+    "relatedLesson": "sd-09-quality-checks-and-circuit-breakers"
+  },
+  {
+    "id": "sd-drill-5",
+    "difficulty": "Deep Dive",
+    "topic": "Backfill Strategy & Blast-Radius Isolation",
+    "question": "A critical revenue attribution bug existed in `silver.orders` for the past 18 months (540 daily partitions). Each partition rebuild takes 8 minutes and queries an upstream billing API capped at 90 requests/minute (45 API calls per partition). How do you execute the backfill without starving today's production SLAs or getting 429-banned?",
+    "interviewerLooksFor": "Exact rate-limit concurrency math, workload isolation pools, idempotent partition overwrites, and reverse-chronological prioritization.",
+    "modelAnswer": "### 1. Rate-Limit Concurrency Math\nEach partition sends `45 requests` over `8 minutes` (`5.625 req/min/partition`).\n- `max_concurrency = floor(90 rpm * 8 min / 45 reqs) = 16` partitions concurrently.\n- `waves = ceil(540 / 16) = 34 waves` -> `34 * 8 min = 272 minutes (~4.5 hours)` (plus wave scheduling overhead).\n\n### 2. Blast-Radius Isolation & Execution Plan\n1. **Dedicated Compute Pool:** Run the backfill in an isolated Airflow pool (`max_active_runs <= 16`) and a separate warehouse/Spark cluster so today's 6 AM production SLA DAGs never queue behind backfill queries.\n2. **Idempotent Partition Overwrites:** Use `INSERT OVERWRITE` / `REPLACE WHERE event_date = '{{ ds }}'` inside each partition task so failed waves retry cleanly without duplicates.\n3. **Reverse-Chronological Order:** Backfill the most recent 90 days first so current executive dashboards heal in `< 1 hour`, then backfill the remaining 15 months.",
+    "rubric": [
+      "Calculate the rate-limit concurrency ceiling: `floor(90 rpm * 8 min / 45 reqs) = 16` concurrent partitions maximum.",
+      "Isolate backfill execution onto a dedicated Airflow pool / warehouse cluster so live production SLA jobs are never starved.",
+      "Execute in bounded waves of `<= 16` partitions using idempotent partition overwrites (`REPLACE WHERE event_date = ...`), taking ~270 minutes (~4.5 hours) for 34 waves.",
+      "Prioritize reverse-chronological execution (most recent 90 days first) so stakeholder dashboards recover rapidly while older months catch up."
+    ],
+    "relatedLesson": "sd-04-schema-evolution-idempotency-replay"
+  },
+  {
+    "id": "sd-drill-6",
+    "difficulty": "Intermediate",
+    "topic": "Freshness SLIs & Silent Staleness",
+    "question": "Your executive revenue dashboard has a 6:00 AM daily SLA. Last Tuesday, Airflow reported all DAG tasks green at 5:45 AM, yet the dashboard showed zero new orders for Monday because the upstream Debezium connector hung silently at midnight. How do you fix SLA observability and impact tracing?",
+    "interviewerLooksFor": "Separating task-success status from true data freshness (`NOW() - MAX(event_ts)`), gating empty batches, and automating blast-radius tracing via OpenLineage.",
+    "modelAnswer": "### Why Green DAGs Still Serve Stale Data\nAirflow only verifies that a SQL/Spark process exited with code `0`. When an upstream CDC connector freezes silently, downstream queries scan `0` new rows and succeed in seconds.\n\n### Three Fixes for End-to-End Observability\n1. **Measure True Data Freshness SLI:** Track `NOW() - MAX(source_event_ts)` inside `gold.fct_revenue` alongside Debezium heartbeat tables (`__debezium_heartbeat`) and Kafka consumer lag.\n2. **Volume & Freshness Circuit Breaker:** Fail the WAP audit gate if `current_rows == 0` or `row_count_drift > 20%` vs. the 7-day same-weekday baseline—never silently publish an empty day.\n3. **OpenLineage Blast-Radius Graph:** Emit OpenLineage `START`/`COMPLETE` events from Debezium/Spark/dbt so on-call can trace a stalled Bronze connector straight to every impacted Gold table and Looker/Tableau dashboard in seconds.",
+    "rubric": [
+      "Distinguish job-completion time from true data freshness (`NOW() - MAX(source_event_ts)` inside Gold tables).",
+      "Add freshness and minimum-volume assertions in the WAP audit gate so a 0-row or stale-watermark batch fails loudly rather than silently committing.",
+      "Monitor upstream Kafka consumer lag and Debezium heartbeat tables independently from downstream batch DAGs.",
+      "Emit OpenLineage metadata with column-level lineage to automatically map any stalled Bronze/Silver source to impacted Gold dashboards."
+    ],
+    "relatedLesson": "sd-10-openlineage-alerting-runbooks"
+  },
+  {
+    "id": "sd-drill-7",
+    "difficulty": "Deep Dive",
+    "topic": "FinOps & Cost Optimization",
+    "question": "Your cloud data warehouse bill jumped from $18k to $74k/month in one quarter. Investigation shows: (1) an hourly incremental dbt `MERGE` scans an entire 15 TB table, (2) 30-day Time Travel is enabled on that table, and (3) cross-AZ Kafka consumer traffic doubled. Explain the root cost mechanisms and rank your fixes.",
+    "interviewerLooksFor": "Quantifying full-table scan amplification, Time Travel storage churn on hourly merges, and cross-AZ data transfer fees in priority order.",
+    "modelAnswer": "### Ranked Root Causes & Fixes (Highest ROI First)\n\n1. **Unpruned Hourly `MERGE` (Biggest Compute Spike):**\n   - *Mechanism:* Without a partition filter on the **target** table, `MERGE` scans all `15 TB` every hour (`24 * 30 = 720` runs/month).\n   - *Fix:* Add `ON target.event_date >= CURRENT_DATE - 3 AND target.id = src.id` (or cluster by `(event_date, id)`) so the engine prunes 99% of micro-partitions.\n2. **30-Day Time Travel on High-Churn Tables (Storage Amplification):**\n   - *Mechanism:* Rewriting micro-partitions 24 times/day while retaining 30 days of old versions (`720` copies of active partitions) creates `10x–30x` historical storage bloat.\n   - *Fix:* Lower Time Travel retention to **1–3 days** on high-churn Silver/staging tables (keep longer retention only via cheap Bronze cold backups or weekly snapshots).\n3. **Cross-AZ Kafka Egress ($0.01–$0.02/GB):**\n   - *Mechanism:* Consumers in AZ-b/c pulling from leader partitions in AZ-a incur cross-AZ transfer charges twice (replication + consumption).\n   - *Fix:* Enable Kafka rack-aware follower fetching (`client.rack`) so consumers read from in-AZ replicas, plus enable `zstd` producer/broker compression.",
+    "rubric": [
+      "Add partition-pruning predicates (`target.event_date >= current_date - 3`) to the hourly `MERGE` so the engine prunes 99% of untouched historical micro-partitions.",
+      "Reduce Time Travel retention on high-churn Silver/staging tables from 30 days to 1–3 days; rewriting micro-partitions hourly with 30-day retention causes 10x–30x historical storage amplification.",
+      "Enable Kafka follower fetching / AZ-aware consumer routing (`client.rack`) so consumers read from brokers in the same AZ, eliminating $0.01–$0.02/GB cross-AZ egress.",
+      "Right-size warehouse auto-suspend (`60s`) and consider shifting heavy hourly transforms to compacted Iceberg + Spot Spark if warehouse credits still dominate."
+    ],
+    "relatedLesson": "sd-13-warehouse-lakehouse-streaming-cost"
+  },
+  {
+    "id": "sd-drill-8",
+    "difficulty": "Deep Dive",
+    "topic": "Multi-Tenant CDC & Skew Mitigation",
+    "question": "You are building a CDC Lakehouse ingesting Postgres WAL streams from 5,000 B2B SaaS customers. Two enterprise tenants generate 65% of all WAL updates, causing 45-minute consumer lag spikes for all 4,998 SMB customers whenever an enterprise tenant runs a bulk import. Redesign the pipeline for tenant isolation and strict CDC ordering.",
+    "interviewerLooksFor": "Handling noisy-neighbor whale skew with tier-based topic isolation while preserving per-record LSN ordering and avoiding 5,000-table metadata sprawl.",
+    "modelAnswer": "### 1. Eliminate Noisy-Neighbor Skew (Tiered Routing)\n- **Whale Isolation:** Route the 2 enterprise tenants (`65%` of volume) to dedicated Kafka topics (`cdc.orders.enterprise.<tenant>`) and isolated Flink/Spark consumer pools with higher partition counts.\n- **Shared SMB Pool:** Route the remaining 4,998 SMB tenants to a shared topic partitioned by `(tenant_id, pk)` so an enterprise bulk import never stalls SMB freshness SLAs.\n\n### 2. Strict Per-Record CDC Ordering\n- Key Kafka messages by `(tenant_id, order_id)` so all changes to one row land on the same partition in WAL order.\n- In Iceberg `MERGE`, deduplicate micro-batches by `(tenant_id, order_id)` ordered by `(source_lsn, ts_ms)` and apply `DELETE` tombstones (`op = 'd'`) properly.\n\n### 3. Avoid 5,000-Table Sprawl & Snapshot Locks\n- Store all tenants in one Iceberg table partitioned by `(days(updated_at), bucket(16, tenant_id))` rather than 5,000 separate tables.\n- Use Debezium incremental signal-table snapshotting so initial terabyte backfills do not hold long-running Postgres MVCC snapshots.",
+    "rubric": [
+      "Preserve per-record causal ordering using `(tenant_id, pk)` deduplicated by `(source_lsn, ts_ms)` in Iceberg `MERGE`, including handling DELETE tombstones.",
+      "Eliminate single-partition whale skew by isolating enterprise whale tenants onto dedicated Kafka topics and isolated consumer/Spark pools (tier-based routing).",
+      "For shared SMB storage, partition Iceberg by `(DATE(updated_at), bucket(16, tenant_id))`—never 5,000 separate per-tenant tables or folders.",
+      "Use Debezium incremental signal-table snapshotting for initial loads so terabyte snapshots do not hold long Postgres MVCC transactions."
+    ],
+    "relatedLesson": "sd-16-walkthrough-saas-billing-metering"
+  },
+  {
+    "id": "sd-drill-9",
+    "difficulty": "Foundations",
+    "topic": "Requirements Scoping & Ingestion Mode Selection",
+    "question": "You are asked to design an analytics ingestion layer for a growing e-commerce company with three sources: (1) Postgres `orders` and `order_items` tables with frequent status updates, (2) third-party Stripe payout reports via REST API, and (3) mobile app clickstream events. How do you scope requirements and pick the right ingestion mechanism for each source?",
+    "interviewerLooksFor": "Mapping each source's mutability, freshness SLA, and upstream impact to Batch API pulls, Event Streaming, or Log-Based CDC.",
+    "modelAnswer": "### Step 1: Clarify Requirements First\nAsk for **daily volume**, **freshness SLA**, **mutability (append vs. update/delete)**, **late-arrival bounds**, and **upstream source load limits** before picking tools.\n\n### Step 2: Match Source Characteristics to Ingestion Pattern\n\n| Source | Volume & Mutability | Freshness SLA | Best Ingestion Pattern | Why |\n|---|---|---|---|---|\n| **Postgres `orders`** | Mutable OLTP rows (`INSERT`/`UPDATE`/`DELETE`) | 1–5 min | **Log-Based CDC (Debezium -> Kafka)** | Captures deletes & updates from WAL with near-zero query load on production Postgres |\n| **Stripe Payout API** | External SaaS REST API, rate-limited | Hourly / Daily | **Scheduled Batch Connector** | REST APIs have rate limits and pagination cursors; streaming is unnecessary |\n| **Mobile Clickstream** | High-volume append-only events | 1–5 min | **HTTP Collector -> Kafka** | High throughput with natural buffering for mobile traffic spikes and offline retries |\n\n### Key Rule\nNever run `SELECT * FROM orders WHERE updated_at > last_run` polling queries on a production OLTP database once deletes or high update rates matter—query polling misses hard deletes and puts burst read load on primary replicas.",
+    "rubric": [
+      "Clarify volume, freshness SLA, mutability, late-arrival window, and source constraints before selecting ingestion tools.",
+      "Choose Log-Based CDC (Debezium) for mutable Postgres OLTP tables to capture deletes and updates without polling load.",
+      "Choose Scheduled Batch API ingestion for rate-limited third-party SaaS APIs like Stripe.",
+      "Choose Event Streaming (HTTP collector -> Kafka) for high-volume append-only clickstream events."
+    ],
+    "relatedLesson": "sd-03-batch-vs-streaming-vs-cdc"
+  },
+  {
+    "id": "sd-drill-10",
+    "difficulty": "Intermediate",
+    "topic": "PII Tokenization, Hot/Warm/Cold Tiering & Multi-Region DR",
+    "question": "Design the storage, privacy, and disaster-recovery posture for a European fintech ledger holding 7 years of transaction records. Requirements: sub-second queries on the last 90 days, 2-year historical compliance lookups within minutes, 7-year audit retention at minimal cost, strict GDPR erasure, and RPO <= 5 minutes / RTO <= 30 minutes across cloud regions.",
+    "interviewerLooksFor": "Separating PII into a dedicated vault or crypto-shredding keys, aligning Hot/Warm/Cold storage tiers with retrieval SLAs, and quantifying active-passive cross-region replication for RPO/RTO.",
+    "modelAnswer": "### 1. Hot / Warm / Cold Tiering (7-Year Economics)\n- **Hot (`0–90 days`):** Cloud warehouse / S3 Standard Iceberg (`$23/TB-mo`) for sub-second dashboards and active dispute queries.\n- **Warm (`90 days – 2 years`):** S3 Infrequent Access (`~$12.50/TB-mo`) queried directly by Trino/Athena in seconds–minutes when compliance requests arise.\n- **Cold (`2 – 7 years`):** Glacier Deep Archive (`~$0.99/TB-mo`, `12h` restore) for regulatory audit immutability.\n\n### 2. PII Boundary & GDPR Erasure Across Tiers\n- **Tokenize at Ingress:** Replace raw `email`/`iban`/`ssn` with a deterministic salted token before landing in Bronze, storing raw PII only in a KMS-encrypted **PII Vault** (`user_token -> raw_pii`) or using per-user **Crypto-Shredding** keys.\n- **Multi-Tier Erasure:** Deleting the user's vault entry or destroying their per-user encryption key renders historical Warm and Cold Glacier copies unreadable immediately without rewriting 7-year immutable archives.\n\n### 3. Multi-Region Disaster Recovery (RPO <= 5m, RTO <= 30m)\n- **Single-Region Multi-AZ** protects against rack/AZ outages (`RPO=0`), but **fails** a full-region outage.\n- Use **Multi-Region Active/Passive**: asynchronous cross-region S3 CRR (`< 5m` lag) + Kafka MirrorMaker 2 / Iceberg catalog metadata sync + Terraform warm-standby compute in Region B (`RTO ~15–25m`).",
+    "rubric": [
+      "Design a 3-tier lifecycle: Hot (0–90d, S3 Standard/Warehouse), Warm (90d–2y, S3 IA), and Cold (2–7y, Glacier Deep Archive).",
+      "Isolate PII via ingress tokenization + KMS-encrypted PII vault or per-user crypto-shredding so Cold archives don't block GDPR erasure.",
+      "Distinguish Multi-AZ (protects against single-AZ failure) from Multi-Region DR (required for regional failure).",
+      "Specify Multi-Region Active/Passive with S3 cross-region replication (`RPO <= 5m`) and automated IaC/catalog failover (`RTO <= 30m`)."
+    ],
+    "relatedLesson": "sd-12-multi-az-multi-region-rpo-rto"
+  }
+]

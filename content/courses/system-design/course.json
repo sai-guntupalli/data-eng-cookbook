@@ -1,0 +1,164 @@
+{
+  "slug": "system-design",
+  "order": 15,
+  "title": "Data Engineering System Design",
+  "shortTitle": "System Design",
+  "category": "Architecture & System Design",
+  "engineType": "hybrid",
+  "engineLabel": "Architecture Lab",
+  "accentColor": "#34A853",
+  "summary": "Master Data Engineering system design from A to Z: requirement scoping, back-of-the-envelope capacity sizing, ingestion and CDC architectures, 30+ sizing formulas and reliability patterns, storage tiering and GDPR deletion, observability and OpenLineage, PII protection and multi-region DR, FinOps cost drivers, and end-to-end interview walkthroughs.",
+  "tags": [
+    "System Design",
+    "Capacity Sizing",
+    "CDC & Streaming",
+    "Medallion & Tiering",
+    "Data Quality",
+    "Privacy & DR",
+    "FinOps",
+    "Blueprints"
+  ],
+  "modules": [
+    {
+      "id": "mod-1",
+      "order": 1,
+      "title": "Structured Framework for DE System Design",
+      "lessons": [
+        {
+          "slug": "clarifying-requirements",
+          "title": "Clarifying Requirements (Volume, Velocity, Latency, SLAs, Schema)",
+          "file": "01-clarifying-requirements.md"
+        },
+        {
+          "slug": "back-of-envelope-sizing",
+          "title": "Back-of-the-Envelope Sizing (Storage, Throughput, Shards, Compute)",
+          "file": "02-back-of-envelope-sizing.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-2",
+      "order": 2,
+      "title": "Ingestion & Change Data Capture Architectures",
+      "lessons": [
+        {
+          "slug": "batch-vs-streaming-vs-cdc",
+          "title": "Batch API/File Ingestion vs Event Streaming vs Log-Based CDC",
+          "file": "03-batch-vs-streaming-vs-cdc.md"
+        },
+        {
+          "slug": "schema-evolution-idempotency-replay",
+          "title": "Schema Evolution, Idempotent Sinks & Replayability",
+          "file": "04-schema-evolution-idempotency-replay.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-3",
+      "order": 3,
+      "title": "Commonly Used Architecture Patterns, Sizing Formulas & Tradeoff Reference — 30+ Patterns & Formulas",
+      "lessons": [
+        {
+          "slug": "sizing-formulas-and-latency-numbers",
+          "title": "Sizing Formulas & Latency Numbers Every DE Should Know",
+          "file": "05-sizing-formulas-and-latency-numbers.md"
+        },
+        {
+          "slug": "architecture-and-reliability-patterns",
+          "title": "Core Architecture & Reliability Patterns Reference",
+          "file": "06-architecture-and-reliability-patterns.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-4",
+      "order": 4,
+      "title": "Storage & Compute Architecture Patterns",
+      "lessons": [
+        {
+          "slug": "kappa-lambda-medallion",
+          "title": "Kappa vs Lambda vs Lakehouse Medallion Architecture",
+          "file": "07-kappa-lambda-medallion.md"
+        },
+        {
+          "slug": "tiering-retention-gdpr-deletion",
+          "title": "Hot / Warm / Cold Tiering, Retention & GDPR/CCPA Deletion",
+          "file": "08-tiering-retention-gdpr-deletion.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-5",
+      "order": 5,
+      "title": "Data Quality, Observability & SLA Management",
+      "lessons": [
+        {
+          "slug": "quality-checks-and-circuit-breakers",
+          "title": "Freshness, Volume, Schema & Distribution Checks (Circuit Breakers)",
+          "file": "09-quality-checks-and-circuit-breakers.md"
+        },
+        {
+          "slug": "openlineage-alerting-runbooks",
+          "title": "OpenLineage, Alerting & On-Call Runbooks",
+          "file": "10-openlineage-alerting-runbooks.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-6",
+      "order": 6,
+      "title": "Privacy, Security & Multi-Region Resilience",
+      "lessons": [
+        {
+          "slug": "pii-tokenization-and-encryption",
+          "title": "PII Tokenization, Pseudonymization & Encryption Boundaries",
+          "file": "11-pii-tokenization-and-encryption.md"
+        },
+        {
+          "slug": "multi-az-multi-region-rpo-rto",
+          "title": "Multi-AZ vs Multi-Region Disaster Recovery (RPO / RTO)",
+          "file": "12-multi-az-multi-region-rpo-rto.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-7",
+      "order": 7,
+      "title": "FinOps & Objective Tool Tradeoff Matrices",
+      "lessons": [
+        {
+          "slug": "warehouse-lakehouse-streaming-cost",
+          "title": "Warehouse vs Lakehouse vs Streaming Cost Drivers",
+          "file": "13-warehouse-lakehouse-streaming-cost.md"
+        },
+        {
+          "slug": "comparing-tools-objectively",
+          "title": "How to Compare Tools Objectively in Interviews",
+          "file": "14-comparing-tools-objectively.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-8",
+      "order": 8,
+      "title": "Complete Interview Design Walkthroughs",
+      "lessons": [
+        {
+          "slug": "walkthrough-fraud-and-clickstream",
+          "title": "Design a Real-Time Fraud & Clickstream Analytics Platform",
+          "file": "15-walkthrough-fraud-and-clickstream.md"
+        },
+        {
+          "slug": "walkthrough-saas-billing-metering",
+          "title": "Design a Multi-Tenant SaaS Billing & Usage Metering Pipeline",
+          "file": "16-walkthrough-saas-billing-metering.md"
+        },
+        {
+          "slug": "walkthrough-ecommerce-cdc-feature-store",
+          "title": "Design an E-Commerce Order CDC + Feature Store Platform",
+          "file": "17-walkthrough-ecommerce-cdc-feature-store.md"
+        }
+      ]
+    }
+  ]
+}

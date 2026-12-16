@@ -1,0 +1,171 @@
+[
+  {
+    "id": "spark-drill-11",
+    "difficulty": "Foundations",
+    "topic": "Transformations, Actions & Shuffle Boundaries",
+    "question": "Explain the difference between a narrow transformation, a wide transformation, and an action in Apache Spark. Why does Spark wait until an action is called before executing transformations?",
+    "interviewerLooksFor": "Clear distinction between lazy transformations and eager actions, understanding that shuffles define stage boundaries, and recognizing Catalyst optimization as the main reason for laziness.",
+    "modelAnswer": "### Mental Model\n- **Transformations (Lazy):** Operations like `filter()`, `select()`, `withColumn()`, `groupBy()`, and `join()` return a new immutable `DataFrame` without moving data. Spark appends them to a logical **DAG**.\n- **Actions (Eager):** Operations like `count()`, `show()`, `collect()`, and `write.parquet()` trigger Catalyst optimization and submit a **Job** to Executors.\n\n### Narrow vs. Wide Dependencies\n| Dependency Type | Examples | Execution | Network I/O |\n|---|---|---|---|\n| **Narrow** | `filter`, `select`, `withColumn`, `coalesce` | 1 input partition → 1 output partition; fused into one Stage | **Zero** |\n| **Wide (Shuffle)** | `groupBy`, `join` (SMJ), `distinct`, `repartition`, `orderBy` | Multiple partitions exchange keys across network/disk; splits Stage | **High** |\n\n### Why Laziness Exists\nLaziness isn't just to save memory—it lets **Catalyst** inspect the entire pipeline end-to-end before reading a single byte, enabling **column pruning**, **Parquet predicate pushdown**, and **whole-stage codegen**.",
+    "rubric": [
+      "Distinguish lazy transformations (build DAG) from eager actions (trigger Job execution).",
+      "Contrast narrow operations (pipelined in one stage, zero network) vs. wide operations (shuffle exchange splits stages).",
+      "Explain that laziness allows Catalyst to push down filters and prune unused columns before scanning storage."
+    ],
+    "relatedLesson": "spark-transformations-actions-dag"
+  },
+  {
+    "id": "spark-drill-12",
+    "difficulty": "Foundations",
+    "topic": "Null Semantics & Three-Valued Logic",
+    "question": "A pipeline runs `orders_df.filter(F.col('country') != 'US')` and accidentally drops all rows where `country` is `NULL`. Why does this happen, and how do nulls behave across `F.concat`, `F.concat_ws`, and `F.count`?",
+    "interviewerLooksFor": "Accurate knowledge of SQL three-valued logic in PySpark filters and how built-in string/aggregate functions handle NULLs differently.",
+    "modelAnswer": "### Why `!= 'US'` Drops `NULL` Rows\nPySpark evaluates expressions under **SQL three-valued logic** (`TRUE`, `FALSE`, `UNKNOWN/NULL`). Comparing any value to `NULL` (`NULL != 'US'` or `NULL == None`) evaluates to **`NULL`**, and `.filter()` keeps **only `TRUE`** rows.\n\n```python\n# ❌ Wrong: drops rows where country is NULL\ndf.filter(F.col(\"country\") != \"US\")\n\n# ✅ Right: explicitly preserve NULLs (or use eqNullSafe)\ndf.filter((F.col(\"country\").isNull()) | (F.col(\"country\") != \"US\"))\n```\n\n### How Built-in Functions Handle `NULL`\n| Function | `NULL` Behavior |\n|---|---|\n| `F.concat(a, b)` | Returns `NULL` if **any** input is `NULL` |\n| `F.concat_ws('-', a, b)` | Skips `NULL` inputs cleanly |\n| `F.count('*')` | Counts **all** rows including `NULL`s |\n| `F.count('col')` / `F.sum('col')` | **Ignores** `NULL` values |",
+    "rubric": [
+      "Explain that `NULL != 'US'` evaluates to `UNKNOWN/NULL` in SQL three-valued logic, and `.filter()` retains only `TRUE` rows.",
+      "Provide the fix: `(F.col('country').isNull()) | (F.col('country') != 'US')` or `eqNullSafe`.",
+      "Contrast `F.concat` (null-propagating) vs `F.concat_ws` (null-skipping) and `count('*')` vs `count('col')`."
+    ],
+    "relatedLesson": "spark-date-null-and-conditional-functions"
+  },
+  {
+    "id": "spark-drill-1",
+    "difficulty": "Deep Dive",
+    "topic": "Skew & Salting",
+    "question": "A daily Spark job joining a 4 TB clickstream table with a 600 GB user-profile table finishes 199 of 200 tasks in 90 seconds, while task 200 runs for 45 minutes and fails with FetchFailedException / OOM. AQE is disabled on this legacy Spark 2.4 cluster. Walk through how you diagnose the root cause and fix it without simply adding more executors.",
+    "interviewerLooksFor": "Structured Spark UI triage (Task Metrics skew vs shuffle), explaining why horizontal scaling fails on 1 hot key, and implementing selective salting or hot-key isolation.",
+    "modelAnswer": "### 1. Diagnosis in Spark UI\nOpen **Stages → Failing Stage → Task Metrics**: compare **Min / Median / Max** for **Duration**, **Shuffle Read Bytes**, and **Spill (Disk)**. Seeing 199 tasks finish in 90s while 1 task reads 80%+ of shuffle bytes proves **join key skew** (commonly `NULL`, `'GUEST'`, or bot IDs).\n\n### 2. Why Adding Executors Fails\nIn a Sort-Merge Join, Spark hashes each join key to a single target partition processed by **1 task on 1 core**. Adding 100 more executors still routes 100% of that skewed key to the same single task.\n\n### 3. Production Fixes (Without Replicating All 600 GB)\n- **Pre-filter / Isolate Hot Keys:** Split `NULL`/guest/bot keys out before the join (if `NULL` doesn't need matching, filter `isNotNull()` on an inner join or handle separately on a left join).\n- **Selective Salting:** Identify only the top skewed `user_id`s (`hot_keys`), split `clickstream` into `hot` vs `cold`: salt `hot` with `0..N-1` and replicate **only `hot` rows** of the 600 GB table `N` times—keeping the remaining cold keys un-replicated!\n- **Prune Early:** Select only required columns and push filters down before the shuffle to shrink the 600 GB shuffle footprint.",
+    "rubric": [
+      "Identify skew on null/guest/bot join keys via Spark UI Stage Task Metrics (max vs. median shuffle read bytes & spill).",
+      "Explain why adding executors fails: one skewed key hashes to one partition processed by a single executor core.",
+      "Propose selective salting (split hot keys from cold keys; salt hot keys [0..N-1] on the large side and explode/replicate only hot keys N times on the other side) or pre-filtering null/guest keys before the join.",
+      "Mention checking if 600 GB table can be pruned (filter + column select) before join to shrink shuffle volume."
+    ],
+    "relatedLesson": "spark-data-skew-bucketing-and-dpp"
+  },
+  {
+    "id": "spark-drill-2",
+    "difficulty": "Intermediate",
+    "topic": "Container OOM (Exit 137)",
+    "question": "Your PySpark job on Kubernetes repeatedly crashes with `ExecutorLostFailure (Exit code 137: Container killed for exceeding memory limits)`, yet the Spark UI shows JVM heap utilization well below 50%. What is happening and which knobs do you tune?",
+    "interviewerLooksFor": "Distinguishing OS/cgroup SIGKILL on total container RAM (off-heap / Python workers) from JVM Heap OOM, plus concrete Kubernetes/PySpark tuning knobs.",
+    "modelAnswer": "### Root Cause\n**Exit code 137 (`128 + 9 = SIGKILL`)** means the Linux kernel / Kubernetes cgroup killed the entire pod because **total container RSS (JVM Heap + non-JVM memory)** exceeded `executor.memory + executor.memoryOverhead`.\n\nBecause Spark UI only reports **JVM heap**, non-JVM consumers are invisible there:\n1. **Python / Pandas UDF worker processes** (`python3` processes spawned per executor core + Arrow buffers).\n2. **Netty direct off-heap shuffle buffers** and Tungsten off-heap allocations.\n\n### Knobs to Tune\n- Increase `spark.executor.memoryOverhead` (e.g., 20–30% of executor memory, or shrink `spark.executor.memory` slightly inside the same container limit to give Python/Arrow room).\n- Lower `spark.sql.execution.arrow.maxRecordsPerBatch` (e.g., from `10000` to `2000–5000`) to shrink Arrow batch RAM.\n- Reduce `spark.executor.cores` (fewer concurrent Python worker subprocesses per pod).",
+    "rubric": [
+      "Recognize Exit 137 is an OS/cgroup SIGKILL on the whole container, meaning non-JVM memory exceeded `spark.executor.memoryOverhead`.",
+      "Identify likely off-heap/external consumers: Python UDF / Arrow Pandas UDF worker processes, Netty direct shuffle buffers, or Tungsten off-heap allocations.",
+      "Tune `spark.executor.memoryOverhead` upward (20-30% of executor memory) and/or reduce `spark.sql.execution.arrow.maxRecordsPerBatch` and `spark.executor.cores` (fewer concurrent Python workers per container)."
+    ],
+    "relatedLesson": "spark-caching-checkpointing-and-oom"
+  },
+  {
+    "id": "spark-drill-3",
+    "difficulty": "Intermediate",
+    "topic": "Catalyst & Partition Pruning",
+    "question": "An engineer changes `df.filter(F.col('event_date') >= '2025-03-01')` to `df.filter(F.date_format('event_date', 'yyyy-MM') == '2025-03')` on a 50 TB Parquet table partitioned by `event_date`. Job runtime jumps from 2 minutes to 40 minutes. Explain why at the Catalyst/FileScan level.",
+    "interviewerLooksFor": "Exact explanation of how wrapping a partition/sort column in a function defeats PartitionFilters and Parquet PushedFilters in the physical plan.",
+    "modelAnswer": "### Why Performance Collapsed\n1. **Broken Partition Pruning (`PartitionFilters`):** Catalyst can only prune partition directories when predicates compare the **raw partition column** against literals (`event_date >= ...`). Wrapping `event_date` inside `date_format()` forces Spark to list and open **every historical partition folder** across the 50 TB table.\n2. **Broken Parquet Pushdown (`PushedFilters`):** Parquet row-group min/max statistics cannot be evaluated against a function expression, so Spark reads and decodes every row before filtering in memory.\n\n### Fix\nRewrite as an explicit half-open range on the raw partition column:\n```python\ndf.filter((F.col(\"event_date\") >= \"2025-03-01\") & (F.col(\"event_date\") < \"2025-04-01\"))\n```\nVerify `PartitionFilters` and `PushedFilters` appear in `df.explain(\"formatted\")`.",
+    "rubric": [
+      "Wrapping the partition column `event_date` in `date_format()` defeats Catalyst Partition Pruning (`PartitionFilters`), forcing Spark to list and read all historical date partitions.",
+      "It also disables Parquet `PushedFilters` (min/max row-group statistics skipping) inside data files.",
+      "Fix by rewriting as an explicit range predicate on the raw partition column: `(F.col('event_date') >= '2025-03-01') & (F.col('event_date') < '2025-04-01')`."
+    ],
+    "relatedLesson": "spark-catalyst-optimizer-and-codegen"
+  },
+  {
+    "id": "spark-drill-4",
+    "difficulty": "Intermediate",
+    "topic": "Broadcast Join Traps",
+    "question": "You bump `spark.sql.autoBroadcastJoinThreshold` to 512 MB so a 300 MB Parquet dimension table broadcasts automatically. Instead of speeding up, the Driver OOMs or tasks fail with `BroadcastTimeout`. Why, and when does `F.broadcast()` silently get ignored?",
+    "interviewerLooksFor": "Understanding Parquet-to-JVM deserialization expansion, Driver collection bottleneck, and outer-join restrictions where broadcast hints are silently ignored.",
+    "modelAnswer": "### 1. Why the Driver OOMs / Times Out\n- **Deserialization Expansion:** 300 MB of Snappy/ZSTD-compressed columnar Parquet expands **3x–5x (~1–1.5 GB)** when decoded into JVM objects and packed into a `HashedRelation`.\n- **Driver Bottleneck:** Spark must `collect()` the entire dimension table to the **Driver JVM** first, build the hash table, and ship it to every Executor within `spark.sql.broadcastTimeout` (default `300s`), bounded by `spark.driver.maxResultSize`.\n\n### 2. When `F.broadcast()` Is Silently Ignored\nSpark cannot broadcast the **preserved side** of an outer join (otherwise unmatched rows from other partitions would be duplicated or lost):\n- Broadcasting the **left** table of a `left` join.\n- Broadcasting the **right** table of a `right` join.\n- Broadcasting **either** table of a `full_outer` join.\n\nIn all three cases, Spark silently falls back to `SortMergeJoin`.",
+    "rubric": [
+      "Explain deserialization amplification: 300 MB compressed Parquet on disk expands 2x-5x into a JVM `HashedRelation` (~1-1.5 GB) collected to the Driver and broadcast to every Executor.",
+      "State that Driver memory / `spark.driver.maxResultSize` and `spark.sql.broadcastTimeout` (default 300s) must accommodate collecting and distributing the table.",
+      "Note the outer-join trap: Spark ignores `F.broadcast()` on the preserved side of a LEFT/RIGHT join and on FULL OUTER joins, falling back to SortMergeJoin."
+    ],
+    "relatedLesson": "spark-broadcast-shuffle-sort-merge-joins"
+  },
+  {
+    "id": "spark-drill-5",
+    "difficulty": "Intermediate",
+    "topic": "Repartition vs. Coalesce",
+    "question": "A pipeline reads 10,000 Parquet files (1,000 tasks), parses nested JSON payloads, filters out 95% of rows, and ends with `.coalesce(4).write.parquet(...)`. Why does the upstream JSON parsing stage suddenly run on only 4 CPU cores instead of 1,000?",
+    "interviewerLooksFor": "Understanding narrow transformation fusion in Catalyst: why `coalesce(4)` pushes down into the FileScan/JSON stage and how `repartition(4)` restores parallelism.",
+    "modelAnswer": "### Why Upstream Parallelism Collapses to 4 Cores\n`coalesce(4)` is a **narrow transformation** (zero shuffle boundary). Because there is no `Exchange` separating the read/JSON-parse/filter stage from `coalesce(4)`, Spark merges the 1,000 input partitions into **4 mega-partitions at the very start of the stage**. As a result, reading 10,000 files and parsing all nested JSON runs single-threaded across only **4 tasks (4 CPU cores)**.\n\n### Fix\nReplace `.coalesce(4)` with `.repartition(4)` after `.filter(...)`:\n- **Stage 0** reads, parses JSON, and drops 95% of rows across **1,000 cores**.\n- A tiny post-filter shuffle distributes the surviving **5%** evenly into **4 balanced Parquet files** in Stage 1.",
+    "rubric": [
+      "Explain that `coalesce(4)` is a narrow transformation without a shuffle boundary, so Catalyst fuses it directly into the upstream read+parse stage.",
+      "As a result, the entire narrow pipeline (`FileScan -> JSON parse -> Filter -> Coalesce`) executes with only 4 tasks across 4 cores.",
+      "Fix by using `.repartition(4)` (pays one tiny post-filter shuffle so upstream stays at 1,000-way parallelism) or enabling AQE / writing with `maxRecordsPerFile`."
+    ],
+    "relatedLesson": "spark-partition-sizing-repartition-coalesce"
+  },
+  {
+    "id": "spark-drill-6",
+    "difficulty": "Deep Dive",
+    "topic": "Structured Streaming Watermarks",
+    "question": "A Structured Streaming job deduplicating Kafka clickstream events uses `.withWatermark('event_ts', '15 minutes').dropDuplicates(['event_id'])`. Over 7 days, RocksDB state size grows linearly until disk fills up. Identify the bug and two ways to fix it.",
+    "interviewerLooksFor": "Spotting the missing watermark column in `dropDuplicates`, knowing Spark 3.5's `dropDuplicatesWithinWatermark`, and diagnosing stalled watermarks from idle partitions.",
+    "modelAnswer": "### The Bug\n`dropDuplicates(['event_id'])` does **not** include the watermarked column `event_ts` in its deduplication key. Because the state store stores only `event_id` without a timestamp bound, Spark cannot determine which keys are older than the watermark and **never evicts any key**, causing unbounded state growth.\n\n### Two Production Fixes\n1. **Include `event_ts` in the dedup key (Spark 3.0+):** `.dropDuplicates(['event_id', 'event_ts'])`—valid when retries carry the exact same `event_ts`.\n2. **`dropDuplicatesWithinWatermark(['event_id'])` (Spark 3.5+):** Tracks expiration metadata per `event_id` internally so duplicate retries with slightly different `event_ts` are still dropped and expired state is evicted after 15 minutes.\n\n### Bonus Production Checks\n- Ensure no **idle Kafka partition** is stalling the global watermark (`min` across partitions).\n- Confirm `RocksDBStateStoreProvider` + changelog checkpointing are enabled.",
+    "rubric": [
+      "Identify that `dropDuplicates(['event_id'])` omits the watermarked timestamp column `event_ts` from the deduplication key, preventing Spark from evicting expired keys from the State Store.",
+      "Fix 1: Include `event_ts` in the dedup key (`.dropDuplicates(['event_id', 'event_ts'])`) if exact timestamp matches duplicates, or use `dropDuplicatesWithinWatermark(['event_id'])` in Spark 3.5+.",
+      "Also mention checking for idle Kafka partitions stalling global watermark progression (`min` across partitions) and using `RocksDBStateStoreProvider`."
+    ],
+    "relatedLesson": "spark-watermarks-windows-stream-joins"
+  },
+  {
+    "id": "spark-drill-7",
+    "difficulty": "Intermediate",
+    "topic": "Window Frame Semantics",
+    "question": "A finance report uses `F.sum('amount').over(Window.partitionBy('acct').orderBy('tx_date'))` to compute a daily running balance. Auditors report that accounts with multiple transactions on the same `tx_date` all show the exact same end-of-day total instead of stepping transaction by transaction. Explain why and fix it.",
+    "interviewerLooksFor": "Distinguishing Spark's default `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW` peer behavior from explicit `rowsBetween` + deterministic tie-breaking.",
+    "modelAnswer": "### Why Same-Day Rows Show Identical Totals\nIn Spark SQL, adding `.orderBy('tx_date')` to a `Window` without an explicit frame defaults to:\n`RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`.\n\nUnder **`RANGE`** semantics, all rows with the same `orderBy` value (`tx_date`) are **peers** and share the exact same frame end boundary—so every transaction on `2025-03-01` sums *all* transactions on `2025-03-01`.\n\n### Fix\nAdd a unique tie-breaker (`tx_id`) and an explicit **`rowsBetween`** physical frame:\n```python\nw = (\n    Window.partitionBy(\"acct\")\n    .orderBy(\"tx_date\", \"tx_id\")\n    .rowsBetween(Window.unboundedPreceding, Window.currentRow)\n)\ndf.withColumn(\"running_bal\", F.sum(\"amount\").over(w))\n```",
+    "rubric": [
+      "Explain that when `orderBy()` is specified on a Window without an explicit frame, Spark SQL defaults to `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`.",
+      "Under `RANGE` semantics, rows with equal `orderBy` keys (peers) are grouped into the same frame end boundary.",
+      "Fix by adding a deterministic tie-breaker (`tx_id`) and explicit `.rowsBetween(Window.unboundedPreceding, Window.currentRow)`."
+    ],
+    "relatedLesson": "spark-window-specs-and-frames"
+  },
+  {
+    "id": "spark-drill-8",
+    "difficulty": "Deep Dive",
+    "topic": "AQE Capabilities & Blind Spots",
+    "question": "After upgrading to Spark 3.4 with AQE enabled (`spark.sql.adaptive.enabled=true`), a team removes all manual salting from their codebase. One nightly job computing `df.groupBy('tenant_id').agg(F.countDistinct('user_id'))` still stalls on a single straggler task. Why didn't AQE fix it?",
+    "interviewerLooksFor": "Knowing AQE `skewJoin` applies only to Sort-Merge Joins (not `groupBy()` aggregations), knowing the factor+bytes trigger thresholds, and solving skewed `countDistinct` via two-stage grouping.",
+    "modelAnswer": "### Why AQE Didn't Help\n1. **AQE `skewJoin` handles Joins, NOT `groupBy()`:** `spark.sql.adaptive.skewJoin.enabled` only splits skewed partitions on **Sort-Merge Joins** (and rebalance writes). A bare `groupBy('tenant_id').agg(F.countDistinct('user_id'))` still hashes 100% of a massive tenant's distinct users onto a single task.\n2. *(Threshold reminder)*: Even for joins, AQE only triggers skew splitting when a partition exceeds **both** `skewedPartitionFactor` (5x median) and `skewedPartitionThresholdInBytes` (256 MB default).\n\n### Fix for Skewed `countDistinct`\nUse a **two-stage aggregation** (or `approx_count_distinct` if approximate is allowed):\n```python\n# Stage 1: Distribute (tenant_id, user_id) dedup across cluster (or salt by user_id)\ndistinct_pairs = df.select(\"tenant_id\", \"user_id\").distinct()\n# Stage 2: Count per tenant_id (or two-stage salted count)\nresult = distinct_pairs.groupBy(\"tenant_id\").count()\n```",
+    "rubric": [
+      "Explain that AQE `skewJoin` only splits skewed partitions on Sort-Merge Joins (and rebalance writes), NOT on bare `groupBy()` aggregations.",
+      "Also note AQE skew detection requires partitions to exceed both `skewedPartitionFactor` (5x median) and `skewedPartitionThresholdInBytes` (256 MB default).",
+      "For skewed `countDistinct`, manual two-stage aggregation must group by `(tenant_id, user_id)` (or salt by `user_id`) first to spread the hot `tenant_id` across executors, then `groupBy('tenant_id').count()`."
+    ],
+    "relatedLesson": "spark-adaptive-query-execution"
+  },
+  {
+    "id": "spark-drill-9",
+    "difficulty": "Intermediate",
+    "topic": "Python UDF vs. Native / Pandas UDF",
+    "question": "Why does replacing a 5-line `@F.udf` string parser with native `F.split()` / `F.when()` expressions often yield a 10x–30x speedup, and when is `@F.pandas_udf` appropriate instead?",
+    "interviewerLooksFor": "Clear architectural comparison of JVM Tungsten codegen vs pickle row serialization vs Arrow columnar batches.",
+    "modelAnswer": "### Why Native `F.*` Is 10x–30x Faster\n- **Standard `@F.udf`** forces Spark to serialize every `UnsafeRow` out of the JVM over pickle/sockets into a separate Python worker process, execute row-by-row Python, and serialize back—**disabling Tungsten Whole-Stage Codegen and Catalyst predicate pushdown**.\n- **Native `F.split()` / `F.when()`** compiles straight into **JVM Tungsten bytecode** with zero cross-process serialization.\n\n### When to Use `@F.pandas_udf`\n`@F.pandas_udf` uses **Apache Arrow** to pass large columnar batches (`pd.Series` / `pd.DataFrame`) between JVM and Python, cutting serialization overhead dramatically and enabling vectorized NumPy/C execution. Use it when logic genuinely cannot be expressed in Spark SQL—such as **ML model inference (`scikit-learn`), SciPy math, or complex stateful NLP/regex heuristics**.",
+    "rubric": [
+      "Standard row `@F.udf` serializes every `UnsafeRow` out of the JVM over pickle/sockets to a Python worker, breaking Tungsten Whole-Stage Codegen and Catalyst predicate pushdown.",
+      "Native `F.*` expressions stay 100% inside compiled JVM Tungsten bytecode with zero serialization overhead.",
+      "`@F.pandas_udf` uses Apache Arrow columnar batches for vectorized NumPy/pandas/ML execution—appropriate when logic genuinely cannot be expressed in SQL (e.g., ML scoring or complex scipy/regex heuristics)."
+    ],
+    "relatedLesson": "spark-builtin-vs-python-vs-pandas-udfs"
+  },
+  {
+    "id": "spark-drill-10",
+    "difficulty": "Intermediate",
+    "topic": "Non-Deterministic Deduplication",
+    "question": "Spot the bug in `df.orderBy(F.desc('updated_at')).dropDuplicates(['customer_id'])` for CDC latest-record compaction, and provide two production-grade alternatives (including when to choose each).",
+    "interviewerLooksFor": "Recognizing that `dropDuplicates` destroys upstream `orderBy` via hash shuffle, and comparing Window `row_number()` vs `max_by`/struct aggregation.",
+    "modelAnswer": "### The Bug\n`dropDuplicates(['customer_id'])` introduces a **hash Exchange shuffle** on `customer_id`, which completely destroys the ordering created by `.orderBy(F.desc('updated_at'))`. The surviving row per customer becomes non-deterministic!\n\n### Production Alternatives\n1. **Window `row_number() == 1` (Best for readability & tie-breakers):**\n```python\nw = Window.partitionBy(\"customer_id\").orderBy(F.desc(\"updated_at\"), F.desc(\"seq\"))\ndedup = df.withColumn(\"rn\", F.row_number().over(w)).filter(\"rn = 1\").drop(\"rn\")\n```\n*(Spark 3.3+ also applies `RankLimit` optimization to prune top-1 locally before shuffling!)*\n\n2. **`F.max_by` / `F.max(F.struct(...))` (Best for pure map-side partial reduction on massive datasets):**\nGroups by `customer_id` and reduces locally on each executor before shuffling, keeping only 1 row per customer across the network (though harder to read with complex tie-breakers).",
+    "rubric": [
+      "Explain that `dropDuplicates(['customer_id'])` introduces a hash Exchange shuffle that destroys the prior `orderBy`, making the surviving row arbitrary.",
+      "Alternative 1: `Window.partitionBy('customer_id').orderBy(F.desc('updated_at'))` with `row_number() == 1` (clean, supports tie-breakers, benefits from Spark 3.3+ RankLimit pushdown).",
+      "Alternative 2: `groupBy('customer_id').agg(F.max(F.struct('updated_at', ...)))` (or `max_by`), which performs map-side partial reduction before the shuffle when keeping only the latest record."
+    ],
+    "relatedLesson": "spark-ranking-lag-lead-and-dedup"
+  }
+]
