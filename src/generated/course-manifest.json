@@ -30,7 +30,7 @@
     "engineType": "python",
     "engineLabel": "Interactive Python Lab",
     "accentColor": "#0F9D58",
-    "summary": "Master Python from A to Z for data engineering: fundamentals, core data structures, 35+ built-ins and standard library tools, file and API ETL pipelines, error handling, OOP, lazy generators, concurrency, testing, and interview algorithms.",
+    "summary": "Learn Python step by step from fundamentals to data engineering: basics, flow control, loops, functions, error handling, lists, dicts, sets, strings, regex, files, standard library, OOP, lazy generators, concurrency, testing, and interview algorithms.",
     "tags": [
       "Python",
       "Standard Library",
@@ -39,7 +39,7 @@
       "Algorithms",
       "Testing"
     ],
-    "lessonCount": 32,
+    "lessonCount": 51,
     "challengeCount": 70,
     "drillCount": 15
   },

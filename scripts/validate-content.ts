@@ -78,18 +78,32 @@ function countWords(text: string): number {
   return (text.match(/\b\w+\b/g) ?? []).length;
 }
 
-function checkLessonDepth(slug: string, file: string, body: string): void {
+function checkLessonDepth(
+  slug: string,
+  file: string,
+  body: string,
+  runnableCount: number,
+): void {
+  const isAtomicPython = slug === 'python';
+  const minTotalWords = isAtomicPython ? 650 : 1100;
+  const minProseWords = isAtomicPython ? 450 : 750;
+
   const totalWords = countWords(body);
-  if (totalWords < 1100) {
+  if (totalWords < minTotalWords) {
     throw new Error(
-      `Lesson "${slug}/${file}" has only ${totalWords} total words (minimum 1100 required under strict depth)`,
+      `Lesson "${slug}/${file}" has only ${totalWords} total words (minimum ${minTotalWords} required under strict depth)`,
     );
   }
   const proseOnly = body.replace(/```[\s\S]*?```/g, '');
   const proseWords = countWords(proseOnly);
-  if (proseWords < 750) {
+  if (proseWords < minProseWords) {
     throw new Error(
-      `Lesson "${slug}/${file}" has only ${proseWords} prose words (minimum 750 required under strict depth)`,
+      `Lesson "${slug}/${file}" has only ${proseWords} prose words (minimum ${minProseWords} required under strict depth)`,
+    );
+  }
+  if (isAtomicPython && runnableCount < 3) {
+    throw new Error(
+      `Lesson "${slug}/${file}" has only ${runnableCount} runnable code blocks (minimum 3 required for atomic Python lessons)`,
     );
   }
   const trimmedStart = body.trimStart();
@@ -106,11 +120,21 @@ function checkLessonDepth(slug: string, file: string, body: string): void {
   }
   const exIdx = proseOnly.indexOf('## Worked Examples');
   const preExamples = exIdx !== -1 ? proseOnly.slice(0, exIdx) : proseOnly;
-  const conceptHeadingCount = (preExamples.match(/^##\s+/gm) ?? []).length;
+  const preConceptHeadings = preExamples.match(/^##\s+.+$/gm) ?? [];
+  const conceptHeadingCount = preConceptHeadings.length;
   if (conceptHeadingCount < 3) {
     throw new Error(
       `Lesson "${slug}/${file}" needs at least 3 concept "## " headings before "## Worked Examples" (found ${conceptHeadingCount})`,
     );
+  }
+  if (isAtomicPython) {
+    for (const heading of preConceptHeadings) {
+      if (/(?:\band\b|&).*\bvs\.?\b|\bvs\.?\b.*(?:\band\b|&)/i.test(heading)) {
+        throw new Error(
+          `Lesson "${slug}/${file}" heading "${heading.trim()}" bundles multiple unrelated concepts ("and/&" with "vs."); split into single-concept headings`,
+        );
+      }
+    }
   }
   const wrongCount = (body.match(/❌\s*\*\*Wrong:/g) ?? []).length;
   const rightCount = (body.match(/✅\s*\*\*Right:/g) ?? []).length;
@@ -286,7 +310,7 @@ export function validateAllContent(
           }
         }
         if (strictDepth) {
-          checkLessonDepth(meta.slug, lref.file, parsed.body);
+          checkLessonDepth(meta.slug, lref.file, parsed.body, parsed.runnableBlocks.length);
         }
 
         for (const cid of parsed.frontmatter.linkedChallengeIds) {

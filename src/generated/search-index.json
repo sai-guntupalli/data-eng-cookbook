@@ -2158,544 +2158,851 @@
     "itemId": "sql-drill-15"
   },
   {
-    "id": "lesson:python:py-variables-strings",
+    "id": "lesson:python:py-basics-expressions-types",
     "kind": "lesson",
     "courseSlug": "python",
     "courseTitle": "Python",
-    "title": "Variables, Numbers, Strings & F-String Formatting",
-    "subtitle": "Python Fundamentals & Control Flow · Lesson 1",
+    "title": "Expressions, Math Operators & Data Types (int, float, str)",
+    "subtitle": "Python Basics · Lesson 1",
+    "tags": [
+      "Expressions",
+      "Math Operators",
+      "Data Types",
+      "Strings",
+      "Fundamentals"
+    ],
+    "tab": "learn",
+    "itemId": "py-basics-expressions-types"
+  },
+  {
+    "id": "lesson:python:py-basics-variables-assignment",
+    "kind": "lesson",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Variables, Assignment & Naming Rules",
+    "subtitle": "Python Basics · Lesson 2",
     "tags": [
       "Variables",
-      "Numbers",
-      "Strings",
-      "F-Strings",
+      "Assignment",
+      "Naming Rules",
       "Fundamentals"
     ],
     "tab": "learn",
-    "itemId": "py-variables-strings"
+    "itemId": "py-basics-variables-assignment"
   },
   {
-    "id": "lesson:python:py-conditionals-truthiness",
+    "id": "lesson:python:py-basics-print-len-conversion",
     "kind": "lesson",
     "courseSlug": "python",
     "courseTitle": "Python",
-    "title": "Conditionals, Truthiness & Comparisons (is vs ==)",
-    "subtitle": "Python Fundamentals & Control Flow · Lesson 2",
+    "title": "Your First Program: print(), Comments, len() & Type Conversion",
+    "subtitle": "Python Basics · Lesson 3",
     "tags": [
-      "Conditionals",
-      "Truthiness",
+      "print",
+      "Comments",
+      "len",
+      "Type Conversion",
+      "Fundamentals"
+    ],
+    "tab": "learn",
+    "itemId": "py-basics-print-len-conversion"
+  },
+  {
+    "id": "lesson:python:py-flow-booleans-comparisons",
+    "kind": "lesson",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Boolean Values & Comparison Operators (==, !=, <, >, <=, >=)",
+    "subtitle": "Booleans & Flow Control · Lesson 1",
+    "tags": [
+      "Booleans",
+      "Comparison Operators",
+      "Flow Control"
+    ],
+    "tab": "learn",
+    "itemId": "py-flow-booleans-comparisons"
+  },
+  {
+    "id": "lesson:python:py-flow-boolean-operators",
+    "kind": "lesson",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Boolean Operators (and, or, not) & Mixing Conditions",
+    "subtitle": "Booleans & Flow Control · Lesson 2",
+    "tags": [
+      "Boolean Operators",
+      "Logic",
+      "Precedence",
+      "Flow Control"
+    ],
+    "tab": "learn",
+    "itemId": "py-flow-boolean-operators"
+  },
+  {
+    "id": "lesson:python:py-flow-if-else-elif",
+    "kind": "lesson",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Flow Control: if, else & elif Statements",
+    "subtitle": "Booleans & Flow Control · Lesson 3",
+    "tags": [
+      "if",
+      "else",
+      "elif",
+      "Flow Control",
+      "Branching"
+    ],
+    "tab": "learn",
+    "itemId": "py-flow-if-else-elif"
+  },
+  {
+    "id": "lesson:python:py-flow-none-truthiness-identity",
+    "kind": "lesson",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "None, Truthy & Falsy Values, and is vs. ==",
+    "subtitle": "Booleans & Flow Control · Lesson 4",
+    "tags": [
       "None",
-      "Comparisons",
-      "Fundamentals"
+      "Truthiness",
+      "Identity",
+      "Equality",
+      "Flow Control"
     ],
     "tab": "learn",
-    "itemId": "py-conditionals-truthiness"
+    "itemId": "py-flow-none-truthiness-identity"
   },
   {
-    "id": "lesson:python:py-loops-enumerate-zip",
+    "id": "lesson:python:py-loops-while-break-continue",
     "kind": "lesson",
     "courseSlug": "python",
     "courseTitle": "Python",
-    "title": "Loops (for, while, enumerate, zip, break/continue)",
-    "subtitle": "Python Fundamentals & Control Flow · Lesson 3",
+    "title": "while Loops, break & continue",
+    "subtitle": "Loops · Lesson 1",
     "tags": [
-      "Loops",
+      "while Loops",
+      "break",
+      "continue",
+      "Loops"
+    ],
+    "tab": "learn",
+    "itemId": "py-loops-while-break-continue"
+  },
+  {
+    "id": "lesson:python:py-loops-for-range",
+    "kind": "lesson",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "for Loops & the range() Function",
+    "subtitle": "Loops · Lesson 2",
+    "tags": [
+      "for Loops",
+      "range",
+      "Iteration",
+      "Loops"
+    ],
+    "tab": "learn",
+    "itemId": "py-loops-for-range"
+  },
+  {
+    "id": "lesson:python:py-loops-enumerate-zip-nested",
+    "kind": "lesson",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Looping Helpers: enumerate(), zip() & Nested Loops",
+    "subtitle": "Loops · Lesson 3",
+    "tags": [
       "enumerate",
       "zip",
-      "Control Flow",
-      "Fundamentals"
+      "Nested Loops",
+      "for-else",
+      "Loops"
     ],
     "tab": "learn",
-    "itemId": "py-loops-enumerate-zip"
+    "itemId": "py-loops-enumerate-zip-nested"
   },
   {
-    "id": "lesson:python:py-lists-slicing-sorting-mutability",
+    "id": "lesson:python:py-functions-def-return",
     "kind": "lesson",
     "courseSlug": "python",
     "courseTitle": "Python",
-    "title": "Lists, Slicing, Sorting & Mutability Semantics",
-    "subtitle": "Core Data Structures & Comprehensions · Lesson 1",
-    "tags": [
-      "Lists",
-      "Slicing",
-      "Sorting",
-      "Mutability",
-      "Data Structures"
-    ],
-    "tab": "learn",
-    "itemId": "py-lists-slicing-sorting-mutability"
-  },
-  {
-    "id": "lesson:python:py-tuples-namedtuples-sets",
-    "kind": "lesson",
-    "courseSlug": "python",
-    "courseTitle": "Python",
-    "title": "Tuples, NamedTuples & Sets (Membership & Set Math)",
-    "subtitle": "Core Data Structures & Comprehensions · Lesson 2",
-    "tags": [
-      "Tuples",
-      "NamedTuple",
-      "Sets",
-      "Deduplication",
-      "Data Structures"
-    ],
-    "tab": "learn",
-    "itemId": "py-tuples-namedtuples-sets"
-  },
-  {
-    "id": "lesson:python:py-dicts-sets-hashing",
-    "kind": "lesson",
-    "courseSlug": "python",
-    "courseTitle": "Python",
-    "title": "Dictionaries, Hashing Internals & Counting",
-    "subtitle": "Core Data Structures & Comprehensions · Lesson 3",
-    "tags": [
-      "Dictionaries",
-      "Hashing",
-      "Counting",
-      "Big-O",
-      "Memory"
-    ],
-    "tab": "learn",
-    "itemId": "py-dicts-sets-hashing"
-  },
-  {
-    "id": "lesson:python:py-comprehensions",
-    "kind": "lesson",
-    "courseSlug": "python",
-    "courseTitle": "Python",
-    "title": "List, Dict & Set Comprehensions Cleanly Written",
-    "subtitle": "Core Data Structures & Comprehensions · Lesson 4",
-    "tags": [
-      "Comprehensions",
-      "Lists",
-      "Dicts",
-      "Sets",
-      "Clean Code"
-    ],
-    "tab": "learn",
-    "itemId": "py-comprehensions"
-  },
-  {
-    "id": "lesson:python:py-functions-args-hints",
-    "kind": "lesson",
-    "courseSlug": "python",
-    "courseTitle": "Python",
-    "title": "Defining Functions, *args, **kwargs, Type Hints & Mutable Default Gotchas",
-    "subtitle": "Functions, Scope & Decorators · Lesson 1",
+    "title": "Defining Functions (def), Parameters & return Values",
+    "subtitle": "Functions & Scope · Lesson 1",
     "tags": [
       "Functions",
-      "Type Hints",
-      "Args",
-      "Kwargs",
-      "Clean Code"
+      "Parameters",
+      "Return",
+      "Guard Clauses"
     ],
     "tab": "learn",
-    "itemId": "py-functions-args-hints"
+    "itemId": "py-functions-def-return"
   },
   {
-    "id": "lesson:python:py-scope-closures-decorators",
+    "id": "lesson:python:py-functions-args-kwargs",
     "kind": "lesson",
     "courseSlug": "python",
     "courseTitle": "Python",
-    "title": "Scope (LEGB), Closures & Decorators (Retry, Timing)",
-    "subtitle": "Functions, Scope & Decorators · Lesson 2",
+    "title": "Default Arguments, Keyword Arguments, *args & **kwargs",
+    "subtitle": "Functions & Scope · Lesson 2",
+    "tags": [
+      "Default Arguments",
+      "Keyword Arguments",
+      "Args",
+      "Kwargs"
+    ],
+    "tab": "learn",
+    "itemId": "py-functions-args-kwargs"
+  },
+  {
+    "id": "lesson:python:py-functions-scope-legb",
+    "kind": "lesson",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Local vs. Global Scope (LEGB) & the Call Stack",
+    "subtitle": "Functions & Scope · Lesson 3",
     "tags": [
       "Scope",
       "LEGB",
-      "Closures",
-      "Decorators",
-      "Retries"
+      "Global",
+      "Call Stack"
     ],
     "tab": "learn",
-    "itemId": "py-scope-closures-decorators"
+    "itemId": "py-functions-scope-legb"
   },
   {
-    "id": "lesson:python:py-lambdas-callables",
+    "id": "lesson:python:py-functions-lambdas-decorators",
     "kind": "lesson",
     "courseSlug": "python",
     "courseTitle": "Python",
-    "title": "Lambdas, Callables & Functional Composition",
-    "subtitle": "Functions, Scope & Decorators · Lesson 3",
+    "title": "Lambdas, Closures & Decorators",
+    "subtitle": "Functions & Scope · Lesson 4",
     "tags": [
       "Lambdas",
-      "Callables",
-      "Higher-Order Functions",
-      "Composition"
+      "Closures",
+      "Decorators",
+      "First-Class Functions"
     ],
     "tab": "learn",
-    "itemId": "py-lambdas-callables"
+    "itemId": "py-functions-lambdas-decorators"
   },
   {
-    "id": "lesson:python:py-builtins-strings-regex",
+    "id": "lesson:python:py-errors-try-except",
     "kind": "lesson",
     "courseSlug": "python",
     "courseTitle": "Python",
-    "title": "Core Built-ins & String/Regex Methods (Reference)",
-    "subtitle": "Commonly Used Built-ins & Standard Library Reference (35+ Tools) · Lesson 1",
+    "title": "Handling Errors with try, except, else & finally",
+    "subtitle": "Debugging & Error Handling · Lesson 1",
     "tags": [
-      "Built-ins",
-      "Strings",
-      "Regex",
-      "Reference",
-      "Standard Library"
+      "Exceptions",
+      "Error Handling",
+      "Try Except",
+      "Cleanup"
     ],
     "tab": "learn",
-    "itemId": "py-builtins-strings-regex"
+    "itemId": "py-errors-try-except"
   },
   {
-    "id": "lesson:python:py-collections-itertools-functools",
+    "id": "lesson:python:py-errors-raise-assert-custom",
     "kind": "lesson",
     "courseSlug": "python",
     "courseTitle": "Python",
-    "title": "collections, itertools & functools (Reference)",
-    "subtitle": "Commonly Used Built-ins & Standard Library Reference (35+ Tools) · Lesson 2",
+    "title": "Raising Exceptions, Assertions (assert) & Custom Error Classes",
+    "subtitle": "Debugging & Error Handling · Lesson 2",
     "tags": [
-      "collections",
-      "itertools",
-      "functools",
-      "operator",
-      "Reference"
+      "Exceptions",
+      "Raise",
+      "Assert",
+      "Custom Errors"
     ],
     "tab": "learn",
-    "itemId": "py-collections-itertools-functools"
+    "itemId": "py-errors-raise-assert-custom"
   },
   {
-    "id": "lesson:python:py-datetime-timezones-structured-io",
+    "id": "lesson:python:py-errors-tracebacks-logging",
     "kind": "lesson",
     "courseSlug": "python",
     "courseTitle": "Python",
-    "title": "datetime, Timezones & Structured I/O Helpers (Reference)",
-    "subtitle": "Commonly Used Built-ins & Standard Library Reference (35+ Tools) · Lesson 3",
+    "title": "Reading Tracebacks & Logging (logging vs. print)",
+    "subtitle": "Debugging & Error Handling · Lesson 3",
     "tags": [
-      "datetime",
-      "zoneinfo",
-      "json",
-      "csv",
-      "pathlib",
-      "Reference"
+      "Tracebacks",
+      "Logging",
+      "Debugging",
+      "Observability"
     ],
     "tab": "learn",
-    "itemId": "py-datetime-timezones-structured-io"
+    "itemId": "py-errors-tracebacks-logging"
   },
   {
-    "id": "lesson:python:py-chunked-file-io",
+    "id": "lesson:python:py-lists-indexing-slicing",
     "kind": "lesson",
     "courseSlug": "python",
     "courseTitle": "Python",
-    "title": "pathlib, Context Managers (with) & Streaming Large Files",
-    "subtitle": "Files, Formats & API ETL Pipelines · Lesson 1",
+    "title": "Lists: Indexing, Negative Indexes & Slicing",
+    "subtitle": "Lists & Tuples · Lesson 1",
     "tags": [
-      "pathlib",
-      "Context Managers",
-      "Streaming",
-      "File I/O",
-      "Memory"
+      "Lists",
+      "Indexing",
+      "Slicing",
+      "Unpacking",
+      "Foundations"
     ],
     "tab": "learn",
-    "itemId": "py-chunked-file-io"
+    "itemId": "py-lists-indexing-slicing"
   },
   {
-    "id": "lesson:python:py-schema-validation-and-coercion",
+    "id": "lesson:python:py-lists-methods-sorting",
     "kind": "lesson",
     "courseSlug": "python",
     "courseTitle": "Python",
-    "title": "CSV, TSV & JSON / JSONL Parsing and Schema Normalization",
-    "subtitle": "Files, Formats & API ETL Pipelines · Lesson 2",
+    "title": "Modifying Lists & List Methods (append, insert, remove, pop, sort)",
+    "subtitle": "Lists & Tuples · Lesson 2",
     "tags": [
-      "CSV",
-      "TSV",
-      "JSON",
-      "JSONL",
-      "Schema Validation",
+      "Lists",
+      "Methods",
+      "Sorting",
+      "Stacks",
+      "Foundations"
+    ],
+    "tab": "learn",
+    "itemId": "py-lists-methods-sorting"
+  },
+  {
+    "id": "lesson:python:py-lists-references-tuples",
+    "kind": "lesson",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "References, Mutability, Shallow vs. Deep Copy & Tuples",
+    "subtitle": "Lists & Tuples · Lesson 3",
+    "tags": [
+      "References",
+      "Mutability",
+      "Copy",
+      "Tuples",
+      "Data Structures"
+    ],
+    "tab": "learn",
+    "itemId": "py-lists-references-tuples"
+  },
+  {
+    "id": "lesson:python:py-dicts-basics-methods",
+    "kind": "lesson",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Dictionaries: Keys, Values, .get(), .items() & .setdefault()",
+    "subtitle": "Dictionaries, Sets & Comprehensions · Lesson 1",
+    "tags": [
+      "Dictionaries",
+      "Key-Value",
+      "Methods",
+      "Lookup",
+      "Foundations"
+    ],
+    "tab": "learn",
+    "itemId": "py-dicts-basics-methods"
+  },
+  {
+    "id": "lesson:python:py-dicts-counting-grouping",
+    "kind": "lesson",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Nested Dictionaries, Counting & Grouping Data",
+    "subtitle": "Dictionaries, Sets & Comprehensions · Lesson 2",
+    "tags": [
+      "Dictionaries",
+      "Nested Data",
+      "Counting",
+      "Grouping",
       "ETL"
     ],
     "tab": "learn",
-    "itemId": "py-schema-validation-and-coercion"
+    "itemId": "py-dicts-counting-grouping"
   },
   {
-    "id": "lesson:python:py-nested-json-and-flattening",
+    "id": "lesson:python:py-sets-membership-set-math",
+    "kind": "lesson",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Sets: Uniqueness, Fast Membership & Set Math",
+    "subtitle": "Dictionaries, Sets & Comprehensions · Lesson 3",
+    "tags": [
+      "Sets",
+      "Deduplication",
+      "Membership",
+      "Set Math",
+      "Data Structures"
+    ],
+    "tab": "learn",
+    "itemId": "py-sets-membership-set-math"
+  },
+  {
+    "id": "lesson:python:py-comprehensions-clean",
+    "kind": "lesson",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "List, Dictionary & Set Comprehensions",
+    "subtitle": "Dictionaries, Sets & Comprehensions · Lesson 4",
+    "tags": [
+      "Comprehensions",
+      "Lists",
+      "Dictionaries",
+      "Sets",
+      "Clean Code"
+    ],
+    "tab": "learn",
+    "itemId": "py-comprehensions-clean"
+  },
+  {
+    "id": "lesson:python:py-strings-escapes-slicing",
+    "kind": "lesson",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Strings: Escape Characters, Raw Strings, Multiline Text & Slicing",
+    "subtitle": "Strings, Formatting & Regular Expressions · Lesson 1",
+    "tags": [
+      "Strings",
+      "Escape Characters",
+      "Raw Strings",
+      "Slicing",
+      "Fundamentals"
+    ],
+    "tab": "learn",
+    "itemId": "py-strings-escapes-slicing"
+  },
+  {
+    "id": "lesson:python:py-strings-methods",
+    "kind": "lesson",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Essential String Methods (strip, split, join, replace, startswith)",
+    "subtitle": "Strings, Formatting & Regular Expressions · Lesson 2",
+    "tags": [
+      "Strings",
+      "String Methods",
+      "Parsing",
+      "Data Cleaning"
+    ],
+    "tab": "learn",
+    "itemId": "py-strings-methods"
+  },
+  {
+    "id": "lesson:python:py-strings-fstrings",
+    "kind": "lesson",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "String Formatting with F-Strings",
+    "subtitle": "Strings, Formatting & Regular Expressions · Lesson 3",
+    "tags": [
+      "Strings",
+      "F-Strings",
+      "Formatting",
+      "Reporting"
+    ],
+    "tab": "learn",
+    "itemId": "py-strings-fstrings"
+  },
+  {
+    "id": "lesson:python:py-regex-basics",
+    "kind": "lesson",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Regular Expressions Basics (re.search, findall, Groups & Quantifiers)",
+    "subtitle": "Strings, Formatting & Regular Expressions · Lesson 4",
+    "tags": [
+      "Regex",
+      "re",
+      "Pattern Matching",
+      "Parsing"
+    ],
+    "tab": "learn",
+    "itemId": "py-regex-basics"
+  },
+  {
+    "id": "lesson:python:py-regex-practice-sub",
+    "kind": "lesson",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Regular Expressions in Practice (Character Classes, Flags & re.sub)",
+    "subtitle": "Strings, Formatting & Regular Expressions · Lesson 5",
+    "tags": [
+      "Regex",
+      "Character Classes",
+      "re.sub",
+      "Flags",
+      "Log Parsing"
+    ],
+    "tab": "learn",
+    "itemId": "py-regex-practice-sub"
+  },
+  {
+    "id": "lesson:python:py-files-pathlib-open",
+    "kind": "lesson",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "File Paths (pathlib) & Reading/Writing Text Files (with open)",
+    "subtitle": "Reading, Writing & Structuring Files · Lesson 1",
+    "tags": [
+      "pathlib",
+      "File IO",
+      "Context Managers",
+      "Ingestion"
+    ],
+    "tab": "learn",
+    "itemId": "py-files-pathlib-open"
+  },
+  {
+    "id": "lesson:python:py-files-csv-tsv",
+    "kind": "lesson",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Working with CSV & TSV Files",
+    "subtitle": "Reading, Writing & Structuring Files · Lesson 2",
+    "tags": [
+      "CSV",
+      "TSV",
+      "csv",
+      "Decimal",
+      "Parsing"
+    ],
+    "tab": "learn",
+    "itemId": "py-files-csv-tsv"
+  },
+  {
+    "id": "lesson:python:py-files-json-jsonl",
+    "kind": "lesson",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Working with JSON & JSONL Data",
+    "subtitle": "Reading, Writing & Structuring Files · Lesson 3",
+    "tags": [
+      "JSON",
+      "JSONL",
+      "NDJSON",
+      "Serialization",
+      "Dead-Letter"
+    ],
+    "tab": "learn",
+    "itemId": "py-files-json-jsonl"
+  },
+  {
+    "id": "lesson:python:py-files-nested-apis-pagination",
     "kind": "lesson",
     "courseSlug": "python",
     "courseTitle": "Python",
     "title": "Flattening Nested API Payloads & Pagination Loops",
-    "subtitle": "Files, Formats & API ETL Pipelines · Lesson 3",
+    "subtitle": "Reading, Writing & Structuring Files · Lesson 4",
     "tags": [
       "JSON",
-      "Flattening",
-      "API Pagination",
-      "ETL",
-      "Idempotency"
-    ],
-    "tab": "learn",
-    "itemId": "py-nested-json-and-flattening"
-  },
-  {
-    "id": "lesson:python:py-exceptions-custom-errors",
-    "kind": "lesson",
-    "courseSlug": "python",
-    "courseTitle": "Python",
-    "title": "Exceptions (try/except/else/finally) & Custom Error Classes",
-    "subtitle": "Error Handling, Logging & Config Management · Lesson 1",
-    "tags": [
-      "Exceptions",
-      "Error Handling",
-      "Retries",
-      "Custom Errors"
-    ],
-    "tab": "learn",
-    "itemId": "py-exceptions-custom-errors"
-  },
-  {
-    "id": "lesson:python:py-structured-logging-config",
-    "kind": "lesson",
-    "courseSlug": "python",
-    "courseTitle": "Python",
-    "title": "Structured Logging vs print & Environment Configuration",
-    "subtitle": "Error Handling, Logging & Config Management · Lesson 2",
-    "tags": [
-      "Logging",
-      "Configuration",
-      "Env Vars",
-      "Observability"
-    ],
-    "tab": "learn",
-    "itemId": "py-structured-logging-config"
-  },
-  {
-    "id": "lesson:python:py-classes-dunders",
-    "kind": "lesson",
-    "courseSlug": "python",
-    "courseTitle": "Python",
-    "title": "Classes, __init__, Methods & Special (Dunder) Methods",
-    "subtitle": "Object-Oriented Python & Data Classes · Lesson 1",
-    "tags": [
-      "OOP",
-      "Classes",
-      "Dunder Methods",
-      "Context Managers"
-    ],
-    "tab": "learn",
-    "itemId": "py-classes-dunders"
-  },
-  {
-    "id": "lesson:python:py-dataclass-abc-protocols",
-    "kind": "lesson",
-    "courseSlug": "python",
-    "courseTitle": "Python",
-    "title": "@dataclass, Inheritance, Composition & ABC Protocols",
-    "subtitle": "Object-Oriented Python & Data Classes · Lesson 2",
-    "tags": [
-      "Dataclasses",
-      "Composition",
-      "ABC",
-      "Protocol",
-      "OOP"
-    ],
-    "tab": "learn",
-    "itemId": "py-dataclass-abc-protocols"
-  },
-  {
-    "id": "lesson:python:py-enums-pipeline-abstractions",
-    "kind": "lesson",
-    "courseSlug": "python",
-    "courseTitle": "Python",
-    "title": "Enums, Validation & Clean Pipeline Abstractions",
-    "subtitle": "Object-Oriented Python & Data Classes · Lesson 3",
-    "tags": [
-      "Enum",
-      "Validation",
-      "Abstractions",
-      "Clean Code",
-      "OOP"
-    ],
-    "tab": "learn",
-    "itemId": "py-enums-pipeline-abstractions"
-  },
-  {
-    "id": "lesson:python:py-iterables-iterators",
-    "kind": "lesson",
-    "courseSlug": "python",
-    "courseTitle": "Python",
-    "title": "Iterables vs Iterators & the Iterator Protocol",
-    "subtitle": "Iterators, Generators & Memory Efficiency · Lesson 1",
-    "tags": [
-      "Iterators",
-      "Iterables",
-      "Protocol",
-      "Lazy Evaluation"
-    ],
-    "tab": "learn",
-    "itemId": "py-iterables-iterators"
-  },
-  {
-    "id": "lesson:python:py-generators-and-iterators",
-    "kind": "lesson",
-    "courseSlug": "python",
-    "courseTitle": "Python",
-    "title": "Generators (yield) & Lazy ETL Streaming Pipelines",
-    "subtitle": "Iterators, Generators & Memory Efficiency · Lesson 2",
-    "tags": [
-      "Generators",
-      "yield",
-      "Streaming",
-      "Memory",
-      "Pipelines"
-    ],
-    "tab": "learn",
-    "itemId": "py-generators-and-iterators"
-  },
-  {
-    "id": "lesson:python:py-streaming-chunking-memory",
-    "kind": "lesson",
-    "courseSlug": "python",
-    "courseTitle": "Python",
-    "title": "Streaming Chunking & Memory-Bounded Transformations",
-    "subtitle": "Iterators, Generators & Memory Efficiency · Lesson 3",
-    "tags": [
-      "Chunking",
-      "Memory Bounded",
-      "Watermarks",
-      "Streaming",
+      "APIs",
+      "Pagination",
+      "Recursion",
       "ETL"
     ],
     "tab": "learn",
-    "itemId": "py-streaming-chunking-memory"
+    "itemId": "py-files-nested-apis-pagination"
   },
   {
-    "id": "lesson:python:py-profiling-and-memory-traps",
+    "id": "lesson:python:py-stdlib-builtins",
     "kind": "lesson",
     "courseSlug": "python",
     "courseTitle": "Python",
-    "title": "GIL, Threading (I/O-Bound) vs Multiprocessing (CPU-Bound)",
-    "subtitle": "Concurrency, Testing & Modern Python Tooling · Lesson 1",
+    "title": "Core Built-in Functions (map, filter, any, all, sorted, min, max, sum)",
+    "subtitle": "Essential Standard Library Reference · Lesson 1",
     "tags": [
-      "GIL",
+      "Built-ins",
+      "Sorting",
+      "Aggregation",
+      "Functional",
+      "Standard Library"
+    ],
+    "tab": "learn",
+    "itemId": "py-stdlib-builtins"
+  },
+  {
+    "id": "lesson:python:py-stdlib-collections",
+    "kind": "lesson",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "collections (Counter, defaultdict, deque, namedtuple)",
+    "subtitle": "Essential Standard Library Reference · Lesson 2",
+    "tags": [
+      "Collections",
+      "Counter",
+      "defaultdict",
+      "deque",
+      "namedtuple"
+    ],
+    "tab": "learn",
+    "itemId": "py-stdlib-collections"
+  },
+  {
+    "id": "lesson:python:py-stdlib-itertools-functools",
+    "kind": "lesson",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "itertools & functools (islice, chain, groupby, lru_cache, partial)",
+    "subtitle": "Essential Standard Library Reference · Lesson 3",
+    "tags": [
+      "itertools",
+      "functools",
+      "Caching",
+      "Streaming",
+      "Standard Library"
+    ],
+    "tab": "learn",
+    "itemId": "py-stdlib-itertools-functools"
+  },
+  {
+    "id": "lesson:python:py-stdlib-datetime-timezones",
+    "kind": "lesson",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Dates, Times & Timezones (datetime, timedelta, zoneinfo)",
+    "subtitle": "Essential Standard Library Reference · Lesson 4",
+    "tags": [
+      "datetime",
+      "timedelta",
+      "Timezones",
+      "ISO-8601",
+      "Standard Library"
+    ],
+    "tab": "learn",
+    "itemId": "py-stdlib-datetime-timezones"
+  },
+  {
+    "id": "lesson:python:py-oop-classes-init",
+    "kind": "lesson",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Classes, __init__, Attributes & Methods",
+    "subtitle": "Object-Oriented Python & Data Models · Lesson 1",
+    "tags": [
+      "OOP",
+      "Classes",
+      "Methods",
+      "Properties",
+      "Python"
+    ],
+    "tab": "learn",
+    "itemId": "py-oop-classes-init"
+  },
+  {
+    "id": "lesson:python:py-oop-dunders-dataclasses",
+    "kind": "lesson",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Special (Dunder) Methods & @dataclass",
+    "subtitle": "Object-Oriented Python & Data Models · Lesson 2",
+    "tags": [
+      "OOP",
+      "Dunder Methods",
+      "Dataclasses",
+      "Immutability",
+      "Equality"
+    ],
+    "tab": "learn",
+    "itemId": "py-oop-dunders-dataclasses"
+  },
+  {
+    "id": "lesson:python:py-oop-inheritance-enum-typing",
+    "kind": "lesson",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Inheritance, Composition, Enum & Type Hints",
+    "subtitle": "Object-Oriented Python & Data Models · Lesson 3",
+    "tags": [
+      "OOP",
+      "Inheritance",
+      "Composition",
+      "Enum",
+      "Type Hints"
+    ],
+    "tab": "learn",
+    "itemId": "py-oop-inheritance-enum-typing"
+  },
+  {
+    "id": "lesson:python:py-iter-iterables-iterators",
+    "kind": "lesson",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Iterables vs. Iterators & the Iterator Protocol",
+    "subtitle": "Iterators, Generators & Memory-Safe Pipelines · Lesson 1",
+    "tags": [
+      "Iterables",
+      "Iterators",
+      "Protocol",
+      "StopIteration"
+    ],
+    "tab": "learn",
+    "itemId": "py-iter-iterables-iterators"
+  },
+  {
+    "id": "lesson:python:py-iter-generators-yield",
+    "kind": "lesson",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Generators (yield) & Generator Expressions",
+    "subtitle": "Iterators, Generators & Memory-Safe Pipelines · Lesson 2",
+    "tags": [
+      "Generators",
+      "yield",
+      "Lazy Evaluation",
+      "Pipelines"
+    ],
+    "tab": "learn",
+    "itemId": "py-iter-generators-yield"
+  },
+  {
+    "id": "lesson:python:py-iter-streaming-chunking",
+    "kind": "lesson",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Streaming & Chunking Large Datasets in Bounded Memory",
+    "subtitle": "Iterators, Generators & Memory-Safe Pipelines · Lesson 3",
+    "tags": [
+      "Streaming",
+      "Chunking",
+      "islice",
+      "heapq",
+      "deque"
+    ],
+    "tab": "learn",
+    "itemId": "py-iter-streaming-chunking"
+  },
+  {
+    "id": "lesson:python:py-conc-threading-gil",
+    "kind": "lesson",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Threading, Multiprocessing & the GIL",
+    "subtitle": "Concurrency, Testing & Modern Tooling · Lesson 1",
+    "tags": [
+      "Concurrency",
       "Threading",
       "Multiprocessing",
-      "Concurrency",
-      "Profiling"
+      "GIL"
     ],
     "tab": "learn",
-    "itemId": "py-profiling-and-memory-traps"
+    "itemId": "py-conc-threading-gil"
   },
   {
-    "id": "lesson:python:py-asyncio-ingestion",
+    "id": "lesson:python:py-conc-asyncio",
     "kind": "lesson",
     "courseSlug": "python",
     "courseTitle": "Python",
-    "title": "asyncio & Concurrent API Ingestion",
-    "subtitle": "Concurrency, Testing & Modern Python Tooling · Lesson 2",
+    "title": "asyncio for Concurrent I/O & API Calls",
+    "subtitle": "Concurrency, Testing & Modern Tooling · Lesson 2",
     "tags": [
       "asyncio",
+      "Coroutines",
       "Concurrency",
-      "Semaphores",
-      "API Ingestion"
+      "Semaphore",
+      "Timeouts"
     ],
     "tab": "learn",
-    "itemId": "py-asyncio-ingestion"
+    "itemId": "py-conc-asyncio"
   },
   {
-    "id": "lesson:python:py-pytest-testing",
+    "id": "lesson:python:py-tooling-pytest",
     "kind": "lesson",
     "courseSlug": "python",
     "courseTitle": "Python",
-    "title": "pytest Unit Testing, Fixtures, Parametrize & Mocking",
-    "subtitle": "Concurrency, Testing & Modern Python Tooling · Lesson 3",
+    "title": "Unit Testing with pytest (Fixtures, Parametrize & Mocking)",
+    "subtitle": "Concurrency, Testing & Modern Tooling · Lesson 3",
     "tags": [
-      "pytest",
       "Testing",
+      "pytest",
       "Fixtures",
       "Mocking",
-      "Quality"
+      "unittest"
     ],
     "tab": "learn",
-    "itemId": "py-pytest-testing"
+    "itemId": "py-tooling-pytest"
   },
   {
-    "id": "lesson:python:py-packaging-ruff-typing",
+    "id": "lesson:python:py-tooling-venv-pyproject-ruff",
     "kind": "lesson",
     "courseSlug": "python",
     "courseTitle": "Python",
-    "title": "Virtual Environments, pyproject.toml, Ruff & Static Typing",
-    "subtitle": "Concurrency, Testing & Modern Python Tooling · Lesson 4",
+    "title": "Virtual Environments, pyproject.toml & Code Quality (ruff, typing)",
+    "subtitle": "Concurrency, Testing & Modern Tooling · Lesson 4",
     "tags": [
-      "Packaging",
+      "venv",
       "pyproject.toml",
-      "Ruff",
-      "Static Typing",
+      "ruff",
+      "Typing",
       "Tooling"
     ],
     "tab": "learn",
-    "itemId": "py-packaging-ruff-typing"
+    "itemId": "py-tooling-venv-pyproject-ruff"
   },
   {
-    "id": "lesson:python:py-bigo-hashmap-patterns",
+    "id": "lesson:python:py-dsa-bigo-hashmaps",
     "kind": "lesson",
     "courseSlug": "python",
     "courseTitle": "Python",
     "title": "Big-O Complexity & Hash Map / Frequency Patterns",
-    "subtitle": "Data Engineering DSA & Interview Algorithms · Lesson 1",
+    "subtitle": "Coding Interview Patterns & Algorithms · Lesson 1",
     "tags": [
-      "Big-O",
-      "Hash Map",
-      "Frequency",
       "Algorithms",
-      "Interview"
+      "Big-O",
+      "Hash Maps",
+      "Sets",
+      "Interviews"
     ],
     "tab": "learn",
-    "itemId": "py-bigo-hashmap-patterns"
+    "itemId": "py-dsa-bigo-hashmaps"
   },
   {
-    "id": "lesson:python:py-sliding-windows-and-prefix-sums",
+    "id": "lesson:python:py-dsa-two-pointers-sliding",
     "kind": "lesson",
     "courseSlug": "python",
     "courseTitle": "Python",
     "title": "Two Pointers, Sliding Window & Prefix Sums",
-    "subtitle": "Data Engineering DSA & Interview Algorithms · Lesson 2",
+    "subtitle": "Coding Interview Patterns & Algorithms · Lesson 2",
     "tags": [
-      "Sliding Window",
       "Two Pointers",
+      "Sliding Window",
       "Prefix Sums",
-      "Deque",
       "Algorithms"
     ],
     "tab": "learn",
-    "itemId": "py-sliding-windows-and-prefix-sums"
+    "itemId": "py-dsa-two-pointers-sliding"
   },
   {
-    "id": "lesson:python:py-intervals-heaps-lru",
+    "id": "lesson:python:py-dsa-intervals-heaps-lru",
     "kind": "lesson",
     "courseSlug": "python",
     "courseTitle": "Python",
     "title": "Merging Intervals, Heaps (heapq) & LRU Cache",
-    "subtitle": "Data Engineering DSA & Interview Algorithms · Lesson 3",
+    "subtitle": "Coding Interview Patterns & Algorithms · Lesson 3",
     "tags": [
       "Intervals",
-      "Sweep Line",
       "heapq",
+      "Stacks",
       "LRU Cache",
-      "Algorithms"
+      "OrderedDict"
     ],
     "tab": "learn",
-    "itemId": "py-intervals-heaps-lru"
+    "itemId": "py-dsa-intervals-heaps-lru"
   },
   {
-    "id": "lesson:python:py-dag-topological-sort",
+    "id": "lesson:python:py-dsa-graphs-toposort",
     "kind": "lesson",
     "courseSlug": "python",
     "courseTitle": "Python",
-    "title": "Graphs, Cycle Detection & DAG Topological Sort",
-    "subtitle": "Data Engineering DSA & Interview Algorithms · Lesson 4",
+    "title": "Graphs, Cycle Detection & Topological Sort",
+    "subtitle": "Coding Interview Patterns & Algorithms · Lesson 4",
     "tags": [
       "Graphs",
-      "DAG",
+      "BFS",
+      "DFS",
+      "Cycle Detection",
       "Topological Sort",
-      "Kahn's Algorithm",
-      "Orchestration"
+      "DAG"
     ],
     "tab": "learn",
-    "itemId": "py-dag-topological-sort"
+    "itemId": "py-dsa-graphs-toposort"
   },
   {
     "id": "challenge:python:py-lc-two-sum",

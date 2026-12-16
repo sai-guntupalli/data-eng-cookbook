@@ -12,7 +12,7 @@
       "Flush each bounded batch (e.g., 50k–100k rows) to Parquet/S3 and drop batch references so GC reclaims dicts before pulling the next chunk.",
       "Route malformed lines to a bounded dead-letter buffer/sink rather than holding error objects in RAM."
     ],
-    "relatedLesson": "py-generators-and-iterators"
+    "relatedLesson": "py-iter-generators-yield"
   },
   {
     "id": "py-drill-2",
@@ -26,7 +26,7 @@
       "Use `asyncio` or `ThreadPoolExecutor` only for blocking I/O (HTTP pagination, S3 multipart uploads, DB queries) where OS syscalls release the GIL.",
       "Use `ProcessPoolExecutor` (with `spawn` context on multi-threaded workers to avoid `fork` deadlocks) or GIL-releasing native extensions (`orjson`, `PyArrow`, `Polars`, `DuckDB`) for CPU-heavy parsing/transforms."
     ],
-    "relatedLesson": "py-profiling-and-memory-traps"
+    "relatedLesson": "py-conc-threading-gil"
   },
   {
     "id": "py-drill-3",
@@ -40,7 +40,7 @@
       "Compact the build side by projecting only required columns, using `@dataclass(slots=True)` or `tuple` values instead of per-row dicts, or interning low-cardinality strings (`sys.intern` / integer IDs).",
       "If the dimension still exceeds safe worker RAM (~30–40% of container memory), switch to partitioned hash buckets on disk, external sort-merge join, or an out-of-core embedded engine like DuckDB."
     ],
-    "relatedLesson": "py-dicts-sets-hashing"
+    "relatedLesson": "py-dicts-basics-methods"
   },
   {
     "id": "py-drill-4",
@@ -54,7 +54,7 @@
       "Explain unbounded `set()` growth causing eventual OOM unless bounded by an event-time watermark (`max_ts - allowed_lateness`) or TTL/LRU eviction.",
       "Achieve end-to-end idempotency via deterministic partition overwrites, atomic warehouse `MERGE INTO` on `(event_id)` / composite natural key, or transactional offset+output commits."
     ],
-    "relatedLesson": "py-streaming-chunking-memory"
+    "relatedLesson": "py-iter-streaming-chunking"
   },
   {
     "id": "py-drill-5",
@@ -68,7 +68,7 @@
       "Classify HTTP errors: retry only transient codes (`429`, `500/502/503/504`, timeouts) and fail fast on `400/401/403/404`.",
       "Replace fixed 2s sleep with `Retry-After` honoring plus exponential backoff with Full Jitter (`uniform(0, min(cap, base * 2^attempt))`), explicit `timeout=(connect, read)` tuples, and page-cursor checkpointing."
     ],
-    "relatedLesson": "py-nested-json-and-flattening"
+    "relatedLesson": "py-files-nested-apis-pagination"
   },
   {
     "id": "py-drill-6",
@@ -83,7 +83,7 @@
       "Rank 2 (when custom Python logic is unavoidable): iterate raw arrays via `zip(df['a'].to_numpy(), df['b'].to_numpy())` or `itertuples(index=False, name=None)`, never `iterrows()`.",
       "Rank 3 (architecture): migrate single-node multi-GB batch transforms to Polars or DuckDB for multi-threaded C++/Rust execution."
     ],
-    "relatedLesson": "py-profiling-and-memory-traps"
+    "relatedLesson": "py-conc-threading-gil"
   },
   {
     "id": "py-drill-7",
@@ -97,7 +97,7 @@
       "Project only `(primary_key, canonical_blake2b_hash)` sorted by `primary_key` on both sides (via `ORDER BY pk` export or external k-way merge sort).",
       "Walk both sorted streams with a two-pointer sort-merge diff in O(N + M) time and O(1) working memory, using a deterministic cross-process hash (`blake2b`/`sha256`, never Python's salted `hash()`) and draining tail inserts/deletes."
     ],
-    "relatedLesson": "py-bigo-hashmap-patterns"
+    "relatedLesson": "py-dsa-bigo-hashmaps"
   },
   {
     "id": "py-drill-8",
@@ -111,7 +111,7 @@
       "Route invalid records with structured error codes and raw payload to a Dead-Letter Queue (DLQ) so healthy rows meet SLA without data loss.",
       "Attach a circuit-breaker threshold (e.g., halt and alert if `dlq_rate > 2%`) so systemic upstream breaking changes do not silently drain all data into the DLQ."
     ],
-    "relatedLesson": "py-schema-validation-and-coercion"
+    "relatedLesson": "py-files-csv-tsv"
   },
   {
     "id": "py-drill-9",
@@ -125,7 +125,7 @@
       "Use Kahn's BFS algorithm draining all zero-indegree nodes per level to emit parallelizable execution waves (using a min-heap inside each level for deterministic tie-breaking).",
       "If `len(processed) < len(nodes)`, fail fast before executing any SQL and report the subset of nodes still having `indegree > 0` to pinpoint the cycle."
     ],
-    "relatedLesson": "py-dag-topological-sort"
+    "relatedLesson": "py-dsa-graphs-toposort"
   },
   {
     "id": "py-drill-10",
@@ -139,7 +139,7 @@
       "Use a fixed-size `heapq` min-heap of size `K=20` with tie-breaker `(latency, seq_id, endpoint)` to maintain top-20 heavy hitters in O(N log K) time and O(K) memory.",
       "Highlight why `list.pop(0)` (O(N) shift) and un-tie-broken `(score, dict)` heap tuples (`TypeError`) are classic production bugs."
     ],
-    "relatedLesson": "py-intervals-heaps-lru"
+    "relatedLesson": "py-dsa-intervals-heaps-lru"
   },
   {
     "id": "py-drill-11",
@@ -153,7 +153,7 @@
       "State that `is None` / `is not None` is the standard check for `None`, whereas `is` on ints/strings/lists causes intermittent bugs.",
       "Explain that mutable default arguments (`tags=[]`) are allocated once at function definition time and shared across calls; fix with `tags=None` and initialize inside the function."
     ],
-    "relatedLesson": "py-functions-args-hints"
+    "relatedLesson": "py-functions-args-kwargs"
   },
   {
     "id": "py-drill-12",
@@ -167,7 +167,7 @@
       "Convert the lookup collection to a `set` (or `frozenset`) once outside the loop for O(1) average lookup and O(N + M) total time.",
       "Contrast `list`, `tuple`, `set`, and `dict` on mutability, ordering, and hashability requirements."
     ],
-    "relatedLesson": "py-tuples-namedtuples-sets"
+    "relatedLesson": "py-sets-membership-set-math"
   },
   {
     "id": "py-drill-13",
@@ -181,7 +181,7 @@
       "Explain that bare `except:` catches `BaseException` (`KeyboardInterrupt`, `SystemExit`) and masks real bugs (`KeyError`, `TypeError`).",
       "Demonstrate catching narrow exception tuples and using `try / except / else / finally` cleanly."
     ],
-    "relatedLesson": "py-exceptions-custom-errors"
+    "relatedLesson": "py-errors-try-except"
   },
   {
     "id": "py-drill-14",
@@ -195,7 +195,7 @@
       "Explain `slots=True` eliminates per-instance `__dict__` to reduce memory footprint and speed up attribute access.",
       "Explain `frozen=True` makes instances immutable and hashable so records can serve as dictionary keys or set elements."
     ],
-    "relatedLesson": "py-dataclass-abc-protocols"
+    "relatedLesson": "py-oop-dunders-dataclasses"
   },
   {
     "id": "py-drill-15",
@@ -209,6 +209,6 @@
       "Use `asyncio.Semaphore` to cap concurrent in-flight HTTP calls and reuse a single persistent client session/pool.",
       "Use bounded `asyncio.Queue(maxsize=...)` between fetchers and sink writers to enforce end-to-end backpressure, plus explicit request timeouts and jittered retries."
     ],
-    "relatedLesson": "py-asyncio-ingestion"
+    "relatedLesson": "py-conc-asyncio"
   }
 ]
