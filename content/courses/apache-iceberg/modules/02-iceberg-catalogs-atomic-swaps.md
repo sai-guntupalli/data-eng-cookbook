@@ -10,18 +10,9 @@ linkedChallengeIds: []
 
 ## The Iceberg Catalog as an Atomic Metadata Pointer
 
-If Apache Iceberg stores all table state inside immutable metadata files on S3 or GCS, every reader and writer still needs a single, authoritative answer to one foundational question: **which `metadata.json` file is the current tip of the table right now?** That single responsibility belongs to the **Iceberg Catalog**.
+Apache Iceberg stores table state inside immutable metadata files on S3 or GCS, so every reader and writer still needs one authoritative answer: **which `metadata.json` is the current tip of the table?** The **Iceberg Catalog** holds that single mutable pointer.
 
-Think of the catalog as a tiny, linearizable signpost mapping a logical table identifier (such as `prod.events`) to one exact object-store path (`s3://wh/events/metadata/00042-a1b2.metadata.json`). Without a catalog that supports **atomic Compare-And-Swap (CAS)**, two Spark or Flink jobs committing at the exact same millisecond could both read version `41`, write their own `42`, and blindly overwrite each other's pointer—silently losing committed data! A production Iceberg catalog guarantees that out of `N` concurrent committers racing on the same table, **at most one succeeds per pointer transition**, while losers cleanly detect the change and retry.
-
-## The Four-Step Optimistic Commit & Atomic CAS Sequence
-
-Every Iceberg commit—whether an `INSERT`, `MERGE`, `ALTER TABLE`, or `rewrite_data_files` compaction—follows the same strict prepare-then-swap protocol:
-
-1. **Read the current pointer:** The writer calls the catalog to fetch `current-metadata-location` (say `00041-99ef.metadata.json`) and loads the table's current snapshot ID and schema.
-2. **Write all new files invisibly:** The writer writes new Parquet data files, new Avro manifest files, a new Manifest List (`snap-1003.avro`), and a brand-new `00042-a1b2.metadata.json` (which appends the new snapshot while preserving all previous history). Because the catalog still points to `00041`, **no reader sees any of these files yet**—even if the job crashes halfway through writing!
-3. **Request an atomic Compare-And-Swap (CAS):** The writer sends a tiny commit request to the catalog saying: *"Update `prod.events` pointer to `00042-a1b2.metadata.json` **ONLY IF** the current pointer is still `00041-99ef.metadata.json`."*
-4. **Commit or retry:** If the condition holds, the catalog swaps the pointer atomically and future readers immediately see `00042`. If another job already bumped the pointer to `00042`, the catalog rejects the CAS swap; the losing writer inspects the new snapshot for conflicts and, if safe, rebases its metadata into `00043` and retries.
+> **Key Idea:** The catalog acts as a linearizable signpost mapping a table identifier (`prod.events`) to one exact metadata path (`00042-a1b2.metadata.json`) via **atomic Compare-And-Swap (CAS)**—ensuring at most one concurrent writer wins each version transition.
 
 ```diagram title="Atomic Compare-And-Swap Commit Flow"
 Writer prepares 00042.metadata.json + Parquet/Avro in S3 (invisible)
@@ -33,15 +24,39 @@ Catalog CAS: "Swap v41 ──▶ v42 IF current == v41"
          └── No  ──▶ Concurrent commit won (OCC check & retry as v43)
 ```
 
+### Why Linearizable CAS Prevents Silent Data Loss
+
+- **Without atomic CAS:** Two Spark or Flink jobs committing at the same millisecond could both read version `41`, write competing `42` files, and overwrite each other's pointer—silently dropping committed rows.
+- **With atomic CAS:** Out of `N` racing committers, **at most one succeeds per transition** while losers detect the pointer advance, verify conflict safety, and retry on the new version.
+
+## The Four-Step Optimistic Commit & Atomic CAS Sequence
+
+Every Iceberg commit—whether `INSERT`, `MERGE`, `ALTER TABLE`, or `rewrite_data_files` compaction—follows the same strict prepare-then-swap protocol before readers ever see new data.
+
+> **Watch Out:** Never expose staged Parquet or `metadata.json` files prematurely; readers rely on the catalog pointer staying on `v41` until every supporting file is durable in object storage.
+
+### Prepare, Write Invisibly, Swap, or Retry
+
+1. **Read the current pointer:** The writer calls the catalog to fetch `current-metadata-location` (`00041-99ef.metadata.json`) and loads the table's active snapshot ID and schema.
+2. **Write all new files invisibly:** The writer writes new Parquet data files, Avro manifest files, a new Manifest List (`snap-1003.avro`), and `00042-a1b2.metadata.json` (preserving prior history). Because the catalog still points to `00041`, **no reader sees partial state** even if the job crashes mid-write.
+3. **Request an atomic Compare-And-Swap (CAS):** The writer asks the catalog to update `prod.events` to `00042-a1b2.metadata.json` **only if** the current pointer still equals `00041-99ef.metadata.json`.
+4. **Commit or retry:** If the check holds, the catalog swaps the pointer atomically. If another job already bumped the table to `00042`, the catalog rejects the CAS; the losing writer checks conflicts, rebases metadata into `00043`, and retries.
+
 ## How Major Iceberg Catalogs Implement CAS
 
-Different catalog backends implement that atomic swap using different underlying primitives:
+Different catalog backends implement atomic pointer swaps using different transactional primitives and security models.
 
-- **Iceberg REST Catalog (Polaris, Lakekeeper, Gravitino, Tabular):** Exposes an open HTTP specification (`/v1/{prefix}/namespaces/{ns}/tables/{table}`). Writers send a `CommitTableRequest` containing `requirements` (such as `assert-ref-snapshot-id` and `assert-table-uuid`) and `updates`. The REST server executes the CAS transaction inside its backing database (Postgres, FoundationDB, DynamoDB) and **never lets clients mutate `metadata.json` pointers directly**. REST catalogs also support **credential vending** (`X-Iceberg-Access-Delegation`), returning short-lived, table-scoped S3 STS tokens so compute engines never hold broad bucket credentials.
-- **AWS Glue Data Catalog:** Stores `metadata_location` in the Glue Table `Parameters` map and enforces atomic CAS via Glue's `UpdateTable` optimistic locking (`VersionId` / `SkipArchive` with `ConditionalCheckFailedException` semantics).
-- **Project Nessie:** Models the entire catalog like Git—commits advance branch hashes atomically, enabling **multi-table atomic commits** and cross-table branching (`dev` vs `main`).
-- **Unity Catalog:** Provides Databricks-governed namespaces alongside an Iceberg REST Catalog endpoint so external Iceberg readers (Trino, DuckDB, open-source Spark) can read UC-managed tables.
-- **HadoopCatalog (Deprecated / Unsafe on S3):** Writes a sequential `v4.metadata.json` and updates a `version-hint.text` file directly on storage. Because S3 lacked lock-free `putIfAbsent` semantics historically and `version-hint.text` overwrites are not linearizable across concurrent Spark drivers, two drivers can overwrite the same version number (`v4`) and silently drop data.
+### Production Catalog Backends (REST, Glue, Nessie, Unity)
+
+- **Iceberg REST Catalog (Polaris, Lakekeeper, Gravitino, Tabular):** Exposes `/v1/{prefix}/namespaces/{ns}/tables/{table}`, accepting `CommitTableRequest` payloads with `requirements` (`assert-ref-snapshot-id`, `assert-table-uuid`) and `updates`. A backing database (Postgres, FoundationDB, DynamoDB) executes the CAS transaction without direct client pointer mutation.
+- **REST credential vending (`X-Iceberg-Access-Delegation`):** REST servers return short-lived, table-scoped S3 STS tokens so compute engines never hold broad bucket credentials.
+- **AWS Glue Data Catalog:** Stores `metadata_location` inside Glue Table `Parameters` and enforces atomic CAS via `UpdateTable` optimistic locking (`VersionId` / `SkipArchive` with `ConditionalCheckFailedException` semantics).
+- **Project Nessie:** Models the catalog like Git, advancing branch hashes atomically to enable **multi-table atomic commits** and cross-table branching (`dev` vs. `main`).
+- **Unity Catalog:** Provides Databricks-governed namespaces alongside an Iceberg REST endpoint so external readers (Trino, DuckDB, open-source Spark) read UC-managed tables.
+
+### Why `HadoopCatalog` Is Unsafe on Object Storage
+
+- **Predictable filenames without linearizable locks:** `HadoopCatalog` writes sequential `v4.metadata.json` files and overwrites `version-hint.text` directly on storage. Because S3 lacked lock-free `putIfAbsent` historically and `version-hint.text` updates are non-linearizable across Spark drivers, two jobs can overwrite `v4` and silently lose data.
 
 ## Catalog Parameters & Backend Comparison
 

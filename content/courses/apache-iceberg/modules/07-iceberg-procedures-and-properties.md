@@ -10,11 +10,33 @@ linkedChallengeIds: [lh-ch-2]
 
 ## Lifecycle Maintenance via Stored Procedures and Table Properties
 
-Creating an Iceberg table and writing streaming or batch data into it is only half of operating a production lakehouse. Left unmaintained, frequent micro-batches accumulate thousands of tiny Parquet files and Avro manifests, Merge-on-Read (MoR) deletes slow down scans, obsolete snapshots keep deleted Parquet files billed on S3 forever, and crashed Spark executors leave behind unreferenced zombie objects.
+Creating an Iceberg table is only half of operating a production lakehouse. Unmaintained micro-batches accumulate tiny Parquet files and Avro manifests, Merge-on-Read (MoR) deletes slow down scans, obsolete snapshots keep deleted files billed on S3 forever, and crashed Spark executors leave unreferenced zombie objects.
 
-Apache Iceberg puts complete lifecycle control in your hands through two complementary toolkits: **`system.*` stored procedures** (invoked via `CALL system.<proc>(...)` in Spark SQL or `ALTER TABLE ... EXECUTE <proc>` in Trino) and declarative **`TBLPROPERTIES`**. This reference chapter covers **22+ essential maintenance procedures and table properties**—including exact signatures, default values, edge-case traps, and production tuning heuristics.
+> **Key Idea:** Iceberg pairs declarative **`TBLPROPERTIES`** (stored in `metadata.json` for write-path tuning) with **`system.*` stored procedures** (background compaction, cleanup, and recovery) so every engine enforces consistent lifecycle behavior.
+
+```diagram title="Production Table Lifecycle: Properties + Procedures"
+Writes ──▶ [TBLPROPERTIES: MoR, zstd, hash dist, 512MB target]
+             │
+             ├──▶ rewrite_data_files           (compact files + deletes)
+             ├──▶ rewrite_position_delete_files (merge pos deletes)
+             ├──▶ rewrite_manifests            (merge small manifests)
+             ├──▶ expire_snapshots             (drop old snapshots)
+             └──▶ remove_orphan_files          (clean task zombies)
+```
+
+### How Engines Invoke Maintenance
+
+This reference covers **22+ essential maintenance procedures and table properties**, including exact signatures, defaults, edge-case traps, and tuning heuristics:
+
+- **Spark SQL:** Invoke procedures via `CALL system.<proc>(...)` with positional or named `=>` arguments.
+- **Trino:** Trigger equivalent table maintenance via `ALTER TABLE ... EXECUTE <proc>`.
+- **Declarative Properties:** Persist engine-agnostic defaults inside `metadata.json` (`properties` map) so Spark, Trino, and Flink share identical sizing, compression, and retention rules.
 
 ## Essential `system.*` Stored Procedures (Signatures, Edge Cases & Use Cases)
+
+Production maintenance spans three operational categories: file compaction, metadata and storage reclamation, and zero-copy recovery or onboarding.
+
+### Compaction, Metadata & Reclamation Procedures
 
 | Procedure | Key Parameters & Defaults | Edge Behavior & Pipeline Use Case |
 |---|---|---|
@@ -32,9 +54,13 @@ Apache Iceberg puts complete lifecycle control in your hands through two complem
 | `system.add_files` | `table`, `source_table` | Registers existing external Parquet/ORC files directly into Iceberg manifests without copying bytes (requires compatible schema/name-mapping). |
 | `system.create_changelog_view` | `table`, `options => map('start-snapshot-id', ..., 'end-snapshot-id', ...)` | Exposes row-level CDC deltas (`_change_type`, `_change_ordinal`, `_commit_snapshot_id`) across snapshots for downstream incremental consumers. |
 
+> **Watch Out:** Never run `system.remove_orphan_files` with `older_than` near `now()`. Always test with `dry_run => true` first and keep a `24–72 hour` grace window so in-flight Spark or Flink task files are never deleted mid-commit.
+
 ## Essential Iceberg Table Properties (`TBLPROPERTIES`)
 
-Every Iceberg table stores tuning properties inside `metadata.json` (`properties` map), overriding engine session defaults consistently across Spark, Trino, and Flink:
+Every Iceberg table stores tuning properties inside `metadata.json` (`properties` map), overriding engine session defaults consistently across Spark, Trino, and Flink.
+
+### Write-Path, Retention & Commit Settings
 
 | Property Key | Default Value | Recommended Production Value & Mechanics |
 |---|---|---|
@@ -53,16 +79,6 @@ Every Iceberg table stores tuning properties inside `metadata.json` (`properties
 | `commit.manifest-merge.enabled` | `'true'` | Auto-merges small manifests during commit up to `commit.manifest.target-size-bytes` (`8 MB`). |
 | `commit.retry.num-retries` | `'4'` | Raise to `'8'`–`'12'` (with `commit.retry.min-wait-ms = '200'`) on high-concurrency tables. |
 
-```diagram title="Production Table Lifecycle: Properties + Procedures"
-Writes ──▶ [TBLPROPERTIES: MoR, zstd, hash dist, 512MB target]
-             │
-             ├──▶ rewrite_data_files           (compact files + deletes)
-             ├──▶ rewrite_position_delete_files (merge pos deletes)
-             ├──▶ rewrite_manifests            (merge small manifests)
-             ├──▶ expire_snapshots             (drop old snapshots)
-             └──▶ remove_orphan_files          (clean task zombies)
-```
-
 ## Worked Examples
 
 Using `iceberg_ref_tables` (`iceberg_table_properties`), let's audit configured vs. default table properties and compute human-readable retention and sizing values.
@@ -80,7 +96,7 @@ Sample input table `iceberg_table_properties`:
 | `write.metadata.delete-after-commit.enabled` | `true` | `Metadata` | `false` |
 | `commit.manifest-merge.enabled` | `true` | `Metadata` | `true` |
 
-**Example 1: Basic — auditing non-default table properties**
+### Example 1: Basic — Auditing Non-Default Table Properties
 
 *(Uses preloaded table `iceberg_table_properties` — click **View Setup** to inspect the full input data.)*
 
@@ -98,13 +114,14 @@ ORDER BY category, prop_key;
 *Expected output:* Eight property rows grouped by `category` (`Format`, `Metadata`, `Retention`, `Sizing`, `Write Mode`), flagging `write.metadata.delete-after-commit.enabled` and the three `write.*.mode` keys as `OVERRIDDEN`.
 
 *Step-by-step trace:*
+
 1. `FROM iceberg_table_properties` reads the 8 table configuration entries.
-2. `CASE WHEN prop_value <> default_val THEN 'OVERRIDDEN' ELSE 'DEFAULT' END` compares active value against default: `write.delete.mode`, `write.update.mode`, and `write.merge.mode` shifted from `copy-on-write` -> `merge-on-read` (`OVERRIDDEN`), and `write.metadata.delete-after-commit.enabled` shifted from `false` -> `true` (`OVERRIDDEN`).
+2. `CASE WHEN prop_value <> default_val THEN 'OVERRIDDEN' ELSE 'DEFAULT' END` compares active values against defaults: `write.delete.mode`, `write.update.mode`, and `write.merge.mode` shifted from `copy-on-write` -> `merge-on-read` (`OVERRIDDEN`), and `write.metadata.delete-after-commit.enabled` shifted from `false` -> `true` (`OVERRIDDEN`).
 3. The remaining 4 properties match their defaults (`DEFAULT`).
 
 *Why this output happened:* Switching `write.delete.mode`, `write.update.mode`, and `write.merge.mode` from `'copy-on-write'` to `'merge-on-read'` avoids rewriting whole Parquet files on sparse mutations, and enabling `write.metadata.delete-after-commit.enabled` prevents `metadata.json` bloat.
 
-**Example 2: Practical pipeline case — converting byte and millisecond properties to MB and days**
+### Example 2: Practical Pipeline Case — Converting Byte and Millisecond Properties
 
 *(Uses preloaded table `iceberg_table_properties` — click **View Setup** to inspect the full input data.)*
 
@@ -127,13 +144,14 @@ ORDER BY prop_key;
 *Expected output:* Three rows: `format-version` -> `2`, `history.expire.max-snapshot-age-ms` -> `5.0 days`, and `write.target-file-size-bytes` -> `512 MB`.
 
 *Step-by-step trace:*
+
 1. `WHERE prop_key IN (...)` isolates the three key format, retention, and file-sizing settings.
 2. Dividing `536870912` bytes by `1024.0 * 1024.0` (`1,048,576`) yields `512 MB`.
 3. Dividing `432000000` milliseconds by `86400000.0` (`ms/day`) yields `5.0 days`.
 
 *Why this output happened:* `536870912` bytes equals `512 MB`, and `432000000` milliseconds equals `5.0 days`—handy conversions when reviewing Iceberg `TBLPROPERTIES` in PRs.
 
-**Example 3: Edge case — running maintenance procedures in production order**
+### Example 3: Edge Case — Running Maintenance Procedures in Production Order
 
 ```sql reference="Iceberg SQL"
 -- 1. Compact small files & fold MoR deletes in one partition
@@ -185,7 +203,7 @@ CALL system.remove_orphan_files(
 | Fix slow query planning (`> 1s`) | `CALL system.rewrite_manifests(...)` | Daily/weekly or when `.manifests` > 100 small files |
 | Instant rollback after bad deploy | `CALL system.rollback_to_snapshot(...)` | On-demand incident recovery |
 
-**Rule of thumb:** Always separate **write-path properties** (`merge-on-read`, `zstd`, `hash` distribution) from **background maintenance** (`rewrite_data_files` -> `rewrite_manifests` -> `expire_snapshots` -> `remove_orphan_files`). Never let every competing engine run maintenance simultaneously—schedule all `system.*` procedures from one central orchestrator.
+> **Rule of thumb:** Separate **write-path properties** (`merge-on-read`, `zstd`, `hash` distribution) from **background maintenance** (`rewrite_data_files` -> `rewrite_manifests` -> `expire_snapshots` -> `remove_orphan_files`), scheduled from one central orchestrator.
 
 ## Key Takeaways
 

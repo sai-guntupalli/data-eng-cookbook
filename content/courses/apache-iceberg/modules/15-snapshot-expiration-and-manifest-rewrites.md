@@ -10,34 +10,55 @@ linkedChallengeIds: []
 
 ## Reclaiming Storage via Snapshot Expiration and Manifest Rewrites
 
-Running `rewrite_data_files` creates clean `256–512 MB` Parquet files, **but it does not delete a single old small file from S3**! Why? Because the previous snapshots (`1001`, `1002`) still reference those old small Parquet files so Time Travel and in-flight queries keep working cleanly. Until you run **`system.expire_snapshots`**, your S3 storage bill actually *increases* temporarily after compaction because both the old and new Parquet files sit on disk side by side.
+Running `rewrite_data_files` builds clean `256–512 MB` Parquet files, **but it does not delete a single old small file from S3**. Pairing `system.expire_snapshots` with `system.rewrite_manifests` frees superseded files safely and consolidates fragmented Avro metadata.
 
-Meanwhile, frequent streaming micro-batches create another hidden bottleneck: **manifest fragmentation**. Even if your Parquet files are perfectly sized, committing 100 times an hour creates thousands of tiny `50 KB` Avro manifest files carrying overlapping partition bounds and `DELETED` tombstones—stalling query planning for seconds on every dashboard query. **`system.rewrite_manifests`** merges those scattered Avro files into a handful of ~8 MB manifests clustered by partition bounds.
+> **Key Idea:** Compaction optimizes data layout, snapshot expiration reclaims aged S3 objects via reachability diffing, and manifest rewrites keep Level 1 query planning sub-second.
 
-## Reachability Diffing Inside `system.expire_snapshots`
+### Why Compaction Temporarily Increases S3 Storage
 
-When `CALL system.expire_snapshots(...)` runs, Iceberg performs careful **reachability analysis**—never deleting a file that *any* live snapshot or ref still needs:
-1. **Determine protected snapshots:** Iceberg retains any snapshot newer than `older_than` (default `history.expire.max-snapshot-age-ms`, 5 days), the most recent `retain_last` snapshots on `main` (`min-snapshots-to-keep`), **and every snapshot reachable from active Branches or Tags** (respecting each ref's retention policy).
-2. **Identify expired snapshots:** All snapshots outside those protection rules are removed from `snapshots[]` in a new `metadata.json`.
-3. **Compute unreferenced files:** Iceberg compares the set of Manifest Lists, Manifest Files, Data Files, and Delete Files reachable by **surviving** snapshots against those referenced *only* by **expired** snapshots.
-4. **Physically delete (`DELETE` from S3):** Only files with zero remaining references are deleted in parallel (`max_concurrent_deletes`). Notice the safety property: if `f_shared.parquet` was reused by snapshot `1003` (live) even though `1001` expired, `f_shared.parquet` stays untouched!
+- **Snapshot Preservation:** Previous snapshots (`1001`, `1002`) continue referencing old small Parquet files so Time Travel and in-flight queries finish cleanly.
+- **Dual Footprint Until Expiration:** Until you run **`system.expire_snapshots`**, both the old and newly compacted Parquet files sit on S3 side by side, temporarily increasing storage spend.
 
-## Manifest Clustering & Tombstone Purging (`system.rewrite_manifests`)
+### Why Frequent Commits Cause Manifest Fragmentation
 
-Even with `'commit.manifest-merge.enabled' = 'true'`, heavy streaming writes or delete churn leave behind many tiny manifests (`< 1 MB`) or manifests packed with `status = 'DELETED'` tombstones. `CALL system.rewrite_manifests('prod.orders')`:
-- Reads all active manifest entries (`status <> 'DELETED'`), dropping `DELETED` tombstones completely.
-- **Sorts/clusters entries by partition tuple** (`spec_id` and partition values) and writes balanced ~8 MB Avro manifests (`commit.manifest.target-size-bytes`).
-- Clustering by partition tightens each manifest's `[min_partition, max_partition]` bounds in the Manifest List, dramatically accelerating Level 1 query pruning!
-
-## Bounding `metadata.json` Growth (`delete-after-commit`)
-
-Remember that `expire_snapshots` removes old **snapshots** and **Parquet/Avro files**, whereas `'write.metadata.delete-after-commit.enabled' = 'true'` + `'write.metadata.previous-versions-max' = '25'` cleans up old **`vN.metadata.json`** JSON files automatically after every commit. Pairing all three keeps data storage, Avro manifests, and JSON metadata healthy together.
+- **Tiny Overlapping Avro Files:** Even with well-sized Parquet files, committing 100 times an hour creates thousands of tiny `50 KB` Avro manifest files carrying overlapping partition bounds and `DELETED` tombstones.
+- **Planning Stalls & Consolidation:** Those fragmented manifests stall query planning for seconds on every dashboard query; **`system.rewrite_manifests`** merges them into a handful of `~8 MB` manifests clustered by partition bounds.
 
 ```diagram title="Why Compaction Needs Snapshot Expiration + Manifest Rewrites"
 Before: 100 commits ──▶ 100 tiny manifests + old & new Parquet files
   ├── 1. rewrite_manifests() ──▶ merges into ~2 manifests (~8 MB)
   └── 2. expire_snapshots()  ──▶ drops >5d snapshots & old Parquet!
 ```
+
+## Reachability Diffing Inside `system.expire_snapshots`
+
+When `CALL system.expire_snapshots(...)` runs, Iceberg performs careful **reachability analysis** so it never deletes a file that any live snapshot, branch, or tag still requires.
+
+### The Four-Step Expiration Pipeline
+
+1. **Determine protected snapshots:** Iceberg retains any snapshot newer than `older_than` (default `history.expire.max-snapshot-age-ms`, 5 days), the most recent `retain_last` snapshots on `main` (`min-snapshots-to-keep`), **and every snapshot reachable from active Branches or Tags** (respecting each ref's retention policy).
+2. **Identify expired snapshots:** All snapshots outside those protection rules are removed from `snapshots[]` in a new `metadata.json`.
+3. **Compute unreferenced files:** Iceberg compares Manifest Lists, Manifest Files, Data Files, and Delete Files reachable by **surviving** snapshots against those referenced *only* by **expired** snapshots.
+4. **Physically delete (`DELETE` from S3):** Only files with zero remaining references are deleted in parallel (`max_concurrent_deletes`).
+
+> **Watch Out:** Reachability diffing protects shared files automatically—if `f_shared.parquet` is still referenced by live snapshot `1003`, expiring `1001` leaves `f_shared.parquet` untouched.
+
+## Manifest Clustering & Tombstone Purging (`system.rewrite_manifests`)
+
+Even with `'commit.manifest-merge.enabled' = 'true'`, heavy streaming writes or delete churn leave behind tiny manifests (`< 1 MB`) or manifests packed with `status = 'DELETED'` tombstones.
+
+### How `rewrite_manifests` Accelerates Planning
+
+- **Purge Dead Tombstones:** `CALL system.rewrite_manifests('prod.orders')` reads active manifest entries (`status <> 'DELETED'`) and strips `DELETED` tombstones completely.
+- **Partition-Clustered Sizing:** It sorts entries by partition tuple (`spec_id` and partition values) and writes balanced `~8 MB` Avro manifests (`commit.manifest.target-size-bytes`).
+- **Tighter Level 1 Bounds:** Clustering by partition narrows each manifest's `[min_partition, max_partition]` range in the Manifest List, dramatically speeding up Level 1 query pruning.
+
+## Bounding `metadata.json` Growth (`delete-after-commit`)
+
+`expire_snapshots` removes old **snapshots** and **Parquet/Avro files**, but it does not prune accumulated `vN.metadata.json` files on its own.
+
+- **Auto-Pruning Metadata JSON:** Enable `'write.metadata.delete-after-commit.enabled' = 'true'` alongside `'write.metadata.previous-versions-max' = '25'` to delete aged `vN.metadata.json` files automatically after every commit.
+- **Complete Hygiene Triad:** Pairing `expire_snapshots`, `rewrite_manifests`, and `delete-after-commit` keeps data storage, Avro manifests, and JSON metadata bounded together.
 
 ## Worked Examples
 
@@ -121,7 +142,9 @@ CALL system.expire_snapshots(table => 'prod.orders');
 CALL system.rewrite_manifests(table => 'prod.orders');
 ```
 
-*Why this matters:* Notice that `expire_snapshots` respects `PINNED_BY_TAG` snapshots automatically—so setting a `TAG` on month-end snapshots keeps them alive even when `expire_snapshots` cleans daily snapshots older than 7 days! Note also `stream_results => true` on `expire_snapshots` when expiring tens of thousands of files so the Spark driver streams deletion paths rather than collecting them all into driver memory at once.
+*Why this matters:*
+- **Automatic Tag Protection:** `expire_snapshots` respects `PINNED_BY_TAG` snapshots automatically—setting a `TAG` on month-end snapshots keeps them alive even when `expire_snapshots` cleans daily snapshots older than 7 days.
+- **Avoid Driver OOM:** Pass `stream_results => true` to `expire_snapshots` when expiring tens of thousands of files so the Spark driver streams deletion paths instead of collecting them all in memory at once.
 
 ## Common Mistakes (Wrong vs. Right)
 

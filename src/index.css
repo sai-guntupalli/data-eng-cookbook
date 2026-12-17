@@ -127,41 +127,45 @@ body {
 }
 
 .prose-lesson h2 {
-  font-size: 1.125rem;
+  font-size: 1.15rem;
   font-weight: 700;
   color: var(--text-primary);
-  margin-top: 1.75rem;
-  margin-bottom: 0.65rem;
-  padding-bottom: 0.35rem;
+  margin-top: 2.1rem;
+  margin-bottom: 0.75rem;
+  padding-bottom: 0.4rem;
   border-bottom: 1px solid var(--border-subtle);
+  scroll-margin-top: 6rem;
 }
 
-.prose-lesson-group > .prose-lesson:first-child h2:first-child {
-  margin-top: 0.25rem;
+.prose-lesson-group > .prose-lesson:first-child h2:first-child,
+.prose-lesson-group > nav + .prose-lesson h2:first-child {
+  margin-top: 0.35rem;
 }
 
 .prose-lesson h3 {
-  font-size: 0.95rem;
+  font-size: 0.975rem;
   font-weight: 600;
   color: var(--text-primary);
-  margin-top: 1.2rem;
-  margin-bottom: 0.4rem;
+  margin-top: 1.35rem;
+  margin-bottom: 0.45rem;
 }
 
 .prose-lesson p {
-  font-size: 0.875rem;
-  line-height: 1.65;
+  font-size: 0.9375rem;
+  line-height: 1.72;
   color: var(--text-secondary);
-  margin-bottom: 0.75rem;
+  max-width: 74ch;
+  margin-bottom: 0.85rem;
 }
 
 .prose-lesson ul,
 .prose-lesson ol {
-  font-size: 0.875rem;
-  line-height: 1.65;
+  font-size: 0.9375rem;
+  line-height: 1.72;
   color: var(--text-secondary);
-  padding-left: 1.25rem;
-  margin-bottom: 0.85rem;
+  max-width: 74ch;
+  padding-left: 1.35rem;
+  margin-bottom: 0.95rem;
 }
 
 .prose-lesson ul {
@@ -173,33 +177,73 @@ body {
 }
 
 .prose-lesson li + li {
-  margin-top: 0.25rem;
+  margin-top: 0.35rem;
+}
+
+.prose-lesson ul:has(> li.lesson-wrong-item),
+.prose-lesson ul:has(> li.lesson-right-item) {
+  padding-left: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.prose-lesson li.lesson-wrong-item {
+  background-color: var(--accent-error-tint);
+  border-left: 3px solid var(--accent-error);
+  border-radius: 0.6rem;
+  padding: 0.6rem 0.85rem;
+  color: var(--text-primary);
+}
+
+.prose-lesson li.lesson-right-item {
+  background-color: var(--accent-success-tint);
+  border-left: 3px solid var(--accent-success);
+  border-radius: 0.6rem;
+  padding: 0.6rem 0.85rem;
+  color: var(--text-primary);
+}
+
+.prose-lesson li.lesson-wrong-item + li,
+.prose-lesson li.lesson-right-item + li {
+  margin-top: 0;
+}
+
+.prose-lesson li.lesson-wrong-item p:last-child,
+.prose-lesson li.lesson-right-item p:last-child {
+  margin-bottom: 0;
 }
 
 .prose-lesson code {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.8rem;
+  font-size: 0.82rem;
   background-color: var(--bg-subtle);
   color: var(--text-primary);
   padding: 0.12rem 0.35rem;
   border-radius: 0.35rem;
 }
 
+.lesson-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  margin: 1rem 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.75rem;
+  background-color: var(--bg-card);
+}
+
 .prose-lesson table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.75rem;
-  margin: 0.85rem 0;
-  border: 1px solid var(--border-subtle);
-  border-radius: 0.75rem;
-  overflow: hidden;
-  display: block;
-  overflow-x: auto;
+  font-size: 0.8125rem;
+  margin: 0;
+  display: table;
 }
 
 .prose-lesson th {
   text-align: left;
-  padding: 0.5rem 0.75rem;
+  padding: 0.55rem 0.85rem;
   background-color: var(--bg-subtle);
   color: var(--text-secondary);
   font-weight: 600;
@@ -208,24 +252,30 @@ body {
 }
 
 .prose-lesson td {
-  padding: 0.5rem 0.75rem;
+  padding: 0.55rem 0.85rem;
   color: var(--text-primary);
   border-bottom: 1px solid var(--border-subtle);
 }
 
+.prose-lesson tbody tr:last-child td {
+  border-bottom: 0;
+}
+
 .prose-lesson blockquote {
-  margin: 0.85rem 0;
+  margin: 0.95rem 0;
+  max-width: 74ch;
   padding: 0.75rem 1rem;
-  border-radius: 0.75rem;
-  background-color: var(--accent-warning-tint);
-  border: 1px solid var(--accent-warning-border);
-  color: var(--text-secondary);
-  font-size: 0.8125rem;
+  border-radius: 0.65rem;
+  background-color: var(--accent-primary-tint);
+  border-left: 3px solid var(--accent-primary);
+  color: var(--text-primary);
+  font-size: 0.875rem;
 }
 
 .prose-lesson blockquote p {
   margin-bottom: 0;
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
+  color: var(--text-primary);
 }
 
 .prose-lesson strong {

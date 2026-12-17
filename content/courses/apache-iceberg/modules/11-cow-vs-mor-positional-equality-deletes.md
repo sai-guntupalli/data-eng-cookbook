@@ -10,28 +10,9 @@ linkedChallengeIds: [lh-ch-3]
 
 ## Row-Level Mutations on Immutable Parquet: Copy-on-Write vs. Merge-on-Read
 
-Because Parquet files on cloud object stores like S3 and GCS are **immutable**, you cannot edit a single byte inside an existing `256 MB` Parquet file to delete or update one customer's row. Every open table format therefore faces a fundamental engineering tradeoff between **write amplification** and **read amplification**:
+Because Parquet files on cloud object stores like S3 and GCS are **immutable**, you cannot edit a single byte inside an existing `256 MB` file to delete or update one row. Every open table format therefore balances **write amplification** against **read amplification**.
 
-1. **Copy-on-Write (CoW):** To delete or update even 1 row inside a `256 MB` Parquet file, CoW reads the entire `256 MB` file, applies the change in memory, and writes a brand-new `256 MB` Parquet file minus that row. Reads stay blazingly fast (`0` merge overhead), but frequent sparse updates (`10` GDPR deletes per hour across `20` files) waste gigabytes of CPU and S3 write I/O.
-2. **Merge-on-Read (MoR):** Leaves the `256 MB` base Parquet file completely untouched and writes a tiny **delete marker file** (~4 KB). Writes finish in seconds with near-zero write amplification, while readers exclude deleted rows on the fly at query time until periodic compaction folds those delete markers into clean base files.
-
-## Positional Delete Files (`(file_path, pos)`)
-
-In Iceberg v2 (`format-version = 2`), **Positional Deletes** (`content = 1` in manifests) store sorted pairs of **`(file_path, pos)`**—the exact S3 URI of the target Parquet file and the 0-based row ordinal (`0, 1, 2, ...`) within that file—plus an optional `row` struct for auditing.
-
-- **How writers produce them:** When Spark or Trino runs `DELETE` or `MERGE` in MoR mode, it scans the matching rows to discover each row's exact `(file_path, pos)` coordinate, sorts the coordinates, and writes a tiny positional delete Parquet file (`~4–50 KB`).
-- **How readers reconcile them:** Because positional deletes are sorted by `(file_path, pos)`, a reader scanning `d1.parquet` performs a fast **streaming merge-anti-join** by row ordinal (`delete_seq >= data_seq`), skipping deleted row positions with minimal memory and CPU overhead (`~5–15 ms`).
-- **Read amplification risk:** If hundreds of micro-batches emit separate positional delete files pointing to the same data file, readers must open many small delete files until `rewrite_position_delete_files` or `rewrite_data_files` consolidates them (which is why Iceberg v3 replaces multiple positional delete files with a single Puffin **Deletion Vector** bitmap per data file).
-
-## Equality Delete Files & Sequence-Number Ordering (`delete_seq > data_seq`)
-
-**Equality Deletes** (`content = 2` in manifests) store only key column values (such as `order_id = 'ORD-11'`, tracked via `equality_ids` field IDs)—without specifying `file_path` or `pos`. Why? A high-throughput **Apache Flink** CDC pipeline ingesting Kafka Debezium events needs to emit thousands of upserts per second *without* performing expensive point lookups against S3 Parquet files first! An equality delete lets Flink write a tiny delete file blindly (`ORD-11`) alongside the new inserted row (`ORD-11`, updated amount).
-
-Critically, equality deletes rely on Iceberg v2's monotonically increasing commit **sequence numbers** (`data_seq` vs `delete_seq`) using a **strict inequality**:
-- A **Positional Delete** applies to `(file_path, pos)` when **`delete_seq >= data_seq`** (it can even be written in the exact same commit snapshot as the data file it targets, or a later snapshot).
-- An **Equality Delete** applies to a matching key **only** when **`delete_seq > data_seq`** (strictly greater!).
-
-Why is strict `>` mandatory for equality deletes? Suppose Flink commits a Kafka upsert for `'ORD-11'` in snapshot `seq = 4` (writing equality delete `ORD-11` at `seq = 4` and new row `ORD-11` in `d2.parquet` at `seq = 5`, or in the same snapshot `seq = 4` where `data_seq = 4` and `delete_seq = 4`). Because `4 > 4` is **false** (and `4 > 5` is **false**), the freshly inserted `'ORD-11'` **survives**, while older `'ORD-11'` rows in `d1.parquet` (`data_seq = 1 < 4`) are **deleted**!
+> **Key Idea:** **Copy-on-Write (CoW)** rewrites entire Parquet files to keep scans at zero merge overhead, whereas **Merge-on-Read (MoR)** leaves base files untouched and writes tiny delete marker files (`~4 KB`) until compaction folds them in.
 
 ```diagram title="CoW vs MoR on Deleting 1 Row From a 256 MB File"
 Copy-on-Write (CoW):
@@ -44,9 +25,45 @@ Merge-on-Read (MoR):
   Read : Exclude rows if pos_del(seq >= data) or eq_del(seq > data)
 ```
 
+### Write vs. Read Amplification Tradeoffs
+
+- **Copy-on-Write (CoW):** Reads the entire `256 MB` file, applies the mutation in memory, and writes a brand-new `256 MB` Parquet file. Reads stay blazingly fast (`0` merge overhead), but `10` GDPR deletes per hour across `20` files waste gigabytes of CPU and S3 write I/O.
+- **Merge-on-Read (MoR):** Leaves the `256 MB` base Parquet file untouched and emits a tiny `~4 KB` delete marker file in seconds. Readers exclude deleted rows on the fly until periodic compaction consolidates clean base files.
+
+## Positional Delete Files (`(file_path, pos)`)
+
+In Iceberg v2 (`format-version = 2`), **Positional Deletes** (`content = 1` in manifests) store sorted **`(file_path, pos)`** pairs—the exact S3 URI of the target Parquet file and the 0-based row ordinal (`0, 1, 2, ...`)—plus an optional `row` struct for auditing.
+
+- **How writers produce them:** When Spark or Trino runs `DELETE` or `MERGE` in MoR mode, it scans matching rows to discover each row's `(file_path, pos)` coordinate, sorts the coordinates, and writes a `~4–50 KB` positional delete Parquet file.
+- **How readers reconcile them:** Because positional deletes are sorted by `(file_path, pos)`, a reader scanning `d1.parquet` runs a fast **streaming merge-anti-join** by row ordinal (`delete_seq >= data_seq`), skipping deleted positions with minimal memory and CPU (`~5–15 ms`).
+- **Read amplification risk:** Hundreds of micro-batches emitting separate positional delete files force readers to open many small delete files until `rewrite_position_delete_files` or `rewrite_data_files` compacts them (Iceberg v3 replaces multiple positional delete files with one Puffin **Deletion Vector** bitmap per data file).
+
+## Equality Delete Files & Sequence-Number Ordering (`delete_seq > data_seq`)
+
+**Equality Deletes** (`content = 2` in manifests) store only key column values (such as `order_id = 'ORD-11'`, tracked via `equality_ids` field IDs)—without specifying `file_path` or `pos`.
+
+### Why Streaming CDC Pipelines Need Equality Deletes
+
+A high-throughput **Apache Flink** CDC pipeline ingesting Kafka Debezium events must emit thousands of upserts per second *without* running expensive point lookups against S3 Parquet files first.
+
+An equality delete lets Flink write a tiny delete file blindly (`ORD-11`) alongside the newly inserted row (`ORD-11`, updated amount).
+
+### Strict Sequence-Number Inequality (`delete_seq > data_seq`)
+
+Equality deletes rely on Iceberg v2's monotonically increasing commit **sequence numbers** (`data_seq` vs. `delete_seq`):
+
+- **Positional Deletes (`delete_seq >= data_seq`):** Apply to `(file_path, pos)` when the delete sequence is greater than or equal to the data sequence, allowing writes in the same snapshot or later.
+- **Equality Deletes (`delete_seq > data_seq`):** Apply to a matching key **strictly** when `delete_seq` is greater than `data_seq`.
+
+Why is strict `>` mandatory? Suppose Flink commits a Kafka upsert for `'ORD-11'` with equality delete `ORD-11` at `seq = 4` and new row `ORD-11` in `d2.parquet` at `seq = 5` (or same-snapshot `seq = 4`).
+
+Because `4 > 4` and `4 > 5` are both **false**, the freshly inserted `'ORD-11'` **survives**, while older `'ORD-11'` rows in `d1.parquet` (`data_seq = 1 < 4`) are **deleted**.
+
 ## Read Amplification & Engine Compatibility
 
-Equality deletes maximize write speed at the cost of **high read amplification**: every reader task scanning *any* data file in that partition with `data_seq < delete_seq` must load the equality delete keys into memory and hash-probe every scanned row! If 50 uncompacted equality delete files accumulate across a partition, BI query latency in Trino or Snowflake can degrade `10x–50x` (in fact, several cloud warehouses restrict or penalize uncompacted equality deletes). Always pair streaming equality deletes with frequent `rewrite_data_files` compaction.
+Equality deletes maximize write speed at the cost of **high read amplification**. Every reader task scanning *any* data file in that partition with `data_seq < delete_seq` must load the equality delete keys into memory and hash-probe every scanned row.
+
+> **Watch Out:** If 50 uncompacted equality delete files accumulate across a partition, BI query latency in Trino or Snowflake can degrade `10x–50x` (and several cloud warehouses restrict or penalize uncompacted equality deletes). Always pair streaming equality deletes with frequent `rewrite_data_files` compaction.
 
 ## Worked Examples
 
@@ -62,7 +79,7 @@ Sample input tables (`base_data_rows`, `positional_deletes`, `equality_deletes`)
 | `('d2.parquet', 0, 3, 'ORD-13', 410.0)` | | |
 | `('d2.parquet', 1, 5, 'ORD-11', 295.0)` | | |
 
-**Example 1: Basic — comparing write amplification vs. read overhead across strategies**
+### Example 1: Basic — Comparing Write Amplification vs. Read Overhead
 
 *(Uses preloaded table `write_amp_metrics` — click **View Setup** to inspect the full input data.)*
 
@@ -80,6 +97,7 @@ ORDER BY bytes_written_mb DESC;
 *Expected output:* Three rows ordered from `Copy-on-Write (CoW)` (`512.0 MB` written, `0 ms` read anti-join) -> `MoR Positional Delete` (`0.04 MB`, `12 ms`) -> `MoR Equality Delete` (`0.02 MB`, `85 ms`).
 
 *Step-by-step trace:*
+
 1. `FROM write_amp_metrics` compares deleting the exact same `3` rows across two `256 MB` base files (`512 MB` total).
 2. `Copy-on-Write (CoW)` rewrites both `256 MB` files (`512.0 MB` written) so readers pay `0 ms` reconciliation cost.
 3. `MoR Positional Delete` touches `2` files to look up row positions and writes `0.04 MB` of delete coordinates (`12 ms` sorted skip on read).
@@ -87,7 +105,7 @@ ORDER BY bytes_written_mb DESC;
 
 *Why this output happened:* Deleting just `3` rows under CoW rewrote `512 MB` of Parquet files (`0 ms` read overhead), whereas MoR Positional Deletes wrote `0.04 MB` and MoR Equality Deletes wrote `0.02 MB` while pushing anti-join cost to readers (`12 ms` vs `85 ms`).
 
-**Example 2: Practical pipeline case — reconciling active rows with sequence-number rules**
+### Example 2: Practical Pipeline Case — Reconciling Active Rows with Sequence-Number Rules
 
 *(Uses preloaded table(s) `base_data_rows`, `positional_deletes`, `equality_deletes` — click **View Setup** to inspect the full input data.)*
 
@@ -119,6 +137,7 @@ ORDER BY b.order_id, b.row_pos;
 *Expected output:* Two surviving rows: `ORD-11` (`d2.parquet`, `pos 1`, `data_seq = 5`, `$295.0`) and `ORD-12` (`d1.parquet`, `pos 2`, `data_seq = 1`, `$75.0`).
 
 *Step-by-step trace:*
+
 1. `('d1.parquet', pos 0, seq 1, 'ORD-10')`: matched in `positional_deletes` (`d1.parquet, pos 0, delete_seq 2 >= 1`) -> **deleted**.
 2. `('d1.parquet', pos 1, seq 1, 'ORD-11')`: matched in `equality_deletes` (`'ORD-11', delete_seq 4 > 1`) -> **deleted**.
 3. `('d1.parquet', pos 2, seq 1, 'ORD-12')`: no positional or equality match -> **survives**.
@@ -126,12 +145,13 @@ ORDER BY b.order_id, b.row_pos;
 5. `('d2.parquet', pos 1, seq 5, 'ORD-11')`: key `'ORD-11'` exists in `equality_deletes` (`delete_seq = 4`), **but** `4 > 5` is **FALSE**! The newer re-inserted `ORD-11` (`$295.0`) **survives**!
 
 *Why this output happened:* Look at every row:
+
 - `ORD-10` (`d1.parquet, pos 0, seq 1`) is removed by `pos_deletes` (`seq 2 >= 1`).
 - `ORD-11` (`d1.parquet, pos 1, seq 1`) and `ORD-13` (`d2.parquet, pos 0, seq 3`) are removed by `eq_deletes` (`seq 4 > 1` and `4 > 3`).
 - `ORD-11` (`d2.parquet, pos 1, seq 5`) **survives** because its `data_seq = 5` is higher than `delete_seq = 4`!
 - `ORD-12` survives untouched.
 
-**Example 3: Edge case — configuring MoR in Iceberg v2 and compacting delete files**
+### Example 3: Edge Case — Configuring MoR in Iceberg v2 and Compacting Delete Files
 
 ```sql reference="Iceberg SQL"
 ALTER TABLE prod.orders SET TBLPROPERTIES (
@@ -166,7 +186,7 @@ CALL system.rewrite_position_delete_files(table => 'prod.orders');
 | **Engine Support** | Universal | Wide (Spark, Trino, Snowflake, DuckDB) | Restricted/penalized in some warehouses |
 | **Best Workload** | Daily batch `MERGE`, read-heavy BI | Frequent `UPDATE`/`DELETE`/`MERGE` (Spark/Trino) | Flink streaming CDC + frequent compaction |
 
-**Rule of thumb:** Choose **CoW** when `< 1` mutation batch runs per day per partition or reads outnumber writes 100:1; choose **MoR Positional Deletes** as your default for interactive `DELETE`/`UPDATE`/`MERGE`; choose **MoR Equality Deletes** only for continuous Flink/Kafka CDC streams backed by automated compaction every 15–60 minutes.
+> **Rule of thumb:** Use **CoW** when `< 1` mutation batch runs per day per partition or reads outnumber writes `100:1`; use **MoR Positional Deletes** as the default for interactive `DELETE`/`UPDATE`/`MERGE`; reserve **MoR Equality Deletes** for Flink/Kafka CDC streams compacted every 15–60 minutes.
 
 ## Key Takeaways
 

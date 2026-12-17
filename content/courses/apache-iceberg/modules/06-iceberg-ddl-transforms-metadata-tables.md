@@ -10,21 +10,41 @@ linkedChallengeIds: [lh-ch-4, ice-ch-5]
 
 ## Standardized Iceberg DDL, Partition Transforms, and Metadata Tables
 
-In day-to-day Iceberg engineering, you constantly define partitioned tables, inspect table health without scanning terabytes of Parquet files, run point-in-time Time Travel audits, and isolate unvalidated writes on branches. Unlike raw Hive tables where folder layouts (`dt=...`) leak into every SQL query, Iceberg exposes a rich, standardized set of **DDL statements, hidden partition transforms, branching clauses, and built-in metadata tables** across Spark SQL, Trino, and Flink.
+Unlike Hive tables where physical folder paths (`dt=...`) leak into every query, Iceberg standardizes **DDL statements, hidden partition transforms, branching clauses, and built-in metadata tables** across Spark SQL, Trino, and Flink.
 
-This reference chapter documents **18+ core Iceberg SQL DDL clauses, partition transforms, and inspection metadata tables**—complete with exact signatures, engine dialect differences (Spark vs. Trino), `NULL`/edge-case behavior, and production pipeline use cases. Bookmark this chapter alongside the next lesson (`Maintenance Stored Procedures & Table Properties`) as your complete Iceberg SQL quick reference.
+> **Key Idea:** This reference covers **18+ core Iceberg SQL clauses, partition transforms, and metadata tables**—complete with Spark vs. Trino syntax differences, `NULL` behavior, and production sizing rules alongside `Maintenance Stored Procedures & Table Properties`.
+
+```diagram title="Choosing Partition Transforms by Column Type"
+Timestamp (event_ts)  ──▶ years / months / days / hours(event_ts)
+High-Card ID (user)   ──▶ bucket(16, user_id)     [Murmur3 hash % N]
+Prefix / Range Key    ──▶ truncate(3, postal)     [Preserves range!]
+Low-Card Enum (region)──▶ identity (or omit & use WRITE ORDERED BY)
+```
+
+### Core Capabilities in One Surface
+
+- **Hidden partitioning & evolution:** Declare transforms like `days(event_ts)` or `bucket(16, tenant_id)` in `PARTITIONED BY` and evolve them in place without rewriting old files.
+- **Zero-copy operations:** Inspect `.snapshots` or `.partitions` in milliseconds, audit `VERSION AS OF`, and stage data on isolated branches.
 
 ## Core Table DDL & Partition Transform Functions
 
-When creating or altering an Iceberg table, you declare columns normally and apply **hidden partition transforms** inside `PARTITIONED BY (...)`:
+When creating or altering an Iceberg table, declare standard typed columns and apply **hidden partition transforms** inside `PARTITIONED BY (...)`.
 
-- **`CREATE TABLE ... USING iceberg` / `CREATE OR REPLACE TABLE`:** Registers an Iceberg table in the active catalog (`USING iceberg` in Spark SQL; `WITH (format = 'PARQUET', partitioning = ARRAY[...])` in Trino). `CREATE OR REPLACE TABLE` atomically swaps the table pointer in a new snapshot while keeping historical snapshots for Time Travel.
-- **`identity(col)` (or bare `col`):** Uses the exact column value as the partition key (`region`). `NULL` values map into a dedicated `null` partition rather than failing. Use only for genuinely low-cardinality columns (`< 50` distinct values); high-cardinality `identity` columns cause severe small-file explosion.
-- **`years(ts)` / `months(ts)` / `days(ts)` / `hours(ts)`:** Extracts calendar buckets from `DATE` or `TIMESTAMP` columns (`2025`, `2025-03`, `2025-03-10`, `2025-03-10-08`). `NULL` timestamps map cleanly to a `null` partition. `months` / `days` suit `10 GB–10 TB` daily tables; `hours` suits high-volume streaming tables (`> 500 GB/day`).
-- **`bucket(N, col)`:** Computes a deterministic 32-bit Murmur3 hash (`(murmur3_hash(val) & Integer.MAX_VALUE) % N`) into `N` buckets (`0..N-1`) for `INT`, `BIGINT`, `STRING`, `DATE`, `TIMESTAMP`, `UUID`, or `BINARY`. `NULL` maps to `null` (not bucket `0`). Ideal for high-cardinality join/lookup keys (`tenant_id`, `user_id`) where you want bounded partition count (`16`–`256` buckets) plus point-lookup pruning.
-- **`truncate(W, col)`:** Truncates values to width `W`—first `W` UTF-8 characters for `STRING` (`truncate(4, zip_code)`), or `v - (((v % W) + W) % W)` for `INT`/`BIGINT`/`DECIMAL` (`truncate(1000, event_id)`). Preserves sort/range ordering so range filters (`zip_code BETWEEN '94100' AND '94199'`) still prune partitions! `NULL` maps to `null`.
+> **Watch Out:** Never apply bare `identity` partitioning to high-cardinality columns like `user_id` or `tenant_id`—doing so explodes manifest counts and creates millions of tiny Parquet files.
+
+### DDL & Hidden Transform Specifications
+
+- **`CREATE TABLE ... USING iceberg` / `CREATE OR REPLACE TABLE`:** Registers the table in the active catalog (`USING iceberg` in Spark SQL; `WITH (format = 'PARQUET', partitioning = ARRAY[...])` in Trino). `CREATE OR REPLACE TABLE` atomically swaps the pointer while keeping older snapshots for Time Travel.
+- **`identity(col)` (or bare `col`):** Uses exact values (`region`) and maps `NULL` to a dedicated `null` partition. Use only for low-cardinality columns (`< 50` distinct values) to avoid small-file explosion.
+- **`years(ts)` / `months(ts)` / `days(ts)` / `hours(ts)`:** Extracts calendar buckets (`2025`, `2025-03`, `2025-03-10`, `2025-03-10-08`) from `DATE` or `TIMESTAMP` (`NULL` maps to `null`). Use `months`/`days` for `10 GB–10 TB` daily tables and `hours` for `> 500 GB/day` streams.
+- **`bucket(N, col)`:** Computes a deterministic 32-bit Murmur3 hash (`(murmur3_hash(val) & Integer.MAX_VALUE) % N`) into `0..N-1` for `INT`, `BIGINT`, `STRING`, `DATE`, `TIMESTAMP`, `UUID`, or `BINARY` (`NULL` maps to `null`, not bucket `0`). Ideal for high-cardinality join/lookup keys (`16`–`256` buckets).
+- **`truncate(W, col)`:** Truncates `STRING` to `W` UTF-8 characters (`truncate(4, zip_code)`) or `INT`/`BIGINT`/`DECIMAL` via `v - (((v % W) + W) % W)` (`truncate(1000, event_id)`), with `NULL` mapping to `null`. Preserves sort ordering so range filters (`zip_code BETWEEN '94100' AND '94199'`) still prune partitions.
 
 ## In-Place Evolution, Sort Orders, Time Travel & Refs DDL
+
+Iceberg updates partition layouts, sort orders, and branch/tag pointers purely in `metadata.json` (`spec_id` and `refs`), leaving historical Parquet files untouched.
+
+### Evolution, Sorting, Time Travel, and Refs Reference
 
 | Command / Clause | Signature & Engine Notes | Edge Behavior & Pipeline Use Case |
 |---|---|---|
@@ -38,16 +58,11 @@ When creating or altering an Iceberg table, you declare columns normally and app
 | `CREATE BRANCH` / `DROP BRANCH` | `ALTER TABLE t CREATE [OR REPLACE] BRANCH wap_run [AS OF VERSION id] [RETAIN N DAYS]` | Mutable pointer for WAP staging; `RETAIN` auto-expires stale staging branches. |
 | `CREATE TAG` / `DROP TAG` | `ALTER TABLE t CREATE TAG q1_close [AS OF VERSION id] [RETAIN N DAYS]` | Immutable named pointer protecting a snapshot from `expire_snapshots`. |
 
-```diagram title="Choosing Partition Transforms by Column Type"
-Timestamp (event_ts)  ──▶ years / months / days / hours(event_ts)
-High-Card ID (user)   ──▶ bucket(16, user_id)     [Murmur3 hash % N]
-Prefix / Range Key    ──▶ truncate(3, postal)     [Preserves range!]
-Low-Card Enum (region)──▶ identity (or omit & use WRITE ORDERED BY)
-```
-
 ## Built-In Inspection Metadata Tables
 
-Querying `catalog.db.table.<suffix>` in Spark (or `SELECT * FROM "table$snapshots"` in Trino) inspects `metadata.json` and Avro manifests directly in milliseconds without touching Parquet data files:
+Querying `catalog.db.table.<suffix>` in Spark—or `SELECT * FROM "table$snapshots"` in Trino—reads `metadata.json` and Avro manifests directly in milliseconds without touching Parquet data files.
+
+### Operational Metadata Tables by Grain
 
 | Metadata Table (Spark / Trino `$`) | Grain | Key Columns & Operational Use Case |
 |---|---|---|

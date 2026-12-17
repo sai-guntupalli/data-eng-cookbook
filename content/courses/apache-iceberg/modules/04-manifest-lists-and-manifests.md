@@ -10,25 +10,9 @@ linkedChallengeIds: [lh-ch-1]
 
 ## Two-Layer Avro Metadata: Manifest Lists and Manifest Files
 
-If a production table holds `500,000` Parquet data files, storing all `500,000` paths and column statistics directly inside `metadata.json` would force every tiny 1-MB `INSERT` to rewrite a huge JSON file. Apache Iceberg avoids this bottleneck by splitting file tracking into two binary **Avro** layers beneath `metadata.json`: **Manifest Lists** and **Manifest Files**.
+If a table holds `500,000` Parquet files, storing every file path and column statistic inside `metadata.json` would force every tiny 1-MB `INSERT` to rewrite a massive JSON document. Apache Iceberg solves this by splitting file tracking into two binary **Avro** layers: **Manifest Lists** and **Manifest Files**.
 
-Think of a **Manifest List** (`snap-1003.avro`) as a library's aisle directory (*"Manifest `m-mar-a.avro` covers partitions `2025-03-01` through `2025-03-15`"*), and a **Manifest File** (`m-mar-a.avro`) as the detailed shelf index inside that aisle (*"File `d2.parquet` has `850,000` rows, `customer_id` between `100` and `499`, and `0` nulls"*). Crucially, when a new commit appends files into today's partition, all unchanged historical Manifest Files (`m-jan.avro`, `m-mar-a.avro`) are **reused by reference** inside the new Manifest List—so committing 10 new files only writes 1 tiny manifest instead of rewriting 499,990 existing entries!
-
-## Layer 1: Manifest List (`snap-*.avro`)
-
-Each Snapshot in `metadata.json` points to exactly **one Manifest List** Avro file. Every row inside a Manifest List describes **one Manifest File** belonging to that snapshot, carrying coarse metadata used for Level 1 pruning:
-- **`manifest_path` & `manifest_length`:** S3/GCS path and byte size of the Manifest File.
-- **`partition_spec_id`:** Which partition spec (`0`, `1`, ...) wrote the files inside that manifest.
-- **`content`:** `0 = DATA` (manifests tracking Parquet/ORC data files) or `1 = DELETES` (manifests tracking v2 positional or equality delete files).
-- **`added_files_count`, `existing_files_count`, `deleted_files_count`:** Quick inventory counters (plus `*_rows_count`) so planning knows whether a manifest introduces deletes or only holds live data.
-- **`partitions` summary array:** Per-partition-field `lower_bound`, `upper_bound`, `contains_null`, and `contains_nan`. This is the secret behind fast Level 1 skipping—the planner inspects these bounds before downloading the Manifest File itself.
-
-## Layer 2: Manifest File (`*.avro`)
-
-Each Manifest File contains one row per **data file or delete file**, tracking three critical groups of fields:
-- **Entry status & lineage:** `status` (`0 = EXISTING`, `1 = ADDED`, `2 = DELETED`), `snapshot_id`, and `sequence_number` (in v2, `ADDED` entries inherit the commit's sequence number when committed). Keeping `status = 'DELETED'` entries inside the manifest of the commit that removed them preserves exact diffing for incremental readers and `expire_snapshots`. Active readers always ignore `DELETED` rows.
-- **File & partition identity:** `data_file.content` (`0 = DATA`, `1 = POSITION_DELETES`, `2 = EQUALITY_DELETES`), `file_path`, `file_format`, `partition` tuple, `record_count`, `file_size_in_bytes`, and `equality_ids` (for equality delete files).
-- **Per-column statistics (keyed by `field_id`):** `value_counts`, `null_value_counts`, `nan_value_counts`, `lower_bounds`, and `upper_bounds`. Notice these maps are keyed by **integer `field_id`**, not column name—so column renames never invalidate historical manifest statistics!
+> **Key Idea:** A **Manifest List (`snap-1003.avro`)** acts as an aisle directory tracking partition ranges per manifest, while each **Manifest File (`m-mar-a.avro`)** holds the detailed shelf index of individual Parquet files and column `min`/`max` bounds.
 
 ```diagram title="Two-Layer Avro Manifest Hierarchy"
 snap-1003.avro (Manifest List — 1 row per Manifest File)
@@ -43,17 +27,49 @@ m-mar-a.avro (Manifest File — 1 row per Parquet Data/Delete File)
   └── status=EXISTING, d3.parquet [cust_id: 500..1200, nulls: 0]
 ```
 
-## Subtle Column-Stat Semantics (Truncation, Wide Schemas, All-NULLs)
+### Why Manifest Reuse Keeps Commits Fast
 
-Three subtle rules govern manifest column stats in production:
-1. **Default metric truncation:** By default (`write.metadata.metrics.default = truncate(16)`), string and binary `lower_bounds`/`upper_bounds` are truncated to 16 characters so huge URLs or JSON blobs do not bloat Avro manifests. (`lower_bound` truncates down; `upper_bound` increments the last character so inclusive range checks remain sound.)
-2. **Wide-schema 100-column cap:** Iceberg collects stats only for the **first 100 leaf columns** by default (`write.metadata.metrics.max-inferred-column-defaults = 100`). Columns past position `100` receive `none` unless explicitly overridden with `'write.metadata.metrics.column.<col>' = 'truncate(16)'` or `'full'`.
-3. **All-NULL files (`min IS NULL AND max IS NULL`):** When every row in a file has `customer_id IS NULL` (`null_value_counts == record_count`), `lower_bounds` and `upper_bounds` are omitted/`NULL`. A query with `WHERE customer_id = 700` safely **skips** that file because `null_value_counts == record_count` proves zero non-null values exist—whereas `WHERE customer_id IS NULL` **reads** it!
+- **Aisle vs. shelf granularity:** `snap-1003.avro` summarizes partition spans (`2025-03-01` through `2025-03-15`), whereas `m-mar-a.avro` records exact file stats (`d2.parquet`: `850,000` rows, `customer_id` `100..499`, `0` nulls).
+- **Zero-copy reference reuse:** Appending 10 files to today's partition writes one tiny manifest while reusing unchanged historical manifests (`m-jan.avro`, `m-mar-a.avro`) by reference instead of rewriting `499,990` entries.
 
 | Layer | Format | 1 Row Represents | Key Pruning & Accounting Fields |
 |---|---|---|---|
 | **Manifest List (`snap-*.avro`)** | Avro | 1 Manifest File | `content` (`DATA`/`DELETES`), `added/existing/deleted_files_count`, `partitions[].lower_bound` / `upper_bound` |
 | **Manifest File (`*.avro`)** | Avro | 1 Data or Delete File | `status` (`ADDED`/`EXISTING`/`DELETED`), `partition`, `lower_bounds`, `upper_bounds`, `null_value_counts`, `nan_value_counts` |
+
+## Layer 1: Manifest List (`snap-*.avro`)
+
+Each Snapshot in `metadata.json` points to exactly **one Manifest List** Avro file. Every row inside that Manifest List describes one Manifest File belonging to that snapshot and carries coarse partition metadata for Level 1 pruning.
+
+### Fields Inside Every Manifest List Entry
+
+- **`manifest_path` & `manifest_length`:** S3/GCS path and byte size of the Manifest File.
+- **`partition_spec_id`:** Identifies which partition spec (`0`, `1`, ...) wrote the files inside that manifest.
+- **`content`:** `0 = DATA` (manifests tracking Parquet/ORC data files) or `1 = DELETES` (manifests tracking v2 positional or equality delete files).
+- **`added_files_count`, `existing_files_count`, `deleted_files_count`:** Inventory counters (alongside `*_rows_count`) showing whether a manifest introduces deletes or holds only live data.
+- **`partitions` summary array:** Per-partition-field `lower_bound`, `upper_bound`, `contains_null`, and `contains_nan`—letting the query planner skip non-overlapping manifests before downloading them.
+
+## Layer 2: Manifest File (`*.avro`)
+
+Each Manifest File stores one row per **Parquet/ORC data file or v2 delete file**, combining lifecycle tracking, physical file identity, and `field_id`-keyed column statistics.
+
+### Entry Status, File Identity, and Column Statistics
+
+- **Entry status & lineage:** `status` (`0 = EXISTING`, `1 = ADDED`, `2 = DELETED`), `snapshot_id`, and `sequence_number` (in v2, `ADDED` entries inherit the commit's sequence number). Retaining `DELETED` rows preserves diffs for incremental readers and `expire_snapshots`, while active readers ignore them.
+- **File & partition identity:** `data_file.content` (`0 = DATA`, `1 = POSITION_DELETES`, `2 = EQUALITY_DELETES`), `file_path`, `file_format`, `partition` tuple, `record_count`, `file_size_in_bytes`, and `equality_ids` (for equality delete files).
+- **Per-column statistics (keyed by `field_id`):** `value_counts`, `null_value_counts`, `nan_value_counts`, `lower_bounds`, and `upper_bounds` are keyed by **integer `field_id`**, not column name—so column renames never invalidate historical stats.
+
+## Subtle Column-Stat Semantics (Truncation, Wide Schemas, All-NULLs)
+
+Three subtle rules govern how Iceberg writes and interprets column bounds inside Manifest Files. Understanding these prevents surprising pruning misses on strings, wide tables, and sparse columns.
+
+> **Watch Out:** Iceberg automatically truncates string/binary bounds at `16` characters and stops collecting column statistics past column position `100` unless configured otherwise.
+
+### Production Rules for Bounds and NULL Counts
+
+1. **Default metric truncation:** By default (`write.metadata.metrics.default = truncate(16)`), string and binary `lower_bounds`/`upper_bounds` truncate to 16 characters (`lower_bound` truncates down; `upper_bound` increments the last character so inclusive range checks remain sound).
+2. **Wide-schema 100-column cap:** Iceberg collects stats only for the **first 100 leaf columns** (`write.metadata.metrics.max-inferred-column-defaults = 100`). Override later columns with `'write.metadata.metrics.column.<col>' = 'truncate(16)'` or `'full'`.
+3. **All-NULL files (`min IS NULL AND max IS NULL`):** When `null_value_counts == record_count`, `lower_bounds` and `upper_bounds` are omitted/`NULL`. `WHERE customer_id = 700` safely **skips** that file because zero non-null values exist, whereas `WHERE customer_id IS NULL` **reads** it.
 
 ## Worked Examples
 

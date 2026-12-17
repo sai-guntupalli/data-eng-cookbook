@@ -10,17 +10,14 @@ linkedChallengeIds: []
 
 ## Eliminating the Copy Tax with Multi-Engine Iceberg Interoperability
 
-For over a decade, data teams suffered from the **"copy tax"**: Apache Spark wrote ETL outputs into S3 Parquet, an Airflow job copied those datasets into Snowflake or Redshift for BI governance, another pipeline exported subsets to DuckDB or pandas for data scientists, and Trino queried a separate Hive Metastore copy. Every copy multiplied storage costs, introduced stale-data sync bugs, and fractured access governance.
+Apache Iceberg eliminates the lakehouse **"copy tax"** by decoupling open Parquet storage on S3 or GCS from compute. **Spark**, **Flink**, **Trino**, **Snowflake**, and **DuckDB** can ingest, govern, and query the exact same snapshot simultaneously with **zero ETL duplication**.
 
-Apache Iceberg's defining architectural breakthrough is **storage and compute decoupling over an open table specification**. One single copy of Parquet data sitting in S3 or GCS can be ingested and compacted by **Apache Spark** or **Flink**, queried interactively by **Trino**, governed and joined inside **Snowflake**, and analyzed locally in **DuckDB**—all reading the exact same snapshot simultaneously with **zero ETL duplication**.
+> **Key Idea:** Keep one canonical copy of Parquet files in object storage and route every engine through a single Iceberg REST Catalog for atomic snapshots, shared schemas, and vended STS credentials.
 
-## The Three Shared Interoperability Layers
+### Why the Legacy Copy Tax Broke Governance
 
-Multi-engine interoperability works cleanly only when three foundational layers align:
-
-1. **One Authoritative Iceberg REST Catalog:** Servers like **Apache Polaris** (Snowflake Open Catalog), **Lakekeeper**, **Apache Gravitino**, or **Tabular** (or **AWS Glue** on AWS-only stacks) expose a single `/v1/...` HTTP control plane. Every engine calls the catalog to resolve `current-metadata-location`, receives **vended short-lived S3/GCS STS credentials** scoped to that table's prefix, and submits atomic CAS commits through the same server.
-2. **Standard Iceberg v2 Specification:** All engines interpret the exact same `field_id` schema mapping, hidden partition specs (`spec_id`), Avro manifests, and positional delete files (`(file_path, pos)`). If Spark renames a column or evolves `months(ts) -> days(ts)`, Trino, Snowflake, and DuckDB reflect the change immediately on their next query.
-3. **Workload-Based Engine Specialization:** Instead of forcing one engine to do everything, assign each compute engine where it excels—Spark/Flink for petabyte ETL, streaming CDC, and `rewrite_data_files`; Trino for high-concurrency federated SQL; Snowflake for managed warehouse RBAC, BI serving, and warehouse-to-lakehouse joins; DuckDB for fast local dev, CI tests, and single-node medium-data analytics.
+- **Pipeline Proliferation:** For over a decade, Spark wrote ETL outputs to S3 Parquet, Airflow copied them into Snowflake or Redshift for BI, separate pipelines exported subsets for DuckDB or pandas, and Trino queried a standalone Hive Metastore copy.
+- **Compounded Operational Failure:** Every extra copy multiplied storage bills, introduced stale-data sync bugs, and fractured access governance across teams.
 
 ```diagram title="One Iceberg Table Across Four Compute Engines"
 [Spark / Flink] (ETL, Streaming, WAP)  ─┐
@@ -29,7 +26,30 @@ Multi-engine interoperability works cleanly only when three foundational layers 
 [DuckDB]        (In-Process SQL)       ─┘
 ```
 
+## The Three Shared Interoperability Layers
+
+Multi-engine interoperability works cleanly only when three foundational layers align across every reader and writer.
+
+### 1. One Authoritative Iceberg REST Catalog
+
+- **Unified Control Plane:** Servers like **Apache Polaris** (Snowflake Open Catalog), **Lakekeeper**, **Apache Gravitino**, or **Tabular** (or **AWS Glue** on AWS-only stacks) expose a single `/v1/...` HTTP endpoint.
+- **Credential Vending & Atomic CAS:** Every engine calls the catalog to resolve `current-metadata-location`, receives **vended short-lived S3/GCS STS credentials** scoped to that table's prefix, and submits atomic CAS commits through the same server.
+
+### 2. Standard Iceberg v2 Specification
+
+- **Consistent Table Mechanics:** All engines interpret identical `field_id` schema mappings, hidden partition specs (`spec_id`), Avro manifests, and positional delete files (`(file_path, pos)`).
+- **Immediate Evolution Propagation:** When Spark renames a column or evolves `months(ts) -> days(ts)`, Trino, Snowflake, and DuckDB reflect the change immediately on their next query.
+
+### 3. Workload-Based Engine Specialization
+
+- **Spark / Flink:** Petabyte-scale ETL, streaming CDC ingestion, WAP branching, and `rewrite_data_files` compaction.
+- **Trino:** High-concurrency federated SQL joining Iceberg with relational or streaming sources.
+- **Snowflake:** Managed warehouse RBAC, BI serving, and warehouse-to-lakehouse joins.
+- **DuckDB:** Fast local development, CI checks, and single-node medium-data analytics.
+
 ## Engine-Specific Roles & Subtle Interop Gotchas
+
+Each engine brings distinct catalog integrations and metadata nuances that platform engineers must align up front.
 
 | Engine | Primary Strength | Catalog Connection | Key Interop Nuances to Watch |
 |---|---|---|---|
@@ -40,7 +60,14 @@ Multi-engine interoperability works cleanly only when three foundational layers 
 
 ## Centralizing Maintenance & Avoiding Cross-Engine Contention
 
-When four engines share one table, **never let multiple engines run background maintenance on their own schedules**. If Snowflake auto-refreshes/compacts while Spark is also running `rewrite_data_files` and `expire_snapshots`, jobs burn double compute and trigger OCC `CommitFailedException` collisions. Instead, designate **one central orchestrator** (either Spark jobs triggered by Airflow/Dagster, or a catalog-managed maintenance service like Polaris/Lakekeeper) to own `rewrite_data_files`, `rewrite_manifests`, `expire_snapshots`, and `remove_orphan_files`.
+When four engines share one table, **never let multiple engines run background maintenance on their own schedules**.
+
+> **Watch Out:** If Snowflake auto-refreshes or compacts while Spark simultaneously runs `rewrite_data_files` and `expire_snapshots`, jobs burn double compute and collide with OCC `CommitFailedException` errors.
+
+### Single-Orchestrator Maintenance Ownership
+
+- **One Maintenance Owner:** Designate **one central orchestrator**—either Spark jobs scheduled via Airflow or Dagster, or a catalog-managed maintenance service such as Polaris or Lakekeeper.
+- **Consolidated Procedures:** Let that single owner execute `rewrite_data_files`, `rewrite_manifests`, `expire_snapshots`, and `remove_orphan_files` predictably.
 
 ## Worked Examples
 

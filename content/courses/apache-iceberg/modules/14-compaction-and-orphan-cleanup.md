@@ -10,34 +10,14 @@ linkedChallengeIds: [lh-ch-2]
 
 ## Fixing Small Files and Zombie Objects with Compaction and Orphan Cleanup
 
-Streaming writers (Flink, Kafka Connect) and frequent micro-batch Spark jobs write hundreds of tiny `1–10 MB` Parquet files and Merge-on-Read (MoR) delete files every hour. Left unchecked, reading `50,000` tiny files wastes minutes opening Parquet footers, triggers thousands of S3 `GET` requests, and balloons Spark/Trino coordinator heap memory (`FileScanTask` objects). Meanwhile, crashed executors or spot-instance preemptions leave behind **uncommitted zombie Parquet files** on S3 that belong to *no snapshot at all*.
+Streaming writers and micro-batch Spark jobs steadily accumulate tiny `1–10 MB` Parquet files, Merge-on-Read (MoR) delete markers, and uncommitted zombie objects from crashed executors. Apache Iceberg addresses these distinct storage-hygiene problems using `system.rewrite_data_files` for compaction and `system.remove_orphan_files` for zombie garbage collection.
 
-Apache Iceberg solves these two separate storage-hygiene problems with two dedicated stored procedures: **`system.rewrite_data_files`** (compaction to fix small files, delete amplification, and poor clustering) and **`system.remove_orphan_files`** (garbage collection of uncommitted zombie files).
+> **Key Idea:** Compaction rewrites committed data and delete files into optimal layouts without removing history, whereas orphan cleanup deletes uncommitted files referenced by no snapshot.
 
-## Inside `system.rewrite_data_files` (File Groups, `binpack` vs `sort` vs `zorder`)
+### Why Small Files and Zombie Objects Hurt Performance
 
-`rewrite_data_files` does **not** blindly rewrite an entire table. First, the planner scans `.files` metadata and groups candidate files by partition (respecting `where => ...`) into **file groups** (`max-file-group-size-bytes`, default `100 GB`), automatically **skipping healthy target-sized files** unless they meet delete thresholds (`delete-file-threshold` or `delete-ratio-threshold`) or `rewrite-all => 'true'` is specified. A file is typically a candidate if it is smaller than `min-file-size-bytes` (`0.75 * target`), larger than `max-file-size-bytes` (`1.8 * target`), or carries attached delete files.
-
-You choose one of two compaction strategies:
-- **`binpack` (Fastest, Lowest CPU):** Simply concatenates small files (and folds attached positional/equality deletes) into clean `128–512 MB` Parquet files without a global shuffle or sort. Ideal every `30–60 minutes` on hot streaming partitions.
-- **`sort` / `zorder` (Maximum Read Pruning):** Shuffles and sorts rows across the file group (by `sort_order => 'customer_id ASC NULLS LAST, event_ts ASC'` or Z-order space-filling curves across 2–3 filter columns). Tightens Parquet and manifest `[min, max]` ranges so Level 2 planning skips up to `95%+` of files! Best scheduled nightly on settled partitions.
-
-Two options make large compactions resilient in production:
-- **`partial-progress.enabled => 'true'`:** Commits completed file groups incrementally (up to `partial-progress.max-commits`, default `10`) so an executor failure or OCC conflict after 2 hours never loses already-compacted partitions!
-- **`max-concurrent-file-group-rewrites`:** Controls parallelism across partitions so compaction doesn't starve production BI clusters.
-
-## Orphan File Cleanup (`system.remove_orphan_files`) & Path Normalization Safety
-
-A critical distinction: **`expire_snapshots` only deletes files referenced by expired snapshots.** If a Spark task crashed mid-write before committing, its half-finished or staging Parquet file sits in `s3://wh/events/data/` with **zero references in any snapshot**—meaning `expire_snapshots` will never touch it!
-
-`remove_orphan_files` solves this by:
-1. Reading **every live snapshot, branch, tag, and metadata/manifest file** across `metadata.json` to build the complete set of valid referenced paths.
-2. Listing the table's storage location (`S3 ListObjectsV2`).
-3. Deleting any unreferenced object whose `lastModified` timestamp is older than `older_than` (default `3 days ago`).
-
-**Two critical safety traps:**
-- **In-flight writer race:** Never set `older_than` closer than `24–72 hours` to `now()`, or you will delete Parquet files actively being written by a running streaming/batch job that hasn't committed yet!
-- **URI scheme mismatch (`s3://` vs `s3a://`):** If Spark wrote manifests using `s3a://bucket/wh/...` while `remove_orphan_files` lists `s3://bucket/wh/...`, naive string comparison treats **every live file in the table as an orphan**! Always run `dry_run => true` first and configure `equal_schemes => map('s3a', 's3')` if engines mix URI schemes.
+- **Small-File Planning & I/O Tax:** Streaming engines (Flink, Kafka Connect) and frequent micro-batches write hundreds of `1–10 MB` files hourly. Reading `50,000` tiny files wastes minutes opening Parquet footers, triggers thousands of S3 `GET` requests, and balloons Spark/Trino coordinator heap memory (`FileScanTask` objects).
+- **Uncommitted Zombie Objects:** Crashed executors or spot-instance preemptions leave behind **uncommitted zombie Parquet files** on S3 that belong to *no snapshot at all*.
 
 ```diagram title="Compaction vs Snapshot Expiration vs Orphan Cleanup"
 [100 small files + deletes] ──▶ rewrite_data_files ──▶ [4 x 256MB]
@@ -46,6 +26,43 @@ A critical distinction: **`expire_snapshots` only deletes files referenced by ex
 [Expired snapshots]    ──▶ expire_snapshots    ──▶ Deletes old files
 [Crashed-task zombies] ──▶ remove_orphan_files ──▶ Deletes (>72h)
 ```
+
+## Inside `system.rewrite_data_files` (File Groups, `binpack` vs `sort` vs `zorder`)
+
+`rewrite_data_files` does **not** blindly rewrite an entire table. Instead, the planner inspects metadata and groups only qualifying fragments by partition before rewriting them in parallel.
+
+### File Group Planning & Candidate Selection
+
+- **Partition Grouping:** The planner scans `.files` metadata and groups candidate files by partition (respecting `where => ...`) into **file groups** (`max-file-group-size-bytes`, default `100 GB`).
+- **Skipping Healthy Files:** Healthy target-sized files are skipped automatically unless they exceed delete thresholds (`delete-file-threshold` or `delete-ratio-threshold`) or `rewrite-all => 'true'` is set.
+- **Candidate Criteria:** A file qualifies if it is smaller than `min-file-size-bytes` (`0.75 * target`), larger than `max-file-size-bytes` (`1.8 * target`), or carries attached delete files.
+
+### Compaction Strategies: `binpack` vs. `sort` vs. `zorder`
+
+- **`binpack` (Fastest, Lowest CPU):** Concatenates small files—and folds attached positional or equality deletes—into clean `128–512 MB` Parquet files without a global shuffle or sort. Ideal every `30–60 minutes` on hot streaming partitions.
+- **`sort` / `zorder` (Maximum Read Pruning):** Shuffles and sorts rows across the file group (via `sort_order => 'customer_id ASC NULLS LAST, event_ts ASC'` or Z-order space-filling curves across 2–3 filter columns). Tightens Parquet and manifest `[min, max]` ranges so Level 2 planning skips up to `95%+` of files! Best scheduled nightly on settled partitions.
+
+### Production Resilience Options
+
+- **`partial-progress.enabled => 'true'`:** Commits completed file groups incrementally (up to `partial-progress.max-commits`, default `10`) so an executor failure or OCC conflict after 2 hours never loses already-compacted partitions.
+- **`max-concurrent-file-group-rewrites`:** Caps concurrent partition rewrites so background compaction does not starve production BI clusters.
+
+## Orphan File Cleanup (`system.remove_orphan_files`) & Path Normalization Safety
+
+A critical distinction separates snapshot expiration from orphan cleanup: **`expire_snapshots` only deletes files referenced by expired snapshots.** If a Spark task crashed mid-write before committing, its staging Parquet file sits in `s3://wh/events/data/` with **zero references in any snapshot**, so `expire_snapshots` will never touch it.
+
+> **Watch Out:** Never run `remove_orphan_files` aggressively on a live table without a generous grace window and URI normalization—an unsafe run can delete active uncommitted data or even live table files!
+
+### How `remove_orphan_files` Works
+
+1. Reads **every live snapshot, branch, tag, and metadata/manifest file** across `metadata.json` to assemble the complete set of valid referenced paths.
+2. Lists the table's storage location (`S3 ListObjectsV2`).
+3. Deletes any unreferenced object whose `lastModified` timestamp is older than `older_than` (default `3 days ago`).
+
+### Critical Safety Traps
+
+- **In-Flight Writer Race:** Never set `older_than` closer than `24–72 hours` to `now()`, or you risk deleting Parquet files actively being written by a running streaming or batch job that has not committed yet.
+- **URI Scheme Mismatch (`s3://` vs `s3a://`):** If Spark wrote manifests using `s3a://bucket/wh/...` while `remove_orphan_files` lists `s3://bucket/wh/...`, naive string comparison treats **every live file in the table as an orphan**! Always preview with `dry_run => true` and set `equal_schemes => map('s3a', 's3')` when engines mix URI schemes.
 
 ## Worked Examples
 

@@ -10,31 +10,9 @@ linkedChallengeIds: []
 
 ## Why Hive Directory Tables Break on Cloud Object Storage
 
-Before open table formats like Apache Iceberg existed, analytics teams organized data lakes using **Hive-style directories** on HDFS or cloud object storage such as Amazon S3, Google Cloud Storage (GCS), and Azure Data Lake Storage (for example, `s3://bucket/orders/dt=2025-03-01/part-001.parquet`). In a raw Hive table, **the storage directory itself is the source of truth** for which data files exist: whatever Parquet or ORC files happen to sit inside a partition folder belong to that partition. The Hive Metastore only tracks partition folder paths (`dt=2025-03-01 -> s3://bucket/orders/dt=2025-03-01/`), not the individual files inside them.
+Raw Hive tables treat **storage directories as the source of truth** on HDFS, Amazon S3, Google Cloud Storage (GCS), and Azure Data Lake Storage. Whatever Parquet or ORC files sit inside `s3://bucket/orders/dt=2025-03-01/` automatically belong to that partition.
 
-That design made sense when tables lived on HDFS with dozens of partitions and single-writer overnight batch jobs. On modern cloud object stores at terabyte or petabyte scale, directory-based tables break down catastrophically. Imagine an e-commerce lakehouse where a Spark job overwrites three days of order partitions while BI analysts run Trino dashboards on those same dates. Because S3 has no atomic folder `rename()` and query engines must list directories via HTTP APIs to find files, query planning stalls on thousands of `ListObjectsV2` calls, concurrent readers hit `FileNotFoundException` or read half-written `_temporary` staging files, and the metastore drifts out of sync with storage whenever upstream writers land files directly in S3. Apache Iceberg eliminates every one of these failure modes by replacing directory discovery with an **explicit, immutable, versioned file manifest** tracked through an atomic catalog pointer.
-
-## Why Directory Discovery (`S3 ListObjectsV2`) Bottlenecks Query Planning
-
-In a Hive table, answering even a selective query like `SELECT * FROM orders WHERE customer_id = 700` requires a two-step discovery dance before reading a single byte of Parquet data:
-
-1. **Metastore partition lookup:** The query coordinator calls the Hive Metastore over Thrift to fetch every partition path matching any partition filter (or *all* partitions if the filter is on a non-partition column like `customer_id`).
-2. **Object-store prefix listing:** For every surviving partition folder, the engine issues `S3 ListObjectsV2` HTTP requests. Each `ListObjectsV2` call returns at most `1,000` keys per page, so a partition with `4,500` files needs `5` sequential paginated HTTP requests. Across `10,000` partitions, planning alone triggers `10,000+` API calls, often taking **30–120 seconds** before task execution even starts—and risking S3 `503 SlowDown` throttling (S3 limits prefixes to `5,500 GET/HEAD` or `3,500 PUT/COPY/POST/DELETE` requests per second per partitioned prefix).
-
-By contrast, Apache Iceberg stores the exact list of active Parquet files and their column `min`/`max` bounds inside Avro manifest files. Planning reads a small tree of metadata files (`O(1)` catalog lookup + targeted Avro reads) and **never calls `ListObjectsV2` on data directories**.
-
-## Why `rename()` Fails Atomicity on Cloud Object Storage
-
-On a POSIX filesystem or HDFS, moving a staging directory (`_temporary/0/`) into a partition folder (`dt=2025-03-01/`) is an atomic metadata pointer update inside the NameNode. Cloud object stores like S3 and GCS have **no true `rename()` primitive**: objects are immutable key-value blobs indexed by prefix. When a Hive writer "renames" a staged file from `_temporary/part-000.parquet` to `dt=2025-03-01/part-000.parquet`, S3 actually executes a full **`COPY` + `DELETE`** per object.
-
-For a multi-partition `INSERT OVERWRITE` producing `2,000` Parquet files, that commit phase takes minutes of sequential `COPY` and `DELETE` calls. During that window:
-- **Dirty reads:** Readers listing the folder while `DELETE` and `COPY` are halfway through see a mix of old files, missing files, and new files—or accidentally read staging artifacts if an engine forgets to filter `_temporary` prefixes.
-- **`FileNotFoundException`:** A Trino query that finished listing files at `10:00:01` tries to open `part-000.parquet` at `10:00:05`, only to crash because the concurrent Hive overwrite deleted it mid-scan.
-- **No multi-partition rollback:** If the job fails after overwriting `dt=2025-03-01` and `dt=2025-03-02` but before `dt=2025-03-03`, the table is left permanently corrupted in a half-updated state.
-
-## Metastore Split-Brain & `MSCK REPAIR TABLE`
-
-Because Hive separates **partition registration** (in the Hive Metastore relational database) from **file presence** (in S3 folders), the two routinely drift apart. If a Kafka Connect sink or Spark job writes Parquet files into `s3://bucket/orders/dt=2025-03-03/` without issuing `ALTER TABLE ... ADD PARTITION`, Hive queries silently return **zero rows** for March 3—no error, just missing revenue in executive dashboards! Teams work around this split-brain bug by scheduling `MSCK REPAIR TABLE` (Metastore Check), which recursively walks the entire S3 bucket tree to rediscover missing folders. On a table with `50,000` partitions, `MSCK REPAIR TABLE` can take tens of minutes and lock metastore connections.
+> **Key Idea:** Apache Iceberg eliminates directory-listing bottlenecks and partial-commit races by tracking every active file inside an **explicit, immutable, versioned manifest tree** pointed to by an atomic catalog reference.
 
 ```diagram title="Hive Directory Discovery vs Iceberg Manifest Tracking"
 Hive Table:
@@ -46,6 +24,12 @@ Apache Iceberg Table:
              (Atomic!)       (O(1) lookup, stats + pruning, zero LIST)
 ```
 
+### How Raw Hive Directories Worked—and Why Cloud Storage Broke Them
+
+- **Metastore vs. storage split:** The Hive Metastore only tracks partition folder paths (`dt=2025-03-01 -> s3://bucket/orders/dt=2025-03-01/`), not the individual files inside them.
+- **HDFS assumptions:** Directory discovery worked when tables lived on HDFS with dozens of partitions and single-writer overnight batch jobs.
+- **Cloud-scale failures:** On terabyte or petabyte object stores, concurrent Spark overwrites and Trino BI reads trigger `ListObjectsV2` planning stalls, `FileNotFoundException` crashes, dirty `_temporary` reads, and metastore drift.
+
 | Problem Area | Raw Hive Directory Table | Apache Iceberg Table |
 |---|---|---|
 | **Discovering Files** | `S3 ListObjectsV2` per partition (`O(partitions)`) | Reads Avro manifest files (`O(1)` catalog lookup) |
@@ -54,6 +38,40 @@ Apache Iceberg Table:
 | **Concurrent Readers** | Risk `FileNotFoundException` & dirty reads | Snapshot isolation: readers pin an immutable snapshot |
 | **Row-Level Mutations** | Must rewrite entire partitions manually | Built-in ACID `UPDATE`, `DELETE`, and `MERGE INTO` |
 | **Schema & Partitions** | Coupled to folder names (`dt=...`) and column ordinals | Decoupled via immutable integer `field_id`s and `spec_id`s |
+
+## Why Directory Discovery (`S3 ListObjectsV2`) Bottlenecks Query Planning
+
+Even a selective Hive query like `SELECT * FROM orders WHERE customer_id = 700` must complete a two-step discovery dance before reading a single byte of Parquet data.
+
+> **Watch Out:** Non-partition predicates force Hive to inspect **every partition** in the table, multiplying Thrift calls and S3 HTTP pagination before execution begins.
+
+### Two-Step Hive Discovery vs. Iceberg Manifest Planning
+
+1. **Metastore partition lookup:** The query coordinator calls the Hive Metastore over Thrift to fetch every matching partition path—or *all* partitions when filtering on a non-partition column like `customer_id`.
+2. **Object-store prefix listing:** For each surviving folder, the engine sends paginated `S3 ListObjectsV2` HTTP requests (`1,000` keys per page max), so a `4,500`-file partition requires `5` sequential calls.
+3. **Throttling and latency:** Across `10,000` partitions, planning fires `10,000+` API calls, adding **30–120 seconds** of delay and risking S3 `503 SlowDown` errors (`5,500 GET/HEAD` or `3,500 PUT/COPY/POST/DELETE` requests/sec per prefix).
+4. **Iceberg's `O(1)` alternative:** Iceberg stores active Parquet paths and column `min`/`max` bounds inside Avro manifests, planning via one catalog lookup plus targeted Avro reads—**zero `ListObjectsV2` calls on data folders**.
+
+## Why `rename()` Fails Atomicity on Cloud Object Storage
+
+On POSIX filesystems or HDFS, moving `_temporary/0/` into `dt=2025-03-01/` is an atomic NameNode pointer update. Cloud object stores like S3 and GCS store immutable key-value blobs by prefix and have **no true `rename()` primitive**.
+
+### The `COPY + DELETE` Race Window
+
+When a Hive writer "renames" `_temporary/part-000.parquet` to `dt=2025-03-01/part-000.parquet`, S3 performs a full **`COPY` + `DELETE`** per object. For a multi-partition `INSERT OVERWRITE` producing `2,000` Parquet files, that commit phase spans minutes and exposes three hazards:
+
+- **Dirty reads:** Concurrent readers listing the folder see a mix of old, missing, and new files—or accidentally scan `_temporary` staging artifacts.
+- **`FileNotFoundException`:** A Trino query that listed files at `10:00:01` crashes at `10:00:05` because the concurrent overwrite deleted `part-000.parquet` mid-scan.
+- **No multi-partition rollback:** Failing after overwriting `dt=2025-03-01` and `dt=2025-03-02`—before `dt=2025-03-03`—leaves the table permanently corrupted in a half-updated state.
+
+## Metastore Split-Brain & `MSCK REPAIR TABLE`
+
+Hive stores **partition registration** in the Hive Metastore relational database while **file presence** lives in S3 folders. Because those two systems are not updated atomically, they routinely drift out of sync.
+
+### Silent Data Loss and Expensive Bucket Walks
+
+- **Missing partition registrations:** If a Kafka Connect sink or Spark job writes Parquet files into `s3://bucket/orders/dt=2025-03-03/` without running `ALTER TABLE ... ADD PARTITION`, Hive queries silently return **zero rows** for March 3.
+- **`MSCK REPAIR TABLE` overhead:** Teams schedule `MSCK REPAIR TABLE` (Metastore Check) to recursively walk the S3 bucket tree for unregistered folders, taking tens of minutes and locking metastore connections on `50,000`-partition tables.
 
 ## Worked Examples
 

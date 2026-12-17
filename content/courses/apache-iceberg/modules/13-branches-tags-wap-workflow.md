@@ -10,18 +10,21 @@ linkedChallengeIds: [ice-ch-5]
 
 ## Isolating Unvalidated Writes with Branches and Write-Audit-Publish (WAP)
 
-In many traditional data pipelines, a daily ETL job writes directly into the production table (`INSERT OVERWRITE` or `MERGE INTO`), and data quality checks run *afterward*. If the checks catch `50,000` `NULL` customer IDs, duplicate primary keys, or an unexpected `60%` row drop from an upstream outage, executives and downstream ML models have already consumed corrupted data for 20 minutes—and you now have to scramble to roll back or clean up production.
+**Write-Audit-Publish (WAP)** brings Git's branch-and-merge discipline natively to Apache Iceberg tables with **zero data duplication**. Instead of writing straight into `main`, pipelines stage new batches on an isolated branch, validate quality gates, and atomically publish clean commits.
 
-**Write-Audit-Publish (WAP)** fixes this architectural flaw by bringing Git's branch-and-merge discipline natively to Iceberg tables with **zero data duplication**:
+> **Key Idea:** WAP guarantees downstream readers on `main` never observe unvalidated or corrupted rows—and failed batches can be dropped in metadata without rolling back production.
+
+### Why Post-Write Quality Checks Fail
+
+In traditional pipelines, a daily ETL job writes directly into the production table (`INSERT OVERWRITE` or `MERGE INTO`) and runs data quality checks *afterward*.
+
+If those checks catch `50,000` `NULL` customer IDs, duplicate primary keys, or a `60%` row drop from an upstream outage, dashboards and ML models have already consumed bad data for 20 minutes. Engineers must then scramble to roll back or scrub production.
+
+### The Three-Phase WAP Lifecycle
+
 - **Write:** Stage new data onto an isolated **Iceberg Branch** (for example, `wap_20250311`). Production readers querying `main` never see uncommitted or unvalidated rows.
 - **Audit:** Run SQL data quality assertions (row-count bounds, uniqueness, null checks, referential integrity) directly against the branch.
-- **Publish:** If every audit check passes, atomically fast-forward `main` to the branch snapshot (`O(1)` metadata swap). If any check fails, alert and drop the branch—zero impact on production!
-
-## Inside `metadata.json`: The `refs` Map (Branches vs. Tags)
-
-Inside `metadata.json`, Iceberg maintains a `refs` map storing named pointers to snapshots alongside per-ref retention rules:
-- **Branches (`type: "branch"`):** Mutable named pointers (`main`, `wap_20250311`, `dev_backfill`) that advance whenever commits target that branch. Each branch can define its own snapshot retention (`min-snapshots-to-keep` and `max-snapshot-age-ms`) plus a branch lifetime (`max-ref-age-ms`, set via `RETAIN N DAYS`). When `max-ref-age-ms` expires on an abandoned staging branch, `expire_snapshots` cleans up both the branch ref and its unmerged Parquet files automatically!
-- **Tags (`type: "tag"`):** Immutable named pointers (`q1_2025_close`, `ml_train_v3`) pinned to a specific `snapshot_id`. Tags **protect that snapshot and all its referenced Parquet files from `expire_snapshots`** until the tag's `RETAIN N DAYS` window elapses (or the tag is explicitly dropped).
+- **Publish:** If every audit check passes, atomically fast-forward `main` to the branch snapshot (`O(1)` metadata swap). If any check fails, alert and drop the branch with zero impact on production.
 
 ```diagram title="Write-Audit-Publish (WAP) Using Iceberg Branches"
 1. CREATE BRANCH wap_0311 (points to main snapshot 1003)
@@ -31,27 +34,52 @@ Inside `metadata.json`, Iceberg maintains a `refs` map storing named pointers to
      └── FAIL ──▶ DROP BRANCH wap_0311 (main stays clean!)
 ```
 
+## Inside `metadata.json`: The `refs` Map (Branches vs. Tags)
+
+Inside `metadata.json`, Iceberg maintains a `refs` map storing named pointers to snapshots alongside per-ref retention rules. Both **Branches** and **Tags** live inside `refs`, but they serve opposite mutability roles.
+
+### Branches (`type: "branch"`)
+
+- **Mutable Pointers:** Named refs such as `main`, `wap_20250311`, and `dev_backfill` advance whenever new commits target that branch.
+- **Per-Branch Retention:** Each branch defines its own snapshot retention (`min-snapshots-to-keep` and `max-snapshot-age-ms`) plus a branch lifetime (`max-ref-age-ms`, set via `RETAIN N DAYS`).
+- **Automatic Cleanup:** When `max-ref-age-ms` expires on an abandoned staging branch, `expire_snapshots` cleans up both the branch ref and its unmerged Parquet files automatically.
+
+### Tags (`type: "tag"`)
+
+- **Immutable Pointers:** Named tags such as `q1_2025_close` or `ml_train_v3` stay pinned to one specific `snapshot_id`.
+- **Expiration Protection:** Tags **protect that snapshot and all its referenced Parquet files from `expire_snapshots`** until the tag's `RETAIN N DAYS` window elapses or the tag is explicitly dropped.
+
 ## Two Ways to Execute WAP in Production
 
-Iceberg supports two complementary WAP patterns in Spark:
+Iceberg supports two complementary WAP patterns in Spark. Named branches have largely become the modern default because they appear directly in `.refs` and expire automatically.
 
-1. **Multi-statement Branching (`CREATE BRANCH` + `.branch_<name>` + `fast_forward`):**
-   - Explicitly run `ALTER TABLE prod.orders CREATE OR REPLACE BRANCH wap_20250311 RETAIN 2 DAYS`.
-   - Write across one or multiple SQL statements (`INSERT`, `MERGE`, `DELETE`) targeting `prod.orders.branch_wap_20250311` (or `SET spark.wap.branch = wap_20250311`).
-   - Run multiple audit queries against `prod.orders.branch_wap_20250311`.
-   - Publish atomically with `CALL system.fast_forward('prod.orders', 'main', 'wap_20250311')`.
-2. **Single-job WAP ID (`write.wap.enabled = 'true'` + `spark.wap.id`):**
-   - Setting `spark.wap.id` stages an unreferenced snapshot tagged with `wap.id` (not yet attached to `main`), allowing `system.cherrypick_snapshot` to promote it after validation. Named branches (`spark.wap.branch`) have largely superseded `wap.id` because branches are visible in `.refs` and clean up automatically via `RETAIN`.
+### Pattern 1: Multi-Statement Branching (`CREATE BRANCH` + `fast_forward`)
+
+- **Create the Branch:** Run `ALTER TABLE prod.orders CREATE OR REPLACE BRANCH wap_20250311 RETAIN 2 DAYS`.
+- **Stage Writes:** Write across one or more SQL statements (`INSERT`, `MERGE`, `DELETE`) targeting `prod.orders.branch_wap_20250311` (or `SET spark.wap.branch = wap_20250311`).
+- **Run Audits:** Execute multiple data quality checks directly against `prod.orders.branch_wap_20250311`.
+- **Publish Atomically:** Promote the validated snapshot via `CALL system.fast_forward('prod.orders', 'main', 'wap_20250311')`.
+
+### Pattern 2: Single-Job WAP ID (`write.wap.enabled` + `spark.wap.id`)
+
+- **Unreferenced Staging:** Setting `write.wap.enabled = 'true'` and `spark.wap.id` stages a snapshot tagged with `wap.id` that is not yet attached to `main`.
+- **Explicit Promotion:** After validation passes, `system.cherrypick_snapshot` promotes that staged snapshot onto `main`.
+- **Why Branches Win:** Named branches (`spark.wap.branch`) have largely superseded `wap.id` because they are queryable in `.refs` and self-clean via `RETAIN`.
 
 ## `fast_forward` vs. Concurrent Writers on `main`
 
-Watch out for a crucial operational nuance: **`system.fast_forward('prod.orders', 'main', 'wap_20250311')` requires `main` to still be an ancestor of `wap_20250311` without divergence** (i.e., nobody else committed directly to `main` while your WAP branch was running). If a concurrent Flink stream *also* commits to `main` continuously, `fast_forward` rejects the promotion because `main` and `wap_20250311` have diverged. In dual-writer tables, either:
-- Use `system.cherrypick_snapshot('prod.orders', <wap_snapshot_id>)` for pure `append` / dynamic-overwrite batches, OR
-- Keep `main` exclusively written through serialized WAP branches, or re-run the `MERGE` onto a fresh branch after failure.
+`system.fast_forward('prod.orders', 'main', 'wap_20250311')` succeeds only when `main` has not moved since the branch was created. Specifically, `main` must still be a direct, non-divergent ancestor of `wap_20250311`.
+
+> **Watch Out:** If a concurrent Flink stream commits directly to `main` while your WAP branch is running, `fast_forward` rejects the promotion because the two histories have diverged.
+
+### Handling Dual-Writer Tables
+
+- **Use `cherrypick_snapshot` for Appends:** Call `system.cherrypick_snapshot('prod.orders', <wap_snapshot_id>)` for pure `append` or dynamic-overwrite batches when independent writers touch `main`.
+- **Serialize `MERGE` Pipelines:** Keep `main` exclusively updated through serialized WAP branches, or re-run the `MERGE` onto a fresh branch after divergence.
 
 ## Worked Examples
 
-Using `wap_branches_tags` (`iceberg_refs` and `wap_branch_runs`), let's inspect branches/tags and implement an automated WAP publish gate.
+Using `wap_branches_tags` (`iceberg_refs` and `wap_branch_runs`), let's inspect branches and tags and build an automated WAP publish gate.
 
 Sample input table `iceberg_refs`:
 
@@ -138,7 +166,9 @@ CALL system.fast_forward('prod.orders', 'main', 'wap_20250311');
 ALTER TABLE prod.orders CREATE TAG q1_2025_close RETAIN 365 DAYS;
 ```
 
-*Why this matters:* Notice `system.fast_forward` requires `main` not to have diverged from `wap_20250311`'s base snapshot; if another writer committed to `main` concurrently, use `cherrypick_snapshot` or re-run the merge on a fresh branch. Also note that Iceberg branches are **table-scoped**—if you need an atomic branch spanning *multiple tables* at once (say `orders` and `customers` together), pair Iceberg with **Project Nessie**.
+*Why this matters:*
+- **Linear History Guard:** `system.fast_forward` requires `main` not to have diverged from `wap_20250311`'s base snapshot; if another writer committed concurrently, use `cherrypick_snapshot` or re-run the merge on a fresh branch.
+- **Per-Table Scope:** Iceberg branches are **table-scoped**—if you need an atomic branch spanning *multiple tables* at once (`orders` and `customers` together), pair Iceberg with **Project Nessie**.
 
 ## Common Mistakes (Wrong vs. Right)
 

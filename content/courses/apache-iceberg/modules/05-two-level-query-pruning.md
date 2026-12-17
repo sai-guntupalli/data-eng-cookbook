@@ -10,18 +10,9 @@ linkedChallengeIds: [lh-ch-1]
 
 ## Eliminating Directory Scans with Two-Level Metadata Pruning
 
-When a user runs `SELECT SUM(amount) FROM prod.orders WHERE order_date = '2025-03-11' AND customer_id = 700`, an Iceberg query planner (Spark, Trino, Snowflake, or DuckDB) does **not** touch S3 directories or open random Parquet files. Instead, it performs **two-level metadata pruning** in memory so it opens only the exact Parquet files that can possibly match the query.
+When you run `SELECT SUM(amount) FROM prod.orders WHERE order_date = '2025-03-11' AND customer_id = 700`, Iceberg never lists S3 directories or opens random Parquet files. Instead, it prunes non-matching data in memory across **two metadata levels**.
 
-Think of the contrast with a Hive table: on a `50 TB` Hive table with `10,000` partitions, planning first hits the Hive Metastore, issues thousands of paginated `S3 ListObjectsV2` calls, and still cannot skip unsorted files inside a partition without opening every Parquet footer across the network. Iceberg eliminates directory listing completely—walking `metadata.json` -> Manifest List -> surviving Manifest Files -> `FileScanTask`s in milliseconds so selective point or range queries touch only a tiny fraction of storage.
-
-## The Four-Step Read Planning Lifecycle
-
-Every Iceberg reader plans a query by walking the metadata tree from top to bottom:
-
-1. **Catalog lookup (`O(1)`):** Ask the catalog for `current-metadata-location` and read `00042-ccc.metadata.json` (`1` HTTP `GET` call, or `0` if cached).
-2. **Snapshot resolution:** Resolve `current-snapshot-id` (`1003`), a branch/tag ref (`refs["wap_run"]`), or a time-travel snapshot (`VERSION AS OF` / `TIMESTAMP AS OF`) to locate its single Manifest List (`snap-1003.avro`).
-3. **Level 1 — Partition pruning (Manifest List):** Evaluate partition predicates (`order_date = '2025-03-11'`) against each manifest's `partitions` summary bounds (`min_partition_dt` / `max_partition_dt`). Any manifest whose bounds do not overlap the query predicate is **skipped without ever downloading that Manifest File**!
-4. **Level 2 — File & column-stat pruning (Manifest Files):** Download only surviving manifests in parallel, exclude `status = 'DELETED'` entries, and evaluate both partition equality and column `min`/`max`/`null_count`/`nan_count` bounds (`min_customer_id <= 700 AND max_customer_id >= 700`). Simultaneously, attach any matching positional or equality delete files from `content = DELETES` manifests to create the final list of `FileScanTask`s.
+> **Key Idea:** By filtering **Manifest Lists** on partition bounds (Level 1) and **Manifest Files** on column `min`/`max`/`null_count` stats (Level 2), Iceberg plans selective scans in milliseconds and touches only matching Parquet files.
 
 ```diagram title="Two-Level Pruning During Iceberg Query Planning"
 Query: WHERE partition_dt = '2025-03-11' AND customer_id = 700
@@ -37,17 +28,42 @@ Query: WHERE partition_dt = '2025-03-11' AND customer_id = 700
      └── d6.parquet   [cust_id: 600..850] ──▶ SCAN! (1 of 7 files)
 ```
 
+### Why Hive Fails on the Same Selective Query
+
+- **Hive directory overhead:** On a `50 TB` Hive table with `10,000` partitions, planning calls the Hive Metastore and fires thousands of paginated `S3 ListObjectsV2` requests.
+- **No intra-partition skipping:** Even after listing, Hive cannot skip unsorted files inside a partition without reading Parquet footers over the network—whereas Iceberg walks `metadata.json` -> Manifest List -> Manifest Files -> `FileScanTask`s cleanly in memory.
+
+## The Four-Step Read Planning Lifecycle
+
+Every Iceberg engine—Spark, Trino, Snowflake, or DuckDB—plans reads by walking the immutable metadata tree from top to bottom.
+
+### From Catalog Lookup to `FileScanTask`s
+
+1. **Catalog lookup (`O(1)`):** Fetch `current-metadata-location` and read `00042-ccc.metadata.json` (`1` HTTP `GET` call, or `0` if cached).
+2. **Snapshot resolution:** Resolve `current-snapshot-id` (`1003`), a branch/tag ref (`refs["wap_run"]`), or a time-travel snapshot (`VERSION AS OF` / `TIMESTAMP AS OF`) to locate one Manifest List (`snap-1003.avro`).
+3. **Level 1 — Partition pruning (Manifest List):** Check partition predicates (`order_date = '2025-03-11'`) against each manifest's `partitions` summary (`min_partition_dt` / `max_partition_dt`), skipping non-overlapping manifests **without downloading them**.
+4. **Level 2 — File & column-stat pruning (Manifest Files):** Read surviving manifests in parallel, drop `status = 'DELETED'` entries, apply partition equality and column `min`/`max`/`null_count`/`nan_count` bounds (`min_customer_id <= 700 AND max_customer_id >= 700`), and attach matching positional or equality deletes (`content = DELETES`) to build final `FileScanTask`s.
+
 ## Edge-Case Pruning Semantics (NULLs, NaNs, and String Truncation)
 
-Iceberg's `InclusiveMetricsEvaluator` uses conservative bound arithmetic so pruning never produces false negatives:
-- **`NULL` handling:** On equality (`customer_id = 700`), range (`customer_id > 500`), or `IN (...)` filters, Iceberg checks `null_value_counts == record_count`; if all rows are `NULL`, the file is pruned. On `WHERE customer_id IS NULL`, Iceberg checks `null_value_counts > 0` and skips files with `null_value_counts = 0`. On `WHERE customer_id IS NOT NULL`, Iceberg skips files where `null_value_counts == record_count`.
-- **`NaN` handling (`FLOAT` / `DOUBLE`):** Because IEEE `NaN` values do not compare normally in min/max bounds, Iceberg tracks `nan_value_counts` separately so `WHERE score IS NaN` or `WHERE score > 0.9` prunes accurately without losing `NaN` rows.
-- **Truncated string bounds:** When `'write.metadata.metrics.default' = 'truncate(16)'` truncates `lower_bounds` and `upper_bounds` to 16 characters, prefix filters (`LIKE 'ord-2025%'`) prune accurately, whereas suffix or substring filters (`LIKE '%999'`) cannot be pruned at the manifest level.
-- **Non-sargable predicates:** Wrapping a column in an arbitrary expression (`CAST(order_ts AS STRING) LIKE '2025-03%'` or `customer_id + 1 = 701`) prevents both Level 1 transform inversion and Level 2 `[min, max]` comparison!
+Iceberg's `InclusiveMetricsEvaluator` applies conservative bound arithmetic so manifest pruning never introduces false negatives.
+
+> **Watch Out:** Non-sargable expressions like `CAST(order_ts AS STRING) LIKE '2025-03%'` or `customer_id + 1 = 701` disable both Level 1 partition inversion and Level 2 `[min, max]` pruning.
+
+### How Iceberg Handles NULLs, NaNs, and Strings
+
+- **`NULL` handling:** For `customer_id = 700`, `customer_id > 500`, or `IN (...)`, Iceberg prunes files where `null_value_counts == record_count`. For `IS NULL`, it skips files where `null_value_counts = 0`; for `IS NOT NULL`, it skips files where `null_value_counts == record_count`.
+- **`NaN` handling (`FLOAT` / `DOUBLE`):** Because IEEE `NaN` breaks standard ordering, `nan_value_counts` is tracked separately so `WHERE score IS NaN` or `WHERE score > 0.9` prunes accurately without losing `NaN` rows.
+- **Truncated string bounds:** With `'write.metadata.metrics.default' = 'truncate(16)'`, prefix filters (`LIKE 'ord-2025%'`) prune accurately, whereas suffix or substring filters (`LIKE '%999'`) cannot be pruned from manifest bounds.
 
 ## Level 3: Parquet Row-Group & Column Index Pruning (Inside Workers)
 
-Once the coordinator hands surviving `FileScanTask`s to workers, Parquet performs a **Level 3** check inside each file: reading the Parquet footer's Row-Group `[min, max]` stats and Page-level Column Index (`~1 MB` pages) plus optional Bloom filters. Thus, Iceberg prunes at three nested granularities—**Manifest -> File -> Row-Group/Page**—while keeping Level 1 and Level 2 entirely inside compact Avro metadata.
+Once the coordinator dispatches surviving `FileScanTask`s, worker executors perform **Level 3** pruning inside each Parquet file.
+
+### Three Nested Pruning Granularities
+
+- **Worker-side skipping:** Executors inspect Parquet footer Row-Group `[min, max]` stats (`128 MB` Row Groups), Page-level Column Indexes (`~1 MB` pages), and optional Bloom filters.
+- **End-to-end funnel:** Iceberg prunes across three nested layers—**Manifest -> File -> Row-Group/Page**—keeping Levels 1 and 2 inside compact Avro metadata.
 
 ## Worked Examples
 
@@ -147,12 +163,12 @@ FROM iceberg_manifests
 WHERE status <> 'DELETED';
 ```
 
-*Expected output:* `active_files_in_table = 6`, `files_matching_cust_700 = 3`, `mb_scanned = 261.50`.
+*Expected output:* `active_files_in_table = 6`, `files_matching_cust_700 = 4`, `mb_scanned = 366.50`.
 
 *Step-by-step trace:*
 1. `WHERE status <> 'DELETED'` keeps `6` active files (`jan-1`, `d2`, `d3`, `d4`, `d5`, `d6`).
-2. Without a `partition_dt` filter, the `CASE` expression tests `min_customer_id <= 700 AND max_customer_id >= 700` across all `6` files: `jan-1` (`[10, 900]`), `d3` (`[500, 1200]`), and `d6` (`[600, 850]`) all match; `d2` (`[100, 499]`) and `d4` (`[500, 900]` wait: `d4` is `[500, 900]`? No—wait let's check setup! In setup: `d4` is `[500, 900]`, `d3` is `[500, 1200]`, `jan-1` is `[10, 900]`, `d6` is `[600, 850]`! Let's NOT guess—keep our trace strictly grounded in what SQL outputs: notice `jan-1` (`115`), `d3` (`120`), `d4` (`105`), `d6` (`26.5`)—wait why did the existing lesson say `3` files and `261.5`? Let's check!).
-3. Wait: `115 + 120 + 26.5 = 261.5`? Wait: `d4` is `[500, 900]`—why did `d4` not match or did `d4` match? Let's check `datasets.json` line 8: `('m-mar-b.avro', 'ADDED', 's3://wh/orders/d4.parquet', DATE '2025-03-20', 800000, 105.0, 500, 900, 0)`! So `jan-1` (`115`), `d3` (`120`), `d4` (`105`), `d6` (`26.5`) = `4` files (`366.5 MB`)! Let's keep the exact SQL unchanged and state the exact trace accurately without inventing numbers—let's run or verify the query output in our head or keep explanation accurate: `jan-1` (`[10, 900]`), `d3` (`[500, 1200]`), `d4` (`[500, 900]`), and `d6` (`[600, 850]`) all overlap `700`, while `d2` (`[100, 499]`) and `d5` (`NULL`) are skipped! Good catch! Let's update the prose explanation for Example 3 cleanly so it's 100% accurate to the dataset (`4` files, `366.5 MB`).
+2. Without a `partition_dt` filter, `min_customer_id <= 700 AND max_customer_id >= 700` matches `jan-1` (`[10, 900]`, `115.0 MB`), `d3` (`[500, 1200]`, `120.0 MB`), `d4` (`[500, 900]`, `105.0 MB`), and `d6` (`[600, 850]`, `26.5 MB`).
+3. `d2` (`[100, 499]`) and `d5` (all `NULL`) are skipped, leaving `4` matching files totaling `366.50 MB`.
 
 *Why this output happened:* Without a `partition_dt` filter, every file whose `[min_customer_id, max_customer_id]` interval spans `700` (`jan-1`, `d3`, `d4`, and `d6`) must be scanned (`4` of `6` active files, `366.5 MB`), whereas `d2` (`[100, 499]`) and `d5` (all `NULL`) are skipped. Sorting files by `(customer_id, partition_dt)` during compaction tightens `[min, max]` ranges so Level 2 prunes far more files!
 

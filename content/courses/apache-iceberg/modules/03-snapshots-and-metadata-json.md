@@ -10,13 +10,32 @@ linkedChallengeIds: [lh-ch-4]
 
 ## Immutable `metadata.json` Files and Table Snapshots
 
-Every time you insert, update, delete, evolve a schema, or compact files in Apache Iceberg, Iceberg **never edits an existing metadata file in place**. Instead, it writes a brand-new **immutable `metadata.json` file** (such as `00042-ccc.metadata.json`) and records a new **Snapshot** representing the complete, consistent state of the table at that exact commit.
+Every `INSERT`, `UPDATE`, `DELETE`, schema change, or compaction in Apache Iceberg writes a brand-new **immutable `metadata.json` file** (such as `00042-ccc.metadata.json`) rather than mutating existing files in place. Each commit appends a **Snapshot** representing the complete table state at that exact moment.
 
-Think of `metadata.json` as a table's immutable git-like commit log combined with its schema and partition registry. If `metadata.json` directly embedded the file path of all `500,000` Parquet files in a petabyte table, every tiny 1-row streaming append would have to rewrite a multi-hundred-megabyte JSON file—bringing commits to a halt. Instead, `metadata.json` stays compact (typically tens of kilobytes to a few megabytes) by pointing each Snapshot to a single **Manifest List** (`snap-*.avro`). Understanding `metadata.json` and Snapshots is the key to understanding how Iceberg delivers zero-copy Time Travel, instant `O(1)` rollbacks, and lock-free snapshot isolation.
+> **Key Idea:** `metadata.json` stays compact (**10 KB–5 MB**) because it never lists individual Parquet files—instead, each Snapshot points to one **Manifest List (`snap-*.avro`)**, unlocking zero-copy Time Travel, `O(1)` rollbacks, and lock-free snapshot isolation.
+
+```diagram title="Inside metadata.json and Snapshot Lineage"
+00042-ccc.metadata.json
+  ├── format-version: 2 | last-sequence-number: 3
+  ├── current-schema-id: 1        (column field_ids)
+  ├── default-spec-id: 1          (days(event_ts), bucket(16, id))
+  ├── current-snapshot-id: 1003
+  └── snapshots:
+        ├── 1001 (parent: null, append)    ──▶ snap-1001.avro
+        ├── 1002 (parent: 1001, overwrite) ──▶ snap-1002.avro
+        └── 1003 (parent: 1002, append)    ──▶ snap-1003.avro ◀── main
+```
+
+### Why `metadata.json` Scales to Petabyte Tables
+
+- **Git-like commit log + schema registry:** `metadata.json` combines versioned schemas, partition specs, sort orders, and snapshot pointers in one self-contained JSON root document.
+- **Indirection avoids commit stalls:** Embedding `500,000` Parquet paths inside `metadata.json` would force every 1-row streaming append to rewrite a multi-hundred-megabyte JSON file; pointing to `snap-*.avro` keeps commits fast.
 
 ## Inside a `metadata.json` File
 
-A `metadata.json` file is the root document of an Iceberg table at a specific version (`v40`, `v41`, `v42`). Its top-level JSON fields capture everything needed to interpret historical and current table state:
+A `metadata.json` file captures the full root metadata of an Iceberg table at version `v40`, `v41`, or `v42`. Its top-level JSON fields allow any reader to interpret both current and historical snapshots accurately.
+
+### Top-Level `metadata.json` Fields
 
 | JSON Field | Type / Purpose | Why It Matters |
 |---|---|---|
@@ -34,31 +53,27 @@ A `metadata.json` file is the root document of an Iceberg table at a specific ve
 
 ## Anatomy of a Snapshot & Immutability
 
-Each entry inside the `snapshots[]` array is compact and self-contained:
-- **`snapshot-id` (`BIGINT`):** Globally unique 64-bit integer identifying that exact table version.
-- **`parent-snapshot-id` (`BIGINT` or `null`):** Points to the preceding snapshot on the branch, forming a directed acyclic graph (DAG) of table history.
-- **`sequence-number` (`BIGINT` in v2+):** Strictly increasing commit order used to reconcile data files against delete files.
-- **`timestamp-ms`:** Commit wall-clock timestamp in epoch milliseconds, powering `TIMESTAMP AS OF` queries.
-- **`manifest-list`:** Path to a single Avro Manifest List file (`snap-1003.avro`) enumerating all Manifest Files active in that snapshot.
-- **`summary`:** Key-value stats map recording `operation` (`append`, `overwrite`, `replace`, `delete`), `added-data-files`, `deleted-data-files`, `added-records`, and `total-records`. Because `summary` lives inside `metadata.json`, Iceberg can report row counts or commit deltas instantaneously without opening Parquet files!
+Each entry inside `snapshots[]` is lightweight and immutable, linking one point-in-time table view to its manifest tree and commit summary.
 
-```diagram title="Inside metadata.json and Snapshot Lineage"
-00042-ccc.metadata.json
-  ├── format-version: 2 | last-sequence-number: 3
-  ├── current-schema-id: 1        (column field_ids)
-  ├── default-spec-id: 1          (days(event_ts), bucket(16, id))
-  ├── current-snapshot-id: 1003
-  └── snapshots:
-        ├── 1001 (parent: null, append)    ──▶ snap-1001.avro
-        ├── 1002 (parent: 1001, overwrite) ──▶ snap-1002.avro
-        └── 1003 (parent: 1002, append)    ──▶ snap-1003.avro ◀── main
-```
+### Key Fields Inside Each Snapshot Entry
+
+- **`snapshot-id` (`BIGINT`):** Globally unique 64-bit integer identifying that exact table version.
+- **`parent-snapshot-id` (`BIGINT` or `null`):** Links to the preceding snapshot on the branch, forming a directed acyclic graph (DAG) of table history.
+- **`sequence-number` (`BIGINT` in v2+):** Strictly increasing commit counter used to reconcile data files against positional and equality delete files.
+- **`timestamp-ms`:** Commit wall-clock timestamp in epoch milliseconds, powering `TIMESTAMP AS OF` queries.
+- **`manifest-list`:** Path to a single Avro Manifest List file (`snap-1003.avro`) listing all Manifest Files active in that snapshot.
+- **`summary`:** Key-value map recording `operation` (`append`, `overwrite`, `replace`, `delete`), `added-data-files`, `deleted-data-files`, `added-records`, and `total-records`—enabling instant row-count and commit-delta reporting without opening Parquet files.
 
 ## Bounding Metadata File Growth on Streaming Tables
 
-Because every commit writes a brand-new `metadata.json` file (say `50 KB`), a Kafka/Flink pipeline committing once every `30 seconds` generates `2,880` `metadata.json` files per day—over `1,000,000` files per year! Even though the catalog only reads the latest one, leaving millions of obsolete `metadata.json` files bloats storage and slows `remove_orphan_files` directory scans.
+Because every commit writes a new `metadata.json` file (around `50 KB`), a Kafka or Flink job committing every `30 seconds` creates `2,880` files per day—over `1,000,000` files per year!
 
-Setting `'write.metadata.delete-after-commit.enabled' = 'true'` alongside `'write.metadata.previous-versions-max' = '20'` instructs Iceberg writers to automatically delete old `metadata.json` files beyond the latest `20` versions right after each successful CAS swap, while `metadata-log` inside the current `metadata.json` stays bounded.
+> **Watch Out:** Even though the catalog only reads the latest `metadata.json`, millions of obsolete `vN.metadata.json` files bloat object storage and slow down `remove_orphan_files` directory scans.
+
+### Automatic Pruning Properties
+
+- **Enable post-commit deletion:** Set `'write.metadata.delete-after-commit.enabled' = 'true'` so Iceberg writers prune older metadata JSON files right after each successful CAS swap.
+- **Cap retained versions:** Pair it with `'write.metadata.previous-versions-max' = '20'` to keep only the latest `20` `metadata.json` files on storage while keeping `metadata-log` bounded.
 
 ## Worked Examples
 

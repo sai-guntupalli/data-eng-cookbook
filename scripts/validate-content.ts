@@ -136,6 +136,20 @@ function checkLessonDepth(
       }
     }
   }
+  if (slug === 'apache-iceberg') {
+    const paragraphs = proseOnly
+      .split(/\n\s*\n/)
+      .map((p) => p.trim())
+      .filter((p) => p.length > 0 && !/^(?:#|\||-|\*|\d+\.|>)/.test(p));
+    for (const para of paragraphs) {
+      const pWords = countWords(para);
+      if (pWords > 75) {
+        throw new Error(
+          `Lesson "${slug}/${file}" has a ${pWords}-word prose paragraph (max 75 words; break into grouped bullets, subheadings, or callouts without removing detail)`,
+        );
+      }
+    }
+  }
   const wrongCount = (body.match(/❌\s*\*\*Wrong:/g) ?? []).length;
   const rightCount = (body.match(/✅\s*\*\*Right:/g) ?? []).length;
   if (wrongCount < 2 || rightCount < 2) {

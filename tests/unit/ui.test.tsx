@@ -6,6 +6,7 @@ import { CodeBlock } from '../../src/components/CodeBlock';
 import { DiagramBlock } from '../../src/components/DiagramBlock';
 import { ChallengeBrowser } from '../../src/components/course/ChallengeBrowser';
 import { CoreConceptsTab } from '../../src/components/course/CoreConceptsTab';
+import { MarkdownLessonRenderer } from '../../src/components/MarkdownLessonRenderer';
 import { PracticeLabTab } from '../../src/components/course/PracticeLabTab';
 import { AppProvider } from '../../src/context/AppContext';
 import { AppHeader } from '../../src/components/AppHeader';
@@ -451,5 +452,40 @@ describe('UI components', () => {
     });
     expect(table).toHaveTextContent('Joins');
     expect(table.querySelector('th[aria-sort="ascending"]')).toBeInTheDocument();
+  });
+
+  it('MarkdownLessonRenderer renders section jump pills and Wrong/Right card classes', () => {
+    const { container } = render(
+      <MarkdownLessonRenderer
+        datasets={{}}
+        segments={[
+          {
+            type: 'markdown',
+            content: [
+              '## First Topic',
+              '',
+              'Short summary paragraph.',
+              '',
+              '## Second Topic',
+              '',
+              '> **Key Idea:** Concise callout note.',
+              '',
+              '## Common Mistakes (Wrong vs. Right)',
+              '',
+              '- ❌ **Wrong:** Mixing old files.',
+              '- ✅ **Right:** Swapping one metadata pointer atomically.',
+            ].join('\n'),
+          },
+        ]}
+      />,
+    );
+
+    const toc = screen.getByTestId('lesson-toc');
+    expect(toc).toBeInTheDocument();
+    expect(toc).toHaveTextContent('First Topic');
+    expect(toc).toHaveTextContent('Second Topic');
+    expect(container.querySelectorAll('h2[id^="sec-"]')).toHaveLength(3);
+    expect(container.querySelectorAll('li.lesson-wrong-item')).toHaveLength(1);
+    expect(container.querySelectorAll('li.lesson-right-item')).toHaveLength(1);
   });
 });
