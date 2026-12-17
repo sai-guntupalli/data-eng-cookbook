@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { marked } from 'marked';
 import {
   Check,
@@ -28,6 +28,7 @@ import { CodeEditor } from '../CodeEditor';
 import { DataTable } from '../DataTable';
 import { ChallengeBrowser } from './ChallengeBrowser';
 import { formatDifficultyLabel } from './difficulty';
+import { buildPythonExamples } from './pythonExamples';
 
 interface PracticeLabTabProps {
   course: LoadedCourse;
@@ -124,6 +125,10 @@ export function PracticeLabTab({
 
   const abortRef = useRef(false);
   const studioRowRef = useRef<HTMLDivElement | null>(null);
+  const pythonExamples = useMemo(
+    () => (activeChallenge ? buildPythonExamples(activeChallenge) : []),
+    [activeChallenge],
+  );
 
   useEffect(() => {
     try {
@@ -468,29 +473,113 @@ export function PracticeLabTab({
               />
             </div>
 
-            <div className="space-y-2">
-              <div
-                className="text-xs font-semibold uppercase tracking-wide"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                Sample Input
-              </div>
-              <div className="space-y-2">
-                {activeChallenge.sampleInput.map((tbl, i) => (
-                  <DataTable key={`${tbl.name ?? 'in'}-${i}`} table={tbl} />
+            {pythonExamples.length > 0 ? (
+              <div className="space-y-3" data-testid="python-examples-section">
+                <div
+                  className="text-xs font-semibold uppercase tracking-wide"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  {pythonExamples.length > 1 ? 'Examples' : 'Example'}
+                </div>
+                {pythonExamples.map((ex, idx) => (
+                  <div
+                    key={ex.id}
+                    data-testid="python-example-card"
+                    className="rounded-xl border p-3.5 space-y-2.5"
+                    style={{
+                      backgroundColor: 'var(--bg-code)',
+                      borderColor: 'var(--border-subtle)',
+                    }}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className="text-xs font-semibold"
+                        style={{ color: 'var(--text-primary)' }}
+                      >
+                        Example {idx + 1}
+                      </span>
+                      {ex.label && (
+                        <span
+                          className="text-[11px] px-2 py-0.5 rounded-full"
+                          style={{
+                            backgroundColor: 'var(--bg-subtle)',
+                            color: 'var(--text-muted)',
+                          }}
+                        >
+                          {ex.label}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="space-y-1">
+                      <div
+                        className="text-[11px] font-semibold uppercase tracking-wide"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        Input
+                      </div>
+                      <pre
+                        className="p-2.5 rounded-lg border font-mono text-xs overflow-x-auto m-0 leading-relaxed"
+                        style={{
+                          backgroundColor: 'var(--bg-card)',
+                          borderColor: 'var(--border-subtle)',
+                          color: 'var(--text-primary)',
+                        }}
+                      >
+                        <code>
+                          {ex.inputs.map((inp) => `${inp.name} = ${inp.formatted}`).join('\n')}
+                        </code>
+                      </pre>
+                    </div>
+
+                    <div className="space-y-1">
+                      <div
+                        className="text-[11px] font-semibold uppercase tracking-wide"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        Output
+                      </div>
+                      <pre
+                        className="p-2.5 rounded-lg border font-mono text-xs overflow-x-auto m-0 leading-relaxed"
+                        style={{
+                          backgroundColor: 'var(--bg-card)',
+                          borderColor: 'var(--border-subtle)',
+                          color: 'var(--text-primary)',
+                        }}
+                      >
+                        <code>{ex.outputFormatted}</code>
+                      </pre>
+                    </div>
+                  </div>
                 ))}
               </div>
-            </div>
+            ) : (
+              <>
+                <div className="space-y-2">
+                  <div
+                    className="text-xs font-semibold uppercase tracking-wide"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    Sample Input
+                  </div>
+                  <div className="space-y-2">
+                    {activeChallenge.sampleInput.map((tbl, i) => (
+                      <DataTable key={`${tbl.name ?? 'in'}-${i}`} table={tbl} />
+                    ))}
+                  </div>
+                </div>
 
-            <div className="space-y-2">
-              <div
-                className="text-xs font-semibold uppercase tracking-wide"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                Expected Output
-              </div>
-              <DataTable table={activeChallenge.expectedOutput} />
-            </div>
+                <div className="space-y-2">
+                  <div
+                    className="text-xs font-semibold uppercase tracking-wide"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    Expected Output
+                  </div>
+                  <DataTable table={activeChallenge.expectedOutput} />
+                </div>
+              </>
+            )}
 
             <div className="flex flex-wrap gap-2 pt-1">
               <button

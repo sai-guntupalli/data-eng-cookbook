@@ -8,6 +8,10 @@ import { ChallengeBrowser } from '../../src/components/course/ChallengeBrowser';
 import { CoreConceptsTab } from '../../src/components/course/CoreConceptsTab';
 import { MarkdownLessonRenderer } from '../../src/components/MarkdownLessonRenderer';
 import { PracticeLabTab } from '../../src/components/course/PracticeLabTab';
+import {
+  extractPythonParamNames,
+  formatPythonLiteral,
+} from '../../src/components/course/pythonExamples';
 import { AppProvider } from '../../src/context/AppContext';
 import { AppHeader } from '../../src/components/AppHeader';
 import { HomeHubPage } from '../../src/pages/HomeHubPage';
@@ -487,5 +491,92 @@ describe('UI components', () => {
     expect(container.querySelectorAll('h2[id^="sec-"]')).toHaveLength(3);
     expect(container.querySelectorAll('li.lesson-wrong-item')).toHaveLength(1);
     expect(container.querySelectorAll('li.lesson-right-item')).toHaveLength(1);
+  });
+
+  it('extractPythonParamNames and formatPythonLiteral format Python examples cleanly', () => {
+    expect(
+      extractPythonParamNames(
+        'def flatten_json(doc: dict[str, list[int]], sep: str = ".") -> dict:',
+        'flatten_json',
+      ),
+    ).toEqual(['doc', 'sep']);
+
+    expect(formatPythonLiteral([2, 7, 11, 15])).toBe('[2, 7, 11, 15]');
+    expect(formatPythonLiteral({ ok: true, missing: null })).toBe('{"ok": True, "missing": None}');
+  });
+
+  it('PracticeLabTab renders LeetCode-style Python Example cards instead of fake tabular input/output', () => {
+    const pyChallenge: Challenge = {
+      id: 'py-lc-two-sum',
+      title: 'Two Sum / Pair Reconciliation',
+      difficulty: 'Easy',
+      pattern: 'Hash Maps & Sets',
+      style: 'leetcode',
+      runtime: 'python',
+      prompt: 'Find indices `[i, j]` whose values sum to `target`.',
+      sampleInput: [
+        {
+          name: 'nums & target',
+          columns: ['idx', 'val', 'target'],
+          rows: [
+            [0, 2, 9],
+            [1, 7, 9],
+          ],
+        },
+      ],
+      expectedOutput: { name: 'indices', columns: ['i', 'j'], rows: [[0, 1]] },
+      hint: 'Store seen values.',
+      starterCode: 'def two_sum(nums: list[int], target: int) -> list[int]:\n    pass\n',
+      solutionCode: 'def two_sum(nums: list[int], target: int) -> list[int]:\n    return [0, 1]\n',
+      entryFn: 'two_sum',
+      comparison: { orderMatters: true, caseSensitiveColumns: false, floatTolerance: 1e-6 },
+      tests: [
+        {
+          id: 't1',
+          name: 'basic match',
+          isHidden: false,
+          argsJson: '[[2, 7, 11, 15], 9]',
+          expected: [0, 1],
+        },
+      ],
+    };
+
+    const pythonCourse: LoadedCourse = {
+      meta: {
+        slug: 'python',
+        order: 2,
+        title: 'Python',
+        shortTitle: 'Python',
+        category: 'Foundations',
+        engineType: 'python',
+        engineLabel: 'Interactive Python Lab',
+        accentColor: '#0F9D58',
+        summary: 'Python curriculum.',
+        tags: ['Python', 'Algorithms'],
+        modules: [],
+      },
+      datasets: {},
+      lessonsByFile: {},
+      challenges: [pyChallenge],
+      drills: [],
+    };
+
+    render(
+      <MemoryRouter>
+        <AppProvider>
+          <PracticeLabTab
+            course={pythonCourse}
+            activeChallengeId="py-lc-two-sum"
+            onSelectChallenge={vi.fn()}
+          />
+        </AppProvider>
+      </MemoryRouter>,
+    );
+
+    const card = screen.getByTestId('python-example-card');
+    expect(card).toHaveTextContent('nums = [2, 7, 11, 15]');
+    expect(card).toHaveTextContent('target = 9');
+    expect(card).toHaveTextContent('[0, 1]');
+    expect(screen.queryByText('Sample Input')).not.toBeInTheDocument();
   });
 });
