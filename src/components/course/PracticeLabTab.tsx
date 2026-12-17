@@ -28,7 +28,7 @@ import { CodeEditor } from '../CodeEditor';
 import { DataTable } from '../DataTable';
 import { ChallengeBrowser } from './ChallengeBrowser';
 import { formatDifficultyLabel } from './difficulty';
-import { buildPythonExamples } from './pythonExamples';
+import { buildPySparkExamples, buildPythonExamples } from './pythonExamples';
 
 interface PracticeLabTabProps {
   course: LoadedCourse;
@@ -129,6 +129,11 @@ export function PracticeLabTab({
     () => (activeChallenge ? buildPythonExamples(activeChallenge) : []),
     [activeChallenge],
   );
+  const pysparkExamples = useMemo(
+    () => (activeChallenge ? buildPySparkExamples(activeChallenge) : []),
+    [activeChallenge],
+  );
+  const visibleTestLabel = activeChallenge?.tests.find((t) => !t.isHidden)?.name;
 
   useEffect(() => {
     try {
@@ -491,24 +496,38 @@ export function PracticeLabTab({
                       borderColor: 'var(--border-subtle)',
                     }}
                   >
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <span
                         className="text-xs font-semibold"
                         style={{ color: 'var(--text-primary)' }}
                       >
                         Example {idx + 1}
                       </span>
-                      {ex.label && (
-                        <span
-                          className="text-[11px] px-2 py-0.5 rounded-full"
-                          style={{
-                            backgroundColor: 'var(--bg-subtle)',
-                            color: 'var(--text-muted)',
-                          }}
-                        >
-                          {ex.label}
-                        </span>
-                      )}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {activeChallenge.entryFn && (
+                          <code
+                            className="text-[11px] px-2 py-0.5 rounded-full border font-mono"
+                            style={{
+                              backgroundColor: 'var(--bg-card)',
+                              borderColor: 'var(--border-subtle)',
+                              color: 'var(--text-secondary)',
+                            }}
+                          >
+                            {activeChallenge.entryFn}({ex.inputs.map((i) => i.name).join(', ')})
+                          </code>
+                        )}
+                        {ex.label && (
+                          <span
+                            className="text-[11px] px-2 py-0.5 rounded-full"
+                            style={{
+                              backgroundColor: 'var(--bg-subtle)',
+                              color: 'var(--text-muted)',
+                            }}
+                          >
+                            {ex.label}
+                          </span>
+                        )}
+                      </div>
                     </div>
 
                     <div className="space-y-1">
@@ -553,14 +572,127 @@ export function PracticeLabTab({
                   </div>
                 ))}
               </div>
+            ) : pysparkExamples.length > 0 ? (
+              <div className="space-y-3" data-testid="pyspark-examples-section">
+                <div
+                  className="text-xs font-semibold uppercase tracking-wide"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  {pysparkExamples.length > 1 ? 'Examples' : 'Example'}
+                </div>
+                {pysparkExamples.map((ex, idx) => (
+                  <div
+                    key={ex.id}
+                    data-testid="pyspark-example-card"
+                    className="rounded-xl border p-3.5 space-y-3"
+                    style={{
+                      backgroundColor: 'var(--bg-code)',
+                      borderColor: 'var(--border-subtle)',
+                    }}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span
+                        className="text-xs font-semibold"
+                        style={{ color: 'var(--text-primary)' }}
+                      >
+                        Example {idx + 1}
+                      </span>
+                      <code
+                        className="text-[11px] px-2 py-0.5 rounded-full border font-mono max-w-full overflow-x-auto"
+                        style={{
+                          backgroundColor: 'var(--bg-card)',
+                          borderColor: 'var(--border-subtle)',
+                          color: 'var(--accent-primary)',
+                        }}
+                      >
+                        {ex.callPreview}
+                      </code>
+                    </div>
+
+                    <div className="space-y-2">
+                      <div
+                        className="text-[11px] font-semibold uppercase tracking-wide"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        {ex.dataframes.length > 1 ? 'Input DataFrames' : 'Input DataFrame'}
+                      </div>
+                      <div className="space-y-2">
+                        {ex.dataframes.map((df, i) => (
+                          <DataTable key={`${df.name}-${i}`} table={df.table} />
+                        ))}
+                      </div>
+                    </div>
+
+                    {ex.params.length > 0 && (
+                      <div className="space-y-1" data-testid="pyspark-example-params">
+                        <div
+                          className="text-[11px] font-semibold uppercase tracking-wide"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          Parameters
+                        </div>
+                        <pre
+                          className="p-2.5 rounded-lg border font-mono text-xs overflow-x-auto m-0 leading-relaxed"
+                          style={{
+                            backgroundColor: 'var(--bg-card)',
+                            borderColor: 'var(--border-subtle)',
+                            color: 'var(--text-primary)',
+                          }}
+                        >
+                          <code>
+                            {ex.params.map((p) => `${p.name} = ${p.formatted}`).join('\n')}
+                          </code>
+                        </pre>
+                      </div>
+                    )}
+
+                    <div className="space-y-2">
+                      <div
+                        className="text-[11px] font-semibold uppercase tracking-wide"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        Expected Output
+                      </div>
+                      <DataTable table={ex.expectedTable} />
+                    </div>
+                  </div>
+                ))}
+              </div>
             ) : (
-              <>
+              <div
+                data-testid="sql-example-card"
+                className="rounded-xl border p-3.5 space-y-3"
+                style={{
+                  backgroundColor: 'var(--bg-code)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span
+                    className="text-xs font-semibold"
+                    style={{ color: 'var(--text-primary)' }}
+                  >
+                    Example 1
+                  </span>
+                  {visibleTestLabel && (
+                    <span
+                      className="text-[11px] px-2 py-0.5 rounded-full"
+                      style={{
+                        backgroundColor: 'var(--bg-subtle)',
+                        color: 'var(--text-muted)',
+                      }}
+                    >
+                      {visibleTestLabel}
+                    </span>
+                  )}
+                </div>
+
                 <div className="space-y-2">
                   <div
-                    className="text-xs font-semibold uppercase tracking-wide"
+                    className="text-[11px] font-semibold uppercase tracking-wide"
                     style={{ color: 'var(--text-muted)' }}
                   >
-                    Sample Input
+                    {activeChallenge.sampleInput.length > 1 ? 'Input Tables' : 'Input Table'}
                   </div>
                   <div className="space-y-2">
                     {activeChallenge.sampleInput.map((tbl, i) => (
@@ -571,14 +703,14 @@ export function PracticeLabTab({
 
                 <div className="space-y-2">
                   <div
-                    className="text-xs font-semibold uppercase tracking-wide"
+                    className="text-[11px] font-semibold uppercase tracking-wide"
                     style={{ color: 'var(--text-muted)' }}
                   >
                     Expected Output
                   </div>
                   <DataTable table={activeChallenge.expectedOutput} />
                 </div>
-              </>
+              </div>
             )}
 
             <div className="flex flex-wrap gap-2 pt-1">

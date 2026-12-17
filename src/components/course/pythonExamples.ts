@@ -1,4 +1,5 @@
-import type { Challenge } from '../../content/schemas';
+import type { Challenge, TableData } from '../../content/schemas';
+import { TableDataSchema } from '../../content/schemas';
 
 export interface PythonExampleInput {
   name: string;
@@ -12,6 +13,20 @@ export interface PythonExample {
   inputs: PythonExampleInput[];
   outputFormatted: string;
   outputMultiline: boolean;
+}
+
+export interface PySparkExampleTable {
+  name: string;
+  table: TableData;
+}
+
+export interface PySparkExample {
+  id: string;
+  label: string;
+  callPreview: string;
+  dataframes: PySparkExampleTable[];
+  params: PythonExampleInput[];
+  expectedTable: TableData;
 }
 
 function escapeRegExp(text: string): string {
@@ -197,6 +212,90 @@ export function buildPythonExamples(challenge: Challenge): PythonExample[] {
       inputs,
       outputFormatted,
       outputMultiline: outputFormatted.includes('\n'),
+    });
+  }
+
+  return examples;
+}
+
+interface RawPySparkDfSpec {
+  columns: string[];
+  rows: unknown[][];
+}
+
+function isRawDfSpec(value: unknown): value is RawPySparkDfSpec {
+  return (
+    value !== null &&
+    typeof value === 'object' &&
+    !Array.isArray(value) &&
+    Array.isArray((value as RawPySparkDfSpec).columns) &&
+    Array.isArray((value as RawPySparkDfSpec).rows)
+  );
+}
+
+/**
+ * Builds unified PySpark Example cards combining input DataFrames, scalar parameters, and expected output.
+ */
+export function buildPySparkExamples(challenge: Challenge): PySparkExample[] {
+  if (challenge.runtime !== 'pyspark' || !challenge.entryFn) return [];
+
+  const paramNames = extractPythonParamNames(challenge.starterCode, challenge.entryFn);
+  const visibleTests = challenge.tests.filter((t) => !t.isHidden);
+  const selectedTests = visibleTests.length > 0 ? visibleTests : challenge.tests.slice(0, 1);
+
+  const examples: PySparkExample[] = [];
+  for (const test of selectedTests) {
+    if (!test.argsJson) continue;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(test.argsJson);
+    } catch {
+      continue;
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) continue;
+
+    const rawObj = parsed as { dataframes?: unknown[]; args?: unknown[] };
+    const rawDfs = Array.isArray(rawObj.dataframes) ? rawObj.dataframes.filter(isRawDfSpec) : [];
+    const rawExtraArgs = Array.isArray(rawObj.args) ? rawObj.args : [];
+
+    const dataframes: PySparkExampleTable[] = rawDfs.map((df, i) => {
+      const dfName = paramNames[i] ?? challenge.sampleInput[i]?.name ?? `df_${i + 1}`;
+      return {
+        name: dfName,
+        table: {
+          name: dfName,
+          columns: df.columns,
+          rows: df.rows as TableData['rows'],
+        },
+      };
+    });
+
+    const params: PythonExampleInput[] = rawExtraArgs.map((arg, j) => {
+      const paramName = paramNames[rawDfs.length + j] ?? `arg${j + 1}`;
+      const formatted = formatPythonLiteral(arg, 0);
+      return {
+        name: paramName,
+        formatted,
+        isMultiline: formatted.includes('\n'),
+      };
+    });
+
+    const callArgs = [
+      ...dataframes.map((d) => d.name),
+      ...params.map((p) => `${p.name}=${p.isMultiline ? '...' : p.formatted}`),
+    ];
+    const callPreview = `${challenge.entryFn}(${callArgs.join(', ')})`;
+
+    const parsedExpected = TableDataSchema.safeParse(test.expected);
+    const expectedTable = parsedExpected.success ? parsedExpected.data : challenge.expectedOutput;
+
+    examples.push({
+      id: test.id,
+      label: test.name,
+      callPreview,
+      dataframes,
+      params,
+      expectedTable,
     });
   }
 

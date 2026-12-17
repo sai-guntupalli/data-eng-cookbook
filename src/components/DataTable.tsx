@@ -18,14 +18,17 @@ export function DataTable({ table, maxRows = 50 }: DataTableProps) {
     >
       {table.name && (
         <div
-          className="px-3 py-1.5 text-xs font-mono font-semibold border-b"
+          className="px-3 py-1.5 text-xs font-mono font-semibold border-b flex items-center justify-between gap-2"
           style={{
             backgroundColor: 'var(--bg-subtle)',
             borderColor: 'var(--border-subtle)',
             color: 'var(--text-secondary)',
           }}
         >
-          {table.name}
+          <span>{table.name}</span>
+          <span className="text-[11px] font-sans font-normal" style={{ color: 'var(--text-muted)' }}>
+            {table.rows.length} {table.rows.length === 1 ? 'row' : 'rows'}
+          </span>
         </div>
       )}
       <div className="overflow-x-auto">
@@ -74,8 +77,8 @@ export function DataTable({ table, maxRows = 50 }: DataTableProps) {
                     >
                       {cell === null ? (
                         <span className="italic opacity-80">NULL</span>
-                      ) : typeof cell === 'boolean' ? (
-                        String(cell)
+                      ) : typeof cell === 'object' ? (
+                        JSON.stringify(cell)
                       ) : (
                         String(cell)
                       )}

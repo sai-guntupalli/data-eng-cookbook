@@ -9,6 +9,7 @@ import { CoreConceptsTab } from '../../src/components/course/CoreConceptsTab';
 import { MarkdownLessonRenderer } from '../../src/components/MarkdownLessonRenderer';
 import { PracticeLabTab } from '../../src/components/course/PracticeLabTab';
 import {
+  buildPySparkExamples,
   extractPythonParamNames,
   formatPythonLiteral,
 } from '../../src/components/course/pythonExamples';
@@ -578,5 +579,116 @@ describe('UI components', () => {
     expect(card).toHaveTextContent('target = 9');
     expect(card).toHaveTextContent('[0, 1]');
     expect(screen.queryByText('Sample Input')).not.toBeInTheDocument();
+  });
+
+  it('PracticeLabTab renders unified PySpark Example card with Parameters and SQL Example card cleanly', () => {
+    const sparkChallenge: Challenge = {
+      id: 'spark-top-k',
+      title: 'Top-K Salaries',
+      difficulty: 'Medium',
+      pattern: 'Window Functions',
+      style: 'leetcode',
+      runtime: 'pyspark',
+      prompt: 'Return top `k` employees per department.',
+      sampleInput: [
+        {
+          name: 'employees_df',
+          columns: ['dept', 'salary'],
+          rows: [['eng', 180]],
+        },
+      ],
+      expectedOutput: { name: 'output', columns: ['dept', 'salary'], rows: [['eng', 180]] },
+      hint: 'Use dense_rank().',
+      starterCode: 'def top_k_per_dept(employees_df, k):\n    pass\n',
+      solutionCode: 'def top_k_per_dept(employees_df, k):\n    return employees_df\n',
+      entryFn: 'top_k_per_dept',
+      comparison: { orderMatters: true, caseSensitiveColumns: false, floatTolerance: 1e-6 },
+      tests: [
+        {
+          id: 't1',
+          name: 'top 2 per dept',
+          isHidden: false,
+          argsJson: JSON.stringify({
+            dataframes: [{ columns: ['dept', 'salary'], rows: [['eng', 180]] }],
+            args: [2],
+          }),
+          expected: { columns: ['dept', 'salary'], rows: [['eng', 180]] },
+        },
+      ],
+    };
+
+    const built = buildPySparkExamples(sparkChallenge);
+    expect(built).toHaveLength(1);
+    expect(built[0]?.callPreview).toBe('top_k_per_dept(employees_df, k=2)');
+    expect(built[0]?.params).toEqual([{ name: 'k', formatted: '2', isMultiline: false }]);
+
+    const sparkCourse: LoadedCourse = {
+      meta: {
+        slug: 'pyspark',
+        order: 4,
+        title: 'PySpark',
+        shortTitle: 'PySpark',
+        category: 'Processing & Streaming',
+        engineType: 'pyspark',
+        engineLabel: 'PySpark Lab',
+        accentColor: '#EA4335',
+        summary: 'PySpark mastery.',
+        tags: ['PySpark', 'Spark'],
+        modules: [],
+      },
+      datasets: {},
+      lessonsByFile: {},
+      challenges: [sparkChallenge],
+      drills: [],
+    };
+
+    const { unmount } = render(
+      <MemoryRouter>
+        <AppProvider>
+          <PracticeLabTab
+            course={sparkCourse}
+            activeChallengeId="spark-top-k"
+            onSelectChallenge={vi.fn()}
+          />
+        </AppProvider>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByTestId('pyspark-example-card')).toHaveTextContent(
+      'top_k_per_dept(employees_df, k=2)',
+    );
+    expect(screen.getByTestId('pyspark-example-params')).toHaveTextContent('k = 2');
+    unmount();
+
+    const sqlCourse: LoadedCourse = {
+      ...sparkCourse,
+      meta: { ...sparkCourse.meta, slug: 'sql', engineType: 'sql', engineLabel: 'SQL Lab' },
+      challenges: SAMPLE_CHALLENGES,
+    };
+    const { unmount: unmountSql } = render(
+      <MemoryRouter>
+        <AppProvider>
+          <PracticeLabTab
+            course={sqlCourse}
+            activeChallengeId="sql-1"
+            onSelectChallenge={vi.fn()}
+          />
+        </AppProvider>
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId('sql-example-card')).toHaveTextContent('Input Table');
+    expect(screen.getByTestId('sql-example-card')).toHaveTextContent('Expected Output');
+    unmountSql();
+
+    render(
+      <DataTable
+        table={{
+          name: 'users_df',
+          columns: ['user_id', 'tags'],
+          rows: [['u1', ['spark', 'sql'] as unknown as string]],
+        }}
+      />,
+    );
+    expect(screen.getByText('["spark","sql"]')).toBeInTheDocument();
   });
 });
