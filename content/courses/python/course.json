@@ -82,9 +82,9 @@
           "file": "3.2-for-loops-range.md"
         },
         {
-          "slug": "enumerate-zip-nested-loops",
-          "title": "3.3 Looping Helpers: enumerate(), zip() & Nested Loops",
-          "file": "3.3-enumerate-zip-nested-loops.md"
+          "slug": "nested-loops-patterns",
+          "title": "3.3 Nested Loops & Loop Patterns",
+          "file": "3.3-nested-loops-patterns.md"
         }
       ]
     },
@@ -148,14 +148,24 @@
           "file": "6.1-lists-indexing-slicing.md"
         },
         {
+          "slug": "looping-lists-enumerate-zip",
+          "title": "6.2 Looping Over Lists (for, enumerate, zip & Unpacking)",
+          "file": "6.2-looping-lists-enumerate-zip.md"
+        },
+        {
           "slug": "modifying-lists-methods",
-          "title": "6.2 Modifying Lists & List Methods (append, insert, remove, pop, sort)",
-          "file": "6.2-modifying-lists-methods.md"
+          "title": "6.3 Modifying Lists & List Methods (append, insert, remove, pop, sort)",
+          "file": "6.3-modifying-lists-methods.md"
+        },
+        {
+          "slug": "list-comprehensions",
+          "title": "6.4 List Comprehensions (Transforming & Filtering Lists)",
+          "file": "6.4-list-comprehensions.md"
         },
         {
           "slug": "references-mutability-copy-tuples",
-          "title": "6.3 References, Mutability, Shallow vs. Deep Copy & Tuples",
-          "file": "6.3-references-mutability-copy-tuples.md"
+          "title": "6.5 References, Mutability, Shallow vs. Deep Copy & Tuples",
+          "file": "6.5-references-mutability-copy-tuples.md"
         }
       ]
     },
@@ -180,9 +190,9 @@
           "file": "7.3-sets-membership-set-math.md"
         },
         {
-          "slug": "list-dict-set-comprehensions",
-          "title": "7.4 List, Dictionary & Set Comprehensions",
-          "file": "7.4-list-dict-set-comprehensions.md"
+          "slug": "dict-set-comprehensions",
+          "title": "7.4 Dictionary & Set Comprehensions",
+          "file": "7.4-dict-set-comprehensions.md"
         }
       ]
     },

@@ -2305,21 +2305,20 @@
     "itemId": "py-loops-for-range"
   },
   {
-    "id": "lesson:python:py-loops-enumerate-zip-nested",
+    "id": "lesson:python:py-loops-nested-patterns",
     "kind": "lesson",
     "courseSlug": "python",
     "courseTitle": "Python",
-    "title": "Looping Helpers: enumerate(), zip() & Nested Loops",
+    "title": "Nested Loops & Loop Patterns",
     "subtitle": "Loops · Lesson 3",
     "tags": [
-      "enumerate",
-      "zip",
+      "Loops",
       "Nested Loops",
       "for-else",
-      "Loops"
+      "Patterns"
     ],
     "tab": "learn",
-    "itemId": "py-loops-enumerate-zip-nested"
+    "itemId": "py-loops-nested-patterns"
   },
   {
     "id": "lesson:python:py-functions-def-return",
@@ -2451,12 +2450,29 @@
     "itemId": "py-lists-indexing-slicing"
   },
   {
+    "id": "lesson:python:py-lists-looping-enumerate-zip",
+    "kind": "lesson",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Looping Over Lists (for, enumerate, zip & Unpacking)",
+    "subtitle": "Lists & Tuples · Lesson 2",
+    "tags": [
+      "Lists",
+      "Loops",
+      "enumerate",
+      "zip",
+      "Unpacking"
+    ],
+    "tab": "learn",
+    "itemId": "py-lists-looping-enumerate-zip"
+  },
+  {
     "id": "lesson:python:py-lists-methods-sorting",
     "kind": "lesson",
     "courseSlug": "python",
     "courseTitle": "Python",
     "title": "Modifying Lists & List Methods (append, insert, remove, pop, sort)",
-    "subtitle": "Lists & Tuples · Lesson 2",
+    "subtitle": "Lists & Tuples · Lesson 3",
     "tags": [
       "Lists",
       "Methods",
@@ -2468,12 +2484,28 @@
     "itemId": "py-lists-methods-sorting"
   },
   {
+    "id": "lesson:python:py-lists-comprehensions",
+    "kind": "lesson",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "List Comprehensions (Transforming & Filtering Lists)",
+    "subtitle": "Lists & Tuples · Lesson 4",
+    "tags": [
+      "Lists",
+      "Comprehensions",
+      "Filtering",
+      "Loops"
+    ],
+    "tab": "learn",
+    "itemId": "py-lists-comprehensions"
+  },
+  {
     "id": "lesson:python:py-lists-references-tuples",
     "kind": "lesson",
     "courseSlug": "python",
     "courseTitle": "Python",
     "title": "References, Mutability, Shallow vs. Deep Copy & Tuples",
-    "subtitle": "Lists & Tuples · Lesson 3",
+    "subtitle": "Lists & Tuples · Lesson 5",
     "tags": [
       "References",
       "Mutability",
@@ -2540,13 +2572,12 @@
     "kind": "lesson",
     "courseSlug": "python",
     "courseTitle": "Python",
-    "title": "List, Dictionary & Set Comprehensions",
+    "title": "Dictionary & Set Comprehensions",
     "subtitle": "Dictionaries, Sets & Comprehensions · Lesson 4",
     "tags": [
-      "Comprehensions",
-      "Lists",
       "Dictionaries",
       "Sets",
+      "Comprehensions",
       "Clean Code"
     ],
     "tab": "learn",

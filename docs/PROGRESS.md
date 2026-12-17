@@ -1,7 +1,7 @@
 # Project Progress & Architecture Log
 
 **Last Updated:** 2026-12-16  
-**Current Phase:** V2 Complete — 15-Track A–Z Curriculum (333 Lessons, Atomic *Automate the Boring Stuff* Python Rewrite) & Strict Validation Verified
+**Current Phase:** V2 Complete — 15-Track A–Z Curriculum (335 Lessons, Atomic *Automate the Boring Stuff* Python Rewrite) & Strict Validation Verified
 
 ## Milestone Checklist
 
@@ -19,14 +19,14 @@
 - [x] Phase I: Fullscreen Problem Picker Modal (`ChallengeBrowser.tsx` slim toolbar + centered `max-w-6xl` `Problem Bank` modal with 1-click Category chips, sortable table headers, and Easy -> Hard ordering per category) + **+65 real-world DE & DSA interview problems** (`pyspark` +25 -> 55, `sql` +20 -> 60, `python` +20 -> 60; **252 total verified challenges**) across consolidated flat top-level categories (`<= 8` per track)
 - [x] Phase J: Requirement-first Challenge Prompts across all 252 problems — rewrote all prompts into plain-English business requirements (goal + `- ` requirement bullets + output schema/sort order, zero API/algorithm spoilers) with formatted Markdown rendering in `PracticeLabTab.tsx` and automated validation in `scripts/validate-content.ts`
 - [x] Phase K: Standardized challenge difficulty labels to `Easy / Medium / Hard` (`src/components/course/difficulty.ts`, `ChallengeBrowser.tsx`, `ProblemBankPage.tsx`) and authored **+30 Easy starter challenges** (`pyspark` +10 -> 65, `sql` +10 -> 70, `python` +10 -> 70; **282 total verified challenges**) so every category across SQL, Python, and PySpark has Easy → Medium → Hard progression
-- [x] Phase L: Rewrote the Python track (`14` modules / `51` atomic single-concept lessons, `312` inline runnable examples) modeled on *Automate the Boring Stuff with Python* (3rd Ed.), with atomic validation rules (`>= 650` total / `>= 450` prose words, `>= 3` inline runnable examples, single-concept heading guards) in `scripts/validate-content.ts` (`333` lessons and `808` runnable examples total)
+- [x] Phase L: Rewrote the Python track (`14` modules / `53` atomic single-concept lessons, `328` inline runnable examples) modeled on *Automate the Boring Stuff with Python* (3rd Ed.), organizing `enumerate`/`zip` and list comprehensions directly inside Module 6 Lists, keeping zero forward references across Part I, and enforcing atomic rules (`>= 650` total / `>= 450` prose words, `>= 3` inline runnable examples, single-concept heading guards) in `scripts/validate-content.ts` (`335` lessons and `824` runnable examples total)
 
 ## V2 Ordered Course Inventory
 
 | Order | Category | Slug | Title | Modules / Lessons | Labs | Interview Q&As | Status |
 |---:|---|---|---|---:|---:|---:|---|
 | 01 | Foundations | `sql` | SQL | 10 / 32 | 70 | 15 | Verified |
-| 02 | Foundations | `python` | Python | 14 / 51 | 70 | 15 | Verified |
+| 02 | Foundations | `python` | Python | 14 / 53 | 70 | 15 | Verified |
 | 03 | Foundations | `data-modeling` | Data Modeling | 8 / 20 | 12 | 12 | Verified |
 | 04 | Processing & Streaming | `pyspark` | PySpark & Apache Spark | 11 / 30 | 65 | 12 | Verified |
 | 05 | Processing & Streaming | `kafka` | Apache Kafka & Streaming | 9 / 18 | 5 | 10 | Verified |
@@ -40,7 +40,7 @@
 | 13 | Cloud, IaC & DevOps | `terraform` | Terraform & IaC | 8 / 17 | 5 | 10 | Verified |
 | 14 | Cloud, IaC & DevOps | `docker-cicd` | Docker, Git & CI/CD | 7 / 14 | 4 | 8 | Verified |
 | 15 | Architecture & System Design | `system-design` | Data Engineering System Design | 8 / 17 | 5 | 10 | Verified |
-| **Total** | **6 Categories** | **15 Tracks** | **A–Z Curriculum** | **136 / 333** | **282** | **164** | **All Passing** |
+| **Total** | **6 Categories** | **15 Tracks** | **A–Z Curriculum** | **136 / 335** | **282** | **164** | **All Passing** |
 
 ## Key Architectural Decisions (ADRs)
 
