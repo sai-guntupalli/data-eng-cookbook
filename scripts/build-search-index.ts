@@ -11,6 +11,14 @@ import { parseLessonMarkdown } from '../src/content/markdown';
 const COURSES_ROOT = path.resolve(process.cwd(), 'content/courses');
 const GENERATED_DIR = path.resolve(process.cwd(), 'src/generated');
 
+export interface CourseModulePreview {
+  id: string;
+  order: number;
+  title: string;
+  firstLessonId: string;
+  lessonCount: number;
+}
+
 export interface CourseManifestItem {
   slug: string;
   order: number;
@@ -25,6 +33,7 @@ export interface CourseManifestItem {
   lessonCount: number;
   challengeCount: number;
   drillCount: number;
+  modules: CourseModulePreview[];
 }
 
 export interface ChallengeIndexItem {
@@ -83,11 +92,14 @@ export function buildSearchAndManifest(): {
 
   for (const { courseDir, meta } of parsedCourses) {
     let lessonCount = 0;
+    const modulePreviews: CourseModulePreview[] = [];
     for (const mod of meta.modules) {
+      let firstLessonId = '';
       for (const lref of mod.lessons) {
         const parsed = parseLessonMarkdown(
           fs.readFileSync(path.join(courseDir, 'modules', lref.file), 'utf-8'),
         );
+        if (!firstLessonId) firstLessonId = parsed.frontmatter.id;
         lessonCount += 1;
         searchIndex.push({
           id: `lesson:${meta.slug}:${parsed.frontmatter.id}`,
@@ -101,6 +113,13 @@ export function buildSearchAndManifest(): {
           itemId: parsed.frontmatter.id,
         });
       }
+      modulePreviews.push({
+        id: mod.id,
+        order: mod.order,
+        title: mod.title,
+        firstLessonId,
+        lessonCount: mod.lessons.length,
+      });
     }
 
     let challengeCount = 0;
@@ -178,6 +197,7 @@ export function buildSearchAndManifest(): {
       lessonCount,
       challengeCount,
       drillCount,
+      modules: modulePreviews,
     });
 
     searchIndex.unshift({

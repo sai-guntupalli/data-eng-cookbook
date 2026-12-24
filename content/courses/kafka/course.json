@@ -4,10 +4,10 @@
   "title": "Apache Kafka & Streaming",
   "shortTitle": "Kafka",
   "category": "Processing & Streaming",
-  "engineType": "hybrid",
+  "engineType": "python",
   "engineLabel": "Streaming Hands-On Lab",
   "accentColor": "#0284C7",
-  "summary": "Master Apache Kafka and distributed streaming from A to Z: commit-log architecture, replication and KRaft, 30+ CLI commands and configs, producers, consumer rebalancing, exactly-once and DLQs, Schema Registry, Debezium CDC, and stateful event-time processing.",
+  "summary": "Engineer reliable event streams: commit logs, replication, KRaft, producers, consumer groups, exactly-once delivery, CDC, and watermarks.",
   "tags": [
     "Kafka",
     "Streaming",
@@ -54,25 +54,8 @@
       ]
     },
     {
-      "id": "mod-3",
-      "order": 3,
-      "title": "Commonly Used Kafka CLI Commands & Config Reference",
-      "lessons": [
-        {
-          "slug": "essential-kafka-cli-tools",
-          "title": "Essential CLI Tools (kafka-topics, console-producer/consumer, consumer-groups, configs, reassign-partitions, dump-log)",
-          "file": "3.1-essential-kafka-cli-tools.md"
-        },
-        {
-          "slug": "producer-consumer-broker-configs",
-          "title": "Producer, Consumer & Broker Config Cheatsheet",
-          "file": "3.2-producer-consumer-broker-configs.md"
-        }
-      ]
-    },
-    {
       "id": "mod-4",
-      "order": 4,
+      "order": 3,
       "title": "Producers in Depth",
       "lessons": [
         {
@@ -89,7 +72,7 @@
     },
     {
       "id": "mod-5",
-      "order": 5,
+      "order": 4,
       "title": "Consumers & Consumer Groups",
       "lessons": [
         {
@@ -106,7 +89,7 @@
     },
     {
       "id": "mod-6",
-      "order": 6,
+      "order": 5,
       "title": "Delivery Semantics & Reliability",
       "lessons": [
         {
@@ -123,7 +106,7 @@
     },
     {
       "id": "mod-7",
-      "order": 7,
+      "order": 6,
       "title": "Serialization & Schema Registry",
       "lessons": [
         {
@@ -140,7 +123,7 @@
     },
     {
       "id": "mod-8",
-      "order": 8,
+      "order": 7,
       "title": "Kafka Connect & CDC Pipelines",
       "lessons": [
         {
@@ -157,7 +140,7 @@
     },
     {
       "id": "mod-9",
-      "order": 9,
+      "order": 8,
       "title": "Stateful Stream Processing",
       "lessons": [
         {
@@ -169,6 +152,23 @@
           "slug": "kafka-streams-vs-flink-vs-spark",
           "title": "Kafka Streams vs Apache Flink vs Spark Structured Streaming",
           "file": "9.2-kafka-streams-vs-flink-vs-spark.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-3",
+      "order": 9,
+      "title": "Commonly Used Kafka CLI Commands & Config Reference",
+      "lessons": [
+        {
+          "slug": "essential-kafka-cli-tools",
+          "title": "Essential Kafka CLI Tools Reference",
+          "file": "3.1-essential-kafka-cli-tools.md"
+        },
+        {
+          "slug": "producer-consumer-broker-configs",
+          "title": "Producer, Consumer & Broker Config Cheatsheet",
+          "file": "3.2-producer-consumer-broker-configs.md"
         }
       ]
     }

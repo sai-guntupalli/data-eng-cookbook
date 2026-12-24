@@ -18,16 +18,18 @@ test.describe('Data Engineering Cookbook V3 E2E', () => {
     await page.goto('/');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 
-    // Ordered Stage headings + sample key courses
+    // Ordered Stage headings + sample key courses + clickable sub-topic/action links
     await expect(page.getByText('Stage 1')).toBeVisible();
     await expect(page.getByText('Stage 6')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'SQL', exact: true })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Delta Lake & Parquet' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Apache Iceberg' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Databricks' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'AWS for Data Engineering' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Terraform & IaC' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Data Engineering System Design' })).toBeVisible();
+    await expect(page.getByTestId('track-card-sql')).toBeVisible();
+    await expect(page.getByTestId('track-card-sql').getByRole('link', { name: /^Learn \(32\)/i })).toBeVisible();
+    await expect(page.getByTestId('track-card-sql').getByRole('link', { name: /^Lab \(70\)/i })).toBeVisible();
+    await expect(page.getByTestId('track-card-delta-lake')).toBeVisible();
+    await expect(page.getByTestId('track-card-apache-iceberg')).toBeVisible();
+    await expect(page.getByTestId('track-card-databricks')).toBeVisible();
+    await expect(page.getByTestId('track-card-aws')).toBeVisible();
+    await expect(page.getByTestId('track-card-terraform')).toBeVisible();
+    await expect(page.getByTestId('track-card-system-design')).toBeVisible();
     await expect(page.getByText('Track 01')).toBeVisible();
     await expect(page.getByText('Track 15')).toBeVisible();
 
@@ -74,8 +76,8 @@ test.describe('Data Engineering Cookbook V3 E2E', () => {
     await page.getByRole('button', { name: 'Expand curriculum sidebar' }).click();
     await expect(page.getByTestId('learn-sidebar')).toBeVisible();
 
-    // Verify Saved route shows exact bookmarked lesson after reload
-    await page.getByRole('link', { name: /Saved/i }).click();
+    // Verify saved route shows exact bookmarked lesson after reload
+    await page.getByLabel('Primary navigation').getByRole('link', { name: /Saved/i }).click();
     await expect(page).toHaveURL(/#\/saved/);
     await expect(page.getByRole('heading', { name: 'Saved', exact: true })).toBeVisible();
     await expect(page.locator('main').getByText(openedTitle, { exact: false }).first()).toBeVisible();
@@ -175,7 +177,7 @@ test.describe('Data Engineering Cookbook V3 E2E', () => {
     page,
   }) => {
     await page.goto('/');
-    await page.getByRole('link', { name: /Problems \(\d+\)/i }).click();
+    await page.getByLabel('Primary navigation').getByRole('link', { name: /Problems \(\d+\)/i }).click();
     await expect(page).toHaveURL(/#\/problems/);
     await expect(page.getByTestId('global-problem-table')).toBeVisible();
 

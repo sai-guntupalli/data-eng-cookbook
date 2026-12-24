@@ -199,14 +199,14 @@
         ]
       ]
     },
-    "hint": "Flatten `a.metadata:tags` with `OUTER => TRUE`, then aggregate `COUNT(DISTINCT f.value::STRING)` and `NVL(LISTAGG(DISTINCT f.value::STRING, ',' ORDER BY f.value::STRING), '')`.",
+    "hint": "Flatten `a.metadata:tags` with `OUTER => TRUE`, then aggregate `COUNT(DISTINCT f.value::STRING)` and `NVL(LISTAGG(DISTINCT f.value::STRING, ',') WITHIN GROUP (ORDER BY f.value::STRING), '')`.",
     "hints": [
       "Use `OUTER => TRUE` inside `LATERAL FLATTEN` so assets with `tags: []`, `tags: null`, or missing `tags` are not dropped.",
       "`COUNT(DISTINCT f.value::STRING)` ignores `NULL` automatically (`0`), while `LISTAGG` returns `NULL` on empty sets so wrap it in `NVL(..., '')`."
     ],
     "starterCode": "SELECT\n  a.asset_id,\n  NVL(a.metadata:owner::STRING, 'unassigned') AS owner,\n  -- count distinct tags and roll up with LISTAGG\nFROM asset_catalog a,\nLATERAL FLATTEN(INPUT => a.metadata:tags, OUTER => TRUE) f\nGROUP BY a.asset_id, owner\nORDER BY a.asset_id ASC;",
-    "solutionCode": "SELECT\n  a.asset_id,\n  NVL(a.metadata:owner::STRING, 'unassigned') AS owner,\n  COUNT(DISTINCT f.value::STRING) AS tag_count,\n  NVL(LISTAGG(DISTINCT f.value::STRING, ',' ORDER BY f.value::STRING), '') AS tags_csv\nFROM asset_catalog a,\nLATERAL FLATTEN(INPUT => a.metadata:tags, OUTER => TRUE) f\nGROUP BY a.asset_id, owner\nORDER BY a.asset_id ASC;",
-    "solutionExplanation": "`LATERAL FLATTEN(..., OUTER => TRUE)` preserves tagless assets while `LISTAGG(DISTINCT ... ORDER BY ...)` sorts and deduplicates surviving tags per `asset_id`.",
+    "solutionCode": "SELECT\n  a.asset_id,\n  NVL(a.metadata:owner::STRING, 'unassigned') AS owner,\n  COUNT(DISTINCT f.value::STRING) AS tag_count,\n  NVL(LISTAGG(DISTINCT f.value::STRING, ',') WITHIN GROUP (ORDER BY f.value::STRING), '') AS tags_csv\nFROM asset_catalog a,\nLATERAL FLATTEN(INPUT => a.metadata:tags, OUTER => TRUE) f\nGROUP BY a.asset_id, owner\nORDER BY a.asset_id ASC;",
+    "solutionExplanation": "`LATERAL FLATTEN(..., OUTER => TRUE)` preserves tagless assets while `LISTAGG(DISTINCT ...) WITHIN GROUP (ORDER BY ...)` sorts and deduplicates surviving tags per `asset_id`.",
     "comparison": {
       "orderMatters": true,
       "caseSensitiveColumns": false,
@@ -446,7 +446,7 @@
     "pattern": "Window & Analytics",
     "style": "scenario",
     "runtime": "snowflake",
-    "prompt": "Detect anomalous hourly compute credit spikes and excessive cloud-services overhead per Snowflake virtual warehouse in `wh_metering_hourly(warehouse_name, hour_ts, credits_compute, credits_cloud_services)`.\n\n- Define `total_credits = credits_compute + credits_cloud_services`, and define `prev_3h_avg` per `warehouse_name` (ordered by `hour_ts`) as the rolling average of `total_credits` across up to 3 immediately preceding hourly rows (`NULL` when no preceding rows exist).\n- Flag a row as a spike when `prev_3h_avg` is present and `total_credits > 2.0 * prev_3h_avg`, and as a cloud-services overage when `credits_cloud_services > 0.10 * total_credits`.\n- Keep only hours triggering at least one condition, setting `anomaly_reason` to `'BOTH'`, `'SPIKE'`, or `'CS_OVERAGE'`.\n- Return `warehouse_name`, `hour_str` (`hour_ts` as string), `total_credits` (rounded to 2 decimal places), `prev_3h_avg` (rounded to 2 decimal places, or `NULL`), and `anomaly_reason`, ordered by `warehouse_name ASC, hour_str ASC`.",
+    "prompt": "Detect anomalous hourly compute credit spikes and excessive cloud-services overhead per Snowflake virtual warehouse in `wh_metering_hourly(warehouse_name, hour_ts, credits_compute, credits_cloud_services)`.\n\n- Define `total_credits = credits_compute + credits_cloud_services`, and define `prev_3h_avg` per `warehouse_name` (ordered by `hour_ts`) as the rolling average of `total_credits` across up to 3 immediately preceding hourly rows (`NULL` when no preceding rows exist).\n- Flag a row as a spike when `prev_3h_avg` is present and `total_credits > 2.0 * prev_3h_avg`, and as a cloud-services overage when `credits_cloud_services > 0.10 * credits_compute` (matching Snowflake's 10% Cloud Services daily allowance rule).\n- Keep only hours triggering at least one condition, setting `anomaly_reason` to `'BOTH'`, `'SPIKE'`, or `'CS_OVERAGE'`.\n- Return `warehouse_name`, `hour_str` (`hour_ts` as string), `total_credits` (rounded to 2 decimal places), `prev_3h_avg` (rounded to 2 decimal places, or `NULL`), and `anomaly_reason`, ordered by `warehouse_name ASC, hour_str ASC`.",
     "sampleInput": [
       {
         "name": "wh_metering_hourly",
@@ -514,9 +514,9 @@
       "Use `ROWS BETWEEN 3 PRECEDING AND 1 PRECEDING` so the current hour does not dilute its own baseline average.",
       "Check `'BOTH'` before `'SPIKE'` and `'CS_OVERAGE'` in nested `IFF`, and remember the first row per warehouse has `prev_3h_avg IS NULL` so it can still trigger `'CS_OVERAGE'`."
     ],
-    "starterCode": "WITH metering AS (\n  SELECT\n    warehouse_name,\n    hour_ts,\n    credits_compute + credits_cloud_services AS total_credits,\n    credits_cloud_services,\n    AVG(credits_compute + credits_cloud_services) OVER (\n      PARTITION BY warehouse_name\n      ORDER BY hour_ts\n      ROWS BETWEEN 3 PRECEDING AND 1 PRECEDING\n    ) AS prev_3h_avg\n  FROM wh_metering_hourly\n)\nSELECT\n  warehouse_name,\n  CAST(hour_ts AS VARCHAR) AS hour_str\n  -- filter and classify anomaly_reason\nFROM metering\nORDER BY warehouse_name ASC, hour_str ASC;",
-    "solutionCode": "WITH metering AS (\n  SELECT\n    warehouse_name,\n    hour_ts,\n    credits_compute + credits_cloud_services AS total_credits,\n    credits_cloud_services,\n    AVG(credits_compute + credits_cloud_services) OVER (\n      PARTITION BY warehouse_name\n      ORDER BY hour_ts\n      ROWS BETWEEN 3 PRECEDING AND 1 PRECEDING\n    ) AS prev_3h_avg\n  FROM wh_metering_hourly\n)\nSELECT\n  warehouse_name,\n  CAST(hour_ts AS VARCHAR) AS hour_str,\n  ROUND(total_credits, 2) AS total_credits,\n  ROUND(prev_3h_avg, 2) AS prev_3h_avg,\n  IFF(\n    prev_3h_avg IS NOT NULL AND total_credits > 2.0 * prev_3h_avg AND credits_cloud_services > 0.10 * total_credits,\n    'BOTH',\n    IFF(\n      prev_3h_avg IS NOT NULL AND total_credits > 2.0 * prev_3h_avg,\n      'SPIKE',\n      'CS_OVERAGE'\n    )\n  ) AS anomaly_reason\nFROM metering\nWHERE (prev_3h_avg IS NOT NULL AND total_credits > 2.0 * prev_3h_avg)\n   OR credits_cloud_services > 0.10 * total_credits\nORDER BY warehouse_name ASC, hour_str ASC;",
-    "solutionExplanation": "Using an exclusive rolling frame (`3 PRECEDING AND 1 PRECEDING`) isolates the prior baseline cleanly so sudden spikes stand out immediately, while checking Cloud Services > 10% catches excessive metadata/small-query overhead.",
+    "starterCode": "WITH metering AS (\n  SELECT\n    warehouse_name,\n    hour_ts,\n    credits_compute,\n    credits_compute + credits_cloud_services AS total_credits,\n    credits_cloud_services,\n    AVG(credits_compute + credits_cloud_services) OVER (\n      PARTITION BY warehouse_name\n      ORDER BY hour_ts\n      ROWS BETWEEN 3 PRECEDING AND 1 PRECEDING\n    ) AS prev_3h_avg\n  FROM wh_metering_hourly\n)\nSELECT\n  warehouse_name,\n  CAST(hour_ts AS VARCHAR) AS hour_str\n  -- filter and classify anomaly_reason\nFROM metering\nORDER BY warehouse_name ASC, hour_str ASC;",
+    "solutionCode": "WITH metering AS (\n  SELECT\n    warehouse_name,\n    hour_ts,\n    credits_compute,\n    credits_compute + credits_cloud_services AS total_credits,\n    credits_cloud_services,\n    AVG(credits_compute + credits_cloud_services) OVER (\n      PARTITION BY warehouse_name\n      ORDER BY hour_ts\n      ROWS BETWEEN 3 PRECEDING AND 1 PRECEDING\n    ) AS prev_3h_avg\n  FROM wh_metering_hourly\n)\nSELECT\n  warehouse_name,\n  CAST(hour_ts AS VARCHAR) AS hour_str,\n  ROUND(total_credits, 2) AS total_credits,\n  ROUND(prev_3h_avg, 2) AS prev_3h_avg,\n  IFF(\n    prev_3h_avg IS NOT NULL AND total_credits > 2.0 * prev_3h_avg AND credits_cloud_services > 0.10 * credits_compute,\n    'BOTH',\n    IFF(\n      prev_3h_avg IS NOT NULL AND total_credits > 2.0 * prev_3h_avg,\n      'SPIKE',\n      'CS_OVERAGE'\n    )\n  ) AS anomaly_reason\nFROM metering\nWHERE (prev_3h_avg IS NOT NULL AND total_credits > 2.0 * prev_3h_avg)\n   OR credits_cloud_services > 0.10 * credits_compute\nORDER BY warehouse_name ASC, hour_str ASC;",
+    "solutionExplanation": "Using an exclusive rolling frame (`3 PRECEDING AND 1 PRECEDING`) isolates the prior baseline cleanly so sudden spikes stand out immediately, while checking `credits_cloud_services > 0.10 * credits_compute` mirrors Snowflake's real 10% Cloud Services billing rule (per UTC day at the account level in production) to catch excessive metadata/small-query overhead.",
     "comparison": {
       "orderMatters": true,
       "caseSensitiveColumns": false,
@@ -556,9 +556,9 @@
       },
       {
         "id": "t2",
-        "name": "Multi-warehouse BOTH anomaly and exact 10% CS boundary",
+        "name": "Multi-warehouse BOTH anomaly and exact 10% of compute CS boundary",
         "isHidden": true,
-        "setupSql": "CREATE TABLE wh_metering_hourly (warehouse_name VARCHAR, hour_ts TIMESTAMP, credits_compute DOUBLE, credits_cloud_services DOUBLE);\nINSERT INTO wh_metering_hourly VALUES\n  ('ETL_WH', TIMESTAMP '2026-03-01 00:00:00', 9.00, 1.00),\n  ('ETL_WH', TIMESTAMP '2026-03-01 01:00:00', 9.50, 0.50),\n  ('ETL_WH', TIMESTAMP '2026-03-01 02:00:00', 20.00, 5.00),\n  ('ML_WH', TIMESTAMP '2026-03-01 00:00:00', 4.00, 0.20);",
+        "setupSql": "CREATE TABLE wh_metering_hourly (warehouse_name VARCHAR, hour_ts TIMESTAMP, credits_compute DOUBLE, credits_cloud_services DOUBLE);\nINSERT INTO wh_metering_hourly VALUES\n  ('ETL_WH', TIMESTAMP '2026-03-01 00:00:00', 10.00, 1.00),\n  ('ETL_WH', TIMESTAMP '2026-03-01 01:00:00', 8.50, 0.50),\n  ('ETL_WH', TIMESTAMP '2026-03-01 02:00:00', 20.00, 5.00),\n  ('ML_WH', TIMESTAMP '2026-03-01 00:00:00', 4.00, 0.20);",
         "expected": {
           "columns": [
             "warehouse_name",

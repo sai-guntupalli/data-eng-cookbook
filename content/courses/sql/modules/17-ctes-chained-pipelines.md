@@ -109,7 +109,7 @@ ORDER BY e.emp_id;
 
 **Example 2: Practical pipeline case — multi-step chained CTEs preventing join fan-out (`orders_basic`)**
 
-*(Uses preloaded table `customers` — click **View Setup** to inspect the full input data.)*
+*(Uses preloaded tables `customers`, `orders`, and `returns` — click **View Setup** to inspect the full input data.)*
 
 Look at the source grain in `orders_basic`: `customers` (`5` rows), `orders` (`7` rows across completed/cancelled/pending), and `returns` (`2` rows: order `102` refunded `100.0`, order `105` refunded `80.0`):
 

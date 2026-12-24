@@ -191,7 +191,7 @@ Expected output:
 | `col IN ('a', 'b', 'c')` | Short, known allow-lists | Clean and readable; avoid `NOT IN` if `NULL`s can appear |
 | `col >= start AND col < end` | `DATE` and `TIMESTAMP` ranges | Always sargable; safe across midnight boundaries and microseconds |
 | `col BETWEEN a AND b` | Closed numeric or `DATE` ranges (`amount BETWEEN 100 AND 500`) | Ensure `a <= b`; avoid on `TIMESTAMP` columns |
-| `col LIKE 'prefix%'` | Prefix text searches | Can use B-Tree indexes and zone maps; `'%' || term` cannot |
+| `col LIKE 'prefix%'` | Prefix text searches | Can use B-Tree indexes and zone maps; `'%' \|\| term` cannot |
 | `col ILIKE '%term%'` | Ad-hoc case-insensitive search | Dialect-specific (Postgres/DuckDB/Snowflake); forces scan on large tables |
 
 **Rules of thumb:**

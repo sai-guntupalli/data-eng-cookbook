@@ -92,7 +92,7 @@ Every line of `O-100` pairs with every refund (`2 lines × 2 refunds = 4 rows`).
 
 Pre-aggregating each fact to the conformed `order_id` grain inside separate CTEs before joining guarantees 100% accurate net revenue across any number of lines or refunds:
 
-*(Uses preloaded table `fact_order_headers` — click **View Setup** to inspect the full input data.)*
+*(Uses preloaded tables `fact_order_headers`, `fact_order_lines`, and `fact_refunds` — click **View Setup** to inspect the full input data.)*
 
 ```sql runnable="sql" dataset="orders_fanout"
 WITH lines_by_order AS (

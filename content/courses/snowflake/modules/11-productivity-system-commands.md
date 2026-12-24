@@ -2,7 +2,7 @@
 id: sf-11-productivity-system-commands
 moduleId: sf-mod-5
 order: 2
-title: Productivity & System Commands (RESULT_SCAN, LAST_QUERY_ID, GENERATOR, CLONE, UNDROP, SYSTEM$)
+title: "Productivity & System Commands Reference"
 estimatedMinutes: 16
 tags: [Reference, RESULT_SCAN, LAST_QUERY_ID, GENERATOR, CLONE, UNDROP, SYSTEM$]
 ---

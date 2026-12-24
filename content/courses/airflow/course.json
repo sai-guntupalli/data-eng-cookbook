@@ -4,10 +4,10 @@
   "title": "Apache Airflow",
   "shortTitle": "Airflow",
   "category": "Orchestration & Transform",
-  "engineType": "hybrid",
+  "engineType": "python",
   "engineLabel": "Airflow Python Lab",
   "accentColor": "#017CEE",
-  "summary": "Master Apache Airflow from A to Z: architecture and DagBag parsing, TaskFlow API, 30+ operators, Jinja macros, trigger rules and CLI commands, data intervals and backfills, dynamic task mapping, deferrable sensors, custom hooks, executors, and production troubleshooting.",
+  "summary": "Orchestrate reliable pipelines: DAGs, TaskFlow, data intervals, backfills, deferrable sensors, executors, Airflow 3.0, and debugging.",
   "tags": [
     "Airflow",
     "Orchestration",
@@ -54,25 +54,8 @@
       ]
     },
     {
-      "id": "mod-3",
-      "order": 3,
-      "title": "Commonly Used Operators, Jinja Macros, Trigger Rules, CLI & Config Reference",
-      "lessons": [
-        {
-          "slug": "core-operators-sensors-trigger-rules",
-          "title": "Core Operators, Sensors & Trigger Rules",
-          "file": "3.1-core-operators-sensors-trigger-rules.md"
-        },
-        {
-          "slug": "jinja-macros-cli-and-configs",
-          "title": "Jinja Context Macros, CLI & Key Configs",
-          "file": "3.2-jinja-macros-cli-and-configs.md"
-        }
-      ]
-    },
-    {
       "id": "mod-4",
-      "order": 4,
+      "order": 3,
       "title": "Scheduling, Data Intervals & Backfills",
       "lessons": [
         {
@@ -89,7 +72,7 @@
     },
     {
       "id": "mod-5",
-      "order": 5,
+      "order": 4,
       "title": "Branching, Dynamic Task Mapping & Datasets",
       "lessons": [
         {
@@ -106,7 +89,7 @@
     },
     {
       "id": "mod-6",
-      "order": 6,
+      "order": 5,
       "title": "Sensors & Deferrable Operators",
       "lessons": [
         {
@@ -123,7 +106,7 @@
     },
     {
       "id": "mod-7",
-      "order": 7,
+      "order": 6,
       "title": "Connections, Secrets, Hooks & Custom Operators",
       "lessons": [
         {
@@ -140,7 +123,7 @@
     },
     {
       "id": "mod-8",
-      "order": 8,
+      "order": 7,
       "title": "Executors & Scaling Airflow",
       "lessons": [
         {
@@ -157,7 +140,7 @@
     },
     {
       "id": "mod-9",
-      "order": 9,
+      "order": 8,
       "title": "Testing, CI/CD & Production Troubleshooting",
       "lessons": [
         {
@@ -169,6 +152,23 @@
           "slug": "troubleshooting-stuck-cpu-zombies",
           "title": "Diagnosing Stuck Tasks, Scheduler CPU Spikes & Zombie Tasks",
           "file": "9.2-troubleshooting-stuck-cpu-zombies.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-3",
+      "order": 9,
+      "title": "Operators, Jinja Macros, Trigger Rules & CLI Reference",
+      "lessons": [
+        {
+          "slug": "core-operators-sensors-trigger-rules",
+          "title": "Core Operators, Sensors & Trigger Rules",
+          "file": "3.1-core-operators-sensors-trigger-rules.md"
+        },
+        {
+          "slug": "jinja-macros-cli-and-configs",
+          "title": "Jinja Context Macros, CLI & Key Configs",
+          "file": "3.2-jinja-macros-cli-and-configs.md"
         }
       ]
     }

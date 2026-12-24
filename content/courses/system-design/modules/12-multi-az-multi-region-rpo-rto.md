@@ -118,13 +118,10 @@ print("Full raw CRR          :", monthly_crr_cost(2000))
 
 **Example 3: Edge case — why metadata catalog sync is required alongside S3 replication**
 
-```python reference="Lakehouse DR Pitfall"
-# Copying Parquet files via S3 Cross-Region Replication (CRR) is NOT enough!
-# If Iceberg/Delta catalog metadata (`metadata.json` / Glue Catalog) still points to
-# Region A bucket paths (`s3://lake-us-east/orders/...`), Region B queries fail.
-# Fix: Replicate catalog metadata via Iceberg REST / Glue sync OR use relative paths
-# and run regular DR failover drills (GameDays) to verify RTO < 30m.
-```
+| Recovery Setup | Parquet Bytes in Region B | Catalog / Metadata URIs | Region B Query Outcome |
+|---|---|---|---|
+| **S3 CRR Only** | Replicated asynchronously | Still points to `s3://lake-us-east/...` | **Fails** during `us-east-1` outage |
+| **CRR + Control-Plane Sync** | Replicated asynchronously | Relative paths / synced Iceberg REST or Glue metadata | **Succeeds** inside verified GameDay RTO |
 
 *Step-by-step trace:*
 1. S3 CRR copies Parquet data files asynchronously to `s3://lake-us-west/orders/...`, protecting raw bytes.

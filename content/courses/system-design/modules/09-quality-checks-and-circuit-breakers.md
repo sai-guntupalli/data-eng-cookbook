@@ -94,7 +94,7 @@ print(run_wap_circuit_breaker(WAP_BATCH_REPORT))
 
 **Example 2: Practical pipeline case — Iceberg branch Write-Audit-Publish workflow**
 
-```python reference="Iceberg WAP SQL Flow"
+```sql reference="Iceberg WAP SQL Flow"
 -- 1. Create isolated audit branch
 ALTER TABLE prod.fct_orders CREATE BRANCH IF NOT EXISTS audit_2026_05_14;
 -- 2. Write staged transform exclusively to the branch (production readers stay on main)

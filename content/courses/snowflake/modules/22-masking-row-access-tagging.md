@@ -125,7 +125,7 @@ ORDER BY c.customer_id;
 
 | customer_id | region | masked_email | tier | ltv_usd |
 |---|---|---|---|---|
-| C-102 | EU | ***@beta.de | growth | 3200.0 |
+| C-102 | EU | `***@beta.de` | growth | 3200.0 |
 
 *Step-by-step trace:*
 1. `session_ctx` models an EU analyst (`allowed_region = 'EU'`, `can_see_pii = FALSE` because `IS_ROLE_IN_SESSION('ROLE_PII_READER')` is false).

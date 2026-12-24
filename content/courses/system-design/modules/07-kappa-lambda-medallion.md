@@ -115,12 +115,11 @@ print(f"Total Medallion Footprint: {total_tb:.2f} TB")
 
 **Example 3: Edge case — why Lambda numbers shift at 7:00 AM**
 
-```python reference="Lambda Drift Diagnosis"
-# Flink speed layer: 10-minute event-time watermark (drops events arriving >10m late)
-# Nightly Spark batch: processes full 24h partition including 2h-late mobile events
-# Result: At 7:00 AM, yesterday's conversion funnel jumps +4.2% when batch overwrites speed!
-# Fix: Unified Iceberg Medallion where one transform processes live stream + bounded 48h MERGE.
-```
+| Layer | Watermark / Window | Result for 2h-Late Mobile Event | Outcome |
+|---|---|---|---|
+| **Lambda Speed (Flink)** | `10`-minute event-time watermark | Dropped from intraday speed count | Under-reports conversion at `11:55 PM` |
+| **Lambda Batch (Spark)** | Full `24h` raw S3 partition | Included at `6:00 AM` rerun | Yesterday's KPI jumps `+4.2%` at `7:00 AM` |
+| **Unified Iceberg Medallion** | Single transform + `48h` `MERGE` sweep | Merged continuously into Silver/Gold | Zero dual-codebase semantic drift |
 
 *Step-by-step trace:*
 1. At `11:55 PM`, the Flink speed layer closes windows with a `10`-minute watermark, discarding mobile checkout events buffered on airplanes for `2` hours.

@@ -4,10 +4,10 @@
   "title": "Data Engineering System Design",
   "shortTitle": "System Design",
   "category": "Architecture & System Design",
-  "engineType": "hybrid",
+  "engineType": "python",
   "engineLabel": "Architecture Lab",
   "accentColor": "#34A853",
-  "summary": "Master Data Engineering system design from A to Z: requirement scoping, back-of-the-envelope capacity sizing, ingestion and CDC architectures, 30+ sizing formulas and reliability patterns, storage tiering and GDPR deletion, observability and OpenLineage, PII protection and multi-region DR, FinOps cost drivers, and end-to-end interview walkthroughs.",
+  "summary": "Architect end-to-end data platforms: scoping, capacity math, CDC vs streaming, quality gates, PII/DR, FinOps, and interview walkthroughs.",
   "tags": [
     "System Design",
     "Capacity Sizing",
@@ -56,7 +56,7 @@
     {
       "id": "mod-3",
       "order": 3,
-      "title": "Commonly Used Architecture Patterns, Sizing Formulas & Tradeoff Reference — 30+ Patterns & Formulas",
+      "title": "Architecture Patterns, Formulas & Tradeoffs Reference",
       "lessons": [
         {
           "slug": "sizing-formulas-and-latency-numbers",

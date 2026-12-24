@@ -2,7 +2,7 @@
 id: sf-18-micro-partitions-zone-maps
 moduleId: sf-mod-8
 order: 1
-title: Micro-Partitions (50–500MB Compressed Columns) & Zone Maps (Min/Max)
+title: Micro-Partitions (50–500 MB Uncompressed) & Zone Maps (Min/Max)
 estimatedMinutes: 15
 tags: [Micro-Partitions, Pruning, Zone Maps, Sargability, Storage]
 ---

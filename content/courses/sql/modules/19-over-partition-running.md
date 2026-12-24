@@ -98,7 +98,7 @@ ORDER BY emp_id;
 
 **Example 2: Practical pipeline case — percentage share of department payroll (`employees_dept`)**
 
-*(Uses preloaded table `departments` — click **View Setup** to inspect the full input data.)*
+*(Uses preloaded tables `departments` and `employees` — click **View Setup** to inspect the full input data.)*
 
 Combine `GROUP BY` and `OVER ()` to compute each department's total payroll and share of company payroll in a single query without a CTE:
 

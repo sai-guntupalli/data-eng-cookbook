@@ -2,7 +2,7 @@
 id: sql-07-string-regex-functions
 moduleId: mod-3
 order: 1
-title: String & Regex Functions (CONCAT, SUBSTRING, TRIM, REPLACE, SPLIT_PART, LOWER/UPPER, LENGTH, LEFT/RIGHT, REGEXP)
+title: "String & Regex Functions Reference"
 estimatedMinutes: 18
 tags: [Strings, Regex, TRIM, SPLIT_PART, REGEXP_EXTRACT, Reference]
 linkedChallengeIds: [sql-ch-32]

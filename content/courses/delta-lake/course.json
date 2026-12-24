@@ -7,7 +7,7 @@
   "engineType": "sql",
   "engineLabel": "Delta & Parquet Lab",
   "accentColor": "#0D9488",
-  "summary": "Master Apache Parquet columnar internals and the Delta Lake protocol from A to Z: encodings, _delta_log ACID commits, MERGE INTO, Change Data Feed, Liquid Clustering, Deletion Vectors, UniForm, and production troubleshooting.",
+  "summary": "Master Parquet internals and the Delta log: encodings, OCC, schema evolution, MERGE, time travel, Liquid Clustering, and Vacuum.",
   "tags": [
     "Apache Parquet",
     "Delta Lake",
@@ -61,25 +61,8 @@
       ]
     },
     {
-      "id": "mod-3",
-      "order": 3,
-      "title": "Commonly Used Delta SQL, PySpark Commands & Properties Reference",
-      "lessons": [
-        {
-          "slug": "delta-ddl-dml-maintenance-reference",
-          "title": "Core Delta DDL/DML & Maintenance Commands Reference",
-          "file": "06-delta-ddl-dml-maintenance-reference.md"
-        },
-        {
-          "slug": "delta-properties-and-write-options-reference",
-          "title": "Key Delta Table Properties & Write Options Reference",
-          "file": "07-delta-properties-and-write-options-reference.md"
-        }
-      ]
-    },
-    {
       "id": "mod-4",
-      "order": 4,
+      "order": 3,
       "title": "ACID Transactions, Concurrency & Schema Evolution",
       "lessons": [
         {
@@ -96,7 +79,7 @@
     },
     {
       "id": "mod-5",
-      "order": 5,
+      "order": 4,
       "title": "Time Travel, Cloning, MERGE & Change Data Feed",
       "lessons": [
         {
@@ -113,7 +96,7 @@
     },
     {
       "id": "mod-6",
-      "order": 6,
+      "order": 5,
       "title": "Performance — Skipping, Z-ORDER, Liquid Clustering & Deletion Vectors",
       "lessons": [
         {
@@ -130,7 +113,7 @@
     },
     {
       "id": "mod-7",
-      "order": 7,
+      "order": 6,
       "title": "Table Maintenance, Delta Sharing & UniForm",
       "lessons": [
         {
@@ -147,7 +130,7 @@
     },
     {
       "id": "mod-8",
-      "order": 8,
+      "order": 7,
       "title": "Real-World Parquet + Delta Troubleshooting",
       "lessons": [
         {
@@ -159,6 +142,23 @@
           "slug": "choosing-parquet-sizes-row-groups-and-retention",
           "title": "Choosing Parquet Sizes, Row-Group Targets & Retention Policies",
           "file": "17-choosing-parquet-sizes-row-groups-and-retention.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-3",
+      "order": 8,
+      "title": "Delta SQL, PySpark & Properties Reference",
+      "lessons": [
+        {
+          "slug": "delta-ddl-dml-maintenance-reference",
+          "title": "Core Delta DDL/DML & Maintenance Commands Reference",
+          "file": "06-delta-ddl-dml-maintenance-reference.md"
+        },
+        {
+          "slug": "delta-properties-and-write-options-reference",
+          "title": "Key Delta Table Properties & Write Options Reference",
+          "file": "07-delta-properties-and-write-options-reference.md"
         }
       ]
     }

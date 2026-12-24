@@ -5,7 +5,7 @@
   },
   "schedule_intervals_fixture": {
     "description": "UTC schedule window and existing DagRun metadata for data_interval and backfill planning simulations.",
-    "setupPython": "DAG_START_ISO = '2026-01-01T00:00:00Z'\nNOW_ISO = '2026-01-04T06:00:00Z'\nINTERVAL_HOURS = 24\nEXISTING_RUNS = {'2026-01-01T00:00:00Z': 'success', '2026-01-02T00:00:00Z': 'failed'}\n"
+    "setupPython": "DAG_START_ISO = '2026-01-01T00:00:00Z'\nNOW_ISO = '2026-01-06T06:00:00Z'\nINTERVAL_HOURS = 24\nEXISTING_RUNS = {'2026-01-01T00:00:00Z': 'success', '2026-01-02T00:00:00Z': 'failed', '2026-01-05T00:00:00Z': 'success'}\n"
   },
   "partition_batches_fixture": {
     "description": "Raw event stream spanning multiple UTC dates plus target partition state for idempotent overwrite simulation.",

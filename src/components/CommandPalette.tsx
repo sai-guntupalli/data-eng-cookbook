@@ -19,6 +19,41 @@ const FILTER_TABS: Array<{ key: KindFilter; label: string }> = [
   { key: 'drill', label: 'Interview' },
 ];
 
+function stripInlineMarkdown(text: string): string {
+  return text
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .trim();
+}
+
+function scoreEntry(entry: SearchEntry, q: string): number {
+  const title = stripInlineMarkdown(entry.title).toLowerCase();
+  const course = entry.courseTitle.toLowerCase();
+  const subtitle = entry.subtitle.toLowerCase();
+  const tags = entry.tags.map((t) => t.toLowerCase());
+
+  let score = 0;
+  if (title === q) score += 120;
+  else if (title.startsWith(q)) score += 80;
+  else if (title.includes(q)) score += 45;
+
+  if (course === q) score += 60;
+  else if (course.startsWith(q)) score += 40;
+  else if (course.includes(q)) score += 20;
+
+  if (tags.some((t) => t === q)) score += 32;
+  else if (tags.some((t) => t.includes(q))) score += 18;
+
+  if (subtitle.includes(q)) score += 12;
+
+  if (score === 0) return 0;
+
+  if (entry.kind === 'course') score += 30;
+  else if (entry.kind === 'lesson') score += 14;
+  else if (entry.kind === 'challenge') score += 8;
+  return score;
+}
+
 function KindIcon({ kind }: { kind: SearchEntry['kind'] }) {
   switch (kind) {
     case 'course':
@@ -69,14 +104,11 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
       return scoped.slice(0, 12);
     }
     return scoped
-      .filter(
-        (item) =>
-          item.title.toLowerCase().includes(q) ||
-          item.courseTitle.toLowerCase().includes(q) ||
-          item.subtitle.toLowerCase().includes(q) ||
-          item.tags.some((t) => t.toLowerCase().includes(q)),
-      )
-      .slice(0, 18);
+      .map((item) => ({ item, score: scoreEntry(item, q) }))
+      .filter((x) => x.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 18)
+      .map((x) => x.item);
   }, [query, filter]);
 
   useEffect(() => {
@@ -132,7 +164,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
         className="wb-modal w-full max-w-2xl overflow-hidden flex flex-col max-h-[75vh]"
       >
         <div
-          className="flex items-center gap-3 px-4 py-3 border-b"
+          className="wb-search-field flex items-center gap-3 px-4 py-3 border-b"
           style={{ borderColor: 'var(--border-subtle)' }}
         >
           <Search size={17} style={{ color: 'var(--text-muted)' }} className="shrink-0" />
@@ -143,21 +175,21 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Jump to a track, lesson, coding problem, or interview question..."
             aria-label="Search cookbook"
-            className="w-full bg-transparent text-sm focus:outline-none"
+            className="wb-bare-input w-full bg-transparent text-sm"
             style={{ color: 'var(--text-primary)' }}
           />
           <button
             type="button"
             onClick={onClose}
             aria-label="Close command palette"
-            className="wb-btn-ghost p-1.5 cursor-pointer"
+            className="wb-btn-ghost p-1.5 cursor-pointer shrink-0"
           >
             <X size={16} />
           </button>
         </div>
 
         <div
-          className="flex items-center gap-1 px-4 py-2 border-b overflow-x-auto"
+          className="flex items-center gap-1 px-4 py-2 border-b overflow-x-auto no-scrollbar"
           style={{
             borderColor: 'var(--border-subtle)',
             backgroundColor: 'var(--bg-canvas)',
@@ -170,7 +202,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
                 key={tab.key}
                 type="button"
                 onClick={() => setFilter(tab.key)}
-                className="px-2.5 py-1 text-xs font-medium rounded-md cursor-pointer transition-colors"
+                className="px-2.5 py-1 text-xs font-medium rounded-md cursor-pointer transition-colors whitespace-nowrap shrink-0"
                 style={{
                   backgroundColor: active ? 'var(--accent-primary-tint)' : 'transparent',
                   color: active ? 'var(--accent-primary)' : 'var(--text-secondary)',
@@ -216,7 +248,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
                             className="text-sm font-medium truncate"
                             style={{ color: 'var(--text-primary)' }}
                           >
-                            {entry.title}
+                            {stripInlineMarkdown(entry.title)}
                           </div>
                           <div
                             className="text-xs truncate"

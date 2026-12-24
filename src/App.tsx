@@ -17,12 +17,14 @@ const SavedPage = lazy(() =>
 
 function WorkspaceFallback() {
   return (
-    <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-8">
+    <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-8">
       <div
-        className="wb-panel p-8 text-center text-sm"
-        style={{ color: 'var(--text-secondary)' }}
+        className="wb-panel p-8 space-y-3 animate-pulse"
+        aria-label="Loading workspace"
       >
-        Loading workspace...
+        <div className="h-5 w-44 rounded" style={{ backgroundColor: 'var(--bg-subtle)' }} />
+        <div className="h-4 w-full max-w-xl rounded" style={{ backgroundColor: 'var(--bg-subtle)' }} />
+        <div className="h-4 w-2/3 max-w-md rounded" style={{ backgroundColor: 'var(--bg-subtle)' }} />
       </div>
     </main>
   );

@@ -43,7 +43,7 @@ VACUUM: [part-01.parquet] physically deleted from S3!
 Unlike `DELETE` or `OPTIMIZE`, **`VACUUM` deletes physical objects from cloud storage** (old Parquet files, expired `_change_data/` files, unreferenced Deletion Vector `.bin` files, and orphan files from crashed Spark jobs):
 
 - **Standard (`FULL`) `VACUUM`:** Lists the table directory on S3/ADLS/GCS, compares physical files against files still active in `_delta_log` **plus** files removed more recently than `delta.deletedFileRetentionDuration` (default `168 hours` = 7 days), and deletes anything older and unreferenced. Note: `VACUUM` also removes **uncommitted orphan files** from failed jobs older than the retention window!
-- **`VACUUM ... LITE` (Metadata-Driven):** On huge multi-million-file tables where full S3 directory listing is slow, `VACUUM LITE` inspects `_delta_log` `remove` tombstones directly (fast, zero full-bucket scan, though it won't clean orphan files from crashed jobs).
+- **`VACUUM ... LITE` (Metadata-Driven, Databricks Runtime):** On huge multi-million-file tables where full S3 directory listing is slow, `VACUUM LITE` inspects `_delta_log` `remove` tombstones directly (fast, zero full-bucket scan, though it won't clean orphan files from crashed jobs).
 - **`VACUUM` Audit Commits:** Delta writes `VACUUM START` and `VACUUM END` entries into `_delta_log` `commitInfo` so `DESCRIBE HISTORY` records exactly when files were purged and how many were deleted.
 
 ## The 7-Day Safety Window & Retention Conflict Matrix
@@ -142,6 +142,8 @@ VACUUM gold.orders RETAIN 168 HOURS;
 | **Standard Silver / Gold** | Daily or weekly (`WHERE dt >= ...` or `CLUSTER BY`) | `168 hours` (7 days) | `30 days` |
 | **High-Churn Staging / Hourly Rebuild** | Often unnecessary if replaced via `CREATE OR REPLACE` | `24–48 hours` (verify zero long readers) | `7 days` |
 | **Regulated Audit / ML Training Freeze** | Weekly | `30 days` (or `DEEP CLONE` milestone snapshots) | `90 days` |
+
+> **OSS Delta Lake vs. Databricks Runtime:** Standard `OPTIMIZE` and `VACUUM` work across both OSS Delta and Databricks Runtime. `REORG TABLE ... APPLY (PURGE)` requires Databricks Runtime or OSS Delta 3.0+, while `autoOptimize.optimizeWrite` (OSS 2.0+) and `autoCompact` (OSS 3.1+) are opt-in in OSS vs. managed on Databricks Runtime (and `VACUUM ... LITE` is Databricks Runtime–specific).
 
 **Decision Rules of Thumb:**
 

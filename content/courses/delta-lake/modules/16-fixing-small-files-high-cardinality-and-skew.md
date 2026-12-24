@@ -91,7 +91,7 @@ ORDER BY total_files DESC;
 
 1. All three strategies hold the exact same `3.6 TB` of data (`3,600 GB`).
 2. `Over-partitioned (date + user_id)` traps `4.0` tiny `2.0 MB` files inside each of `450,000` partition folders—creating **`1,800,000` files** (`125x` more files than Liquid Clustering!). Even if you run `OPTIMIZE`, each folder only merges its 4 files into one `8 MB` file!
-3. `Coarse partition (date only)` drops file count 123x (`14,600` files, `252 MB` average), while `Liquid Clustered` eliminates partition directories altogether (`14,400` balanced `256 MB` files and fast `_delta_log` pruning).
+3. `Coarse partition (date only)` drops file count 123x (`14,600` files, `252 MB` average), while `Liquid Clustered` eliminates partition directories altogether (`14,400` balanced `256 MB` files). *(Note: `list_calls_per_query` illustrates raw Hive-style directory listing; Delta avoids listing data folders via `_delta_log/`, so its real pain from 1.8M files is `_delta_log` metadata bloat and S3 `GET` footer overhead.)*
 
 **Example 2: Detecting Writer Task Skew Before It Hits Production**
 
@@ -124,10 +124,8 @@ ORDER BY w.duration_sec DESC;
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | `0` | `region=US` | `18500000` | `410.0` | `2400.0` | `90.0` | `3.7` |
 | `1` | `region=EU` | `1200000` | `18.0` | `155.0` | `5.8` | `3.7` |
-| `2` | `APAC` | `650000` | `11.0` | `84.0` | `3.1` | `3.7` |
-| `3` | `LATAM` | `220000` | `5.0` | `28.0` | `1.1` | `3.7` |
-
-*(Note: `partition_key` values are `'region=US'`, `'region=EU'`, `'region=APAC'`, `'region=LATAM'`.)*
+| `2` | `region=APAC` | `650000` | `11.0` | `84.0` | `3.1` | `3.7` |
+| `3` | `region=LATAM` | `220000` | `5.0` | `28.0` | `1.1` | `3.7` |
 
 **Step-by-step trace:**
 

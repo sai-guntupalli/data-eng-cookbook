@@ -86,7 +86,7 @@ Compare answering a core executive question—*"What is gross revenue by custome
 
 Because `oltp_order_items` keeps `customer_id` normalized away in `oltp_orders`, even a two-attribute breakdown forces joining four tables in sequence:
 
-*(Uses preloaded table(s) `oltp_customers`, `oltp_products`, `oltp_order_items` — click **View Setup** to inspect the full input data.)*
+*(Uses preloaded tables `oltp_customers`, `oltp_orders`, `oltp_order_items`, and `oltp_products` — click **View Setup** to inspect the full input data.)*
 
 ```sql runnable="sql" dataset="oltp_orders"
 SELECT

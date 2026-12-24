@@ -33,13 +33,14 @@ export function AppHeader({ onOpenSearch }: AppHeaderProps) {
   return (
     <>
       <header
-        className="sticky top-0 z-30 h-14 border-b backdrop-blur-md px-4 sm:px-6 flex items-center"
+        className="sticky top-0 z-30 border-b backdrop-blur-md"
         style={{
           backgroundColor: 'var(--bg-header)',
           borderColor: 'var(--border-subtle)',
         }}
       >
-        <div className="max-w-[1440px] w-full mx-auto flex items-center justify-between gap-3">
+        {/* Row 1: Primary Bar (Single row on md+, Top utility row on mobile) */}
+        <div className="max-w-[1440px] w-full mx-auto h-12 md:h-14 px-4 sm:px-6 flex items-center justify-between gap-3">
           <div className="flex items-center gap-5 min-w-0">
             <Link to="/" className="flex items-center gap-2.5 no-underline shrink-0">
               <span
@@ -73,23 +74,27 @@ export function AppHeader({ onOpenSearch }: AppHeaderProps) {
                 </svg>
               </span>
               <span
-                className="font-semibold text-sm tracking-tight hidden sm:inline"
+                className="font-semibold text-sm tracking-tight whitespace-nowrap hidden sm:inline"
                 style={{ color: 'var(--text-primary)' }}
               >
                 Data Engineering Cookbook
               </span>
               <span
-                className="font-semibold text-sm tracking-tight sm:hidden"
+                className="font-semibold text-sm tracking-tight whitespace-nowrap sm:hidden"
                 style={{ color: 'var(--text-primary)' }}
               >
                 DE Cookbook
               </span>
             </Link>
 
-            <nav aria-label="Primary navigation" className="flex items-center gap-1 text-xs">
+            {/* Desktop Primary Navigation */}
+            <nav
+              aria-label="Primary navigation"
+              className="hidden md:flex items-center gap-1 text-xs"
+            >
               <Link
                 to="/"
-                className={`wb-nav-link px-2.5 py-1.5 font-medium no-underline ${
+                className={`wb-nav-link px-2.5 py-1.5 font-medium no-underline whitespace-nowrap ${
                   isTracksActive ? 'wb-nav-link-active' : ''
                 }`}
               >
@@ -97,7 +102,7 @@ export function AppHeader({ onOpenSearch }: AppHeaderProps) {
               </Link>
               <Link
                 to="/problems"
-                className={`wb-nav-link px-2.5 py-1.5 font-medium no-underline tabular-nums ${
+                className={`wb-nav-link px-2.5 py-1.5 font-medium no-underline whitespace-nowrap tabular-nums ${
                   isProblemsActive ? 'wb-nav-link-active' : ''
                 }`}
               >
@@ -105,12 +110,12 @@ export function AppHeader({ onOpenSearch }: AppHeaderProps) {
               </Link>
               <Link
                 to="/saved"
-                className={`wb-nav-link px-2.5 py-1.5 font-medium no-underline inline-flex items-center gap-1.5 tabular-nums ${
+                className={`wb-nav-link px-2.5 py-1.5 font-medium no-underline inline-flex items-center gap-1.5 whitespace-nowrap tabular-nums ${
                   isSavedActive ? 'wb-nav-link-active' : ''
                 }`}
               >
                 <Bookmark size={13} />
-                <span className="hidden md:inline">Saved</span>
+                <span>Saved</span>
                 {bookmarkCount > 0 && (
                   <span
                     className="px-1.5 py-0.2 rounded text-[11px] font-semibold"
@@ -126,18 +131,18 @@ export function AppHeader({ onOpenSearch }: AppHeaderProps) {
             </nav>
           </div>
 
-          <div className="flex items-center gap-2 text-xs shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 text-xs shrink-0">
             <button
               type="button"
               onClick={onOpenSearch}
               aria-label="Open command palette"
-              className="wb-btn-secondary h-8 px-2.5 inline-flex items-center gap-2 text-xs cursor-pointer"
+              className="wb-btn-secondary h-8 w-8 md:w-auto md:px-2.5 inline-flex items-center justify-center gap-2 text-xs cursor-pointer shrink-0"
               style={{ color: 'var(--text-secondary)' }}
             >
-              <Search size={13} />
+              <Search size={14} />
               <span className="hidden lg:inline">Search</span>
               <kbd
-                className="hidden sm:inline font-mono text-[11px] px-1.5 py-0.2 rounded border"
+                className="hidden md:inline font-mono text-[11px] px-1.5 py-0.2 rounded border"
                 style={{
                   borderColor: 'var(--border-subtle)',
                   backgroundColor: 'var(--bg-subtle)',
@@ -171,7 +176,7 @@ export function AppHeader({ onOpenSearch }: AppHeaderProps) {
               type="button"
               onClick={() => setBackupOpen(true)}
               aria-label="Backup progress"
-              className="wb-btn-ghost h-8 px-2.5 inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer"
+              className="wb-btn-ghost h-8 w-8 md:w-auto md:px-2.5 inline-flex items-center justify-center gap-1.5 text-xs font-medium cursor-pointer shrink-0"
             >
               <HardDriveDownload size={14} />
               <span className="hidden md:inline">Backup</span>
@@ -181,7 +186,7 @@ export function AppHeader({ onOpenSearch }: AppHeaderProps) {
               type="button"
               onClick={toggleTheme}
               aria-label={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
-              className="wb-btn-ghost h-8 px-2.5 inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer"
+              className="wb-btn-ghost h-8 w-8 md:w-auto md:px-2.5 inline-flex items-center justify-center gap-1.5 text-xs font-medium cursor-pointer shrink-0"
               style={{ color: 'var(--text-primary)' }}
             >
               {theme === 'light' ? <Moon size={14} /> : <Sun size={14} />}
@@ -189,6 +194,39 @@ export function AppHeader({ onOpenSearch }: AppHeaderProps) {
             </button>
           </div>
         </div>
+
+        {/* Row 2: Dedicated Mobile Navigation Strip (Zero collision at 320px–767px) */}
+        <nav
+          aria-label="Mobile navigation"
+          className="md:hidden h-10 px-4 border-t flex items-center gap-5 overflow-x-auto no-scrollbar text-xs"
+          style={{ borderColor: 'var(--border-subtle)' }}
+        >
+          <Link
+            to="/"
+            className={`wb-tab h-full inline-flex items-center font-medium no-underline whitespace-nowrap shrink-0 ${
+              isTracksActive ? 'wb-tab-active' : ''
+            }`}
+          >
+            Tracks
+          </Link>
+          <Link
+            to="/problems"
+            className={`wb-tab h-full inline-flex items-center font-medium no-underline whitespace-nowrap shrink-0 tabular-nums ${
+              isProblemsActive ? 'wb-tab-active' : ''
+            }`}
+          >
+            Problems ({labsTotal})
+          </Link>
+          <Link
+            to="/saved"
+            className={`wb-tab h-full inline-flex items-center gap-1.5 font-medium no-underline whitespace-nowrap shrink-0 tabular-nums ${
+              isSavedActive ? 'wb-tab-active' : ''
+            }`}
+          >
+            <Bookmark size={12} />
+            <span>Saved{bookmarkCount > 0 ? ` (${bookmarkCount})` : ''}</span>
+          </Link>
+        </nav>
       </header>
       <BackupModal open={backupOpen} onClose={() => setBackupOpen(false)} />
     </>

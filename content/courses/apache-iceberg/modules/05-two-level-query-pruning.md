@@ -111,7 +111,7 @@ ORDER BY ml.manifest_id;
 
 **Example 2: Practical pipeline case — full two-level pruning down to the exact Parquet files**
 
-*(Uses preloaded table `iceberg_manifests` — click **View Setup** to inspect the full input data.)*
+*(Uses preloaded tables `iceberg_snapshots`, `iceberg_manifest_lists`, and `iceberg_manifests` — click **View Setup** to inspect the full input data.)*
 
 ```sql runnable="sql" dataset="iceberg_metadata_tree"
 WITH level1_manifests AS (

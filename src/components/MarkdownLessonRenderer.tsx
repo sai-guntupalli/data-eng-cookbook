@@ -7,6 +7,7 @@ import { DiagramBlock } from './DiagramBlock';
 export interface SectionHeading {
   id: string;
   label: string;
+  level: 2 | 3;
 }
 
 interface MarkdownLessonRendererProps {
@@ -22,11 +23,22 @@ const RIGHT_SVG =
   '<span class="lesson-status-badge lesson-status-right" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>';
 
 function cleanHeadingLabel(raw: string): string {
-  return raw
-    .replace(/`([^`]+)`/g, '$1')
-    .replace(/\*\*([^*]+)\*\*/g, '$1')
-    .replace(/\*([^*]+)\*/g, '$1')
-    .trim();
+  // Preserve inline code contents first without stripping *args / **kwargs inside code
+  const codeTokens: string[] = [];
+  let text = raw.replace(/`([^`]+)`/g, (_m, inner: string) => {
+    const idx = codeTokens.length;
+    codeTokens.push(inner);
+    return `__CODE_${idx}__`;
+  });
+
+  // Strip matched **bold** pairs only
+  text = text.replace(/\*\*([^*]+)\*\*/g, '$1');
+  // Strip matched *italic* pairs only when surrounded by spaces/boundaries (never eat *args / **kwargs)
+  text = text.replace(/(^|\s)\*([^\s*][^*]*[^\s*])\*(?=\s|$|[.,:;?!])/g, '$1$2');
+
+  // Restore inline code tokens
+  text = text.replace(/__CODE_(\d+)__/g, (_m, idxStr: string) => codeTokens[Number(idxStr)] ?? '');
+  return text.trim();
 }
 
 function slugifyHeading(label: string): string {
@@ -41,36 +53,50 @@ function slugifyHeading(label: string): string {
 // eslint-disable-next-line react-refresh/only-export-components
 export function extractLessonHeadings(segments: LessonSegment[]): {
   allHeadings: SectionHeading[];
-  segmentHeadingIds: Map<number, string[]>;
+  segmentHeadingIds: Map<number, { h2: string[]; h3: string[] }>;
 } {
   const allHeadings: SectionHeading[] = [];
-  const segmentHeadingIds = new Map<number, string[]>();
+  const segmentHeadingIds = new Map<number, { h2: string[]; h3: string[] }>();
   let headingIdx = 0;
 
   segments.forEach((seg, segIdx) => {
     if (seg.type !== 'markdown') return;
-    const idsForSegment: string[] = [];
-    const matches = seg.content.matchAll(/^##\s+(.+)$/gm);
+    const h2Ids: string[] = [];
+    const h3Ids: string[] = [];
+    const matches = seg.content.matchAll(/^(#{2,3})\s+(.+)$/gm);
     for (const match of matches) {
-      const label = cleanHeadingLabel(match[1] ?? '');
+      const level = (match[1] === '###' ? 3 : 2) as 2 | 3;
+      const label = cleanHeadingLabel(match[2] ?? '');
       const id = `sec-${headingIdx}-${slugifyHeading(label)}`;
       headingIdx += 1;
-      allHeadings.push({ id, label });
-      idsForSegment.push(id);
+      allHeadings.push({ id, label, level });
+      if (level === 2) h2Ids.push(id);
+      else h3Ids.push(id);
     }
-    segmentHeadingIds.set(segIdx, idsForSegment);
+    segmentHeadingIds.set(segIdx, { h2: h2Ids, h3: h3Ids });
   });
 
   return { allHeadings, segmentHeadingIds };
 }
 
-function enhanceLessonHtml(rawHtml: string, sectionIds: string[]): string {
-  let headingCursor = 0;
+function enhanceLessonHtml(
+  rawHtml: string,
+  ids: { h2: string[]; h3: string[] },
+): string {
+  let h2Cursor = 0;
   let enhanced = rawHtml.replace(/<h2([^>]*)>/g, (full, attrs: string) => {
-    const id = sectionIds[headingCursor];
-    headingCursor += 1;
+    const id = ids.h2[h2Cursor];
+    h2Cursor += 1;
     if (!id || /\bid=/.test(attrs)) return full;
     return `<h2 id="${id}"${attrs}>`;
+  });
+
+  let h3Cursor = 0;
+  enhanced = enhanced.replace(/<h3([^>]*)>/g, (full, attrs: string) => {
+    const id = ids.h3[h3Cursor];
+    h3Cursor += 1;
+    if (!id || /\bid=/.test(attrs)) return full;
+    return `<h3 id="${id}"${attrs}>`;
   });
 
   enhanced = enhanced.replace(
@@ -104,6 +130,7 @@ export function MarkdownLessonRenderer({
   hideInlineTocOnXl = false,
 }: MarkdownLessonRendererProps) {
   const { allHeadings, segmentHeadingIds } = extractLessonHeadings(segments);
+  const topLevelHeadings = allHeadings.filter((h) => h.level === 2);
 
   const handleJump = (id: string) => {
     const target = document.getElementById(id);
@@ -114,7 +141,7 @@ export function MarkdownLessonRenderer({
 
   return (
     <div className="space-y-2 prose-lesson-group">
-      {allHeadings.length >= 3 && (
+      {topLevelHeadings.length >= 3 && (
         <nav
           data-testid="lesson-toc"
           aria-label="On this page"
@@ -124,14 +151,11 @@ export function MarkdownLessonRenderer({
             borderColor: 'var(--border-subtle)',
           }}
         >
-          <div
-            className="text-xs font-semibold mb-2"
-            style={{ color: 'var(--text-primary)' }}
-          >
+          <div className="text-xs font-semibold mb-2" style={{ color: 'var(--text-primary)' }}>
             On this page
           </div>
           <div className="flex flex-wrap gap-1.5">
-            {allHeadings.map((heading) => (
+            {topLevelHeadings.map((heading) => (
               <button
                 key={heading.id}
                 type="button"
@@ -177,7 +201,10 @@ export function MarkdownLessonRenderer({
         }
 
         const rawHtml = marked.parse(seg.content, { async: false, gfm: true }) as string;
-        const html = enhanceLessonHtml(rawHtml, segmentHeadingIds.get(idx) ?? []);
+        const html = enhanceLessonHtml(
+          rawHtml,
+          segmentHeadingIds.get(idx) ?? { h2: [], h3: [] },
+        );
         return (
           <div
             key={`md-${idx}`}

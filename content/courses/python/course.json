@@ -7,7 +7,7 @@
   "engineType": "python",
   "engineLabel": "Interactive Python Lab",
   "accentColor": "#0F9D58",
-  "summary": "Learn Python step by step from fundamentals to data engineering: basics, flow control, loops, functions, error handling, lists, dicts, sets, strings, regex, files, standard library, OOP, lazy generators, concurrency, testing, and interview algorithms.",
+  "summary": "Build solid Python skills for data pipelines: core syntax, collections, files, generators, testing, concurrency, and algorithms.",
   "tags": [
     "Python",
     "Standard Library",
@@ -24,17 +24,17 @@
       "lessons": [
         {
           "slug": "expressions-math-data-types",
-          "title": "1.1 Expressions, Math Operators & Data Types (int, float, str)",
+          "title": "Expressions, Math Operators & Data Types (int, float, str)",
           "file": "1.1-expressions-math-data-types.md"
         },
         {
           "slug": "variables-assignment-naming",
-          "title": "1.2 Variables, Assignment & Naming Rules",
+          "title": "Variables, Assignment & Naming Rules",
           "file": "1.2-variables-assignment-naming.md"
         },
         {
           "slug": "first-program-print-len-conversion",
-          "title": "1.3 Your First Program: print(), Comments, len() & Type Conversion",
+          "title": "Your First Program: print(), Comments, len() & Type Conversion",
           "file": "1.3-first-program-print-len-conversion.md"
         }
       ]
@@ -46,22 +46,22 @@
       "lessons": [
         {
           "slug": "booleans-comparison-operators",
-          "title": "2.1 Boolean Values & Comparison Operators (==, !=, <, >, <=, >=)",
+          "title": "Boolean Values & Comparison Operators (==, !=, <, >, <=, >=)",
           "file": "2.1-booleans-comparison-operators.md"
         },
         {
           "slug": "boolean-operators-mixing-conditions",
-          "title": "2.2 Boolean Operators (and, or, not) & Mixing Conditions",
+          "title": "Boolean Operators (and, or, not) & Mixing Conditions",
           "file": "2.2-boolean-operators-mixing-conditions.md"
         },
         {
           "slug": "if-else-elif-statements",
-          "title": "2.3 Flow Control: if, else & elif Statements",
+          "title": "Flow Control: if, else & elif Statements",
           "file": "2.3-if-else-elif-statements.md"
         },
         {
           "slug": "none-truthy-falsy-is-vs-eq",
-          "title": "2.4 None, Truthy & Falsy Values, and is vs. ==",
+          "title": "None, Truthy & Falsy Values, and is vs. ==",
           "file": "2.4-none-truthy-falsy-is-vs-eq.md"
         }
       ]
@@ -73,17 +73,17 @@
       "lessons": [
         {
           "slug": "while-loops-break-continue",
-          "title": "3.1 while Loops, break & continue",
+          "title": "while Loops, break & continue",
           "file": "3.1-while-loops-break-continue.md"
         },
         {
           "slug": "for-loops-range",
-          "title": "3.2 for Loops & the range() Function",
+          "title": "for Loops & the range() Function",
           "file": "3.2-for-loops-range.md"
         },
         {
           "slug": "nested-loops-patterns",
-          "title": "3.3 Nested Loops & Loop Patterns",
+          "title": "Nested Loops & Loop Patterns",
           "file": "3.3-nested-loops-patterns.md"
         }
       ]
@@ -95,22 +95,22 @@
       "lessons": [
         {
           "slug": "defining-functions-parameters-return",
-          "title": "4.1 Defining Functions (def), Parameters & return Values",
+          "title": "Defining Functions (def), Parameters & return Values",
           "file": "4.1-defining-functions-parameters-return.md"
         },
         {
           "slug": "default-keyword-args-kwargs",
-          "title": "4.2 Default Arguments, Keyword Arguments, *args & **kwargs",
+          "title": "Default Arguments, Keyword Arguments, *args & **kwargs",
           "file": "4.2-default-keyword-args-kwargs.md"
         },
         {
           "slug": "local-global-scope-call-stack",
-          "title": "4.3 Local vs. Global Scope (LEGB) & the Call Stack",
+          "title": "Local vs. Global Scope (LEGB) & the Call Stack",
           "file": "4.3-local-global-scope-call-stack.md"
         },
         {
           "slug": "lambdas-closures-decorators",
-          "title": "4.4 Lambdas, Closures & Decorators",
+          "title": "Lambdas, Closures & Decorators",
           "file": "4.4-lambdas-closures-decorators.md"
         }
       ]
@@ -122,17 +122,17 @@
       "lessons": [
         {
           "slug": "try-except-else-finally",
-          "title": "5.1 Handling Errors with try, except, else & finally",
+          "title": "Handling Errors with try, except, else & finally",
           "file": "5.1-try-except-else-finally.md"
         },
         {
           "slug": "raising-exceptions-assert-custom-errors",
-          "title": "5.2 Raising Exceptions, Assertions (assert) & Custom Error Classes",
+          "title": "Raising Exceptions, Assertions (assert) & Custom Error Classes",
           "file": "5.2-raising-exceptions-assert-custom-errors.md"
         },
         {
           "slug": "tracebacks-and-logging",
-          "title": "5.3 Reading Tracebacks & Logging (logging vs. print)",
+          "title": "Reading Tracebacks & Logging (logging vs. print)",
           "file": "5.3-tracebacks-and-logging.md"
         }
       ]
@@ -144,27 +144,27 @@
       "lessons": [
         {
           "slug": "lists-indexing-slicing",
-          "title": "6.1 Lists: Indexing, Negative Indexes & Slicing",
+          "title": "Lists: Indexing, Negative Indexes & Slicing",
           "file": "6.1-lists-indexing-slicing.md"
         },
         {
           "slug": "looping-lists-enumerate-zip",
-          "title": "6.2 Looping Over Lists (for, enumerate, zip & Unpacking)",
+          "title": "Looping Over Lists (for, enumerate, zip & Unpacking)",
           "file": "6.2-looping-lists-enumerate-zip.md"
         },
         {
           "slug": "modifying-lists-methods",
-          "title": "6.3 Modifying Lists & List Methods (append, insert, remove, pop, sort)",
+          "title": "Modifying Lists & List Methods (append, insert, remove, pop, sort)",
           "file": "6.3-modifying-lists-methods.md"
         },
         {
           "slug": "list-comprehensions",
-          "title": "6.4 List Comprehensions (Transforming & Filtering Lists)",
+          "title": "List Comprehensions (Transforming & Filtering Lists)",
           "file": "6.4-list-comprehensions.md"
         },
         {
           "slug": "references-mutability-copy-tuples",
-          "title": "6.5 References, Mutability, Shallow vs. Deep Copy & Tuples",
+          "title": "References, Mutability, Shallow vs. Deep Copy & Tuples",
           "file": "6.5-references-mutability-copy-tuples.md"
         }
       ]
@@ -176,22 +176,22 @@
       "lessons": [
         {
           "slug": "dicts-keys-values-get-items",
-          "title": "7.1 Dictionaries: Keys, Values, .get(), .items() & .setdefault()",
+          "title": "Dictionaries: Keys, Values, .get(), .items() & .setdefault()",
           "file": "7.1-dicts-keys-values-get-items.md"
         },
         {
           "slug": "nested-dicts-counting-grouping",
-          "title": "7.2 Nested Dictionaries, Counting & Grouping Data",
+          "title": "Nested Dictionaries, Counting & Grouping Data",
           "file": "7.2-nested-dicts-counting-grouping.md"
         },
         {
           "slug": "sets-membership-set-math",
-          "title": "7.3 Sets: Uniqueness, Fast Membership & Set Math",
+          "title": "Sets: Uniqueness, Fast Membership & Set Math",
           "file": "7.3-sets-membership-set-math.md"
         },
         {
           "slug": "dict-set-comprehensions",
-          "title": "7.4 Dictionary & Set Comprehensions",
+          "title": "Dictionary & Set Comprehensions",
           "file": "7.4-dict-set-comprehensions.md"
         }
       ]
@@ -203,27 +203,27 @@
       "lessons": [
         {
           "slug": "strings-escapes-raw-slicing",
-          "title": "8.1 Strings: Escape Characters, Raw Strings, Multiline Text & Slicing",
+          "title": "Strings: Escape Characters, Raw Strings, Multiline Text & Slicing",
           "file": "8.1-strings-escapes-raw-slicing.md"
         },
         {
           "slug": "essential-string-methods",
-          "title": "8.2 Essential String Methods (strip, split, join, replace, startswith)",
+          "title": "Essential String Methods (strip, split, join, replace, startswith)",
           "file": "8.2-essential-string-methods.md"
         },
         {
           "slug": "string-formatting-fstrings",
-          "title": "8.3 String Formatting with F-Strings",
+          "title": "String Formatting with F-Strings",
           "file": "8.3-string-formatting-fstrings.md"
         },
         {
           "slug": "regex-basics-search-findall-groups",
-          "title": "8.4 Regular Expressions Basics (re.search, findall, Groups & Quantifiers)",
+          "title": "Regular Expressions Basics (re.search, findall, Groups & Quantifiers)",
           "file": "8.4-regex-basics-search-findall-groups.md"
         },
         {
           "slug": "regex-classes-flags-sub",
-          "title": "8.5 Regular Expressions in Practice (Character Classes, Flags & re.sub)",
+          "title": "Regular Expressions in Practice (Character Classes, Flags & re.sub)",
           "file": "8.5-regex-classes-flags-sub.md"
         }
       ]
@@ -235,22 +235,22 @@
       "lessons": [
         {
           "slug": "pathlib-reading-writing-files",
-          "title": "9.1 File Paths (pathlib) & Reading/Writing Text Files (with open)",
+          "title": "File Paths (pathlib) & Reading/Writing Text Files (with open)",
           "file": "9.1-pathlib-reading-writing-files.md"
         },
         {
           "slug": "csv-tsv-files",
-          "title": "9.2 Working with CSV & TSV Files",
+          "title": "Working with CSV & TSV Files",
           "file": "9.2-csv-tsv-files.md"
         },
         {
           "slug": "json-jsonl-data",
-          "title": "9.3 Working with JSON & JSONL Data",
+          "title": "Working with JSON & JSONL Data",
           "file": "9.3-json-jsonl-data.md"
         },
         {
           "slug": "nested-api-payloads-pagination",
-          "title": "9.4 Flattening Nested API Payloads & Pagination Loops",
+          "title": "Flattening Nested API Payloads & Pagination Loops",
           "file": "9.4-nested-api-payloads-pagination.md"
         }
       ]
@@ -262,22 +262,22 @@
       "lessons": [
         {
           "slug": "core-builtin-functions",
-          "title": "10.1 Core Built-in Functions (map, filter, any, all, sorted, min, max, sum)",
+          "title": "Core Built-in Functions (map, filter, any, all, sorted, min, max, sum)",
           "file": "10.1-core-builtin-functions.md"
         },
         {
           "slug": "collections-counter-defaultdict-deque",
-          "title": "10.2 collections (Counter, defaultdict, deque, namedtuple)",
+          "title": "collections (Counter, defaultdict, deque, namedtuple)",
           "file": "10.2-collections-counter-defaultdict-deque.md"
         },
         {
           "slug": "itertools-functools",
-          "title": "10.3 itertools & functools (islice, chain, groupby, lru_cache, partial)",
+          "title": "itertools & functools (islice, chain, groupby, lru_cache, partial)",
           "file": "10.3-itertools-functools.md"
         },
         {
           "slug": "datetime-timedelta-timezones",
-          "title": "10.4 Dates, Times & Timezones (datetime, timedelta, zoneinfo)",
+          "title": "Dates, Times & Timezones (datetime, timedelta, zoneinfo)",
           "file": "10.4-datetime-timedelta-timezones.md"
         }
       ]
@@ -289,17 +289,17 @@
       "lessons": [
         {
           "slug": "classes-init-attributes-methods",
-          "title": "11.1 Classes, __init__, Attributes & Methods",
+          "title": "Classes, __init__, Attributes & Methods",
           "file": "11.1-classes-init-attributes-methods.md"
         },
         {
           "slug": "dunder-methods-dataclasses",
-          "title": "11.2 Special (Dunder) Methods & @dataclass",
+          "title": "Special (Dunder) Methods & @dataclass",
           "file": "11.2-dunder-methods-dataclasses.md"
         },
         {
           "slug": "inheritance-composition-enum-typing",
-          "title": "11.3 Inheritance, Composition, Enum & Type Hints",
+          "title": "Inheritance, Composition, Enum & Type Hints",
           "file": "11.3-inheritance-composition-enum-typing.md"
         }
       ]
@@ -311,17 +311,17 @@
       "lessons": [
         {
           "slug": "iterables-vs-iterators",
-          "title": "12.1 Iterables vs. Iterators & the Iterator Protocol",
+          "title": "Iterables vs. Iterators & the Iterator Protocol",
           "file": "12.1-iterables-vs-iterators.md"
         },
         {
           "slug": "generators-yield-expressions",
-          "title": "12.2 Generators (yield) & Generator Expressions",
+          "title": "Generators (yield) & Generator Expressions",
           "file": "12.2-generators-yield-expressions.md"
         },
         {
           "slug": "streaming-chunking-bounded-memory",
-          "title": "12.3 Streaming & Chunking Large Datasets in Bounded Memory",
+          "title": "Streaming & Chunking Large Datasets in Bounded Memory",
           "file": "12.3-streaming-chunking-bounded-memory.md"
         }
       ]
@@ -333,22 +333,22 @@
       "lessons": [
         {
           "slug": "threading-multiprocessing-gil",
-          "title": "13.1 Threading, Multiprocessing & the GIL",
+          "title": "Threading, Multiprocessing & the GIL",
           "file": "13.1-threading-multiprocessing-gil.md"
         },
         {
           "slug": "asyncio-concurrent-io",
-          "title": "13.2 asyncio for Concurrent I/O & API Calls",
+          "title": "asyncio for Concurrent I/O & API Calls",
           "file": "13.2-asyncio-concurrent-io.md"
         },
         {
           "slug": "pytest-fixtures-parametrize-mocking",
-          "title": "13.3 Unit Testing with pytest (Fixtures, Parametrize & Mocking)",
+          "title": "Unit Testing with pytest (Fixtures, Parametrize & Mocking)",
           "file": "13.3-pytest-fixtures-parametrize-mocking.md"
         },
         {
           "slug": "venv-pyproject-ruff-typing",
-          "title": "13.4 Virtual Environments, pyproject.toml & Code Quality (ruff, typing)",
+          "title": "Virtual Environments, pyproject.toml & Code Quality (ruff, typing)",
           "file": "13.4-venv-pyproject-ruff-typing.md"
         }
       ]
@@ -360,22 +360,22 @@
       "lessons": [
         {
           "slug": "bigo-hashmap-frequency-patterns",
-          "title": "14.1 Big-O Complexity & Hash Map / Frequency Patterns",
+          "title": "Big-O Complexity & Hash Map / Frequency Patterns",
           "file": "14.1-bigo-hashmap-frequency-patterns.md"
         },
         {
           "slug": "two-pointers-sliding-window-prefix-sums",
-          "title": "14.2 Two Pointers, Sliding Window & Prefix Sums",
+          "title": "Two Pointers, Sliding Window & Prefix Sums",
           "file": "14.2-two-pointers-sliding-window-prefix-sums.md"
         },
         {
           "slug": "merging-intervals-heaps-lru-cache",
-          "title": "14.3 Merging Intervals, Heaps (heapq) & LRU Cache",
+          "title": "Merging Intervals, Heaps (heapq) & LRU Cache",
           "file": "14.3-merging-intervals-heaps-lru-cache.md"
         },
         {
           "slug": "graphs-cycle-detection-topological-sort",
-          "title": "14.4 Graphs, Cycle Detection & Topological Sort",
+          "title": "Graphs, Cycle Detection & Topological Sort",
           "file": "14.4-graphs-cycle-detection-topological-sort.md"
         }
       ]

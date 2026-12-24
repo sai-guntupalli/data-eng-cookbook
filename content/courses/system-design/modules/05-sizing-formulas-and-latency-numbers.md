@@ -128,7 +128,7 @@ print("Compacted 320 x 256MB files:", s3_metadata_open_overhead_sec(320), "sec")
 
 **Example 3: Edge case — estimating stateful Flink join memory for a 7-day window**
 
-```python runnable="python" dataset="blueprint_scenarios"
+```python runnable="python"
 ad = {
     "daily_clicks": 18_000_000,
     "lookback_days": 7,

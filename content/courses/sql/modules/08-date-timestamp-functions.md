@@ -2,7 +2,7 @@
 id: sql-08-date-timestamp-functions
 moduleId: mod-3
 order: 2
-title: Date & Timestamp Functions (CURRENT_DATE, DATE_TRUNC, DATE_DIFF, DATE_ADD, EXTRACT, TO_DATE, STRFTIME, INTERVAL)
+title: "Date & Timestamp Functions Reference"
 estimatedMinutes: 18
 tags: [Dates, Timestamps, DATE_TRUNC, DATE_DIFF, INTERVAL, Reference]
 linkedChallengeIds: [sql-ch-12, sql-ch-13, sql-ch-37]
@@ -88,27 +88,19 @@ Expected output:
 |---|---|---|---|---|
 | 2024-01 | 2024 | 1 | 1 | 250.0 |
 | 2024-02 | 2024 | 1 | 2 | 550.0 |
-| 2024-03 | 2024 | 1 | 2 | 780.0 |
+| 2024-03 | 2024 | 1 | 2 | 580.0 |
 
 **Step-by-step trace:**
 1. `WHERE status = 'completed'` drops `104` (`cancelled`) and `107` (`pending`), leaving `5` orders (`101, 102, 103, 105, 106`).
 2. `DATE_TRUNC('month', order_date)` snaps `'2024-01-10'` → `2024-01-01`, both `'2024-02-15'` and `'2024-02-18'` → `2024-02-01`, and both `'2024-03-05'` and `'2024-03-10'` → `2024-03-01`.
 3. `STRFTIME(..., '%Y-%m')` formats those truncated bucket starts as `'2024-01'`, `'2024-02'`, `'2024-03'`.
-4. `EXTRACT(YEAR ...)` returns `2024` and `EXTRACT(QUARTER ...)` returns `1` (Q1) for all three months. `GROUP BY 1, 2, 3` collapses February (`400 + 150 = 550.0`) and March (`80 + 500 = 580.0`? Wait—let's check! `105` is `80.0` and `106` is `500.0`, so `80 + 500 = 580.0`! Good catch verifying arithmetic!).
-
-Let's double check `orders_basic`:
-- `101`: `2024-01-10`, completed, `250.0`
-- `102`: `2024-02-15`, completed, `400.0`
-- `103`: `2024-02-18`, completed, `150.0`
-- `105`: `2024-03-05`, completed, `80.0`
-- `106`: `2024-03-10`, completed, `500.0`
-Indeed, March total is `80.0 + 500.0 = 580.0`!
+4. `EXTRACT(YEAR ...)` returns `2024` and `EXTRACT(QUARTER ...)` returns `1` (Q1) for all three months. `GROUP BY 1, 2, 3` collapses February (`400.0 + 150.0 = 550.0`) and March (`80.0 + 500.0 = 580.0`).
 
 **Example 2: Practical pipeline case — customer tenure and `DATE_DIFF` / `DATE_ADD`**
 
 Find how many days elapsed between each customer's `signup_date` and their first order, plus a 30-day onboarding window end date:
 
-*(Uses preloaded table `customers` — click **View Setup** to inspect the full input data.)*
+*(Uses preloaded tables `customers` and `orders` — click **View Setup** to inspect the full input data.)*
 
 ```sql runnable="sql" dataset="orders_basic"
 SELECT

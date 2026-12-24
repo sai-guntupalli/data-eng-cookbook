@@ -22,12 +22,22 @@ describe('Snowflake dialect normalizer', () => {
     expect(innerOut).toContain('CROSS JOIN LATERAL');
   });
 
-  it('translates NVL, IFF, and LISTAGG', () => {
-    const input = `SELECT NVL(a, 0), IFF(x > 1, 'yes', 'no'), LISTAGG(name, ',') FROM tbl;`;
+  it('translates NVL, IFF, MD5_HEX, REGEXP_SUBSTR, and LISTAGG', () => {
+    const input = `SELECT NVL(a, 0), IFF(x > 1, 'yes', 'no'), MD5_HEX(id), REGEXP_SUBSTR(uid, '([0-9]+)', 1), LISTAGG(name, ',') FROM tbl;`;
     const out = translateSnowflakeSql(input);
     expect(out).toContain('COALESCE(a, 0)');
     expect(out).toContain(`IF(x > 1, 'yes', 'no')`);
+    expect(out).toContain('MD5(id)');
+    expect(out).toContain(`REGEXP_EXTRACT(uid, '([0-9]+)', 1)`);
     expect(out).toContain(`STRING_AGG(name, ',')`);
+  });
+
+  it('translates LISTAGG(...) WITHIN GROUP (ORDER BY ...) including nested casts', () => {
+    const input = `SELECT LISTAGG(DISTINCT f.value::STRING, ',') WITHIN GROUP (ORDER BY f.value::STRING) AS tags FROM t;`;
+    const out = translateSnowflakeSql(input);
+    expect(out).toContain(
+      `STRING_AGG(DISTINCT CAST(json_extract_string(f.value, '$') AS VARCHAR), ',' ORDER BY CAST(json_extract_string(f.value, '$') AS VARCHAR))`,
+    );
   });
 
   it('preserves string literals containing colons untouched', () => {

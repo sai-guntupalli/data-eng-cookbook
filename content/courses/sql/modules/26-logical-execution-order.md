@@ -51,7 +51,7 @@ Because `SELECT` happens at **Step 7**, strict ANSI SQL guarantees `SELECT` alia
 | Clause | PostgreSQL / SQL Server / Oracle | DuckDB / BigQuery | Snowflake |
 |---|---|---|---|
 | **`WHERE`** | **Forbidden** | **Forbidden** (`QUALIFY` for windows, no `SELECT` alias in `WHERE`) | **Allowed** for non-window lateral aliases (dialect extension!) |
-| **`GROUP BY`** | **Forbidden** (Postgres allows output position `GROUP BY 1` or alias only if non-ambiguous? Actually PG allows `GROUP BY alias` ONLY if not inside expression, wait—no: PG *does* allow bare `GROUP BY alias` in some cases, SQL Server forbids!) | **Allowed** (`GROUP BY` & `HAVING` see aliases in DuckDB/BigQuery) | **Allowed** for `SELECT` aliases |
+| **`GROUP BY`** | **Forbidden** (PostgreSQL allows bare output aliases in `GROUP BY` if unambiguous, not inside expressions; SQL Server and Oracle forbid them). | **Allowed** (`GROUP BY` & `HAVING` see aliases in DuckDB/BigQuery) | **Allowed** for `SELECT` aliases |
 | **`HAVING`** | **Forbidden** (must repeat `SUM(x)`) | **Allowed** | **Allowed** |
 | **`QUALIFY`** | **Unsupported** (must wrap in CTE) | **Supported** (can reference window alias!) | **Supported** (can reference window alias!) |
 | **`ORDER BY`** | **Allowed** (Step 8) | **Allowed** (Step 8) | **Allowed** (Step 8) |
@@ -70,7 +70,7 @@ Although `WHERE` is logically Step 2 (after `FROM`/`JOIN`), the physical optimiz
 
 **Example 1: Basic — tracing all 8 logical phases in one query (`orders_basic`)**
 
-*(Uses preloaded table `orders` — click **View Setup** to inspect the full input data.)*
+*(Uses preloaded tables `customers` and `orders` — click **View Setup** to inspect the full input data.)*
 
 Look at the relevant input rows across `customers` and `orders` (`orders_basic`):
 - `customers`: `1: Alice`, `2: Bob`, `3: Carol`, `4: Dave`, `5: Eve`

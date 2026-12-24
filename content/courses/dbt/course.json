@@ -4,10 +4,10 @@
   "title": "dbt",
   "shortTitle": "dbt",
   "category": "Orchestration & Transform",
-  "engineType": "sql",
+  "engineType": "hybrid",
   "engineLabel": "dbt SQL Lab",
   "accentColor": "#FF694B",
-  "summary": "Master dbt from fundamentals to production scale: analytics engineering workflows, staging/intermediate/mart layering, CLI selectors and Jinja/dbt_utils reference, materializations, incremental strategies, SCD2 snapshots, testing & contracts, custom macros & hooks, Slim CI deferral, and dbt Mesh.",
+  "summary": "Transform warehouse data like software: modular layers, materializations, incremental models, snapshots, contracts, tests, and Mesh.",
   "tags": [
     "dbt",
     "Analytics Engineering",
@@ -52,25 +52,8 @@
       ]
     },
     {
-      "id": "mod-3",
-      "order": 3,
-      "title": "Commonly Used dbt CLI Commands, Selectors, Jinja & dbt_utils Reference (30+ Items)",
-      "lessons": [
-        {
-          "slug": "cli-commands-and-node-selectors-reference",
-          "title": "Core CLI & Node Selection Syntax (dbt run, build, test, compile, snapshot, seed, source freshness, docs generate, retry, clone, debug, --full-refresh, +model, model+, @model, tag:, path:, state:modified+, result:error)",
-          "file": "3.1-cli-commands-and-node-selectors-reference.md"
-        },
-        {
-          "slug": "jinja-functions-and-dbt-utils-reference",
-          "title": "Essential Jinja Functions & dbt_utils Macros (ref, source, config, this, is_incremental, var, env_var, target, run_query, adapter.get_relation, generate_surrogate_key, date_spine, star, union_relations, pivot, deduplicate)",
-          "file": "3.2-jinja-functions-and-dbt-utils-reference.md"
-        }
-      ]
-    },
-    {
       "id": "mod-4",
-      "order": 4,
+      "order": 3,
       "title": "Materializations",
       "lessons": [
         {
@@ -87,7 +70,7 @@
     },
     {
       "id": "mod-5",
-      "order": 5,
+      "order": 4,
       "title": "Incremental Models & Snapshots",
       "lessons": [
         {
@@ -109,7 +92,7 @@
     },
     {
       "id": "mod-6",
-      "order": 6,
+      "order": 5,
       "title": "Testing, Documentation & Model Contracts",
       "lessons": [
         {
@@ -126,7 +109,7 @@
     },
     {
       "id": "mod-7",
-      "order": 7,
+      "order": 6,
       "title": "Custom Jinja, Macros, Packages & Hooks",
       "lessons": [
         {
@@ -143,7 +126,7 @@
     },
     {
       "id": "mod-8",
-      "order": 8,
+      "order": 7,
       "title": "Production CI/CD, State Deferral & dbt Mesh",
       "lessons": [
         {
@@ -155,6 +138,23 @@
           "slug": "dbt-mesh-access-cross-project-refs",
           "title": "dbt Mesh, Public/Private Access & Cross-Project Refs",
           "file": "8.2-dbt-mesh-access-cross-project-refs.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-3",
+      "order": 8,
+      "title": "CLI Commands, Selectors & Jinja Macros Reference",
+      "lessons": [
+        {
+          "slug": "cli-commands-and-node-selectors-reference",
+          "title": "Core CLI Commands & Node Selection Syntax",
+          "file": "3.1-cli-commands-and-node-selectors-reference.md"
+        },
+        {
+          "slug": "jinja-functions-and-dbt-utils-reference",
+          "title": "Jinja Context Functions & dbt_utils Macros",
+          "file": "3.2-jinja-functions-and-dbt-utils-reference.md"
         }
       ]
     }

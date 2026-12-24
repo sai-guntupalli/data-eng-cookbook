@@ -32,18 +32,60 @@ pre,
   background-color: var(--bg-card);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card-rest);
 }
 
 .wb-card {
   background-color: var(--bg-card);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
-  transition: transform var(--dur-base) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+  box-shadow: var(--shadow-card-rest);
+  transition: transform var(--dur-base) var(--ease-out), border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-base) var(--ease-out);
 }
 
-.wb-card:hover {
-  transform: translateY(-2px);
+@media (hover: hover) {
+  .wb-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--border-strong);
+    box-shadow: var(--shadow-card-hover);
+  }
+}
+
+.wb-search-field {
+  transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.wb-search-field:focus-within {
   border-color: var(--accent-primary);
+  box-shadow: 0 0 0 3px var(--accent-primary-tint);
+}
+
+input.wb-bare-input:focus,
+input.wb-bare-input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.prose-inline code {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  background-color: var(--bg-subtle);
+  color: var(--text-primary);
+  padding: 0.1rem 0.35rem;
+  border-radius: 4px;
+}
+
+.prose-inline strong {
+  color: var(--text-primary);
+  font-weight: 600;
 }
 
 .wb-floating {
@@ -149,7 +191,7 @@ pre,
   margin-bottom: 0.85rem;
   padding-bottom: 0.45rem;
   border-bottom: 1px solid var(--border-subtle);
-  scroll-margin-top: 8rem;
+  scroll-margin-top: 5.5rem;
 }
 
 .prose-lesson-group > .prose-lesson:first-child h2:first-child,
@@ -158,12 +200,13 @@ pre,
 }
 
 .prose-lesson h3 {
-  font-size: 1.02rem;
+  font-size: 1.04rem;
   font-weight: 600;
   letter-spacing: -0.01em;
   color: var(--text-primary);
-  margin-top: 1.5rem;
+  margin-top: 1.55rem;
   margin-bottom: 0.5rem;
+  scroll-margin-top: 5.5rem;
 }
 
 .prose-lesson p {

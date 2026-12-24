@@ -640,38 +640,96 @@
     "pattern": "Transactions & Governance",
     "style": "scenario",
     "runtime": "sql",
-    "prompt": "Reconstruct the active Iceberg snapshot file list at `time_travel_target(as_of_ts)` from `snapshot_log(snapshot_id, committed_at, operation)` and `file_actions(snapshot_id, action, file_path, partition_date, record_count, size_bytes)`.\n\n- Consider only snapshots committed at or before `as_of_ts` (`committed_at <= as_of_ts`), returning zero rows if `as_of_ts` precedes the first snapshot.\n- For each `file_path`, take its latest action ordered by `committed_at DESC, snapshot_id DESC`, breaking same-snapshot ties in favor of `'ADD'` over `'REMOVE'`.\n- Retain only files whose latest action is `'ADD'`.\n- Return `snapshot_id`, `file_path`, `partition_date` (`YYYY-MM-DD` string), `record_count`, and `size_bytes`, ordered by `file_path ASC`.",
+    "prompt": "Reconstruct the active Parquet data files for a target Iceberg snapshot `time_travel_target(as_of_snapshot_id)` by traversing Iceberg's immutable metadata tree: `snapshots(snapshot_id, parent_id, committed_at, operation, manifest_list_id)`, `manifest_lists(manifest_list_id, manifest_id, content_type)`, and `manifests(manifest_id, status, file_path, partition_date, record_count, size_bytes)`.\n\n- Look up `as_of_snapshot_id` directly in `snapshots` to obtain its immutable `manifest_list_id` (returning zero rows if the snapshot does not exist or has expired).\n- Read only the `'DATA'` manifests (`content_type = 'DATA'`) belonging to that snapshot's manifest list, ignoring any delete manifests or manifests referenced only by other snapshots.\n- Exclude manifest entries whose `status = 'DELETED'`, keeping both `'ADDED'` and `'EXISTING'` data file entries.\n- Return `snapshot_id`, `manifest_id`, `file_path`, `partition_date` (`YYYY-MM-DD` string), `record_count`, and `size_bytes`, ordered by `file_path ASC`.",
     "sampleInput": [
       {
-        "name": "snapshot_log",
+        "name": "snapshots",
         "columns": [
           "snapshot_id",
+          "parent_id",
           "committed_at",
-          "operation"
+          "operation",
+          "manifest_list_id"
         ],
         "rows": [
           [
             100,
+            null,
             "2025-03-10 08:00:00",
-            "APPEND"
+            "append",
+            "snap-100.avro"
           ],
           [
             101,
+            100,
             "2025-03-10 10:00:00",
-            "REPLACE"
+            "replace",
+            "snap-101.avro"
           ],
           [
             102,
+            101,
             "2025-03-10 12:00:00",
-            "APPEND"
+            "append",
+            "snap-102.avro"
           ]
         ]
       },
       {
-        "name": "file_actions",
+        "name": "manifest_lists",
         "columns": [
-          "snapshot_id",
-          "action",
+          "manifest_list_id",
+          "manifest_id",
+          "content_type"
+        ],
+        "rows": [
+          [
+            "snap-100.avro",
+            "m-jan.avro",
+            "DATA"
+          ],
+          [
+            "snap-100.avro",
+            "m-mar-raw.avro",
+            "DATA"
+          ],
+          [
+            "snap-101.avro",
+            "m-jan.avro",
+            "DATA"
+          ],
+          [
+            "snap-101.avro",
+            "m-mar-compacted.avro",
+            "DATA"
+          ],
+          [
+            "snap-101.avro",
+            "m-mar-del.avro",
+            "DELETES"
+          ],
+          [
+            "snap-102.avro",
+            "m-jan.avro",
+            "DATA"
+          ],
+          [
+            "snap-102.avro",
+            "m-mar-compacted.avro",
+            "DATA"
+          ],
+          [
+            "snap-102.avro",
+            "m-mar-later.avro",
+            "DATA"
+          ]
+        ]
+      },
+      {
+        "name": "manifests",
+        "columns": [
+          "manifest_id",
+          "status",
           "file_path",
           "partition_date",
           "record_count",
@@ -679,48 +737,64 @@
         ],
         "rows": [
           [
-            100,
-            "ADD",
+            "m-jan.avro",
+            "EXISTING",
+            "jan-1.parquet",
+            "2025-01-15",
+            900000,
+            115000000
+          ],
+          [
+            "m-mar-raw.avro",
+            "ADDED",
             "f1.parquet",
             "2025-03-10",
             100000,
             12000000
           ],
           [
-            100,
-            "ADD",
+            "m-mar-raw.avro",
+            "ADDED",
             "f2.parquet",
             "2025-03-10",
             120000,
             14500000
           ],
           [
-            101,
-            "REMOVE",
+            "m-mar-compacted.avro",
+            "DELETED",
             "f1.parquet",
             "2025-03-10",
             100000,
             12000000
           ],
           [
-            101,
-            "REMOVE",
+            "m-mar-compacted.avro",
+            "DELETED",
             "f2.parquet",
             "2025-03-10",
             120000,
             14500000
           ],
           [
-            101,
-            "ADD",
+            "m-mar-compacted.avro",
+            "ADDED",
             "f_compacted.parquet",
             "2025-03-10",
             220000,
             25000000
           ],
           [
-            102,
-            "ADD",
+            "m-mar-del.avro",
+            "ADDED",
+            "pos-del-1.parquet",
+            "2025-03-10",
+            150,
+            4096
+          ],
+          [
+            "m-mar-later.avro",
+            "ADDED",
             "f3.parquet",
             "2025-03-10",
             45000,
@@ -731,11 +805,11 @@
       {
         "name": "time_travel_target",
         "columns": [
-          "as_of_ts"
+          "as_of_snapshot_id"
         ],
         "rows": [
           [
-            "2025-03-10 11:00:00"
+            101
           ]
         ]
       }
@@ -743,6 +817,7 @@
     "expectedOutput": {
       "columns": [
         "snapshot_id",
+        "manifest_id",
         "file_path",
         "partition_date",
         "record_count",
@@ -751,22 +826,31 @@
       "rows": [
         [
           101,
+          "m-mar-compacted.avro",
           "f_compacted.parquet",
           "2025-03-10",
           220000,
           25000000
+        ],
+        [
+          101,
+          "m-jan.avro",
+          "jan-1.parquet",
+          "2025-01-15",
+          900000,
+          115000000
         ]
       ]
     },
-    "hint": "Join `file_actions` with `snapshot_log` filtered by `committed_at <= as_of_ts`, use `QUALIFY ROW_NUMBER() OVER (PARTITION BY file_path ORDER BY committed_at DESC, snapshot_id DESC, CASE WHEN action = 'ADD' THEN 1 ELSE 2 END ASC) = 1`, and keep `action = 'ADD'`.",
+    "hint": "Join `time_travel_target` -> `snapshots` -> `manifest_lists` -> `manifests`, filtering `ml.content_type = 'DATA'` and `m.status <> 'DELETED'`.",
     "hints": [
-      "Join `file_actions` to `snapshot_log` and cross-join `time_travel_target` to filter `s.committed_at <= t.as_of_ts`.",
-      "Deduplicate per `file_path` using `ROW_NUMBER()` ordered by `s.committed_at DESC, s.snapshot_id DESC, CASE WHEN a.action = 'ADD' THEN 1 ELSE 2 END ASC`, then keep only rows where `action = 'ADD'`."
+      "Unlike log-replay formats that scan historical ADD/REMOVE deltas, Iceberg resolves `as_of_snapshot_id` directly to one immutable `manifest_list_id` in `snapshots`.",
+      "Filter `ml.content_type = 'DATA'` to exclude delete manifests, and `m.status <> 'DELETED'` to keep only active `'ADDED'` and `'EXISTING'` data file entries."
     ],
-    "starterCode": "SELECT\n  a.snapshot_id,\n  a.file_path,\n  CAST(a.partition_date AS VARCHAR) AS partition_date,\n  a.record_count,\n  a.size_bytes\nFROM file_actions a\nJOIN snapshot_log s ON a.snapshot_id = s.snapshot_id\nCROSS JOIN time_travel_target t\nWHERE s.committed_at <= t.as_of_ts\nORDER BY a.file_path ASC;",
-    "solutionCode": "WITH latest AS (\n  SELECT\n    a.snapshot_id,\n    a.action,\n    a.file_path,\n    a.partition_date,\n    a.record_count,\n    a.size_bytes\n  FROM file_actions a\n  INNER JOIN snapshot_log s\n    ON a.snapshot_id = s.snapshot_id\n  CROSS JOIN time_travel_target t\n  WHERE s.committed_at <= t.as_of_ts\n  QUALIFY ROW_NUMBER() OVER (\n    PARTITION BY a.file_path\n    ORDER BY s.committed_at DESC, s.snapshot_id DESC, CASE WHEN a.action = 'ADD' THEN 1 ELSE 2 END ASC\n  ) = 1\n)\nSELECT\n  snapshot_id,\n  file_path,\n  CAST(partition_date AS VARCHAR) AS partition_date,\n  record_count,\n  size_bytes\nFROM latest\nWHERE action = 'ADD'\nORDER BY file_path ASC;",
-    "solutionExplanation": "Each Iceberg snapshot captures an immutable view of active data files. Filtering snapshots up to `as_of_ts` and selecting each file's latest state (`ADD` vs `REMOVE`) reproduces the exact file list that a `TIMESTAMP AS OF` query scans.",
-    "setupSql": "CREATE TABLE snapshot_log (snapshot_id BIGINT, committed_at TIMESTAMP, operation VARCHAR); INSERT INTO snapshot_log VALUES (100, TIMESTAMP '2025-03-10 08:00:00', 'APPEND'), (101, TIMESTAMP '2025-03-10 10:00:00', 'REPLACE'), (102, TIMESTAMP '2025-03-10 12:00:00', 'APPEND'); CREATE TABLE file_actions (snapshot_id BIGINT, action VARCHAR, file_path VARCHAR, partition_date DATE, record_count BIGINT, size_bytes BIGINT); INSERT INTO file_actions VALUES (100, 'ADD', 'f1.parquet', DATE '2025-03-10', 100000, 12000000), (100, 'ADD', 'f2.parquet', DATE '2025-03-10', 120000, 14500000), (101, 'REMOVE', 'f1.parquet', DATE '2025-03-10', 100000, 12000000), (101, 'REMOVE', 'f2.parquet', DATE '2025-03-10', 120000, 14500000), (101, 'ADD', 'f_compacted.parquet', DATE '2025-03-10', 220000, 25000000), (102, 'ADD', 'f3.parquet', DATE '2025-03-10', 45000, 5800000); CREATE TABLE time_travel_target (as_of_ts TIMESTAMP); INSERT INTO time_travel_target VALUES (TIMESTAMP '2025-03-10 11:00:00');",
+    "starterCode": "SELECT\n  s.snapshot_id,\n  m.manifest_id,\n  m.file_path,\n  CAST(m.partition_date AS VARCHAR) AS partition_date,\n  m.record_count,\n  m.size_bytes\nFROM time_travel_target t\nINNER JOIN snapshots s\n  ON s.snapshot_id = t.as_of_snapshot_id\n-- traverse manifest_lists and manifests\nORDER BY m.file_path ASC;",
+    "solutionCode": "SELECT\n  s.snapshot_id,\n  m.manifest_id,\n  m.file_path,\n  CAST(m.partition_date AS VARCHAR) AS partition_date,\n  m.record_count,\n  m.size_bytes\nFROM time_travel_target t\nINNER JOIN snapshots s\n  ON s.snapshot_id = t.as_of_snapshot_id\nINNER JOIN manifest_lists ml\n  ON ml.manifest_list_id = s.manifest_list_id\n  AND ml.content_type = 'DATA'\nINNER JOIN manifests m\n  ON m.manifest_id = ml.manifest_id\n  AND m.status <> 'DELETED'\nORDER BY m.file_path ASC;",
+    "solutionExplanation": "Apache Iceberg implements Time Travel in O(1) snapshot lookup without replaying historical commit logs. Each snapshot points to an immutable Manifest List listing the exact manifests (including reused unchanged manifests like `m-jan.avro`) that make up that table state. Filtering `content_type = 'DATA'` ignores delete manifests and `status <> 'DELETED'` retains only live `'ADDED'` and `'EXISTING'` data files.",
+    "setupSql": "CREATE TABLE snapshots (snapshot_id BIGINT, parent_id BIGINT, committed_at TIMESTAMP, operation VARCHAR, manifest_list_id VARCHAR); INSERT INTO snapshots VALUES (100, NULL, TIMESTAMP '2025-03-10 08:00:00', 'append', 'snap-100.avro'), (101, 100, TIMESTAMP '2025-03-10 10:00:00', 'replace', 'snap-101.avro'), (102, 101, TIMESTAMP '2025-03-10 12:00:00', 'append', 'snap-102.avro'); CREATE TABLE manifest_lists (manifest_list_id VARCHAR, manifest_id VARCHAR, content_type VARCHAR); INSERT INTO manifest_lists VALUES ('snap-100.avro', 'm-jan.avro', 'DATA'), ('snap-100.avro', 'm-mar-raw.avro', 'DATA'), ('snap-101.avro', 'm-jan.avro', 'DATA'), ('snap-101.avro', 'm-mar-compacted.avro', 'DATA'), ('snap-101.avro', 'm-mar-del.avro', 'DELETES'), ('snap-102.avro', 'm-jan.avro', 'DATA'), ('snap-102.avro', 'm-mar-compacted.avro', 'DATA'), ('snap-102.avro', 'm-mar-later.avro', 'DATA'); CREATE TABLE manifests (manifest_id VARCHAR, status VARCHAR, file_path VARCHAR, partition_date DATE, record_count BIGINT, size_bytes BIGINT); INSERT INTO manifests VALUES ('m-jan.avro', 'EXISTING', 'jan-1.parquet', DATE '2025-01-15', 900000, 115000000), ('m-mar-raw.avro', 'ADDED', 'f1.parquet', DATE '2025-03-10', 100000, 12000000), ('m-mar-raw.avro', 'ADDED', 'f2.parquet', DATE '2025-03-10', 120000, 14500000), ('m-mar-compacted.avro', 'DELETED', 'f1.parquet', DATE '2025-03-10', 100000, 12000000), ('m-mar-compacted.avro', 'DELETED', 'f2.parquet', DATE '2025-03-10', 120000, 14500000), ('m-mar-compacted.avro', 'ADDED', 'f_compacted.parquet', DATE '2025-03-10', 220000, 25000000), ('m-mar-del.avro', 'ADDED', 'pos-del-1.parquet', DATE '2025-03-10', 150, 4096), ('m-mar-later.avro', 'ADDED', 'f3.parquet', DATE '2025-03-10', 45000, 5800000); CREATE TABLE time_travel_target (as_of_snapshot_id BIGINT); INSERT INTO time_travel_target VALUES (101);",
     "comparison": {
       "orderMatters": true,
       "caseSensitiveColumns": false,
@@ -775,11 +859,12 @@
     "tests": [
       {
         "id": "t1-sample",
-        "name": "Mid-history snapshot shows compacted state before snapshot 102",
+        "name": "Resolves snapshot 101 via immutable manifest list, keeping reused and live DATA entries",
         "isHidden": false,
         "expected": {
           "columns": [
             "snapshot_id",
+            "manifest_id",
             "file_path",
             "partition_date",
             "record_count",
@@ -788,22 +873,32 @@
           "rows": [
             [
               101,
+              "m-mar-compacted.avro",
               "f_compacted.parquet",
               "2025-03-10",
               220000,
               25000000
+            ],
+            [
+              101,
+              "m-jan.avro",
+              "jan-1.parquet",
+              "2025-01-15",
+              900000,
+              115000000
             ]
           ]
         }
       },
       {
-        "id": "t2-same-snapshot-dv-replace",
-        "name": "Exact timestamp boundary and same-snapshot REMOVE+ADD replacement",
+        "id": "t2-reused-manifest-and-delete-filter",
+        "name": "Includes reused EXISTING manifest entries and excludes DELETED entries and DELETES manifests",
         "isHidden": true,
-        "setupSql": "CREATE TABLE snapshot_log (snapshot_id BIGINT, committed_at TIMESTAMP, operation VARCHAR); INSERT INTO snapshot_log VALUES (200, TIMESTAMP '2025-04-01 09:00:00', 'APPEND'), (201, TIMESTAMP '2025-04-01 10:00:00', 'DELETE'); CREATE TABLE file_actions (snapshot_id BIGINT, action VARCHAR, file_path VARCHAR, partition_date DATE, record_count BIGINT, size_bytes BIGINT); INSERT INTO file_actions VALUES (200, 'ADD', 'p1.parquet', DATE '2025-04-01', 50000, 6000000), (200, 'ADD', 'p2.parquet', DATE '2025-04-01', 60000, 7200000), (201, 'REMOVE', 'p1.parquet', DATE '2025-04-01', 50000, 6000000), (201, 'ADD', 'p1.parquet', DATE '2025-04-01', 49800, 6000000); CREATE TABLE time_travel_target (as_of_ts TIMESTAMP); INSERT INTO time_travel_target VALUES (TIMESTAMP '2025-04-01 10:00:00');",
+        "setupSql": "CREATE TABLE snapshots (snapshot_id BIGINT, parent_id BIGINT, committed_at TIMESTAMP, operation VARCHAR, manifest_list_id VARCHAR); INSERT INTO snapshots VALUES (200, NULL, TIMESTAMP '2025-04-01 09:00:00', 'append', 'snap-200.avro'), (201, 200, TIMESTAMP '2025-04-01 10:00:00', 'overwrite', 'snap-201.avro'); CREATE TABLE manifest_lists (manifest_list_id VARCHAR, manifest_id VARCHAR, content_type VARCHAR); INSERT INTO manifest_lists VALUES ('snap-200.avro', 'm-base.avro', 'DATA'), ('snap-201.avro', 'm-base.avro', 'DATA'), ('snap-201.avro', 'm-patch.avro', 'DATA'), ('snap-201.avro', 'm-pos.avro', 'DELETES'); CREATE TABLE manifests (manifest_id VARCHAR, status VARCHAR, file_path VARCHAR, partition_date DATE, record_count BIGINT, size_bytes BIGINT); INSERT INTO manifests VALUES ('m-base.avro', 'EXISTING', 'p2.parquet', DATE '2025-04-01', 60000, 7200000), ('m-patch.avro', 'DELETED', 'p1.parquet', DATE '2025-04-01', 50000, 6000000), ('m-patch.avro', 'ADDED', 'p1_v2.parquet', DATE '2025-04-01', 49800, 5950000), ('m-pos.avro', 'ADDED', 'p1-del.parquet', DATE '2025-04-01', 200, 2048); CREATE TABLE time_travel_target (as_of_snapshot_id BIGINT); INSERT INTO time_travel_target VALUES (201);",
         "expected": {
           "columns": [
             "snapshot_id",
+            "manifest_id",
             "file_path",
             "partition_date",
             "record_count",
@@ -812,13 +907,15 @@
           "rows": [
             [
               201,
-              "p1.parquet",
+              "m-patch.avro",
+              "p1_v2.parquet",
               "2025-04-01",
               49800,
-              6000000
+              5950000
             ],
             [
-              200,
+              201,
+              "m-base.avro",
               "p2.parquet",
               "2025-04-01",
               60000,
@@ -828,13 +925,14 @@
         }
       },
       {
-        "id": "t3-before-first-snapshot",
-        "name": "Timestamp before table creation returns zero active files",
+        "id": "t3-expired-or-missing-snapshot",
+        "name": "Expired or unknown snapshot ID returns zero active files",
         "isHidden": true,
-        "setupSql": "CREATE TABLE snapshot_log (snapshot_id BIGINT, committed_at TIMESTAMP, operation VARCHAR); INSERT INTO snapshot_log VALUES (10, TIMESTAMP '2025-05-01 00:00:00', 'APPEND'); CREATE TABLE file_actions (snapshot_id BIGINT, action VARCHAR, file_path VARCHAR, partition_date DATE, record_count BIGINT, size_bytes BIGINT); INSERT INTO file_actions VALUES (10, 'ADD', 'f0.parquet', DATE '2025-05-01', 1000, 128000); CREATE TABLE time_travel_target (as_of_ts TIMESTAMP); INSERT INTO time_travel_target VALUES (TIMESTAMP '2025-04-30 23:59:59');",
+        "setupSql": "CREATE TABLE snapshots (snapshot_id BIGINT, parent_id BIGINT, committed_at TIMESTAMP, operation VARCHAR, manifest_list_id VARCHAR); INSERT INTO snapshots VALUES (10, NULL, TIMESTAMP '2025-05-01 00:00:00', 'append', 'snap-10.avro'); CREATE TABLE manifest_lists (manifest_list_id VARCHAR, manifest_id VARCHAR, content_type VARCHAR); INSERT INTO manifest_lists VALUES ('snap-10.avro', 'm-0.avro', 'DATA'); CREATE TABLE manifests (manifest_id VARCHAR, status VARCHAR, file_path VARCHAR, partition_date DATE, record_count BIGINT, size_bytes BIGINT); INSERT INTO manifests VALUES ('m-0.avro', 'ADDED', 'f0.parquet', DATE '2025-05-01', 1000, 128000); CREATE TABLE time_travel_target (as_of_snapshot_id BIGINT); INSERT INTO time_travel_target VALUES (999);",
         "expected": {
           "columns": [
             "snapshot_id",
+            "manifest_id",
             "file_path",
             "partition_date",
             "record_count",

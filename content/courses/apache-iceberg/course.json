@@ -7,7 +7,7 @@
   "engineType": "sql",
   "engineLabel": "Iceberg SQL Lab",
   "accentColor": "#0369A1",
-  "summary": "Master Apache Iceberg from A to Z: why open table formats replaced Hive directories, catalogs and atomic swaps, the metadata tree, 30+ SQL commands and procedures, hidden partitioning, column-ID schema evolution, OCC, Merge-on-Read deletes, WAP branching, compaction, and multi-engine interoperability.",
+  "summary": "Build vendor-neutral lakehouses: manifests, hidden partitioning, schema evolution, CoW vs MoR deletes, WAP branching, and Iceberg v3.",
   "tags": [
     "Apache Iceberg",
     "Lakehouse",
@@ -57,25 +57,8 @@
       ]
     },
     {
-      "id": "mod-3",
-      "order": 3,
-      "title": "Commonly Used Iceberg SQL, Procedures & Properties Reference — 30+ Items",
-      "lessons": [
-        {
-          "slug": "iceberg-ddl-transforms-metadata-tables",
-          "title": "Core DDL, Partition Transforms & Inspection Metadata Tables",
-          "file": "06-iceberg-ddl-transforms-metadata-tables.md"
-        },
-        {
-          "slug": "iceberg-procedures-and-properties",
-          "title": "Maintenance Stored Procedures & Table Properties",
-          "file": "07-iceberg-procedures-and-properties.md"
-        }
-      ]
-    },
-    {
       "id": "mod-4",
-      "order": 4,
+      "order": 3,
       "title": "Hidden Partitioning & Schema Evolution",
       "lessons": [
         {
@@ -92,7 +75,7 @@
     },
     {
       "id": "mod-5",
-      "order": 5,
+      "order": 4,
       "title": "Writes, Concurrency & Delete Strategies",
       "lessons": [
         {
@@ -109,7 +92,7 @@
     },
     {
       "id": "mod-6",
-      "order": 6,
+      "order": 5,
       "title": "Branching, Tagging, Time Travel & WAP",
       "lessons": [
         {
@@ -126,7 +109,7 @@
     },
     {
       "id": "mod-7",
-      "order": 7,
+      "order": 6,
       "title": "Table Maintenance & Optimization",
       "lessons": [
         {
@@ -143,7 +126,7 @@
     },
     {
       "id": "mod-8",
-      "order": 8,
+      "order": 7,
       "title": "Multi-Engine Interop & Iceberg v2/v3",
       "lessons": [
         {
@@ -155,6 +138,23 @@
           "slug": "iceberg-v2-v3-vs-delta-hudi",
           "title": "Iceberg vs Delta Lake vs Hudi — Choosing & Migrating",
           "file": "17-iceberg-v2-v3-vs-delta-hudi.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-3",
+      "order": 8,
+      "title": "Iceberg SQL, Procedures & Properties Reference",
+      "lessons": [
+        {
+          "slug": "iceberg-ddl-transforms-metadata-tables",
+          "title": "Core DDL, Partition Transforms & Inspection Metadata Tables",
+          "file": "06-iceberg-ddl-transforms-metadata-tables.md"
+        },
+        {
+          "slug": "iceberg-procedures-and-properties",
+          "title": "Maintenance Stored Procedures & Table Properties",
+          "file": "07-iceberg-procedures-and-properties.md"
         }
       ]
     }

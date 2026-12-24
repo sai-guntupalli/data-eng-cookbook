@@ -409,13 +409,13 @@ export function ChallengeBrowser({
 
               <div className="flex flex-wrap items-center gap-2">
                 <div
-                  className="flex-1 min-w-[220px] h-8 flex items-center gap-2 px-3 rounded-md border text-xs"
+                  className="wb-search-field flex-1 min-w-[220px] h-8 flex items-center gap-2 px-3 rounded-md border text-xs"
                   style={{
                     backgroundColor: 'var(--bg-card)',
                     borderColor: 'var(--border-strong)',
                   }}
                 >
-                  <Search size={14} style={{ color: 'var(--text-muted)' }} />
+                  <Search size={14} style={{ color: 'var(--text-muted)' }} className="shrink-0" />
                   <input
                     type="text"
                     value={query}
@@ -423,7 +423,7 @@ export function ChallengeBrowser({
                     placeholder="Search problem title or category..."
                     aria-label="Filter challenges"
                     autoFocus
-                    className="w-full bg-transparent text-xs focus:outline-none"
+                    className="wb-bare-input w-full bg-transparent text-xs"
                     style={{ color: 'var(--text-primary)' }}
                   />
                 </div>
@@ -484,25 +484,6 @@ export function ChallengeBrowser({
                     );
                   })}
                 </div>
-
-                <select
-                  aria-label="Filter by category"
-                  value={category}
-                  onChange={(e) => handleSelectCategory(e.target.value)}
-                  className="h-8 px-2.5 rounded-md border text-xs cursor-pointer"
-                  style={{
-                    backgroundColor: 'var(--bg-card)',
-                    borderColor: 'var(--border-strong)',
-                    color: 'var(--text-primary)',
-                  }}
-                >
-                  <option value="All">Category: All</option>
-                  {categoryCounts.map(([cat, count]) => (
-                    <option key={cat} value={cat}>
-                      {cat} ({count})
-                    </option>
-                  ))}
-                </select>
 
                 <select
                   aria-label="Filter by style"

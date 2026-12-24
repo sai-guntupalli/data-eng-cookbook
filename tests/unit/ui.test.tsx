@@ -19,6 +19,7 @@ import { CommandPalette } from '../../src/components/CommandPalette';
 import { HomeHubPage } from '../../src/pages/HomeHubPage';
 import { ProblemBankPage } from '../../src/pages/ProblemBankPage';
 import { SavedPage } from '../../src/pages/SavedPage';
+import { DrillsTab } from '../../src/components/course/DrillsTab';
 import type { LoadedCourse } from '../../src/content/loader';
 import type { Challenge } from '../../src/content/schemas';
 import * as engineFactory from '../../src/engines/factory';
@@ -290,14 +291,16 @@ describe('UI components', () => {
     const palette = screen.getByTestId('command-palette');
     expect(palette).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Search cookbook'), {
-      target: { value: 'Dynamic Tables' },
+      target: { value: 'Snowflake' },
     });
-    expect(palette).toHaveTextContent('Dynamic Tables');
+    expect(palette).toHaveTextContent('Snowflake');
+    const firstResultBtn = palette.querySelector('ul button');
+    expect(firstResultBtn).toHaveTextContent(/^Snowflake/);
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
     unmount();
 
-    render(
+    const { unmount: unmountSaved } = render(
       <MemoryRouter>
         <AppProvider>
           <SavedPage />
@@ -305,6 +308,34 @@ describe('UI components', () => {
       </MemoryRouter>,
     );
     expect(screen.getByText('No saved items yet')).toBeInTheDocument();
+    unmountSaved();
+
+    const onJump = vi.fn();
+    render(
+      <MemoryRouter>
+        <AppProvider>
+          <DrillsTab
+            courseSlug="sql"
+            onJumpToLesson={onJump}
+            drills={[
+              {
+                id: 'd-test',
+                difficulty: 'Intermediate',
+                topic: 'Joins',
+                question: 'Why does `LEFT JOIN` with `WHERE` drop rows?',
+                interviewerLooksFor: 'Check `ON` vs `WHERE` order.',
+                rubric: ['Explain `ON` null padding.'],
+                relatedLesson: 'sql-outer-joins',
+              },
+            ]}
+          />
+        </AppProvider>
+      </MemoryRouter>,
+    );
+    expect(screen.getByText('LEFT JOIN')).toBeInTheDocument();
+    expect(screen.getByText('LEFT JOIN').tagName).toBe('CODE');
+    fireEvent.click(screen.getByRole('button', { name: /review related lesson/i }));
+    expect(onJump).toHaveBeenCalledWith('sql-outer-joins');
   });
 
   it('ChallengeBrowser collapses filter list while keeping bank header visible, and PracticeLabTab supports Focus Mode & resizers', () => {

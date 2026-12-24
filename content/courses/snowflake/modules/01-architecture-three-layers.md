@@ -69,7 +69,7 @@ The **Cloud Services layer** is always on, multi-AZ, and shared transparently ac
 
 It also serves **metadata-only queries** directly without waking a suspended Virtual Warehouse:
 
-- `COUNT(*)`, `MIN(col)`, `MAX(col)` on uncompressed tables without `WHERE` predicates on non-clustered columns
+- `COUNT(*)`, `MIN(col)`, `MAX(col)` on tables without row-access policies, masking policies, or non-metadata `WHERE` filters
 - `SHOW TABLES`, `DESCRIBE`, and catalog lookups
 - Exact-match **24-hour Result Cache** hits
 

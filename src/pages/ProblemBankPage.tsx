@@ -232,22 +232,22 @@ export function ProblemBankPage() {
           </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2 text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-2 text-xs">
           <div
-            className="h-9 flex items-center gap-2 px-3 rounded-md border"
+            className="wb-search-field h-9 flex items-center gap-2 px-3 rounded-md border sm:col-span-2"
             style={{
               backgroundColor: 'var(--bg-canvas)',
               borderColor: 'var(--border-strong)',
             }}
           >
-            <Search size={13} style={{ color: 'var(--text-muted)' }} />
+            <Search size={13} style={{ color: 'var(--text-muted)' }} className="shrink-0" />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search problem, category, or track..."
+              placeholder="Search problems, categories, or tracks..."
               aria-label="Search all problems"
-              className="w-full bg-transparent text-xs focus:outline-none"
+              className="wb-bare-input w-full bg-transparent text-xs"
               style={{ color: 'var(--text-primary)' }}
             />
           </div>

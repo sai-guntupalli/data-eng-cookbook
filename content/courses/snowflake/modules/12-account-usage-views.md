@@ -2,7 +2,7 @@
 id: sf-12-account-usage-views
 moduleId: sf-mod-5
 order: 3
-title: Essential ACCOUNT_USAGE Views (QUERY_HISTORY, WAREHOUSE_METERING_HISTORY, TABLE_STORAGE_METRICS, ACCESS_HISTORY)
+title: "Essential ACCOUNT_USAGE Views Reference"
 estimatedMinutes: 17
 tags: [ACCOUNT_USAGE, Reference, FinOps, Governance, Observability]
 linkedChallengeIds: [sf-ch-8]
@@ -120,7 +120,7 @@ ORDER BY pct_partitions_scanned DESC, remote_spill_gb DESC;
 
 **Example 3: Edge case — auditing sensitive column reads via `ACCESS_HISTORY` (and `DELETED_ON IS NULL` on `GRANTS_TO_ROLES`)**
 
-*(Uses preloaded table `customers_pii` — click **View Setup** to inspect the full input data.)*
+*(Uses preloaded table `access_history` — click **View Setup** to inspect the full input data.)*
 
 ```sql runnable="snowflake" dataset="rbac_governance"
 SELECT

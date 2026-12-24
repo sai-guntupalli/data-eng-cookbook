@@ -140,13 +140,12 @@ print(apply_cdc_batch(silver, batch))
 
 **Example 3: Edge case — rate-limited SaaS API batch ingestion**
 
-```python reference="Batch API Pagination Pattern"
-# REST APIs (Stripe / HubSpot) enforce strict RPM limits and cursor pagination:
-# 1. Read last committed cursor watermark from metadata store
-# 2. Fetch page with exponential backoff + jitter on HTTP 429
-# 3. Land raw JSON pages to Bronze (partitioned by ingest_date)
-# 4. Advance cursor ONLY after Bronze object write + checksum succeed
-```
+| Step | Action | Failure Safeguard |
+|---|---|---|
+| **1. Read Cursor** | Load last committed cursor watermark from metadata store | Enables deterministic resume after crashes |
+| **2. Fetch Page** | Call REST API (`Stripe` / `HubSpot`) with pagination token | Exponential backoff + jitter honoring `Retry-After` on `HTTP 429` |
+| **3. Land Raw** | Write raw JSON page to Bronze partitioned by `ingest_date` | Verify object write success and checksum |
+| **4. Commit Cursor** | Advance persisted cursor *only after* step 3 succeeds | Prevents silent drops if worker OOMs mid-page |
 
 *Step-by-step trace:*
 1. Worker reads `cursor = "evt_9900"` from durable state (e.g., DynamoDB or Postgres metadata table).

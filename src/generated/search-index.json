@@ -375,61 +375,6 @@
     "itemId": "sql-06-safe-comparisons"
   },
   {
-    "id": "lesson:sql:sql-07-string-regex-functions",
-    "kind": "lesson",
-    "courseSlug": "sql",
-    "courseTitle": "SQL",
-    "title": "String & Regex Functions (CONCAT, SUBSTRING, TRIM, REPLACE, SPLIT_PART, LOWER/UPPER, LENGTH, LEFT/RIGHT, REGEXP)",
-    "subtitle": "Commonly Used SQL Functions Reference — 35+ Functions — Lesson 1",
-    "tags": [
-      "Strings",
-      "Regex",
-      "TRIM",
-      "SPLIT_PART",
-      "REGEXP_EXTRACT",
-      "Reference"
-    ],
-    "tab": "learn",
-    "itemId": "sql-07-string-regex-functions"
-  },
-  {
-    "id": "lesson:sql:sql-08-date-timestamp-functions",
-    "kind": "lesson",
-    "courseSlug": "sql",
-    "courseTitle": "SQL",
-    "title": "Date & Timestamp Functions (CURRENT_DATE, DATE_TRUNC, DATE_DIFF, DATE_ADD, EXTRACT, TO_DATE, STRFTIME, INTERVAL)",
-    "subtitle": "Commonly Used SQL Functions Reference — 35+ Functions — Lesson 2",
-    "tags": [
-      "Dates",
-      "Timestamps",
-      "DATE_TRUNC",
-      "DATE_DIFF",
-      "INTERVAL",
-      "Reference"
-    ],
-    "tab": "learn",
-    "itemId": "sql-08-date-timestamp-functions"
-  },
-  {
-    "id": "lesson:sql:sql-09-math-null-json-array-functions",
-    "kind": "lesson",
-    "courseSlug": "sql",
-    "courseTitle": "SQL",
-    "title": "Math, Null, Conditional & Semi-Structured Functions (ROUND, CEIL, FLOOR, ABS, MOD, POWER, COALESCE, GREATEST, JSON_EXTRACT, UNNEST, ARRAY_AGG)",
-    "subtitle": "Commonly Used SQL Functions Reference — 35+ Functions — Lesson 3",
-    "tags": [
-      "Math",
-      "JSON",
-      "Arrays",
-      "UNNEST",
-      "ARRAY_AGG",
-      "STRING_AGG",
-      "Reference"
-    ],
-    "tab": "learn",
-    "itemId": "sql-09-math-null-json-array-functions"
-  },
-  {
     "id": "lesson:sql:sql-10-aggregate-functions",
     "kind": "lesson",
     "courseSlug": "sql",
@@ -529,6 +474,61 @@
     ],
     "tab": "learn",
     "itemId": "sql-15-self-non-equi-set-ops"
+  },
+  {
+    "id": "lesson:sql:sql-07-string-regex-functions",
+    "kind": "lesson",
+    "courseSlug": "sql",
+    "courseTitle": "SQL",
+    "title": "String & Regex Functions Reference",
+    "subtitle": "SQL Functions Reference — Lesson 1",
+    "tags": [
+      "Strings",
+      "Regex",
+      "TRIM",
+      "SPLIT_PART",
+      "REGEXP_EXTRACT",
+      "Reference"
+    ],
+    "tab": "learn",
+    "itemId": "sql-07-string-regex-functions"
+  },
+  {
+    "id": "lesson:sql:sql-08-date-timestamp-functions",
+    "kind": "lesson",
+    "courseSlug": "sql",
+    "courseTitle": "SQL",
+    "title": "Date & Timestamp Functions Reference",
+    "subtitle": "SQL Functions Reference — Lesson 2",
+    "tags": [
+      "Dates",
+      "Timestamps",
+      "DATE_TRUNC",
+      "DATE_DIFF",
+      "INTERVAL",
+      "Reference"
+    ],
+    "tab": "learn",
+    "itemId": "sql-08-date-timestamp-functions"
+  },
+  {
+    "id": "lesson:sql:sql-09-math-null-json-array-functions",
+    "kind": "lesson",
+    "courseSlug": "sql",
+    "courseTitle": "SQL",
+    "title": "Math, Null, Conditional & Semi-Structured Functions",
+    "subtitle": "SQL Functions Reference — Lesson 3",
+    "tags": [
+      "Math",
+      "JSON",
+      "Arrays",
+      "UNNEST",
+      "ARRAY_AGG",
+      "STRING_AGG",
+      "Reference"
+    ],
+    "tab": "learn",
+    "itemId": "sql-09-math-null-json-array-functions"
   },
   {
     "id": "lesson:sql:sql-16-subqueries-exists-in",
@@ -4230,7 +4230,7 @@
     "kind": "drill",
     "courseSlug": "python",
     "courseTitle": "Python",
-    "title": "A Pandas transform computes tiered customer fees across 8M rows using `df.apply(calc_fee, axis=1)` and takes 14 minutes. Walk through why it is slow and rank three concrete optimization strategies by speedup and readability.",
+    "title": "A pure-Python ETL loop computes tiered customer fees across 8M dict records using a row-by-row callback (`[calc_fee(row) for row in records]`) and takes several minutes with high RAM usage. Walk through why row-wise Python object loops are slow and rank three concrete optimization strategies by speedup and memory efficiency.",
     "subtitle": "Intermediate, Vectorization & Performance",
     "tags": [
       "Vectorization & Performance",
@@ -4488,41 +4488,6 @@
     "itemId": "dm-dimensions-conformed-star-snowflake"
   },
   {
-    "id": "lesson:data-modeling:dm-keys-and-audit-columns-reference",
-    "kind": "lesson",
-    "courseSlug": "data-modeling",
-    "courseTitle": "Data Modeling",
-    "title": "Key & Column Reference: Natural, Surrogate, Composite, Hash Keys & Audit Columns",
-    "subtitle": "Commonly Used Modeling Patterns, Keys & Anti-Patterns Reference — Lesson 1",
-    "tags": [
-      "Reference",
-      "Surrogate Keys",
-      "Natural Keys",
-      "Hash Keys",
-      "Audit Columns"
-    ],
-    "tab": "learn",
-    "itemId": "dm-keys-and-audit-columns-reference"
-  },
-  {
-    "id": "lesson:data-modeling:dm-modeling-checklists-and-antipatterns",
-    "kind": "lesson",
-    "courseSlug": "data-modeling",
-    "courseTitle": "Data Modeling",
-    "title": "Modeling Checklists & Anti-Patterns: Fan-Out, Chasm Trap, Mixed-Grain & Dimension Patterns",
-    "subtitle": "Commonly Used Modeling Patterns, Keys & Anti-Patterns Reference — Lesson 2",
-    "tags": [
-      "Reference",
-      "Anti-Patterns",
-      "Junk Dimension",
-      "Degenerate Dimension",
-      "Factless Fact",
-      "Mini-Dimension"
-    ],
-    "tab": "learn",
-    "itemId": "dm-modeling-checklists-and-antipatterns"
-  },
-  {
     "id": "lesson:data-modeling:dm-scd-types-0-1-2-3",
     "kind": "lesson",
     "courseSlug": "data-modeling",
@@ -4605,6 +4570,41 @@
     ],
     "tab": "learn",
     "itemId": "dm-recursive-hierarchies-and-role-playing"
+  },
+  {
+    "id": "lesson:data-modeling:dm-keys-and-audit-columns-reference",
+    "kind": "lesson",
+    "courseSlug": "data-modeling",
+    "courseTitle": "Data Modeling",
+    "title": "Key & Column Reference: Natural, Surrogate, Composite, Hash Keys & Audit Columns",
+    "subtitle": "Modeling Patterns, Keys & Anti-Patterns Reference — Lesson 1",
+    "tags": [
+      "Reference",
+      "Surrogate Keys",
+      "Natural Keys",
+      "Hash Keys",
+      "Audit Columns"
+    ],
+    "tab": "learn",
+    "itemId": "dm-keys-and-audit-columns-reference"
+  },
+  {
+    "id": "lesson:data-modeling:dm-modeling-checklists-and-antipatterns",
+    "kind": "lesson",
+    "courseSlug": "data-modeling",
+    "courseTitle": "Data Modeling",
+    "title": "Modeling Checklists & Anti-Patterns: Fan-Out, Chasm Trap, Mixed-Grain & Dimension Patterns",
+    "subtitle": "Modeling Patterns, Keys & Anti-Patterns Reference — Lesson 2",
+    "tags": [
+      "Reference",
+      "Anti-Patterns",
+      "Junk Dimension",
+      "Degenerate Dimension",
+      "Factless Fact",
+      "Mini-Dimension"
+    ],
+    "tab": "learn",
+    "itemId": "dm-modeling-checklists-and-antipatterns"
   },
   {
     "id": "lesson:data-modeling:dm-inmon-cif-and-data-vault-2",
@@ -5177,57 +5177,6 @@
     "itemId": "spark-select-filter-cast-columns"
   },
   {
-    "id": "lesson:pyspark:spark-string-regex-math-functions",
-    "kind": "lesson",
-    "courseSlug": "pyspark",
-    "courseTitle": "PySpark",
-    "title": "String, Regex & Math Functions Reference",
-    "subtitle": "Commonly Used PySpark Functions Reference (40+ Functions) — Lesson 1",
-    "tags": [
-      "Reference",
-      "Strings",
-      "Regex",
-      "Math",
-      "Hashing"
-    ],
-    "tab": "learn",
-    "itemId": "spark-string-regex-math-functions"
-  },
-  {
-    "id": "lesson:pyspark:spark-date-null-and-conditional-functions",
-    "kind": "lesson",
-    "courseSlug": "pyspark",
-    "courseTitle": "PySpark",
-    "title": "Date, Timestamp, Null & Conditional Functions Reference",
-    "subtitle": "Commonly Used PySpark Functions Reference (40+ Functions) — Lesson 2",
-    "tags": [
-      "Reference",
-      "Dates",
-      "Timestamps",
-      "Nulls",
-      "Conditionals"
-    ],
-    "tab": "learn",
-    "itemId": "spark-date-null-and-conditional-functions"
-  },
-  {
-    "id": "lesson:pyspark:spark-array-struct-json-hof-functions",
-    "kind": "lesson",
-    "courseSlug": "pyspark",
-    "courseTitle": "PySpark",
-    "title": "Array, Map, Struct, JSON & Higher-Order Functions Reference",
-    "subtitle": "Commonly Used PySpark Functions Reference (40+ Functions) — Lesson 3",
-    "tags": [
-      "Reference",
-      "Arrays",
-      "Struct",
-      "JSON",
-      "Higher-Order Functions"
-    ],
-    "tab": "learn",
-    "itemId": "spark-array-struct-json-hof-functions"
-  },
-  {
     "id": "lesson:pyspark:spark-groupby-rollup-cube-and-aggs",
     "kind": "lesson",
     "courseSlug": "pyspark",
@@ -5583,6 +5532,57 @@
     ],
     "tab": "learn",
     "itemId": "spark-foreachbatch-statestore-and-recovery"
+  },
+  {
+    "id": "lesson:pyspark:spark-string-regex-math-functions",
+    "kind": "lesson",
+    "courseSlug": "pyspark",
+    "courseTitle": "PySpark",
+    "title": "String, Regex & Math Functions Reference",
+    "subtitle": "PySpark Functions Reference — Lesson 1",
+    "tags": [
+      "Reference",
+      "Strings",
+      "Regex",
+      "Math",
+      "Hashing"
+    ],
+    "tab": "learn",
+    "itemId": "spark-string-regex-math-functions"
+  },
+  {
+    "id": "lesson:pyspark:spark-date-null-and-conditional-functions",
+    "kind": "lesson",
+    "courseSlug": "pyspark",
+    "courseTitle": "PySpark",
+    "title": "Date, Timestamp, Null & Conditional Functions Reference",
+    "subtitle": "PySpark Functions Reference — Lesson 2",
+    "tags": [
+      "Reference",
+      "Dates",
+      "Timestamps",
+      "Nulls",
+      "Conditionals"
+    ],
+    "tab": "learn",
+    "itemId": "spark-date-null-and-conditional-functions"
+  },
+  {
+    "id": "lesson:pyspark:spark-array-struct-json-hof-functions",
+    "kind": "lesson",
+    "courseSlug": "pyspark",
+    "courseTitle": "PySpark",
+    "title": "Array, Map, Struct, JSON & Higher-Order Functions Reference",
+    "subtitle": "PySpark Functions Reference — Lesson 3",
+    "tags": [
+      "Reference",
+      "Arrays",
+      "Struct",
+      "JSON",
+      "Higher-Order Functions"
+    ],
+    "tab": "learn",
+    "itemId": "spark-array-struct-json-hof-functions"
   },
   {
     "id": "challenge:pyspark:spark-top-n-per-group",
@@ -6859,39 +6859,6 @@
     "itemId": "kafka-kraft-consensus-retention-compaction"
   },
   {
-    "id": "lesson:kafka:kafka-essential-cli-tools",
-    "kind": "lesson",
-    "courseSlug": "kafka",
-    "courseTitle": "Kafka",
-    "title": "Essential CLI Tools (kafka-topics, console-producer/consumer, consumer-groups, configs, reassign-partitions, dump-log)",
-    "subtitle": "Commonly Used Kafka CLI Commands & Config Reference — Lesson 1",
-    "tags": [
-      "CLI",
-      "Reference",
-      "Operations",
-      "Debugging"
-    ],
-    "tab": "learn",
-    "itemId": "kafka-essential-cli-tools"
-  },
-  {
-    "id": "lesson:kafka:kafka-producer-consumer-broker-configs",
-    "kind": "lesson",
-    "courseSlug": "kafka",
-    "courseTitle": "Kafka",
-    "title": "Producer, Consumer & Broker Config Cheatsheet",
-    "subtitle": "Commonly Used Kafka CLI Commands & Config Reference — Lesson 2",
-    "tags": [
-      "Configuration",
-      "Reference",
-      "Producers",
-      "Consumers",
-      "Brokers"
-    ],
-    "tab": "learn",
-    "itemId": "kafka-producer-consumer-broker-configs"
-  },
-  {
     "id": "lesson:kafka:kafka-partitioning-keys-sticky-batching",
     "kind": "lesson",
     "courseSlug": "kafka",
@@ -7090,6 +7057,39 @@
     ],
     "tab": "learn",
     "itemId": "kafka-streams-vs-flink-vs-spark"
+  },
+  {
+    "id": "lesson:kafka:kafka-essential-cli-tools",
+    "kind": "lesson",
+    "courseSlug": "kafka",
+    "courseTitle": "Kafka",
+    "title": "Essential Kafka CLI Tools Reference",
+    "subtitle": "Commonly Used Kafka CLI Commands & Config Reference — Lesson 1",
+    "tags": [
+      "CLI",
+      "Reference",
+      "Operations",
+      "Debugging"
+    ],
+    "tab": "learn",
+    "itemId": "kafka-essential-cli-tools"
+  },
+  {
+    "id": "lesson:kafka:kafka-producer-consumer-broker-configs",
+    "kind": "lesson",
+    "courseSlug": "kafka",
+    "courseTitle": "Kafka",
+    "title": "Producer, Consumer & Broker Config Cheatsheet",
+    "subtitle": "Commonly Used Kafka CLI Commands & Config Reference — Lesson 2",
+    "tags": [
+      "Configuration",
+      "Reference",
+      "Producers",
+      "Consumers",
+      "Brokers"
+    ],
+    "tab": "learn",
+    "itemId": "kafka-producer-consumer-broker-configs"
   },
   {
     "id": "challenge:kafka:kafka-ch-1",
@@ -7401,44 +7401,6 @@
     "itemId": "dl-log-actions-and-replay-flow"
   },
   {
-    "id": "lesson:delta-lake:dl-delta-ddl-dml-maintenance-reference",
-    "kind": "lesson",
-    "courseSlug": "delta-lake",
-    "courseTitle": "Delta Lake",
-    "title": "Core Delta DDL/DML & Maintenance Commands Reference",
-    "subtitle": "Commonly Used Delta SQL, PySpark Commands & Properties Reference — Lesson 1",
-    "tags": [
-      "Reference",
-      "Delta SQL",
-      "PySpark",
-      "MERGE INTO",
-      "OPTIMIZE",
-      "VACUUM",
-      "CLONE",
-      "RESTORE"
-    ],
-    "tab": "learn",
-    "itemId": "dl-delta-ddl-dml-maintenance-reference"
-  },
-  {
-    "id": "lesson:delta-lake:dl-delta-properties-and-write-options-reference",
-    "kind": "lesson",
-    "courseSlug": "delta-lake",
-    "courseTitle": "Delta Lake",
-    "title": "Key Delta Table Properties & Write Options Reference",
-    "subtitle": "Commonly Used Delta SQL, PySpark Commands & Properties Reference — Lesson 2",
-    "tags": [
-      "Reference",
-      "TBLPROPERTIES",
-      "Write Options",
-      "Change Data Feed",
-      "Auto Optimize",
-      "Time Travel"
-    ],
-    "tab": "learn",
-    "itemId": "dl-delta-properties-and-write-options-reference"
-  },
-  {
     "id": "lesson:delta-lake:dl-occ-and-write-conflict-isolation",
     "kind": "lesson",
     "courseSlug": "delta-lake",
@@ -7609,6 +7571,44 @@
     ],
     "tab": "learn",
     "itemId": "dl-choosing-parquet-sizes-row-groups-and-retention"
+  },
+  {
+    "id": "lesson:delta-lake:dl-delta-ddl-dml-maintenance-reference",
+    "kind": "lesson",
+    "courseSlug": "delta-lake",
+    "courseTitle": "Delta Lake",
+    "title": "Core Delta DDL/DML & Maintenance Commands Reference",
+    "subtitle": "Delta SQL, PySpark & Properties Reference — Lesson 1",
+    "tags": [
+      "Reference",
+      "Delta SQL",
+      "PySpark",
+      "MERGE INTO",
+      "OPTIMIZE",
+      "VACUUM",
+      "CLONE",
+      "RESTORE"
+    ],
+    "tab": "learn",
+    "itemId": "dl-delta-ddl-dml-maintenance-reference"
+  },
+  {
+    "id": "lesson:delta-lake:dl-delta-properties-and-write-options-reference",
+    "kind": "lesson",
+    "courseSlug": "delta-lake",
+    "courseTitle": "Delta Lake",
+    "title": "Key Delta Table Properties & Write Options Reference",
+    "subtitle": "Delta SQL, PySpark & Properties Reference — Lesson 2",
+    "tags": [
+      "Reference",
+      "TBLPROPERTIES",
+      "Write Options",
+      "Change Data Feed",
+      "Auto Optimize",
+      "Time Travel"
+    ],
+    "tab": "learn",
+    "itemId": "dl-delta-properties-and-write-options-reference"
   },
   {
     "id": "challenge:delta-lake:delta-ch-1",
@@ -7931,41 +7931,6 @@
     "itemId": "ice-05-two-level-query-pruning"
   },
   {
-    "id": "lesson:apache-iceberg:ice-06-iceberg-ddl-transforms-metadata-tables",
-    "kind": "lesson",
-    "courseSlug": "apache-iceberg",
-    "courseTitle": "Apache Iceberg",
-    "title": "Core DDL, Partition Transforms & Inspection Metadata Tables",
-    "subtitle": "Commonly Used Iceberg SQL, Procedures & Properties Reference — 30+ Items — Lesson 1",
-    "tags": [
-      "Reference",
-      "DDL",
-      "Partition Transforms",
-      "Metadata Tables",
-      "Time Travel",
-      "Branches"
-    ],
-    "tab": "learn",
-    "itemId": "ice-06-iceberg-ddl-transforms-metadata-tables"
-  },
-  {
-    "id": "lesson:apache-iceberg:ice-07-iceberg-procedures-and-properties",
-    "kind": "lesson",
-    "courseSlug": "apache-iceberg",
-    "courseTitle": "Apache Iceberg",
-    "title": "Maintenance Stored Procedures & Table Properties",
-    "subtitle": "Commonly Used Iceberg SQL, Procedures & Properties Reference — 30+ Items — Lesson 2",
-    "tags": [
-      "Reference",
-      "Stored Procedures",
-      "Table Properties",
-      "Maintenance",
-      "Iceberg"
-    ],
-    "tab": "learn",
-    "itemId": "ice-07-iceberg-procedures-and-properties"
-  },
-  {
     "id": "lesson:apache-iceberg:ice-08-hidden-partitioning-and-partition-evolution",
     "kind": "lesson",
     "courseSlug": "apache-iceberg",
@@ -8134,6 +8099,41 @@
     ],
     "tab": "learn",
     "itemId": "ice-17-iceberg-v2-v3-vs-delta-hudi"
+  },
+  {
+    "id": "lesson:apache-iceberg:ice-06-iceberg-ddl-transforms-metadata-tables",
+    "kind": "lesson",
+    "courseSlug": "apache-iceberg",
+    "courseTitle": "Apache Iceberg",
+    "title": "Core DDL, Partition Transforms & Inspection Metadata Tables",
+    "subtitle": "Iceberg SQL, Procedures & Properties Reference — Lesson 1",
+    "tags": [
+      "Reference",
+      "DDL",
+      "Partition Transforms",
+      "Metadata Tables",
+      "Time Travel",
+      "Branches"
+    ],
+    "tab": "learn",
+    "itemId": "ice-06-iceberg-ddl-transforms-metadata-tables"
+  },
+  {
+    "id": "lesson:apache-iceberg:ice-07-iceberg-procedures-and-properties",
+    "kind": "lesson",
+    "courseSlug": "apache-iceberg",
+    "courseTitle": "Apache Iceberg",
+    "title": "Maintenance Stored Procedures & Table Properties",
+    "subtitle": "Iceberg SQL, Procedures & Properties Reference — Lesson 2",
+    "tags": [
+      "Reference",
+      "Stored Procedures",
+      "Table Properties",
+      "Maintenance",
+      "Iceberg"
+    ],
+    "tab": "learn",
+    "itemId": "ice-07-iceberg-procedures-and-properties"
   },
   {
     "id": "challenge:apache-iceberg:lh-ch-1",
@@ -8439,6 +8439,56 @@
     "itemId": "sf-04-multi-cluster-scaling-isolation"
   },
   {
+    "id": "lesson:snowflake:sf-18-micro-partitions-zone-maps",
+    "kind": "lesson",
+    "courseSlug": "snowflake",
+    "courseTitle": "Snowflake",
+    "title": "Micro-Partitions (50–500 MB Uncompressed) & Zone Maps (Min/Max)",
+    "subtitle": "Storage Internals, Caching, Clustering & Pruning — Lesson 1",
+    "tags": [
+      "Micro-Partitions",
+      "Pruning",
+      "Zone Maps",
+      "Sargability",
+      "Storage"
+    ],
+    "tab": "learn",
+    "itemId": "sf-18-micro-partitions-zone-maps"
+  },
+  {
+    "id": "lesson:snowflake:sf-19-three-tier-caching",
+    "kind": "lesson",
+    "courseSlug": "snowflake",
+    "courseTitle": "Snowflake",
+    "title": "Result Cache, Local SSD Warehouse Cache & Metadata Cache",
+    "subtitle": "Storage Internals, Caching, Clustering & Pruning — Lesson 2",
+    "tags": [
+      "Caching",
+      "Result Cache",
+      "SSD Cache",
+      "Metadata Cache",
+      "Benchmarking"
+    ],
+    "tab": "learn",
+    "itemId": "sf-19-three-tier-caching"
+  },
+  {
+    "id": "lesson:snowflake:sf-20-clustering-search-optimization",
+    "kind": "lesson",
+    "courseSlug": "snowflake",
+    "courseTitle": "Snowflake",
+    "title": "Clustering Keys, Automatic Clustering & Search Optimization Service",
+    "subtitle": "Storage Internals, Caching, Clustering & Pruning — Lesson 3",
+    "tags": [
+      "Clustering Keys",
+      "Automatic Clustering",
+      "Search Optimization",
+      "Pruning"
+    ],
+    "tab": "learn",
+    "itemId": "sf-20-clustering-search-optimization"
+  },
+  {
     "id": "lesson:snowflake:sf-05-copy-into-stages-validation",
     "kind": "lesson",
     "courseSlug": "snowflake",
@@ -8521,61 +8571,6 @@
     ],
     "tab": "learn",
     "itemId": "sf-09-merge-mti-stored-procedures"
-  },
-  {
-    "id": "lesson:snowflake:sf-10-core-snowflake-sql-functions",
-    "kind": "lesson",
-    "courseSlug": "snowflake",
-    "courseTitle": "Snowflake",
-    "title": "Core Snowflake SQL Functions (TRY_CAST, IFF, NVL, ZEROIFNULL, PARSE_JSON, ARRAY_AGG, LISTAGG, DATEADD, HASH)",
-    "subtitle": "Commonly Used Snowflake Functions, System Commands & Account Usage Views — Lesson 1",
-    "tags": [
-      "Functions",
-      "Reference",
-      "TRY_CAST",
-      "PARSE_JSON",
-      "LISTAGG",
-      "HASH",
-      "Dates"
-    ],
-    "tab": "learn",
-    "itemId": "sf-10-core-snowflake-sql-functions"
-  },
-  {
-    "id": "lesson:snowflake:sf-11-productivity-system-commands",
-    "kind": "lesson",
-    "courseSlug": "snowflake",
-    "courseTitle": "Snowflake",
-    "title": "Productivity & System Commands (RESULT_SCAN, LAST_QUERY_ID, GENERATOR, CLONE, UNDROP, SYSTEM$)",
-    "subtitle": "Commonly Used Snowflake Functions, System Commands & Account Usage Views — Lesson 2",
-    "tags": [
-      "Reference",
-      "RESULT_SCAN",
-      "LAST_QUERY_ID",
-      "GENERATOR",
-      "CLONE",
-      "UNDROP",
-      "SYSTEM$"
-    ],
-    "tab": "learn",
-    "itemId": "sf-11-productivity-system-commands"
-  },
-  {
-    "id": "lesson:snowflake:sf-12-account-usage-views",
-    "kind": "lesson",
-    "courseSlug": "snowflake",
-    "courseTitle": "Snowflake",
-    "title": "Essential ACCOUNT_USAGE Views (QUERY_HISTORY, WAREHOUSE_METERING_HISTORY, TABLE_STORAGE_METRICS, ACCESS_HISTORY)",
-    "subtitle": "Commonly Used Snowflake Functions, System Commands & Account Usage Views — Lesson 3",
-    "tags": [
-      "ACCOUNT_USAGE",
-      "Reference",
-      "FinOps",
-      "Governance",
-      "Observability"
-    ],
-    "tab": "learn",
-    "itemId": "sf-12-account-usage-views"
   },
   {
     "id": "lesson:snowflake:sf-13-views-secure-materialized",
@@ -8662,56 +8657,6 @@
     "itemId": "sf-17-dynamic-tables-vs-streams-tasks"
   },
   {
-    "id": "lesson:snowflake:sf-18-micro-partitions-zone-maps",
-    "kind": "lesson",
-    "courseSlug": "snowflake",
-    "courseTitle": "Snowflake",
-    "title": "Micro-Partitions (50–500MB Compressed Columns) & Zone Maps (Min/Max)",
-    "subtitle": "Storage Internals, Caching, Clustering & Pruning — Lesson 1",
-    "tags": [
-      "Micro-Partitions",
-      "Pruning",
-      "Zone Maps",
-      "Sargability",
-      "Storage"
-    ],
-    "tab": "learn",
-    "itemId": "sf-18-micro-partitions-zone-maps"
-  },
-  {
-    "id": "lesson:snowflake:sf-19-three-tier-caching",
-    "kind": "lesson",
-    "courseSlug": "snowflake",
-    "courseTitle": "Snowflake",
-    "title": "Result Cache, Local SSD Warehouse Cache & Metadata Cache",
-    "subtitle": "Storage Internals, Caching, Clustering & Pruning — Lesson 2",
-    "tags": [
-      "Caching",
-      "Result Cache",
-      "SSD Cache",
-      "Metadata Cache",
-      "Benchmarking"
-    ],
-    "tab": "learn",
-    "itemId": "sf-19-three-tier-caching"
-  },
-  {
-    "id": "lesson:snowflake:sf-20-clustering-search-optimization",
-    "kind": "lesson",
-    "courseSlug": "snowflake",
-    "courseTitle": "Snowflake",
-    "title": "Clustering Keys, Automatic Clustering & Search Optimization Service",
-    "subtitle": "Storage Internals, Caching, Clustering & Pruning — Lesson 3",
-    "tags": [
-      "Clustering Keys",
-      "Automatic Clustering",
-      "Search Optimization",
-      "Pruning"
-    ],
-    "tab": "learn",
-    "itemId": "sf-20-clustering-search-optimization"
-  },
-  {
     "id": "lesson:snowflake:sf-21-rbac-hierarchy-least-privilege",
     "kind": "lesson",
     "courseSlug": "snowflake",
@@ -8796,6 +8741,61 @@
     ],
     "tab": "learn",
     "itemId": "sf-25-snowpark-iceberg-cortex"
+  },
+  {
+    "id": "lesson:snowflake:sf-10-core-snowflake-sql-functions",
+    "kind": "lesson",
+    "courseSlug": "snowflake",
+    "courseTitle": "Snowflake",
+    "title": "Core Snowflake SQL Functions Reference",
+    "subtitle": "Snowflake Functions, Commands & ACCOUNT_USAGE — Lesson 1",
+    "tags": [
+      "Functions",
+      "Reference",
+      "TRY_CAST",
+      "PARSE_JSON",
+      "LISTAGG",
+      "HASH",
+      "Dates"
+    ],
+    "tab": "learn",
+    "itemId": "sf-10-core-snowflake-sql-functions"
+  },
+  {
+    "id": "lesson:snowflake:sf-11-productivity-system-commands",
+    "kind": "lesson",
+    "courseSlug": "snowflake",
+    "courseTitle": "Snowflake",
+    "title": "Productivity & System Commands Reference",
+    "subtitle": "Snowflake Functions, Commands & ACCOUNT_USAGE — Lesson 2",
+    "tags": [
+      "Reference",
+      "RESULT_SCAN",
+      "LAST_QUERY_ID",
+      "GENERATOR",
+      "CLONE",
+      "UNDROP",
+      "SYSTEM$"
+    ],
+    "tab": "learn",
+    "itemId": "sf-11-productivity-system-commands"
+  },
+  {
+    "id": "lesson:snowflake:sf-12-account-usage-views",
+    "kind": "lesson",
+    "courseSlug": "snowflake",
+    "courseTitle": "Snowflake",
+    "title": "Essential ACCOUNT_USAGE Views Reference",
+    "subtitle": "Snowflake Functions, Commands & ACCOUNT_USAGE — Lesson 3",
+    "tags": [
+      "ACCOUNT_USAGE",
+      "Reference",
+      "FinOps",
+      "Governance",
+      "Observability"
+    ],
+    "tab": "learn",
+    "itemId": "sf-12-account-usage-views"
   },
   {
     "id": "challenge:snowflake:sf-ch-1",
@@ -9211,42 +9211,6 @@
     "itemId": "dbx-sql-warehouses-and-caching"
   },
   {
-    "id": "lesson:databricks:dbx-dbutils-autoloader-and-dlt-sql-reference",
-    "kind": "lesson",
-    "courseSlug": "databricks",
-    "courseTitle": "Databricks",
-    "title": "dbutils & Notebook/SQL Essentials (dbutils.fs, secrets, widgets, notebook.run, cloudFiles, COPY INTO, DLT SQL)",
-    "subtitle": "Commonly Used dbutils, Databricks SQL, Auto Loader & CLI Reference (30+ Items) — Lesson 1",
-    "tags": [
-      "Reference",
-      "dbutils",
-      "Auto Loader",
-      "COPY INTO",
-      "Delta Live Tables",
-      "Databricks SQL"
-    ],
-    "tab": "learn",
-    "itemId": "dbx-dbutils-autoloader-and-dlt-sql-reference"
-  },
-  {
-    "id": "lesson:databricks:dbx-unity-catalog-system-tables-and-cli-reference",
-    "kind": "lesson",
-    "courseSlug": "databricks",
-    "courseTitle": "Databricks",
-    "title": "Unity Catalog, System Tables & Databricks CLI (GRANT/REVOKE, CREATE VOLUME, system.*, databricks bundle/jobs/fs)",
-    "subtitle": "Commonly Used dbutils, Databricks SQL, Auto Loader & CLI Reference (30+ Items) — Lesson 2",
-    "tags": [
-      "Reference",
-      "Unity Catalog",
-      "System Tables",
-      "Databricks CLI",
-      "Asset Bundles",
-      "RBAC"
-    ],
-    "tab": "learn",
-    "itemId": "dbx-unity-catalog-system-tables-and-cli-reference"
-  },
-  {
     "id": "lesson:databricks:dbx-three-level-namespace-and-metastores",
     "kind": "lesson",
     "courseSlug": "databricks",
@@ -9472,6 +9436,42 @@
     "itemId": "dbx-end-to-end-lakehouse-mlflow-feature-store"
   },
   {
+    "id": "lesson:databricks:dbx-dbutils-autoloader-and-dlt-sql-reference",
+    "kind": "lesson",
+    "courseSlug": "databricks",
+    "courseTitle": "Databricks",
+    "title": "dbutils, Auto Loader & Lakeflow SQL Reference",
+    "subtitle": "dbutils, Databricks SQL & CLI Reference — Lesson 1",
+    "tags": [
+      "Reference",
+      "dbutils",
+      "Auto Loader",
+      "COPY INTO",
+      "Delta Live Tables",
+      "Databricks SQL"
+    ],
+    "tab": "learn",
+    "itemId": "dbx-dbutils-autoloader-and-dlt-sql-reference"
+  },
+  {
+    "id": "lesson:databricks:dbx-unity-catalog-system-tables-and-cli-reference",
+    "kind": "lesson",
+    "courseSlug": "databricks",
+    "courseTitle": "Databricks",
+    "title": "Unity Catalog, System Tables & CLI Reference",
+    "subtitle": "dbutils, Databricks SQL & CLI Reference — Lesson 2",
+    "tags": [
+      "Reference",
+      "Unity Catalog",
+      "System Tables",
+      "Databricks CLI",
+      "Asset Bundles",
+      "RBAC"
+    ],
+    "tab": "learn",
+    "itemId": "dbx-unity-catalog-system-tables-and-cli-reference"
+  },
+  {
     "id": "challenge:databricks:dbx-ch-1",
     "kind": "challenge",
     "courseSlug": "databricks",
@@ -9492,7 +9492,7 @@
     "kind": "challenge",
     "courseSlug": "databricks",
     "courseTitle": "Databricks",
-    "title": "DLT APPLY CHANGES SCD Type 1 & Type 2 Merge Simulator",
+    "title": "High-Watermark CDC SCD Type 1 & Type 2 Merge Simulator",
     "subtitle": "Medium, Ingestion & Lakehouse",
     "tags": [
       "Ingestion & Lakehouse",
@@ -9775,40 +9775,6 @@
     "itemId": "dbt-intermediate-and-marts"
   },
   {
-    "id": "lesson:dbt:dbt-cli-commands-and-node-selectors-reference",
-    "kind": "lesson",
-    "courseSlug": "dbt",
-    "courseTitle": "dbt",
-    "title": "Core CLI & Node Selection Syntax (dbt run, build, test, compile, snapshot, seed, source freshness, docs generate, retry, clone, debug, --full-refresh, +model, model+, @model, tag:, path:, state:modified+, result:error)",
-    "subtitle": "Commonly Used dbt CLI Commands, Selectors, Jinja & dbt_utils Reference (30+ Items) — Lesson 1",
-    "tags": [
-      "Reference",
-      "CLI",
-      "Node Selection",
-      "Selectors",
-      "State"
-    ],
-    "tab": "learn",
-    "itemId": "dbt-cli-commands-and-node-selectors-reference"
-  },
-  {
-    "id": "lesson:dbt:dbt-jinja-functions-and-dbt-utils-reference",
-    "kind": "lesson",
-    "courseSlug": "dbt",
-    "courseTitle": "dbt",
-    "title": "Essential Jinja Functions & dbt_utils Macros (ref, source, config, this, is_incremental, var, env_var, target, run_query, adapter.get_relation, generate_surrogate_key, date_spine, star, union_relations, pivot, deduplicate)",
-    "subtitle": "Commonly Used dbt CLI Commands, Selectors, Jinja & dbt_utils Reference (30+ Items) — Lesson 2",
-    "tags": [
-      "Reference",
-      "Jinja",
-      "dbt_utils",
-      "Macros",
-      "Variables"
-    ],
-    "tab": "learn",
-    "itemId": "dbt-jinja-functions-and-dbt-utils-reference"
-  },
-  {
     "id": "lesson:dbt:dbt-ephemeral-view-table-tradeoffs",
     "kind": "lesson",
     "courseSlug": "dbt",
@@ -9994,6 +9960,40 @@
     ],
     "tab": "learn",
     "itemId": "dbt-mesh-access-cross-project-refs"
+  },
+  {
+    "id": "lesson:dbt:dbt-cli-commands-and-node-selectors-reference",
+    "kind": "lesson",
+    "courseSlug": "dbt",
+    "courseTitle": "dbt",
+    "title": "Core CLI Commands & Node Selection Syntax",
+    "subtitle": "CLI Commands, Selectors & Jinja Macros Reference — Lesson 1",
+    "tags": [
+      "Reference",
+      "CLI",
+      "Node Selection",
+      "Selectors",
+      "State"
+    ],
+    "tab": "learn",
+    "itemId": "dbt-cli-commands-and-node-selectors-reference"
+  },
+  {
+    "id": "lesson:dbt:dbt-jinja-functions-and-dbt-utils-reference",
+    "kind": "lesson",
+    "courseSlug": "dbt",
+    "courseTitle": "dbt",
+    "title": "Jinja Context Functions & dbt_utils Macros",
+    "subtitle": "CLI Commands, Selectors & Jinja Macros Reference — Lesson 2",
+    "tags": [
+      "Reference",
+      "Jinja",
+      "dbt_utils",
+      "Macros",
+      "Variables"
+    ],
+    "tab": "learn",
+    "itemId": "dbt-jinja-functions-and-dbt-utils-reference"
   },
   {
     "id": "challenge:dbt:dbt-ch-1",
@@ -10300,39 +10300,6 @@
     "itemId": "af-taskflow-api-xcoms-and-references"
   },
   {
-    "id": "lesson:airflow:af-core-operators-sensors-trigger-rules",
-    "kind": "lesson",
-    "courseSlug": "airflow",
-    "courseTitle": "Airflow",
-    "title": "Core Operators, Sensors & Trigger Rules",
-    "subtitle": "Commonly Used Operators, Jinja Macros, Trigger Rules, CLI & Config Reference — Lesson 1",
-    "tags": [
-      "Reference",
-      "Operators",
-      "Sensors",
-      "Trigger Rules"
-    ],
-    "tab": "learn",
-    "itemId": "af-core-operators-sensors-trigger-rules"
-  },
-  {
-    "id": "lesson:airflow:af-jinja-macros-cli-and-configs",
-    "kind": "lesson",
-    "courseSlug": "airflow",
-    "courseTitle": "Airflow",
-    "title": "Jinja Context Macros, CLI & Key Configs",
-    "subtitle": "Commonly Used Operators, Jinja Macros, Trigger Rules, CLI & Config Reference — Lesson 2",
-    "tags": [
-      "Reference",
-      "Jinja",
-      "Macros",
-      "CLI",
-      "Config"
-    ],
-    "tab": "learn",
-    "itemId": "af-jinja-macros-cli-and-configs"
-  },
-  {
     "id": "lesson:airflow:af-cron-timetables-intervals-catchup",
     "kind": "lesson",
     "courseSlug": "airflow",
@@ -10532,6 +10499,39 @@
     ],
     "tab": "learn",
     "itemId": "af-troubleshooting-stuck-cpu-zombies"
+  },
+  {
+    "id": "lesson:airflow:af-core-operators-sensors-trigger-rules",
+    "kind": "lesson",
+    "courseSlug": "airflow",
+    "courseTitle": "Airflow",
+    "title": "Core Operators, Sensors & Trigger Rules",
+    "subtitle": "Operators, Jinja Macros, Trigger Rules & CLI Reference — Lesson 1",
+    "tags": [
+      "Reference",
+      "Operators",
+      "Sensors",
+      "Trigger Rules"
+    ],
+    "tab": "learn",
+    "itemId": "af-core-operators-sensors-trigger-rules"
+  },
+  {
+    "id": "lesson:airflow:af-jinja-macros-cli-and-configs",
+    "kind": "lesson",
+    "courseSlug": "airflow",
+    "courseTitle": "Airflow",
+    "title": "Jinja Context Macros, CLI & Key Configs",
+    "subtitle": "Operators, Jinja Macros, Trigger Rules & CLI Reference — Lesson 2",
+    "tags": [
+      "Reference",
+      "Jinja",
+      "Macros",
+      "CLI",
+      "Config"
+    ],
+    "tab": "learn",
+    "itemId": "af-jinja-macros-cli-and-configs"
   },
   {
     "id": "challenge:airflow:af-ch-1",
@@ -10855,43 +10855,6 @@
     "itemId": "aws-s3-lifecycle-intelligent-tiering-events-replication"
   },
   {
-    "id": "lesson:aws:aws-cli-commands-reference",
-    "kind": "lesson",
-    "courseSlug": "aws",
-    "courseTitle": "AWS",
-    "title": "Essential AWS CLI Commands (S3, STS, Glue, Athena, Kinesis, Step Functions, Logs, ECR)",
-    "subtitle": "Commonly Used AWS CLI Commands, IAM Patterns & Service Limits Reference (30+ Items) — Lesson 1",
-    "tags": [
-      "Reference",
-      "AWS CLI",
-      "S3",
-      "STS",
-      "Glue",
-      "Athena",
-      "Kinesis",
-      "Step Functions"
-    ],
-    "tab": "learn",
-    "itemId": "aws-cli-commands-reference"
-  },
-  {
-    "id": "lesson:aws:aws-iam-patterns-redshift-commands-service-limits",
-    "kind": "lesson",
-    "courseSlug": "aws",
-    "courseTitle": "AWS",
-    "title": "IAM Policy Elements, Redshift Commands & Key Service Limits",
-    "subtitle": "Commonly Used AWS CLI Commands, IAM Patterns & Service Limits Reference (30+ Items) — Lesson 2",
-    "tags": [
-      "Reference",
-      "IAM",
-      "Redshift",
-      "Service Limits",
-      "Quotas"
-    ],
-    "tab": "learn",
-    "itemId": "aws-iam-patterns-redshift-commands-service-limits"
-  },
-  {
     "id": "lesson:aws:aws-glue-data-catalog-crawlers-schema-registry",
     "kind": "lesson",
     "courseSlug": "aws",
@@ -11115,6 +11078,43 @@
     ],
     "tab": "learn",
     "itemId": "aws-data-finops-playbook"
+  },
+  {
+    "id": "lesson:aws:aws-cli-commands-reference",
+    "kind": "lesson",
+    "courseSlug": "aws",
+    "courseTitle": "AWS",
+    "title": "Essential AWS CLI Commands Reference",
+    "subtitle": "AWS CLI, IAM Patterns & Service Limits Reference — Lesson 1",
+    "tags": [
+      "Reference",
+      "AWS CLI",
+      "S3",
+      "STS",
+      "Glue",
+      "Athena",
+      "Kinesis",
+      "Step Functions"
+    ],
+    "tab": "learn",
+    "itemId": "aws-cli-commands-reference"
+  },
+  {
+    "id": "lesson:aws:aws-iam-patterns-redshift-commands-service-limits",
+    "kind": "lesson",
+    "courseSlug": "aws",
+    "courseTitle": "AWS",
+    "title": "IAM Policy Elements, Redshift Commands & Key Service Limits",
+    "subtitle": "AWS CLI, IAM Patterns & Service Limits Reference — Lesson 2",
+    "tags": [
+      "Reference",
+      "IAM",
+      "Redshift",
+      "Service Limits",
+      "Quotas"
+    ],
+    "tab": "learn",
+    "itemId": "aws-iam-patterns-redshift-commands-service-limits"
   },
   {
     "id": "challenge:aws:aws-ch-1",
@@ -11420,38 +11420,6 @@
     "itemId": "tf-expressions-splat-for-dynamic-blocks"
   },
   {
-    "id": "lesson:terraform:tf-core-cli-state-commands",
-    "kind": "lesson",
-    "courseSlug": "terraform",
-    "courseTitle": "Terraform",
-    "title": "Core CLI & State Commands (init, fmt, validate, plan, apply, destroy, output, show, state, import, workspace, graph, providers lock, test)",
-    "subtitle": "Commonly Used Terraform CLI Commands, HCL Functions & Meta-Arguments Reference — Lesson 1",
-    "tags": [
-      "CLI",
-      "Reference",
-      "State Commands",
-      "Operations"
-    ],
-    "tab": "learn",
-    "itemId": "tf-core-cli-state-commands"
-  },
-  {
-    "id": "lesson:terraform:tf-hcl-functions-meta-arguments",
-    "kind": "lesson",
-    "courseSlug": "terraform",
-    "courseTitle": "Terraform",
-    "title": "Built-in HCL Functions & Meta-Arguments Reference",
-    "subtitle": "Commonly Used Terraform CLI Commands, HCL Functions & Meta-Arguments Reference — Lesson 2",
-    "tags": [
-      "HCL",
-      "Functions",
-      "Meta-Arguments",
-      "Reference"
-    ],
-    "tab": "learn",
-    "itemId": "tf-hcl-functions-meta-arguments"
-  },
-  {
     "id": "lesson:terraform:tf-tfstate-and-local-state-pitfalls",
     "kind": "lesson",
     "courseSlug": "terraform",
@@ -11630,6 +11598,38 @@
     ],
     "tab": "learn",
     "itemId": "tf-end-to-end-s3-glue-iam-module"
+  },
+  {
+    "id": "lesson:terraform:tf-core-cli-state-commands",
+    "kind": "lesson",
+    "courseSlug": "terraform",
+    "courseTitle": "Terraform",
+    "title": "Core Terraform CLI & State Commands",
+    "subtitle": "Terraform CLI, Functions & Meta-Arguments Reference — Lesson 1",
+    "tags": [
+      "CLI",
+      "Reference",
+      "State Commands",
+      "Operations"
+    ],
+    "tab": "learn",
+    "itemId": "tf-core-cli-state-commands"
+  },
+  {
+    "id": "lesson:terraform:tf-hcl-functions-meta-arguments",
+    "kind": "lesson",
+    "courseSlug": "terraform",
+    "courseTitle": "Terraform",
+    "title": "Built-in HCL Functions & Meta-Arguments Reference",
+    "subtitle": "Terraform CLI, Functions & Meta-Arguments Reference — Lesson 2",
+    "tags": [
+      "HCL",
+      "Functions",
+      "Meta-Arguments",
+      "Reference"
+    ],
+    "tab": "learn",
+    "itemId": "tf-hcl-functions-meta-arguments"
   },
   {
     "id": "challenge:terraform:tf-ch-1",
@@ -11921,41 +11921,6 @@
     "itemId": "devops-writing-clean-dockerfiles"
   },
   {
-    "id": "lesson:docker-cicd:devops-everyday-git-and-recovery-commands",
-    "kind": "lesson",
-    "courseSlug": "docker-cicd",
-    "courseTitle": "Docker & CI/CD",
-    "title": "Everyday Git & Recovery Commands (init, clone, status, add -p, commit --amend, branch, switch, merge, rebase -i, cherry-pick, stash, reset, revert, reflog, bisect, log)",
-    "subtitle": "Commonly Used Git, Docker, Compose & kubectl Commands Reference (35+ Commands) — Lesson 1",
-    "tags": [
-      "Reference",
-      "Git",
-      "CLI",
-      "Recovery",
-      "Bisect",
-      "Rebase"
-    ],
-    "tab": "learn",
-    "itemId": "devops-everyday-git-and-recovery-commands"
-  },
-  {
-    "id": "lesson:docker-cicd:devops-everyday-docker-compose-kubectl-commands",
-    "kind": "lesson",
-    "courseSlug": "docker-cicd",
-    "courseTitle": "Docker & CI/CD",
-    "title": "Everyday Docker, Compose & Kubernetes Debugging Commands (build, run, ps, logs, exec, images, inspect, stats, prune, compose, kubectl)",
-    "subtitle": "Commonly Used Git, Docker, Compose & kubectl Commands Reference (35+ Commands) — Lesson 2",
-    "tags": [
-      "Reference",
-      "Docker",
-      "Docker Compose",
-      "kubectl",
-      "Debugging"
-    ],
-    "tab": "learn",
-    "itemId": "devops-everyday-docker-compose-kubectl-commands"
-  },
-  {
     "id": "lesson:docker-cicd:devops-multi-stage-builds-non-root-security",
     "kind": "lesson",
     "courseSlug": "docker-cicd",
@@ -12097,6 +12062,41 @@
     ],
     "tab": "learn",
     "itemId": "devops-kubernetes-pod-basics-requests-limits-oomkilled"
+  },
+  {
+    "id": "lesson:docker-cicd:devops-everyday-git-and-recovery-commands",
+    "kind": "lesson",
+    "courseSlug": "docker-cicd",
+    "courseTitle": "Docker & CI/CD",
+    "title": "Everyday Git & Recovery Commands",
+    "subtitle": "Git, Docker, Compose & kubectl Reference — Lesson 1",
+    "tags": [
+      "Reference",
+      "Git",
+      "CLI",
+      "Recovery",
+      "Bisect",
+      "Rebase"
+    ],
+    "tab": "learn",
+    "itemId": "devops-everyday-git-and-recovery-commands"
+  },
+  {
+    "id": "lesson:docker-cicd:devops-everyday-docker-compose-kubectl-commands",
+    "kind": "lesson",
+    "courseSlug": "docker-cicd",
+    "courseTitle": "Docker & CI/CD",
+    "title": "Docker, Compose & Kubernetes Debugging Commands",
+    "subtitle": "Git, Docker, Compose & kubectl Reference — Lesson 2",
+    "tags": [
+      "Reference",
+      "Docker",
+      "Docker Compose",
+      "kubectl",
+      "Debugging"
+    ],
+    "tab": "learn",
+    "itemId": "devops-everyday-docker-compose-kubectl-commands"
   },
   {
     "id": "challenge:docker-cicd:devops-ch-1",
@@ -12348,7 +12348,7 @@
     "courseSlug": "system-design",
     "courseTitle": "System Design",
     "title": "Sizing Formulas & Latency Numbers Every DE Should Know",
-    "subtitle": "Commonly Used Architecture Patterns, Sizing Formulas & Tradeoff Reference — 30+ Patterns & Formulas — Lesson 5",
+    "subtitle": "Architecture Patterns, Formulas & Tradeoffs Reference — Lesson 5",
     "tags": [
       "Reference",
       "Sizing Formulas",
@@ -12366,7 +12366,7 @@
     "courseSlug": "system-design",
     "courseTitle": "System Design",
     "title": "Core Architecture & Reliability Patterns Reference",
-    "subtitle": "Commonly Used Architecture Patterns, Sizing Formulas & Tradeoff Reference — 30+ Patterns & Formulas — Lesson 6",
+    "subtitle": "Architecture Patterns, Formulas & Tradeoffs Reference — Lesson 6",
     "tags": [
       "Reference",
       "Architecture Patterns",

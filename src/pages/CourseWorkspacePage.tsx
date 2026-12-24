@@ -13,6 +13,29 @@ function normalizeTab(rawTab?: string): TabKey {
   return 'learn';
 }
 
+function WorkspaceSkeleton() {
+  return (
+    <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-6">
+      <div className="flex gap-6 items-start">
+        <div
+          className="hidden lg:block w-[280px] h-[520px] rounded-xl border animate-pulse"
+          style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-subtle)' }}
+        />
+        <div
+          className="flex-1 rounded-xl border p-8 space-y-4 animate-pulse"
+          style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-subtle)' }}
+        >
+          <div className="h-4 w-48 rounded" style={{ backgroundColor: 'var(--bg-subtle)' }} />
+          <div className="h-8 w-3/4 rounded" style={{ backgroundColor: 'var(--bg-subtle)' }} />
+          <div className="h-4 w-full rounded" style={{ backgroundColor: 'var(--bg-subtle)' }} />
+          <div className="h-4 w-5/6 rounded" style={{ backgroundColor: 'var(--bg-subtle)' }} />
+          <div className="h-40 w-full rounded-lg mt-4" style={{ backgroundColor: 'var(--bg-subtle)' }} />
+        </div>
+      </div>
+    </main>
+  );
+}
+
 export function CourseWorkspacePage() {
   const { slug = '', tab = 'learn', itemId } = useParams<{
     slug: string;
@@ -71,23 +94,14 @@ export function CourseWorkspacePage() {
   }
 
   if (!course) {
-    return (
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-8">
-        <div
-          className="wb-panel p-8 text-center text-sm"
-          style={{ color: 'var(--text-secondary)' }}
-        >
-          Loading track...
-        </div>
-      </main>
-    );
+    return <WorkspaceSkeleton />;
   }
 
   const maxWidthClass = activeTab === 'lab' ? 'max-w-[1680px]' : 'max-w-[1440px]';
 
   return (
     <div className="flex-1 flex flex-col">
-      {/* Clean Hairline Workspace Sub-Header with Google Material Underline Tabs */}
+      {/* Workspace Sub-Header with Google Material Underline Tabs */}
       <div
         className="border-b px-4 sm:px-6 pt-3"
         style={{
@@ -96,11 +110,11 @@ export function CourseWorkspacePage() {
         }}
       >
         <div className={`${maxWidthClass} mx-auto space-y-2.5`}>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2 text-xs min-w-0">
               <Link
                 to="/"
-                className="wb-btn-ghost h-7 px-2 inline-flex items-center gap-1 no-underline font-medium"
+                className="wb-btn-ghost h-7 px-2 inline-flex items-center gap-1 no-underline font-medium shrink-0"
               >
                 <ArrowLeft size={13} />
                 <span>Tracks</span>
@@ -109,21 +123,21 @@ export function CourseWorkspacePage() {
                 /
               </span>
               <span
-                className="font-mono text-xs tabular-nums"
+                className="font-mono text-xs tabular-nums shrink-0"
                 style={{ color: 'var(--text-muted)' }}
               >
                 Track {String(course.meta.order).padStart(2, '0')}
               </span>
-              <span className="font-semibold text-sm" style={{ color: 'var(--text-primary)' }}>
+              <span
+                className="font-semibold text-sm truncate"
+                style={{ color: 'var(--text-primary)' }}
+              >
                 {course.meta.title}
               </span>
             </div>
 
-            <div className="flex items-center gap-3">
-              <span
-                className="hidden sm:inline text-xs"
-                style={{ color: 'var(--text-muted)' }}
-              >
+            <div className="flex items-center gap-3 shrink-0">
+              <span className="hidden sm:inline text-xs" style={{ color: 'var(--text-muted)' }}>
                 {course.meta.engineLabel}
               </span>
 
@@ -149,7 +163,7 @@ export function CourseWorkspacePage() {
             </div>
           </div>
 
-          <nav aria-label="Course sections" className="flex items-center gap-5 overflow-x-auto">
+          <nav aria-label="Course sections" className="flex items-center gap-5 overflow-x-auto no-scrollbar">
             {(
               [
                 { key: 'learn', label: 'Learn', icon: BookOpen },
@@ -163,7 +177,7 @@ export function CourseWorkspacePage() {
                   key={key}
                   type="button"
                   onClick={() => navigateTab(key)}
-                  className={`wb-tab pb-2.5 pt-1 inline-flex items-center gap-1.5 text-sm font-medium whitespace-nowrap cursor-pointer tabular-nums ${
+                  className={`wb-tab pb-2.5 pt-1 inline-flex items-center gap-1.5 text-sm font-medium whitespace-nowrap cursor-pointer tabular-nums shrink-0 ${
                     active ? 'wb-tab-active' : ''
                   }`}
                   aria-current={active ? 'page' : undefined}
@@ -178,7 +192,7 @@ export function CourseWorkspacePage() {
       </div>
 
       {/* Active Tab Content */}
-      <main className={`flex-1 ${maxWidthClass} w-full mx-auto px-4 sm:px-6 py-6`}>
+      <main className={`flex-1 ${maxWidthClass} w-full mx-auto px-4 sm:px-6 py-5 sm:py-6`}>
         {activeTab === 'learn' && (
           <CoreConceptsTab
             course={course}
@@ -195,7 +209,11 @@ export function CourseWorkspacePage() {
           />
         )}
         {activeTab === 'drills' && (
-          <DrillsTab courseSlug={course.meta.slug} drills={course.drills} />
+          <DrillsTab
+            courseSlug={course.meta.slug}
+            drills={course.drills}
+            onJumpToLesson={(lid) => navigateTab('learn', lid)}
+          />
         )}
       </main>
     </div>

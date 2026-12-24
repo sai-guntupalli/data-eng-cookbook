@@ -101,7 +101,7 @@ Inspect the `oltp_orders` schema, which models four clean tables:
 
 Because a newly registered customer may have zero orders (`0..N`), querying customer order counts requires a `LEFT JOIN` and counting the *child primary key* (`COUNT(o.order_id)`), never `COUNT(*)`.
 
-*(Uses preloaded table `oltp_customers` — click **View Setup** to inspect the full input data.)*
+*(Uses preloaded tables `oltp_customers` and `oltp_orders` — click **View Setup** to inspect the full input data.)*
 
 ```sql runnable="sql" dataset="oltp_orders"
 SELECT
@@ -133,7 +133,7 @@ ORDER BY c.customer_id;
 
 Querying through the junction table joins `oltp_orders` (`1`) → `oltp_order_items` (`N`) → `oltp_products` (`1`), preserving exact line-level quantities and checkout prices.
 
-*(Uses preloaded table `oltp_products` — click **View Setup** to inspect the full input data.)*
+*(Uses preloaded tables `oltp_orders`, `oltp_order_items`, and `oltp_products` — click **View Setup** to inspect the full input data.)*
 
 ```sql runnable="sql" dataset="oltp_orders"
 SELECT

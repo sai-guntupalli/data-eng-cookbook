@@ -74,26 +74,27 @@ SELECT
   avg_file_mb,
   total_files,
   ROUND((total_gb * 1024.0) / 128.0, 0) AS ideal_128mb_row_groups,
-  ROUND(total_files * 0.004, 2) AS est_s3_get_cost_per_full_scan_usd
+  ROUND(total_files * 0.000004, 2) AS est_s3_get_cost_per_scan_usd,
+  ROUND(total_files * 0.004, 2) AS est_cost_per_1k_scans_usd
 FROM partition_diagnostics
 ORDER BY total_files DESC;
 ```
 
 **Expected Output:**
 
-| `partition_strategy` | `total_gb` | `avg_file_mb` | `total_files` | `ideal_128mb_row_groups` | `est_s3_get_cost_per_full_scan_usd` |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| `Over-partitioned (date + user_id)` | `3600.0` | `2.0` | `1800000` | `28800` | `7200.00` |
-| `Coarse partition (date only)` | `3600.0` | `252.0` | `14600` | `28800` | `58.40` |
-| `Liquid Clustered (no Hive dirs)` | `3600.0` | `256.0` | `14400` | `28800` | `57.60` |
+| `partition_strategy` | `total_gb` | `avg_file_mb` | `total_files` | `ideal_128mb_row_groups` | `est_s3_get_cost_per_scan_usd` | `est_cost_per_1k_scans_usd` |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `Over-partitioned (date + user_id)` | `3600.0` | `2.0` | `1800000` | `28800` | `7.20` | `7200.00` |
+| `Coarse partition (date only)` | `3600.0` | `252.0` | `14600` | `28800` | `0.06` | `58.40` |
+| `Liquid Clustered (no Hive dirs)` | `3600.0` | `256.0` | `14400` | `28800` | `0.06` | `57.60` |
 
-*(Note: `est_s3_get_cost_per_full_scan_usd` above uses `total_files * 0.004`, modeling ~10 range `GET` requests per file at `$0.0004` per 1,000 S3 `GET`s—and even at 1 `GET` per file, `1,800,000` files costs `125x` more in S3 API calls and latency than `14,400` files!)*
+*(Note: Modeling ~10 range `GET` requests per file at `$0.0004` per 1,000 S3 `GET`s gives `10 × $0.0000004 = $0.000004` per file—so one full scan costs **`$7.20`** on `1,800,000` files vs **`$0.06`** on `14,400` files, or **`$7,200.00`** vs **`$57.60`** per 1,000 full scans. Even at 1 `GET` per file, over-partitioning multiplies S3 API cost and latency by `125x`.)*
 
 **Step-by-step trace:**
 
 1. A `3.6 TB` (`3,686,400 MB`) table divides cleanly into `28,800` ideal `128 MB` Row Groups (`3,686,400 / 128`).
 2. With `256 MB` files (`Liquid Clustered`), each Parquet file holds **2 Row Groups** (`28,800 / 2 = 14,400` files), keeping Footer size small while allowing `28,800` parallel scan splits across a large cluster.
-3. With `2.0 MB` over-partitioned files, `total_files` explodes to `1,800,000`—multiplying S3 `GET` API overhead **`125x`** (`$7,200` vs `$57.60` in the modeled scan cost) and drowning query planners in HTTP handshakes.
+3. With `2.0 MB` over-partitioned files, `total_files` explodes to `1,800,000`—multiplying S3 `GET` API overhead **`125x`** (`$7.20` vs `$0.06` per full scan; `$7,200.00` vs `$57.60` per 1,000 scans) and drowning query planners in HTTP handshakes.
 
 **Example 2: Verifying Retention Safety Margin (`logRetention >= deletedFileRetention`)**
 

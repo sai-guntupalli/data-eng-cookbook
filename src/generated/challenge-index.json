@@ -3437,7 +3437,7 @@
     "courseShortTitle": "Databricks",
     "courseTitle": "Databricks",
     "accentColor": "#FF3621",
-    "title": "DLT APPLY CHANGES SCD Type 1 & Type 2 Merge Simulator",
+    "title": "High-Watermark CDC SCD Type 1 & Type 2 Merge Simulator",
     "difficulty": "Medium",
     "pattern": "Ingestion & Lakehouse",
     "style": "scenario",

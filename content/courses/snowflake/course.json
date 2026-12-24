@@ -7,7 +7,7 @@
   "engineType": "snowflake",
   "engineLabel": "Snowflake SQL Lab",
   "accentColor": "#29B5E8",
-  "summary": "Master Snowflake from A to Z: decoupled architecture, Virtual Warehouses, COPY INTO and Snowpipe ingestion, VARIANT and QUALIFY SQL, 35+ functions and ACCOUNT_USAGE views, Streams, Tasks, Dynamic Tables, micro-partition pruning, RBAC governance, FinOps, Snowpark, and Iceberg tables.",
+  "summary": "Master cloud warehousing: decoupled architecture, micro-partitions, Warehouses, Snowpipe, Dynamic Tables, RBAC, and FinOps.",
   "tags": [
     "Cloud DW",
     "Virtual Warehouses",
@@ -55,8 +55,30 @@
       ]
     },
     {
-      "id": "sf-mod-3",
+      "id": "sf-mod-8",
       "order": 3,
+      "title": "Storage Internals, Caching, Clustering & Pruning",
+      "lessons": [
+        {
+          "slug": "micro-partitions-zone-maps",
+          "title": "Micro-Partitions (50–500 MB Uncompressed) & Zone Maps (Min/Max)",
+          "file": "18-micro-partitions-zone-maps.md"
+        },
+        {
+          "slug": "three-tier-caching",
+          "title": "Result Cache, Local SSD Warehouse Cache & Metadata Cache",
+          "file": "19-three-tier-caching.md"
+        },
+        {
+          "slug": "clustering-search-optimization",
+          "title": "Clustering Keys, Automatic Clustering & Search Optimization Service",
+          "file": "20-clustering-search-optimization.md"
+        }
+      ]
+    },
+    {
+      "id": "sf-mod-3",
+      "order": 4,
       "title": "Data Loading & Unloading",
       "lessons": [
         {
@@ -73,7 +95,7 @@
     },
     {
       "id": "sf-mod-4",
-      "order": 4,
+      "order": 5,
       "title": "Snowflake SQL Power Features",
       "lessons": [
         {
@@ -90,28 +112,6 @@
           "slug": "merge-mti-stored-procedures",
           "title": "MERGE Upserts, Multi-Table Inserts & Stored Procedures (SQL / Snowpark)",
           "file": "09-merge-mti-stored-procedures.md"
-        }
-      ]
-    },
-    {
-      "id": "sf-mod-5",
-      "order": 5,
-      "title": "Commonly Used Snowflake Functions, System Commands & Account Usage Views",
-      "lessons": [
-        {
-          "slug": "core-snowflake-sql-functions",
-          "title": "Core Snowflake SQL Functions (TRY_CAST, IFF, NVL, ZEROIFNULL, PARSE_JSON, ARRAY_AGG, LISTAGG, DATEADD, HASH)",
-          "file": "10-core-snowflake-sql-functions.md"
-        },
-        {
-          "slug": "productivity-system-commands",
-          "title": "Productivity & System Commands (RESULT_SCAN, LAST_QUERY_ID, GENERATOR, CLONE, UNDROP, SYSTEM$)",
-          "file": "11-productivity-system-commands.md"
-        },
-        {
-          "slug": "account-usage-views",
-          "title": "Essential ACCOUNT_USAGE Views (QUERY_HISTORY, WAREHOUSE_METERING_HISTORY, TABLE_STORAGE_METRICS, ACCESS_HISTORY)",
-          "file": "12-account-usage-views.md"
         }
       ]
     },
@@ -155,30 +155,8 @@
       ]
     },
     {
-      "id": "sf-mod-8",
-      "order": 8,
-      "title": "Storage Internals, Caching, Clustering & Pruning",
-      "lessons": [
-        {
-          "slug": "micro-partitions-zone-maps",
-          "title": "Micro-Partitions (50–500MB Compressed Columns) & Zone Maps (Min/Max)",
-          "file": "18-micro-partitions-zone-maps.md"
-        },
-        {
-          "slug": "three-tier-caching",
-          "title": "Result Cache, Local SSD Warehouse Cache & Metadata Cache",
-          "file": "19-three-tier-caching.md"
-        },
-        {
-          "slug": "clustering-search-optimization",
-          "title": "Clustering Keys, Automatic Clustering & Search Optimization Service",
-          "file": "20-clustering-search-optimization.md"
-        }
-      ]
-    },
-    {
       "id": "sf-mod-9",
-      "order": 9,
+      "order": 8,
       "title": "Security, Governance & Data Sharing",
       "lessons": [
         {
@@ -200,7 +178,7 @@
     },
     {
       "id": "sf-mod-10",
-      "order": 10,
+      "order": 9,
       "title": "Query Profile Diagnostics, FinOps, Snowpark & Iceberg",
       "lessons": [
         {
@@ -212,6 +190,28 @@
           "slug": "snowpark-iceberg-cortex",
           "title": "Snowpark Python, Iceberg Tables on Snowflake & Cortex Overview",
           "file": "25-snowpark-iceberg-cortex.md"
+        }
+      ]
+    },
+    {
+      "id": "sf-mod-5",
+      "order": 10,
+      "title": "Snowflake Functions, Commands & ACCOUNT_USAGE",
+      "lessons": [
+        {
+          "slug": "core-snowflake-sql-functions",
+          "title": "Core Snowflake SQL Functions Reference",
+          "file": "10-core-snowflake-sql-functions.md"
+        },
+        {
+          "slug": "productivity-system-commands",
+          "title": "Productivity & System Commands Reference",
+          "file": "11-productivity-system-commands.md"
+        },
+        {
+          "slug": "account-usage-views",
+          "title": "Essential ACCOUNT_USAGE Views Reference",
+          "file": "12-account-usage-views.md"
         }
       ]
     }

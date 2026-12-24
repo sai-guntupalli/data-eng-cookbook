@@ -152,7 +152,7 @@ GROUP BY user_id, session_num
 ORDER BY user_id, session_num;
 ```
 
-**Expected Output (for `user_id = 1`):**
+**Expected Output:**
 
 | `user_id` | `session_num` | `session_start` | `session_end` | `event_count` |
 |---|---|---|---|---|
@@ -161,19 +161,84 @@ ORDER BY user_id, session_num;
 | `1` | `3` | `2025-01-02 10:00:00` | `2025-01-02 10:00:00` | `1` |
 | `1` | `4` | `2025-01-03 11:00:00` | `2025-01-03 11:00:00` | `1` |
 | `1` | `5` | `2025-01-05 14:00:00` | `2025-01-05 14:00:00` | `1` |
+| `2` | `1` | `2025-01-01 08:00:00` | `2025-01-01 08:05:00` | `2` |
+| `2` | `2` | `2025-01-02 08:30:00` | `2025-01-02 08:30:00` | `1` |
+| `2` | `3` | `2025-01-04 09:00:00` | `2025-01-04 09:00:00` | `1` |
+| `3` | `1` | `2025-01-02 12:00:00` | `2025-01-02 12:15:00` | `2` |
 
 **Step-by-step trace:**
 1. **`lagged`:** For `user_id = 1`, `e1 (09:00)` has `prev_ts = NULL`; `e2 (09:10)` has `prev_ts = 09:00`; `e3 (09:50)` has `prev_ts = 09:10`.
-2. **`flagged`:** `e1` gets `1` (`prev_ts IS NULL`); `e2` (`10m <= 30m`) gets `0`; `e3` (`40m > 30m`) gets `1`; `e4, e5, e6` (next days) each get `1`.
-3. **`sessions`:** Running `SUM(is_new_session)` with `ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW` emits `[1, 1, 2, 3, 4, 5]` cleanly across `e1..e6`.
-4. **Final `GROUP BY`:** Aggregates `e1` and `e2` into Session `1` (`09:00..09:10`, `event_count = 2`), while `e3..e6` form Sessions `2..5`.
+2. **`flagged`:** `e1` gets `1` (`prev_ts IS NULL`); `e2` (`10m <= 30m`) gets `0`; `e3` (`40m > 30m`) gets `1`; `e4, e5, e6` (next days) each get `1`. Users `2` and `3` follow the same rule (`e7/e8` are 5m apart; `e11/e12` are 15m apart).
+3. **`sessions`:** Running `SUM(is_new_session)` with `ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW` emits `[1, 1, 2, 3, 4, 5]` for User `1`, `[1, 1, 2, 3]` for User `2`, and `[1, 1]` for User `3`.
+4. **Final `GROUP BY`:** Aggregates all `12` events into `9` sessions across the three users (`5` for User `1`, `3` for User `2`, and `1` for User `3`).
 
 **Example 3: Edge case — merging enclosed overlapping intervals (`MAX(end_date)` vs. `LAG(end_date)`)**
 
-Suppose a user has three subscription windows: `[Jan 1, Jan 31]`, `[Jan 5, Jan 10]`, and `[Jan 15, Jan 20]`. Notice that `[Jan 1, Jan 31]` completely encloses *both* smaller intervals!
+Suppose a user has subscription windows `[Jan 1, Jan 31]`, `[Jan 5, Jan 10]`, and `[Jan 15, Jan 20]`, followed by a disjoint window `[Feb 5, Feb 12]`. Checking `start_date <= LAG(end_date)` fails on `[Jan 15, Jan 20]` because `LAG(end_date)` is `Jan 10`, falsely splitting `[Jan 1, Jan 31]`. Track running `MAX(end_date)` instead:
 
-- Checking `start_date <= LAG(end_date)` fails on `[Jan 15, Jan 20]`: `LAG(end_date)` is `Jan 10`, and `Jan 15 <= Jan 10` is `FALSE`, falsely splitting `[Jan 1, Jan 31]` into two intervals!
-- Instead, compute `prev_max_end = MAX(end_date) OVER (PARTITION BY user_id ORDER BY start_date, end_date ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)`. On `[Jan 15, Jan 20]`, `prev_max_end` is still `Jan 31` (`Jan 15 <= Jan 31` is `TRUE`), keeping all three merged into one continuous `[Jan 1, Jan 31]` island!
+```sql runnable="sql"
+WITH subscriptions(user_id, start_date, end_date) AS (
+  VALUES
+    (1, DATE '2025-01-01', DATE '2025-01-31'),
+    (1, DATE '2025-01-05', DATE '2025-01-10'),
+    (1, DATE '2025-01-15', DATE '2025-01-20'),
+    (1, DATE '2025-02-05', DATE '2025-02-12')
+),
+tracked AS (
+  SELECT
+    user_id,
+    start_date,
+    end_date,
+    MAX(end_date) OVER (
+      PARTITION BY user_id
+      ORDER BY start_date, end_date
+      ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
+    ) AS prev_max_end
+  FROM subscriptions
+),
+flagged AS (
+  SELECT
+    user_id,
+    start_date,
+    end_date,
+    CASE
+      WHEN prev_max_end IS NULL OR start_date > prev_max_end THEN 1
+      ELSE 0
+    END AS is_new_span
+  FROM tracked
+),
+islands AS (
+  SELECT
+    user_id,
+    start_date,
+    end_date,
+    SUM(is_new_span) OVER (
+      PARTITION BY user_id
+      ORDER BY start_date, end_date
+      ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+    ) AS span_id
+  FROM flagged
+)
+SELECT
+  user_id,
+  MIN(start_date) AS merged_start,
+  MAX(end_date) AS merged_end
+FROM islands
+GROUP BY user_id, span_id
+ORDER BY user_id, merged_start;
+```
+
+**Expected Output:**
+
+| `user_id` | `merged_start` | `merged_end` |
+|---|---|---|
+| `1` | `2025-01-01` | `2025-01-31` |
+| `1` | `2025-02-05` | `2025-02-12` |
+
+**Step-by-step trace:**
+1. **`tracked`:** `prev_max_end` stays `2025-01-31` across both `[Jan 5, Jan 10]` and `[Jan 15, Jan 20]` (unlike `LAG(end_date)` which drops to `2025-01-10`).
+2. **`flagged`:** Only `[Jan 1, Jan 31]` (`prev_max_end IS NULL`) and `[Feb 5, Feb 12]` (`Feb 5 > Jan 31`) emit `is_new_span = 1`.
+3. **`islands` & `GROUP BY`:** Running `SUM(is_new_span)` merges the first three windows into `[2025-01-01, 2025-01-31]` and isolates `[2025-02-05, 2025-02-12]`.
 
 ## Common Mistakes (Wrong vs. Right)
 

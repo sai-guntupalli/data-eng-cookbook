@@ -67,11 +67,71 @@ function translateFlatten(segment: string): string {
   );
 }
 
+function findMatchingParen(input: string, openIdx: number): number {
+  let depth = 0;
+  let inQuote = false;
+  for (let i = openIdx; i < input.length; i += 1) {
+    const ch = input[i];
+    if (ch === "'") {
+      if (inQuote && input[i + 1] === "'") {
+        i += 1;
+        continue;
+      }
+      inQuote = !inQuote;
+      continue;
+    }
+    if (inQuote) continue;
+    if (ch === '(') depth += 1;
+    else if (ch === ')') {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+function translateListaggWithinGroup(sql: string): string {
+  const regex = /\bLISTAGG\s*\(/gi;
+  let out = '';
+  let lastIdx = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = regex.exec(sql)) !== null) {
+    const start = match.index;
+    const openIdx = start + match[0].length - 1;
+    const closeIdx = findMatchingParen(sql, openIdx);
+    if (closeIdx === -1) break;
+
+    const inner = sql.slice(openIdx + 1, closeIdx);
+    const after = sql.slice(closeIdx + 1);
+    const wgMatch = /^\s+WITHIN\s+GROUP\s*\(/i.exec(after);
+    if (wgMatch) {
+      const wgOpen = closeIdx + 1 + wgMatch[0].length - 1;
+      const wgClose = findMatchingParen(sql, wgOpen);
+      if (wgClose !== -1) {
+        const wgInner = sql.slice(wgOpen + 1, wgClose).trim();
+        out += sql.slice(lastIdx, start) + `STRING_AGG(${inner} ${wgInner})`;
+        lastIdx = wgClose + 1;
+        regex.lastIndex = lastIdx;
+        continue;
+      }
+    }
+
+    out += sql.slice(lastIdx, start) + `STRING_AGG(${inner})`;
+    lastIdx = closeIdx + 1;
+    regex.lastIndex = lastIdx;
+  }
+
+  out += sql.slice(lastIdx);
+  return out;
+}
+
 function translateFunctionAliases(segment: string): string {
   return segment
     .replace(/\bNVL\s*\(/gi, 'COALESCE(')
     .replace(/\bIFF\s*\(/gi, 'IF(')
-    .replace(/\bLISTAGG\s*\(/gi, 'STRING_AGG(');
+    .replace(/\bMD5_HEX\s*\(/gi, 'MD5(')
+    .replace(/\bREGEXP_SUBSTR\s*\(/gi, 'REGEXP_EXTRACT(');
 }
 
 /**
@@ -111,7 +171,8 @@ export function translateSnowflakeSql(sql: string): string {
     parts.push(inSingleQuote ? current : translateSegment(current));
   }
 
-  return parts.join('');
+  const joined = parts.join('');
+  return translateListaggWithinGroup(joined);
 }
 
 function translateSegment(segment: string): string {

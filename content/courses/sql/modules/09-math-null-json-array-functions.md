@@ -2,7 +2,7 @@
 id: sql-09-math-null-json-array-functions
 moduleId: mod-3
 order: 3
-title: Math, Null, Conditional & Semi-Structured Functions (ROUND, CEIL, FLOOR, ABS, MOD, POWER, COALESCE, GREATEST, JSON_EXTRACT, UNNEST, ARRAY_AGG)
+title: "Math, Null, Conditional & Semi-Structured Functions"
 estimatedMinutes: 18
 tags: [Math, JSON, Arrays, UNNEST, ARRAY_AGG, STRING_AGG, Reference]
 linkedChallengeIds: [sql-ch-38, sql-ch-39]

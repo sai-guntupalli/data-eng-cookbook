@@ -129,7 +129,7 @@ ORDER BY file_path;
 **Step-by-step trace:**
 
 1. The `all_events` CTE loads checkpoint `v10` (`part-0001.parquet` with `1,000,000` rows and `part-0002.parquet` with `980,000` rows) and unions JSON commits `v11..v13`.
-2. In `v11` (a `DELETE` with Deletion Vectors), Delta emits **both** `REMOVE part-0001.parquet` (without DV) and `ADD part-0001.parquet` (with `has_dv = true` and `num_records = 999,400`) inside the same JSON file. Assigning `seq_tie = 2` to `ADD` and `1` to `REMOVE` ensures that `ORDER BY version DESC, seq_tie DESC` selects the updated `ADD` entry as the net result of `v11`.
+2. In `v11` (a `DELETE` with Deletion Vectors), Delta emits **both** `REMOVE part-0001.parquet` (without DV) and `ADD part-0001.parquet` (with `has_dv = true` and `num_records = 999,400`) inside the same JSON file. Assigning `seq_tie = 2` to `ADD` and `1` to `REMOVE` ensures that `ORDER BY version DESC, seq_tie DESC` selects the updated `ADD` entry as the net result of `v11`. *(Deletion Vectors—covered in detail in Module 6's Z-Ordering, Liquid Clustering & Deletion Vectors lesson—mask deleted rows via a lightweight bitmap instead of rewriting the Parquet file; `reader_features` in Example 2 records this capability.)*
 3. `v12` adds `part-0003.parquet` (`480,000` rows); `v13` emits `REMOVE part-0002.parquet`.
 4. Filtering `WHERE rn = 1 AND action_type = 'ADD'` yields the exact active snapshot at `v13`: `part-0001.parquet` (`999,400` live rows via DV) and `part-0003.parquet` (`480,000` rows). `part-0002.parquet` is excluded because its latest event (`v13`) is `REMOVE`.
 

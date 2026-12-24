@@ -7,7 +7,7 @@
   "engineType": "hybrid",
   "engineLabel": "AWS Hands-On Lab",
   "accentColor": "#FF9900",
-  "summary": "Master AWS for Data Engineering from first principles to production scale: IAM, KMS & VPC networking, Amazon S3 data lakes, AWS CLI & service limits, Glue & EMR, Athena & Redshift, Kinesis/MSK/EventBridge, Step Functions & MWAA, Lake Formation & observability, and AWS Data FinOps.",
+  "summary": "Design cloud data stacks on AWS: IAM, VPC, S3 & S3 Tables, Glue, Athena, Redshift, Kinesis, Step Functions, Lake Formation, and FinOps.",
   "tags": [
     "AWS",
     "Amazon S3",
@@ -59,25 +59,8 @@
       ]
     },
     {
-      "id": "mod-3",
-      "order": 3,
-      "title": "Commonly Used AWS CLI Commands, IAM Patterns & Service Limits Reference (30+ Items)",
-      "lessons": [
-        {
-          "slug": "aws-cli-commands-reference",
-          "title": "Essential AWS CLI Commands (S3, STS, Glue, Athena, Kinesis, Step Functions, Logs, ECR)",
-          "file": "3.1-aws-cli-commands-reference.md"
-        },
-        {
-          "slug": "iam-patterns-redshift-commands-service-limits",
-          "title": "IAM Policy Elements, Redshift Commands & Key Service Limits",
-          "file": "3.2-iam-patterns-redshift-commands-service-limits.md"
-        }
-      ]
-    },
-    {
       "id": "mod-4",
-      "order": 4,
+      "order": 3,
       "title": "AWS Glue, Data Catalog & EMR",
       "lessons": [
         {
@@ -99,7 +82,7 @@
     },
     {
       "id": "mod-5",
-      "order": 5,
+      "order": 4,
       "title": "Serverless Query & Warehousing — Athena & Redshift",
       "lessons": [
         {
@@ -121,7 +104,7 @@
     },
     {
       "id": "mod-6",
-      "order": 6,
+      "order": 5,
       "title": "Streaming & Event-Driven Ingestion on AWS",
       "lessons": [
         {
@@ -138,7 +121,7 @@
     },
     {
       "id": "mod-7",
-      "order": 7,
+      "order": 6,
       "title": "Orchestration — Step Functions & MWAA",
       "lessons": [
         {
@@ -155,7 +138,7 @@
     },
     {
       "id": "mod-8",
-      "order": 8,
+      "order": 7,
       "title": "Governance, Auditing & Observability",
       "lessons": [
         {
@@ -172,13 +155,30 @@
     },
     {
       "id": "mod-9",
-      "order": 9,
+      "order": 8,
       "title": "AWS Data Platform FinOps Playbook",
       "lessons": [
         {
           "slug": "aws-data-finops-playbook",
           "title": "Systematically Cutting S3, Athena, Glue, EMR & Redshift Costs",
           "file": "9.1-aws-data-finops-playbook.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-3",
+      "order": 9,
+      "title": "AWS CLI, IAM Patterns & Service Limits Reference",
+      "lessons": [
+        {
+          "slug": "aws-cli-commands-reference",
+          "title": "Essential AWS CLI Commands Reference",
+          "file": "3.1-aws-cli-commands-reference.md"
+        },
+        {
+          "slug": "iam-patterns-redshift-commands-service-limits",
+          "title": "IAM Policy Elements, Redshift Commands & Key Service Limits",
+          "file": "3.2-iam-patterns-redshift-commands-service-limits.md"
         }
       ]
     }

@@ -14,6 +14,14 @@ import {
 } from './schemas';
 import { parseLessonMarkdown, type ParsedLesson } from './markdown';
 
+export interface CourseModulePreview {
+  id: string;
+  order: number;
+  title: string;
+  firstLessonId: string;
+  lessonCount: number;
+}
+
 export interface CourseManifestItem {
   slug: string;
   order: number;
@@ -28,6 +36,7 @@ export interface CourseManifestItem {
   lessonCount: number;
   challengeCount: number;
   drillCount: number;
+  modules: CourseModulePreview[];
 }
 
 export interface LoadedCourse {

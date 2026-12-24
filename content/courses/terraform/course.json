@@ -7,7 +7,7 @@
   "engineType": "python",
   "engineLabel": "Terraform Plan Lab",
   "accentColor": "#7B42BC",
-  "summary": "Master Terraform and Infrastructure as Code from A to Z: declarative workflows, HCL essentials, 40+ CLI commands, functions and meta-arguments, remote state and locking, count vs for_each, reusable modules, multi-environment strategies, lifecycle drift recovery, and policy-as-code GitOps CI/CD.",
+  "summary": "Automate data infrastructure safely: HCL, remote state locking, reusable modules, multi-env layouts, drift surgery, and GitOps CI/CD.",
   "tags": [
     "Terraform",
     "IaC",
@@ -54,25 +54,8 @@
       ]
     },
     {
-      "id": "mod-3",
-      "order": 3,
-      "title": "Commonly Used Terraform CLI Commands, HCL Functions & Meta-Arguments Reference",
-      "lessons": [
-        {
-          "slug": "core-cli-state-commands",
-          "title": "Core CLI & State Commands (init, fmt, validate, plan, apply, destroy, output, show, state, import, workspace, graph, providers lock, test)",
-          "file": "3.1-core-cli-state-commands.md"
-        },
-        {
-          "slug": "hcl-functions-meta-arguments",
-          "title": "Built-in HCL Functions & Meta-Arguments Reference",
-          "file": "3.2-hcl-functions-meta-arguments.md"
-        }
-      ]
-    },
-    {
       "id": "mod-4",
-      "order": 4,
+      "order": 3,
       "title": "Terraform State & Remote Backends",
       "lessons": [
         {
@@ -94,8 +77,8 @@
     },
     {
       "id": "mod-5",
-      "order": 5,
-      "title": "Scaling Configs \u2014 count, for_each & Modules",
+      "order": 4,
+      "title": "Scaling Configs — count, for_each & Modules",
       "lessons": [
         {
           "slug": "count-vs-for-each-index-shifts",
@@ -111,7 +94,7 @@
     },
     {
       "id": "mod-6",
-      "order": 6,
+      "order": 5,
       "title": "Multi-Environment Strategy & Workspaces",
       "lessons": [
         {
@@ -128,7 +111,7 @@
     },
     {
       "id": "mod-7",
-      "order": 7,
+      "order": 6,
       "title": "Lifecycle Rules, Drift & Safe Refactoring",
       "lessons": [
         {
@@ -145,7 +128,7 @@
     },
     {
       "id": "mod-8",
-      "order": 8,
+      "order": 7,
       "title": "Policy-as-Code, Testing & GitOps CI/CD",
       "lessons": [
         {
@@ -157,6 +140,23 @@
           "slug": "end-to-end-s3-glue-iam-module",
           "title": "End-to-End Example: S3 Lake + Glue Catalog + IAM Role Module",
           "file": "8.2-end-to-end-s3-glue-iam-module.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-3",
+      "order": 8,
+      "title": "Terraform CLI, Functions & Meta-Arguments Reference",
+      "lessons": [
+        {
+          "slug": "core-cli-state-commands",
+          "title": "Core Terraform CLI & State Commands",
+          "file": "3.1-core-cli-state-commands.md"
+        },
+        {
+          "slug": "hcl-functions-meta-arguments",
+          "title": "Built-in HCL Functions & Meta-Arguments Reference",
+          "file": "3.2-hcl-functions-meta-arguments.md"
         }
       ]
     }

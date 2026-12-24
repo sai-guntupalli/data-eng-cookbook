@@ -47,7 +47,7 @@ Classic Delta used **Copy-on-Write (CoW)**, rewriting every touched Parquet file
 
 1. **Write Path (Fast MoR):** Instead of rewriting a 256 MB Parquet file to remove 12 rows, Delta writes a compressed **Roaring Bitmap** (typically 4 KB, stored either inline in `_delta_log` or as a small `deletion_vector_<uuid>.bin` file alongside the table) mapping `row_idx -> is_deleted`. For `UPDATE` or `MERGE`, Delta marks old positions deleted in the bitmap and appends only the newly updated rows into a small new Parquet file.
 2. **Read Path (Vectorized Masking):** Readers load the Roaring Bitmap into memory in microseconds and apply a vectorized row-index mask while decoding the original immutable Parquet file—skipping deleted rows cleanly.
-3. **Compaction (`OPTIMIZE` / `REORG`):** Deletion Vectors accumulate over many small `MERGE`/`DELETE` commits. Running `OPTIMIZE` (or `REORG TABLE t APPLY (PURGE)` for GDPR physical erasure) folds active DVs back into clean, compact Parquet files with zero deleted rows.
+3. **Compaction (`OPTIMIZE` / `REORG`):** Deletion Vectors accumulate over many small `MERGE`/`DELETE` commits. Running `OPTIMIZE` (OSS Delta & Databricks Runtime) or `REORG TABLE t APPLY (PURGE)` (Databricks Runtime & OSS Delta 3.0+ for targeted physical erasure) folds active DVs back into clean, compact Parquet files with zero deleted rows.
 
 ## Worked Examples
 
@@ -160,6 +160,8 @@ ALTER TABLE gold.events CLUSTER BY (tenant_id, event_date);
 | **Compaction (`OPTIMIZE`)** | Non-incremental inside partitions | **Incremental** Hilbert clustering (skips clustered files) |
 | **Changing clustering/partition keys** | Requires full table rewrite | **Instant metadata change** (`ALTER TABLE ... CLUSTER BY`) |
 | **Legacy reader compatibility** | Universal (Reader `1`, Writer `2`) | Requires Reader `3` / Writer `7` (`deletionVectors`, `clustering`) |
+
+> **OSS Delta Lake vs. Databricks Runtime:** `delta.autoOptimize.optimizeWrite` (OSS Delta 2.0+) and `delta.autoOptimize.autoCompact` (OSS Delta 3.1+) are disabled by default in OSS and must be enabled via `TBLPROPERTIES` or Spark conf, whereas Databricks Runtime / Unity Catalog manages them automatically via Predictive Optimization. `REORG TABLE ... APPLY (PURGE)` is supported in Databricks Runtime and OSS Delta 3.0+ (with `OPTIMIZE` also purging DVs during compaction).
 
 **Decision Rules of Thumb:**
 

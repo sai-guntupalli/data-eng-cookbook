@@ -106,12 +106,10 @@ for r in ("pii_support_admin", "marketing_analyst", "bi_viewer"):
 
 **Example 3: Edge case — why unsalted SHA-256 fails for phone numbers or emails**
 
-```python reference="Unsalted Hash Vulnerability"
-# An unsalted SHA-256 of a 10-digit phone number (only 10^10 possibilities)
-# can be reversed via a precomputed lookup table in minutes on one GPU!
-# Always use HMAC-SHA256 or salted SHA-256 with a KMS-managed secret salt,
-# and restrict salt access strictly to the ingress tokenizer service.
-```
+| Hashing Method | Secret Key / Search Space | GPU Rainbow-Table Risk | Recommended For |
+|---|---|---|---|
+| **Unsalted `SHA-256(phone)`** | `10^10` possible 10-digit phones (no secret) | **High** — reversed in minutes on one GPU | Never for PII |
+| **`HMAC-SHA256(kms_key, normalized)`** | `2^256` secret key space in KMS | **Negligible** — infeasible without KMS key | Ingress analytical join tokens |
 
 *Step-by-step trace:*
 1. A 10-digit North American phone number has at most `10^10` (`10` billion) values (far fewer when filtered by valid area codes).

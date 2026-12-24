@@ -134,7 +134,7 @@ Expected output:
 
 Find customers in `customers` who have never placed a `'completed'` order using `EXCEPT`:
 
-*(Uses preloaded table `orders` — click **View Setup** to inspect the full input data.)*
+*(Uses preloaded tables `customers` and `orders` — click **View Setup** to inspect the full input data.)*
 
 ```sql runnable="sql" dataset="orders_basic"
 SELECT customer_id FROM customers

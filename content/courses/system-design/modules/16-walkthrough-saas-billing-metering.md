@@ -120,12 +120,10 @@ print(aggregate_hourly_usage(raw))
 
 **Example 3: Edge case — handling late-arriving usage reports after invoice close**
 
-```python reference="Late Metering Credit-Note Policy"
-# Billing rule:
-# 1. Close hourly/monthly invoice snapshot at T + 2h grace window via WAP gate.
-# 2. Any usage event arriving AFTER invoice freeze (e.g., disconnected edge agent 3 days late)
-#    NEVER mutates a closed invoice; instead, emit a signed adjustment row into next month's ledger!
-```
+| Arrival Window | Target Invoice / Ledger | Accounting Rule |
+|---|---|---|
+| **`<= T + 2h` grace window** | Current open month `M` snapshot | Audited via WAP gate, then frozen immutably |
+| **`> T + 2h` (e.g., 3 days late)** | Next open month `M+1` ledger | Never mutate closed `M`; append signed adjustment row (`adjustment_for_period = 'M'`) |
 
 *Step-by-step trace:*
 1. On May 1 at `02:00 UTC` (`T + 2h`), the April billing job closes and publishes April's immutable invoice snapshot through the WAP gate.

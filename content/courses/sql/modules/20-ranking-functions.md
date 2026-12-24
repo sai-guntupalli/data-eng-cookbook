@@ -106,7 +106,7 @@ ORDER BY salary DESC, emp_id ASC;
 
 **Example 2: Practical pipeline case — Department Top-2 Distinct Salaries (`employees_dept`)**
 
-*(Uses preloaded table `departments` — click **View Setup** to inspect the full input data.)*
+*(Uses preloaded tables `departments` and `employees` — click **View Setup** to inspect the full input data.)*
 
 Find every employee earning one of the top 2 *distinct* salaries in their department (`10`, `20`, `30`):
 

@@ -79,13 +79,7 @@ print("Small AWS-only team:", score_tools(weights, candidates))
 
 **Example 2: Practical pipeline case — justifying Flink vs. Spark Structured Streaming in an interview**
 
-```python reference="Interview Justification Script"
-# Strong answer template:
-# "Because our fraud scoring SLA is 80ms p99 with sliding 10-minute velocity counters,
-#  I choose Flink over Spark Structured Streaming—micro-batch scheduling alone adds ~500ms-2s.
-#  However, if our SLA relaxed to 5-minute dashboards, I'd switch to Spark micro-batches so one
-#  engine handles both batch backfills and streaming."
-```
+> **Strong Answer Template:** *"Because our fraud scoring SLA is `80 ms` p99 with sliding 10-minute velocity counters, I choose **Flink** over Spark Structured Streaming—micro-batch scheduling alone adds `~500 ms–2 s`. However, if our SLA relaxed to 5-minute dashboards, I'd switch to **Spark micro-batches** so one engine handles both batch backfills and streaming."*
 
 *Step-by-step trace:*
 1. **Anchor to quantified SLA:** States exact constraint (`80ms p99` + `10m` sliding velocity state).

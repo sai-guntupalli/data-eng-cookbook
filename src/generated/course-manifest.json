@@ -8,7 +8,7 @@
     "engineType": "sql",
     "engineLabel": "Interactive SQL Lab",
     "accentColor": "#1A73E8",
-    "summary": "Master SQL from A to Z: relational tables, SELECT filtering, data types and NULL semantics, 35+ everyday functions, aggregations, joins, CTEs, window functions, DDL/DML/ACID transactions, execution plans, and production analytics patterns.",
+    "summary": "Query relational tables with precision: joins, CTEs, window functions, ACID semantics, query plans, and analytics patterns.",
     "tags": [
       "SQL",
       "Window Functions",
@@ -19,7 +19,79 @@
     ],
     "lessonCount": 32,
     "challengeCount": 70,
-    "drillCount": 15
+    "drillCount": 15,
+    "modules": [
+      {
+        "id": "mod-1",
+        "order": 1,
+        "title": "SQL Foundations & Query Basics",
+        "firstLessonId": "sql-01-relational-tables-select",
+        "lessonCount": 3
+      },
+      {
+        "id": "mod-2",
+        "order": 2,
+        "title": "Data Types, Expressions, NULLs & Conditional Logic",
+        "firstLessonId": "sql-04-types-casting-nulls",
+        "lessonCount": 3
+      },
+      {
+        "id": "mod-4",
+        "order": 3,
+        "title": "Aggregations & Grouping",
+        "firstLessonId": "sql-10-aggregate-functions",
+        "lessonCount": 3
+      },
+      {
+        "id": "mod-5",
+        "order": 4,
+        "title": "Joins & Set Operations",
+        "firstLessonId": "sql-13-inner-joins-grain",
+        "lessonCount": 3
+      },
+      {
+        "id": "mod-3",
+        "order": 5,
+        "title": "SQL Functions Reference",
+        "firstLessonId": "sql-07-string-regex-functions",
+        "lessonCount": 3
+      },
+      {
+        "id": "mod-6",
+        "order": 6,
+        "title": "Subqueries, CTEs & Recursive SQL",
+        "firstLessonId": "sql-16-subqueries-exists-in",
+        "lessonCount": 3
+      },
+      {
+        "id": "mod-7",
+        "order": 7,
+        "title": "Window Functions A–Z",
+        "firstLessonId": "sql-19-over-partition-running",
+        "lessonCount": 4
+      },
+      {
+        "id": "mod-8",
+        "order": 8,
+        "title": "DDL, DML, Constraints & ACID Transactions",
+        "firstLessonId": "sql-23-ddl-constraints",
+        "lessonCount": 3
+      },
+      {
+        "id": "mod-9",
+        "order": 9,
+        "title": "Execution Internals, Views, Indexing & Query Tuning",
+        "firstLessonId": "sql-26-logical-execution-order",
+        "lessonCount": 3
+      },
+      {
+        "id": "mod-10",
+        "order": 10,
+        "title": "Production DE, Semi-Structured & Interview Patterns",
+        "firstLessonId": "sql-29-dedup-latest-snapshot-qualify",
+        "lessonCount": 4
+      }
+    ]
   },
   {
     "slug": "python",
@@ -30,7 +102,7 @@
     "engineType": "python",
     "engineLabel": "Interactive Python Lab",
     "accentColor": "#0F9D58",
-    "summary": "Learn Python step by step from fundamentals to data engineering: basics, flow control, loops, functions, error handling, lists, dicts, sets, strings, regex, files, standard library, OOP, lazy generators, concurrency, testing, and interview algorithms.",
+    "summary": "Build solid Python skills for data pipelines: core syntax, collections, files, generators, testing, concurrency, and algorithms.",
     "tags": [
       "Python",
       "Standard Library",
@@ -41,7 +113,107 @@
     ],
     "lessonCount": 53,
     "challengeCount": 70,
-    "drillCount": 15
+    "drillCount": 15,
+    "modules": [
+      {
+        "id": "mod-1",
+        "order": 1,
+        "title": "Python Basics",
+        "firstLessonId": "py-basics-expressions-types",
+        "lessonCount": 3
+      },
+      {
+        "id": "mod-2",
+        "order": 2,
+        "title": "Booleans & Flow Control",
+        "firstLessonId": "py-flow-booleans-comparisons",
+        "lessonCount": 4
+      },
+      {
+        "id": "mod-3",
+        "order": 3,
+        "title": "Loops",
+        "firstLessonId": "py-loops-while-break-continue",
+        "lessonCount": 3
+      },
+      {
+        "id": "mod-4",
+        "order": 4,
+        "title": "Functions & Scope",
+        "firstLessonId": "py-functions-def-return",
+        "lessonCount": 4
+      },
+      {
+        "id": "mod-5",
+        "order": 5,
+        "title": "Debugging & Error Handling",
+        "firstLessonId": "py-errors-try-except",
+        "lessonCount": 3
+      },
+      {
+        "id": "mod-6",
+        "order": 6,
+        "title": "Lists & Tuples",
+        "firstLessonId": "py-lists-indexing-slicing",
+        "lessonCount": 5
+      },
+      {
+        "id": "mod-7",
+        "order": 7,
+        "title": "Dictionaries, Sets & Comprehensions",
+        "firstLessonId": "py-dicts-basics-methods",
+        "lessonCount": 4
+      },
+      {
+        "id": "mod-8",
+        "order": 8,
+        "title": "Strings, Formatting & Regular Expressions",
+        "firstLessonId": "py-strings-escapes-slicing",
+        "lessonCount": 5
+      },
+      {
+        "id": "mod-9",
+        "order": 9,
+        "title": "Reading, Writing & Structuring Files",
+        "firstLessonId": "py-files-pathlib-open",
+        "lessonCount": 4
+      },
+      {
+        "id": "mod-10",
+        "order": 10,
+        "title": "Essential Standard Library Reference",
+        "firstLessonId": "py-stdlib-builtins",
+        "lessonCount": 4
+      },
+      {
+        "id": "mod-11",
+        "order": 11,
+        "title": "Object-Oriented Python & Data Models",
+        "firstLessonId": "py-oop-classes-init",
+        "lessonCount": 3
+      },
+      {
+        "id": "mod-12",
+        "order": 12,
+        "title": "Iterators, Generators & Memory-Safe Pipelines",
+        "firstLessonId": "py-iter-iterables-iterators",
+        "lessonCount": 3
+      },
+      {
+        "id": "mod-13",
+        "order": 13,
+        "title": "Concurrency, Testing & Modern Tooling",
+        "firstLessonId": "py-conc-threading-gil",
+        "lessonCount": 4
+      },
+      {
+        "id": "mod-14",
+        "order": 14,
+        "title": "Coding Interview Patterns & Algorithms",
+        "firstLessonId": "py-dsa-bigo-hashmaps",
+        "lessonCount": 4
+      }
+    ]
   },
   {
     "slug": "data-modeling",
@@ -52,7 +224,7 @@
     "engineType": "sql",
     "engineLabel": "SQL & Schema Lab",
     "accentColor": "#9334E6",
-    "summary": "From ER diagrams and 1NF-BCNF normalization to Kimball star schemas, SCD Types 0-6, bridges, Data Vault 2.0, OBT, data contracts, and end-to-end warehouse case studies.",
+    "summary": "Design analytical schemas that stay accurate: ER models, Kimball star schemas, SCD Types 0–6, Data Vault, OBT, and data contracts.",
     "tags": [
       "ER Diagrams",
       "Normalization",
@@ -66,7 +238,65 @@
     ],
     "lessonCount": 20,
     "challengeCount": 12,
-    "drillCount": 12
+    "drillCount": 12,
+    "modules": [
+      {
+        "id": "mod-1",
+        "order": 1,
+        "title": "Modeling Foundations & ER Diagrams",
+        "firstLessonId": "dm-entities-attributes-er-diagrams",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-2",
+        "order": 2,
+        "title": "Normalization & OLTP vs OLAP",
+        "firstLessonId": "dm-normalization-1nf-to-bcnf",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-3",
+        "order": 3,
+        "title": "Kimball Dimensional Modeling Core",
+        "firstLessonId": "dm-bus-matrix-grain-and-fact-types",
+        "lessonCount": 3
+      },
+      {
+        "id": "mod-5",
+        "order": 4,
+        "title": "Slowly Changing Dimensions (SCD Types 0–6) & Temporal Joins",
+        "firstLessonId": "dm-scd-types-0-1-2-3",
+        "lessonCount": 3
+      },
+      {
+        "id": "mod-6",
+        "order": 5,
+        "title": "Complex Dimensional Relationships",
+        "firstLessonId": "dm-bridge-tables-and-allocations",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-4",
+        "order": 6,
+        "title": "Modeling Patterns, Keys & Anti-Patterns Reference",
+        "firstLessonId": "dm-keys-and-audit-columns-reference",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-7",
+        "order": 7,
+        "title": "Alternative & Modern Lakehouse Modeling Paradigms",
+        "firstLessonId": "dm-inmon-cif-and-data-vault-2",
+        "lessonCount": 4
+      },
+      {
+        "id": "mod-8",
+        "order": 8,
+        "title": "End-to-End Industry Modeling Case Studies",
+        "firstLessonId": "dm-case-study-ecommerce-marketplace",
+        "lessonCount": 2
+      }
+    ]
   },
   {
     "slug": "pyspark",
@@ -77,7 +307,7 @@
     "engineType": "pyspark",
     "engineLabel": "PySpark Practice Lab",
     "accentColor": "#E37400",
-    "summary": "Learn Apache Spark from first principles to production scale: driver and executor architecture, DataFrame I/O, 40+ PySpark functions, aggregations, windows, joins, Catalyst & AQE internals, skew tuning, cluster sizing, and Structured Streaming.",
+    "summary": "Process large datasets with Spark: execution model, DataFrames, joins, Catalyst & AQE tuning, skew fixes, and Structured Streaming.",
     "tags": [
       "PySpark",
       "Apache Spark",
@@ -88,7 +318,86 @@
     ],
     "lessonCount": 30,
     "challengeCount": 65,
-    "drillCount": 12
+    "drillCount": 12,
+    "modules": [
+      {
+        "id": "mod-1",
+        "order": 1,
+        "title": "Spark Foundations & Core Execution Model",
+        "firstLessonId": "spark-driver-executors-partitions",
+        "lessonCount": 3
+      },
+      {
+        "id": "mod-2",
+        "order": 2,
+        "title": "DataFrames Basics, Schemas & File I/O",
+        "firstLessonId": "spark-sparksession-and-schemas",
+        "lessonCount": 3
+      },
+      {
+        "id": "mod-4",
+        "order": 3,
+        "title": "Grouping, Aggregations & Window Functions",
+        "firstLessonId": "spark-groupby-rollup-cube-and-aggs",
+        "lessonCount": 3
+      },
+      {
+        "id": "mod-5",
+        "order": 4,
+        "title": "Joins, Set Operations & Reshaping",
+        "firstLessonId": "spark-join-types-and-disambiguation",
+        "lessonCount": 3
+      },
+      {
+        "id": "mod-6",
+        "order": 5,
+        "title": "Extensibility, Low-Level APIs & Modular Testing",
+        "firstLessonId": "spark-builtin-vs-python-vs-pandas-udfs",
+        "lessonCount": 3
+      },
+      {
+        "id": "mod-7",
+        "order": 6,
+        "title": "Spark SQL, Catalog & Lakehouse Interop",
+        "firstLessonId": "spark-sql-catalog-and-lakehouse",
+        "lessonCount": 1
+      },
+      {
+        "id": "mod-8",
+        "order": 7,
+        "title": "Under the Hood — Catalyst, Tungsten, AQE & Spark UI",
+        "firstLessonId": "spark-catalyst-optimizer-and-codegen",
+        "lessonCount": 3
+      },
+      {
+        "id": "mod-9",
+        "order": 8,
+        "title": "Performance Tuning, Partitioning, Bucketing & Memory",
+        "firstLessonId": "spark-partition-sizing-repartition-coalesce",
+        "lessonCount": 3
+      },
+      {
+        "id": "mod-10",
+        "order": 9,
+        "title": "Cluster Operations, Deployment & Spark Connect",
+        "firstLessonId": "spark-executor-sizing-and-spark-submit",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-11",
+        "order": 10,
+        "title": "Structured Streaming",
+        "firstLessonId": "spark-microbatch-triggers-checkpoints-modes",
+        "lessonCount": 3
+      },
+      {
+        "id": "mod-3",
+        "order": 11,
+        "title": "PySpark Functions Reference",
+        "firstLessonId": "spark-string-regex-math-functions",
+        "lessonCount": 3
+      }
+    ]
   },
   {
     "slug": "kafka",
@@ -96,10 +405,10 @@
     "title": "Apache Kafka & Streaming",
     "shortTitle": "Kafka",
     "category": "Processing & Streaming",
-    "engineType": "hybrid",
+    "engineType": "python",
     "engineLabel": "Streaming Hands-On Lab",
     "accentColor": "#0284C7",
-    "summary": "Master Apache Kafka and distributed streaming from A to Z: commit-log architecture, replication and KRaft, 30+ CLI commands and configs, producers, consumer rebalancing, exactly-once and DLQs, Schema Registry, Debezium CDC, and stateful event-time processing.",
+    "summary": "Engineer reliable event streams: commit logs, replication, KRaft, producers, consumer groups, exactly-once delivery, CDC, and watermarks.",
     "tags": [
       "Kafka",
       "Streaming",
@@ -112,7 +421,72 @@
     ],
     "lessonCount": 18,
     "challengeCount": 5,
-    "drillCount": 10
+    "drillCount": 10,
+    "modules": [
+      {
+        "id": "mod-1",
+        "order": 1,
+        "title": "Streaming Foundations & Commit-Log Architecture",
+        "firstLessonId": "kafka-batch-vs-streaming-commit-log",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-2",
+        "order": 2,
+        "title": "Replication, Durability & Cluster Coordination",
+        "firstLessonId": "kafka-leaders-followers-isr",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-4",
+        "order": 3,
+        "title": "Producers in Depth",
+        "firstLessonId": "kafka-partitioning-keys-sticky-batching",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-5",
+        "order": 4,
+        "title": "Consumers & Consumer Groups",
+        "firstLessonId": "kafka-consumer-groups-assignment-parallelism",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-6",
+        "order": 5,
+        "title": "Delivery Semantics & Reliability",
+        "firstLessonId": "kafka-at-most-at-least-exactly-once",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-7",
+        "order": 6,
+        "title": "Serialization & Schema Registry",
+        "firstLessonId": "kafka-json-vs-avro-vs-protobuf",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-8",
+        "order": 7,
+        "title": "Kafka Connect & CDC Pipelines",
+        "firstLessonId": "kafka-connect-architecture-smts",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-9",
+        "order": 8,
+        "title": "Stateful Stream Processing",
+        "firstLessonId": "kafka-event-time-windows-watermarks",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-3",
+        "order": 9,
+        "title": "Commonly Used Kafka CLI Commands & Config Reference",
+        "firstLessonId": "kafka-essential-cli-tools",
+        "lessonCount": 2
+      }
+    ]
   },
   {
     "slug": "delta-lake",
@@ -123,7 +497,7 @@
     "engineType": "sql",
     "engineLabel": "Delta & Parquet Lab",
     "accentColor": "#0D9488",
-    "summary": "Master Apache Parquet columnar internals and the Delta Lake protocol from A to Z: encodings, _delta_log ACID commits, MERGE INTO, Change Data Feed, Liquid Clustering, Deletion Vectors, UniForm, and production troubleshooting.",
+    "summary": "Master Parquet internals and the Delta log: encodings, OCC, schema evolution, MERGE, time travel, Liquid Clustering, and Vacuum.",
     "tags": [
       "Apache Parquet",
       "Delta Lake",
@@ -138,7 +512,65 @@
     ],
     "lessonCount": 17,
     "challengeCount": 6,
-    "drillCount": 10
+    "drillCount": 10,
+    "modules": [
+      {
+        "id": "mod-1",
+        "order": 1,
+        "title": "Columnar Storage & Apache Parquet Anatomy",
+        "firstLessonId": "dl-row-vs-columnar-storage",
+        "lessonCount": 3
+      },
+      {
+        "id": "mod-2",
+        "order": 2,
+        "title": "Delta Lake Foundations & _delta_log Protocol",
+        "firstLessonId": "dl-transaction-log-and-checkpoints",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-4",
+        "order": 3,
+        "title": "ACID Transactions, Concurrency & Schema Evolution",
+        "firstLessonId": "dl-occ-and-write-conflict-isolation",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-5",
+        "order": 4,
+        "title": "Time Travel, Cloning, MERGE & Change Data Feed",
+        "firstLessonId": "dl-time-travel-restore-and-cloning",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-6",
+        "order": 5,
+        "title": "Performance — Skipping, Z-ORDER, Liquid Clustering & Deletion Vectors",
+        "firstLessonId": "dl-data-skipping-partitioning-and-file-sizing",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-7",
+        "order": 6,
+        "title": "Table Maintenance, Delta Sharing & UniForm",
+        "firstLessonId": "dl-optimize-vacuum-and-retention-conflicts",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-8",
+        "order": 7,
+        "title": "Real-World Parquet + Delta Troubleshooting",
+        "firstLessonId": "dl-fixing-small-files-high-cardinality-and-skew",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-3",
+        "order": 8,
+        "title": "Delta SQL, PySpark & Properties Reference",
+        "firstLessonId": "dl-delta-ddl-dml-maintenance-reference",
+        "lessonCount": 2
+      }
+    ]
   },
   {
     "slug": "apache-iceberg",
@@ -149,7 +581,7 @@
     "engineType": "sql",
     "engineLabel": "Iceberg SQL Lab",
     "accentColor": "#0369A1",
-    "summary": "Master Apache Iceberg from A to Z: why open table formats replaced Hive directories, catalogs and atomic swaps, the metadata tree, 30+ SQL commands and procedures, hidden partitioning, column-ID schema evolution, OCC, Merge-on-Read deletes, WAP branching, compaction, and multi-engine interoperability.",
+    "summary": "Build vendor-neutral lakehouses: manifests, hidden partitioning, schema evolution, CoW vs MoR deletes, WAP branching, and Iceberg v3.",
     "tags": [
       "Apache Iceberg",
       "Lakehouse",
@@ -160,7 +592,65 @@
     ],
     "lessonCount": 17,
     "challengeCount": 6,
-    "drillCount": 10
+    "drillCount": 10,
+    "modules": [
+      {
+        "id": "mod-1",
+        "order": 1,
+        "title": "Why Table Formats Exist & Iceberg Catalogs",
+        "firstLessonId": "ice-01-hive-problems-why-iceberg",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-2",
+        "order": 2,
+        "title": "Iceberg Metadata Architecture",
+        "firstLessonId": "ice-03-snapshots-and-metadata-json",
+        "lessonCount": 3
+      },
+      {
+        "id": "mod-4",
+        "order": 3,
+        "title": "Hidden Partitioning & Schema Evolution",
+        "firstLessonId": "ice-08-hidden-partitioning-and-partition-evolution",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-5",
+        "order": 4,
+        "title": "Writes, Concurrency & Delete Strategies",
+        "firstLessonId": "ice-10-occ-and-snapshot-conflict-resolution",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-6",
+        "order": 5,
+        "title": "Branching, Tagging, Time Travel & WAP",
+        "firstLessonId": "ice-12-time-travel-audits-rollbacks",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-7",
+        "order": 6,
+        "title": "Table Maintenance & Optimization",
+        "firstLessonId": "ice-14-compaction-and-orphan-cleanup",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-8",
+        "order": 7,
+        "title": "Multi-Engine Interop & Iceberg v2/v3",
+        "firstLessonId": "ice-16-multi-engine-interop-spark-trino-snowflake-duckdb",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-3",
+        "order": 8,
+        "title": "Iceberg SQL, Procedures & Properties Reference",
+        "firstLessonId": "ice-06-iceberg-ddl-transforms-metadata-tables",
+        "lessonCount": 2
+      }
+    ]
   },
   {
     "slug": "snowflake",
@@ -171,7 +661,7 @@
     "engineType": "snowflake",
     "engineLabel": "Snowflake SQL Lab",
     "accentColor": "#29B5E8",
-    "summary": "Master Snowflake from A to Z: decoupled architecture, Virtual Warehouses, COPY INTO and Snowpipe ingestion, VARIANT and QUALIFY SQL, 35+ functions and ACCOUNT_USAGE views, Streams, Tasks, Dynamic Tables, micro-partition pruning, RBAC governance, FinOps, Snowpark, and Iceberg tables.",
+    "summary": "Master cloud warehousing: decoupled architecture, micro-partitions, Warehouses, Snowpipe, Dynamic Tables, RBAC, and FinOps.",
     "tags": [
       "Cloud DW",
       "Virtual Warehouses",
@@ -185,7 +675,79 @@
     ],
     "lessonCount": 25,
     "challengeCount": 10,
-    "drillCount": 12
+    "drillCount": 12,
+    "modules": [
+      {
+        "id": "sf-mod-1",
+        "order": 1,
+        "title": "Snowflake Architecture & Object Hierarchy",
+        "firstLessonId": "sf-01-architecture-three-layers",
+        "lessonCount": 2
+      },
+      {
+        "id": "sf-mod-2",
+        "order": 2,
+        "title": "Virtual Warehouses & Compute Scaling",
+        "firstLessonId": "sf-03-warehouse-sizes-credits-suspend",
+        "lessonCount": 2
+      },
+      {
+        "id": "sf-mod-8",
+        "order": 3,
+        "title": "Storage Internals, Caching, Clustering & Pruning",
+        "firstLessonId": "sf-18-micro-partitions-zone-maps",
+        "lessonCount": 3
+      },
+      {
+        "id": "sf-mod-3",
+        "order": 4,
+        "title": "Data Loading & Unloading",
+        "firstLessonId": "sf-05-copy-into-stages-validation",
+        "lessonCount": 2
+      },
+      {
+        "id": "sf-mod-4",
+        "order": 5,
+        "title": "Snowflake SQL Power Features",
+        "firstLessonId": "sf-07-qualify-exclude-time-travel",
+        "lessonCount": 3
+      },
+      {
+        "id": "sf-mod-6",
+        "order": 6,
+        "title": "Views, Materialized Views & Zero-Copy Cloning",
+        "firstLessonId": "sf-13-views-secure-materialized",
+        "lessonCount": 2
+      },
+      {
+        "id": "sf-mod-7",
+        "order": 7,
+        "title": "Continuous Pipelines — Streams, Tasks & Dynamic Tables",
+        "firstLessonId": "sf-15-streams-metadata-action",
+        "lessonCount": 3
+      },
+      {
+        "id": "sf-mod-9",
+        "order": 8,
+        "title": "Security, Governance & Data Sharing",
+        "firstLessonId": "sf-21-rbac-hierarchy-least-privilege",
+        "lessonCount": 3
+      },
+      {
+        "id": "sf-mod-10",
+        "order": 9,
+        "title": "Query Profile Diagnostics, FinOps, Snowpark & Iceberg",
+        "firstLessonId": "sf-24-query-profile-finops-monitors",
+        "lessonCount": 2
+      },
+      {
+        "id": "sf-mod-5",
+        "order": 10,
+        "title": "Snowflake Functions, Commands & ACCOUNT_USAGE",
+        "firstLessonId": "sf-10-core-snowflake-sql-functions",
+        "lessonCount": 3
+      }
+    ]
   },
   {
     "slug": "databricks",
@@ -196,7 +758,7 @@
     "engineType": "pyspark",
     "engineLabel": "Databricks Hands-On Lab",
     "accentColor": "#FF3621",
-    "summary": "Master the Databricks Lakehouse from first principles to production scale: Control vs Compute Plane, Photon & SQL Warehouses, dbutils, Auto Loader, Unity Catalog, Delta Live Tables (Lakeflow), Liquid Clustering, Workflows, Asset Bundles (DABs), and MLflow.",
+    "summary": "Ship production lakehouse pipelines: Unity Catalog, Photon, Auto Loader, Lakeflow Declarative Pipelines, Asset Bundles, and MLflow.",
     "tags": [
       "Databricks",
       "Unity Catalog",
@@ -207,7 +769,72 @@
     ],
     "lessonCount": 20,
     "challengeCount": 6,
-    "drillCount": 10
+    "drillCount": 10,
+    "modules": [
+      {
+        "id": "mod-1",
+        "order": 1,
+        "title": "Databricks Lakehouse Architecture",
+        "firstLessonId": "dbx-control-vs-compute-plane",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-2",
+        "order": 2,
+        "title": "Compute, Photon & SQL Warehouses",
+        "firstLessonId": "dbx-clusters-all-purpose-job-serverless",
+        "lessonCount": 3
+      },
+      {
+        "id": "mod-4",
+        "order": 3,
+        "title": "Unity Catalog & Data Governance",
+        "firstLessonId": "dbx-three-level-namespace-and-metastores",
+        "lessonCount": 3
+      },
+      {
+        "id": "mod-5",
+        "order": 4,
+        "title": "Data Ingestion & Auto Loader",
+        "firstLessonId": "dbx-copy-into-vs-auto-loader",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-6",
+        "order": 5,
+        "title": "Medallion Architecture & Delta Live Tables / Lakeflow",
+        "firstLessonId": "dbx-medallion-layers-idempotency-contracts",
+        "lessonCount": 3
+      },
+      {
+        "id": "mod-7",
+        "order": 6,
+        "title": "Performance & Storage Optimization on Databricks",
+        "firstLessonId": "dbx-predictive-optimization-and-liquid-clustering",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-8",
+        "order": 7,
+        "title": "Databricks Workflows & CI/CD",
+        "firstLessonId": "dbx-databricks-jobs-dags-parameters-repairs",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-9",
+        "order": 8,
+        "title": "End-to-End Lakehouse & ML Serving Integration",
+        "firstLessonId": "dbx-end-to-end-lakehouse-mlflow-feature-store",
+        "lessonCount": 1
+      },
+      {
+        "id": "mod-3",
+        "order": 9,
+        "title": "dbutils, Databricks SQL & CLI Reference",
+        "firstLessonId": "dbx-dbutils-autoloader-and-dlt-sql-reference",
+        "lessonCount": 2
+      }
+    ]
   },
   {
     "slug": "dbt",
@@ -215,10 +842,10 @@
     "title": "dbt",
     "shortTitle": "dbt",
     "category": "Orchestration & Transform",
-    "engineType": "sql",
+    "engineType": "hybrid",
     "engineLabel": "dbt SQL Lab",
     "accentColor": "#FF694B",
-    "summary": "Master dbt from fundamentals to production scale: analytics engineering workflows, staging/intermediate/mart layering, CLI selectors and Jinja/dbt_utils reference, materializations, incremental strategies, SCD2 snapshots, testing & contracts, custom macros & hooks, Slim CI deferral, and dbt Mesh.",
+    "summary": "Transform warehouse data like software: modular layers, materializations, incremental models, snapshots, contracts, tests, and Mesh.",
     "tags": [
       "dbt",
       "Analytics Engineering",
@@ -229,7 +856,65 @@
     ],
     "lessonCount": 17,
     "challengeCount": 6,
-    "drillCount": 10
+    "drillCount": 10,
+    "modules": [
+      {
+        "id": "mod-1",
+        "order": 1,
+        "title": "Analytics Engineering & dbt Core Foundations",
+        "firstLessonId": "dbt-why-dbt-exists",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-2",
+        "order": 2,
+        "title": "Layered Architecture (Staging → Intermediate → Marts)",
+        "firstLessonId": "dbt-staging-layer-naming-freshness",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-4",
+        "order": 3,
+        "title": "Materializations",
+        "firstLessonId": "dbt-ephemeral-view-table-tradeoffs",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-5",
+        "order": 4,
+        "title": "Incremental Models & Snapshots",
+        "firstLessonId": "dbt-is-incremental-unique-keys-lookbacks",
+        "lessonCount": 3
+      },
+      {
+        "id": "mod-6",
+        "order": 5,
+        "title": "Testing, Documentation & Model Contracts",
+        "firstLessonId": "dbt-generic-and-singular-tests",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-7",
+        "order": 6,
+        "title": "Custom Jinja, Macros, Packages & Hooks",
+        "firstLessonId": "dbt-jinja-loops-conditionals-custom-macros",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-8",
+        "order": 7,
+        "title": "Production CI/CD, State Deferral & dbt Mesh",
+        "firstLessonId": "dbt-slim-ci-deferral-blue-green",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-3",
+        "order": 8,
+        "title": "CLI Commands, Selectors & Jinja Macros Reference",
+        "firstLessonId": "dbt-cli-commands-and-node-selectors-reference",
+        "lessonCount": 2
+      }
+    ]
   },
   {
     "slug": "airflow",
@@ -237,10 +922,10 @@
     "title": "Apache Airflow",
     "shortTitle": "Airflow",
     "category": "Orchestration & Transform",
-    "engineType": "hybrid",
+    "engineType": "python",
     "engineLabel": "Airflow Python Lab",
     "accentColor": "#017CEE",
-    "summary": "Master Apache Airflow from A to Z: architecture and DagBag parsing, TaskFlow API, 30+ operators, Jinja macros, trigger rules and CLI commands, data intervals and backfills, dynamic task mapping, deferrable sensors, custom hooks, executors, and production troubleshooting.",
+    "summary": "Orchestrate reliable pipelines: DAGs, TaskFlow, data intervals, backfills, deferrable sensors, executors, Airflow 3.0, and debugging.",
     "tags": [
       "Airflow",
       "Orchestration",
@@ -253,7 +938,72 @@
     ],
     "lessonCount": 18,
     "challengeCount": 6,
-    "drillCount": 10
+    "drillCount": 10,
+    "modules": [
+      {
+        "id": "mod-1",
+        "order": 1,
+        "title": "Airflow Architecture & Core Components",
+        "firstLessonId": "af-scheduler-webserver-triggerer-workers-db",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-2",
+        "order": 2,
+        "title": "Writing DAGs & TaskFlow API",
+        "firstLessonId": "af-operators-dependencies-and-context",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-4",
+        "order": 3,
+        "title": "Scheduling, Data Intervals & Backfills",
+        "firstLessonId": "af-cron-timetables-intervals-catchup",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-5",
+        "order": 4,
+        "title": "Branching, Dynamic Task Mapping & Datasets",
+        "firstLessonId": "af-branching-short-circuit-trigger-rules",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-6",
+        "order": 5,
+        "title": "Sensors & Deferrable Operators",
+        "firstLessonId": "af-classic-sensors-poke-vs-reschedule",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-7",
+        "order": 6,
+        "title": "Connections, Secrets, Hooks & Custom Operators",
+        "firstLessonId": "af-secrets-connections-variables-env",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-8",
+        "order": 7,
+        "title": "Executors & Scaling Airflow",
+        "firstLessonId": "af-local-celery-kubernetes-executors",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-9",
+        "order": 8,
+        "title": "Testing, CI/CD & Production Troubleshooting",
+        "firstLessonId": "af-dag-integrity-unit-testing-cicd",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-3",
+        "order": 9,
+        "title": "Operators, Jinja Macros, Trigger Rules & CLI Reference",
+        "firstLessonId": "af-core-operators-sensors-trigger-rules",
+        "lessonCount": 2
+      }
+    ]
   },
   {
     "slug": "aws",
@@ -264,7 +1014,7 @@
     "engineType": "hybrid",
     "engineLabel": "AWS Hands-On Lab",
     "accentColor": "#FF9900",
-    "summary": "Master AWS for Data Engineering from first principles to production scale: IAM, KMS & VPC networking, Amazon S3 data lakes, AWS CLI & service limits, Glue & EMR, Athena & Redshift, Kinesis/MSK/EventBridge, Step Functions & MWAA, Lake Formation & observability, and AWS Data FinOps.",
+    "summary": "Design cloud data stacks on AWS: IAM, VPC, S3 & S3 Tables, Glue, Athena, Redshift, Kinesis, Step Functions, Lake Formation, and FinOps.",
     "tags": [
       "AWS",
       "Amazon S3",
@@ -277,7 +1027,72 @@
     ],
     "lessonCount": 20,
     "challengeCount": 6,
-    "drillCount": 10
+    "drillCount": 10,
+    "modules": [
+      {
+        "id": "mod-1",
+        "order": 1,
+        "title": "AWS IAM, KMS & Networking Foundations",
+        "firstLessonId": "aws-iam-roles-trust-policies",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-2",
+        "order": 2,
+        "title": "Amazon S3 as a Data Lake Store",
+        "firstLessonId": "aws-s3-buckets-prefixes-consistency-multipart",
+        "lessonCount": 3
+      },
+      {
+        "id": "mod-4",
+        "order": 3,
+        "title": "AWS Glue, Data Catalog & EMR",
+        "firstLessonId": "aws-glue-data-catalog-crawlers-schema-registry",
+        "lessonCount": 3
+      },
+      {
+        "id": "mod-5",
+        "order": 4,
+        "title": "Serverless Query & Warehousing — Athena & Redshift",
+        "firstLessonId": "aws-amazon-athena-partition-projection-cost",
+        "lessonCount": 3
+      },
+      {
+        "id": "mod-6",
+        "order": 5,
+        "title": "Streaming & Event-Driven Ingestion on AWS",
+        "firstLessonId": "aws-kinesis-firehose-msk",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-7",
+        "order": 6,
+        "title": "Orchestration — Step Functions & MWAA",
+        "firstLessonId": "aws-step-functions-distributed-map",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-8",
+        "order": 7,
+        "title": "Governance, Auditing & Observability",
+        "firstLessonId": "aws-lake-formation-rbac-lf-tags",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-9",
+        "order": 8,
+        "title": "AWS Data Platform FinOps Playbook",
+        "firstLessonId": "aws-data-finops-playbook",
+        "lessonCount": 1
+      },
+      {
+        "id": "mod-3",
+        "order": 9,
+        "title": "AWS CLI, IAM Patterns & Service Limits Reference",
+        "firstLessonId": "aws-cli-commands-reference",
+        "lessonCount": 2
+      }
+    ]
   },
   {
     "slug": "terraform",
@@ -288,7 +1103,7 @@
     "engineType": "python",
     "engineLabel": "Terraform Plan Lab",
     "accentColor": "#7B42BC",
-    "summary": "Master Terraform and Infrastructure as Code from A to Z: declarative workflows, HCL essentials, 40+ CLI commands, functions and meta-arguments, remote state and locking, count vs for_each, reusable modules, multi-environment strategies, lifecycle drift recovery, and policy-as-code GitOps CI/CD.",
+    "summary": "Automate data infrastructure safely: HCL, remote state locking, reusable modules, multi-env layouts, drift surgery, and GitOps CI/CD.",
     "tags": [
       "Terraform",
       "IaC",
@@ -301,7 +1116,65 @@
     ],
     "lessonCount": 17,
     "challengeCount": 5,
-    "drillCount": 10
+    "drillCount": 10,
+    "modules": [
+      {
+        "id": "mod-1",
+        "order": 1,
+        "title": "Why Infrastructure as Code & Terraform Workflow",
+        "firstLessonId": "tf-imperative-vs-declarative-iac",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-2",
+        "order": 2,
+        "title": "HCL Language Essentials",
+        "firstLessonId": "tf-variables-locals-outputs-validation",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-4",
+        "order": 3,
+        "title": "Terraform State & Remote Backends",
+        "firstLessonId": "tf-tfstate-and-local-state-pitfalls",
+        "lessonCount": 3
+      },
+      {
+        "id": "mod-5",
+        "order": 4,
+        "title": "Scaling Configs — count, for_each & Modules",
+        "firstLessonId": "tf-count-vs-for-each-index-shifts",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-6",
+        "order": 5,
+        "title": "Multi-Environment Strategy & Workspaces",
+        "firstLessonId": "tf-directories-vs-workspaces-vs-terragrunt",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-7",
+        "order": 6,
+        "title": "Lifecycle Rules, Drift & Safe Refactoring",
+        "firstLessonId": "tf-lifecycle-rules-in-practice",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-8",
+        "order": 7,
+        "title": "Policy-as-Code, Testing & GitOps CI/CD",
+        "firstLessonId": "tf-plan-on-pr-apply-on-merge-tflint-checkov",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-3",
+        "order": 8,
+        "title": "Terraform CLI, Functions & Meta-Arguments Reference",
+        "firstLessonId": "tf-core-cli-state-commands",
+        "lessonCount": 2
+      }
+    ]
   },
   {
     "slug": "docker-cicd",
@@ -312,7 +1185,7 @@
     "engineType": "python",
     "engineLabel": "DevOps Hands-On Lab",
     "accentColor": "#2496ED",
-    "summary": "Master version control, reproducible containers, and automated delivery for data teams from A to Z: Git branching, rebase & recovery, Docker layers & multi-stage builds, Compose dev stacks, 35+ everyday CLI commands, Ruff/SQLFluff/pre-commit, GitHub Actions OIDC CI/CD, and Kubernetes Pod resource tuning.",
+    "summary": "Package and ship data jobs cleanly: Git workflows, multi-stage Dockerfiles, pre-commit checks, GitHub Actions OIDC, and K8s Pods.",
     "tags": [
       "Git",
       "Docker",
@@ -323,7 +1196,58 @@
     ],
     "lessonCount": 14,
     "challengeCount": 4,
-    "drillCount": 8
+    "drillCount": 8,
+    "modules": [
+      {
+        "id": "mod-1",
+        "order": 1,
+        "title": "Git Mastery for Data Teams",
+        "firstLessonId": "devops-commits-branches-merge-vs-rebase",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-2",
+        "order": 2,
+        "title": "Docker Fundamentals",
+        "firstLessonId": "devops-containers-vs-vms-images-layers-caching",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-4",
+        "order": 3,
+        "title": "Production Containers & Local Dev Stacks",
+        "firstLessonId": "devops-multi-stage-builds-non-root-security",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-5",
+        "order": 4,
+        "title": "Code Quality & Pre-Commit Automation",
+        "firstLessonId": "devops-linting-typing-sqlfluff-python-sql",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-6",
+        "order": 5,
+        "title": "CI/CD Pipelines (GitHub Actions)",
+        "firstLessonId": "devops-github-actions-triggers-matrix-caching-tests",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-7",
+        "order": 6,
+        "title": "Packaging DE Jobs & Kubernetes Basics",
+        "firstLessonId": "devops-packaging-dbt-python-airflow-containers",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-3",
+        "order": 7,
+        "title": "Git, Docker, Compose & kubectl Reference",
+        "firstLessonId": "devops-everyday-git-and-recovery-commands",
+        "lessonCount": 2
+      }
+    ]
   },
   {
     "slug": "system-design",
@@ -331,10 +1255,10 @@
     "title": "Data Engineering System Design",
     "shortTitle": "System Design",
     "category": "Architecture & System Design",
-    "engineType": "hybrid",
+    "engineType": "python",
     "engineLabel": "Architecture Lab",
     "accentColor": "#34A853",
-    "summary": "Master Data Engineering system design from A to Z: requirement scoping, back-of-the-envelope capacity sizing, ingestion and CDC architectures, 30+ sizing formulas and reliability patterns, storage tiering and GDPR deletion, observability and OpenLineage, PII protection and multi-region DR, FinOps cost drivers, and end-to-end interview walkthroughs.",
+    "summary": "Architect end-to-end data platforms: scoping, capacity math, CDC vs streaming, quality gates, PII/DR, FinOps, and interview walkthroughs.",
     "tags": [
       "System Design",
       "Capacity Sizing",
@@ -347,6 +1271,64 @@
     ],
     "lessonCount": 17,
     "challengeCount": 5,
-    "drillCount": 10
+    "drillCount": 10,
+    "modules": [
+      {
+        "id": "mod-1",
+        "order": 1,
+        "title": "Structured Framework for DE System Design",
+        "firstLessonId": "sd-01-clarifying-requirements",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-2",
+        "order": 2,
+        "title": "Ingestion & Change Data Capture Architectures",
+        "firstLessonId": "sd-03-batch-vs-streaming-vs-cdc",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-3",
+        "order": 3,
+        "title": "Architecture Patterns, Formulas & Tradeoffs Reference",
+        "firstLessonId": "sd-05-sizing-formulas-and-latency-numbers",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-4",
+        "order": 4,
+        "title": "Storage & Compute Architecture Patterns",
+        "firstLessonId": "sd-07-kappa-lambda-medallion",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-5",
+        "order": 5,
+        "title": "Data Quality, Observability & SLA Management",
+        "firstLessonId": "sd-09-quality-checks-and-circuit-breakers",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-6",
+        "order": 6,
+        "title": "Privacy, Security & Multi-Region Resilience",
+        "firstLessonId": "sd-11-pii-tokenization-and-encryption",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-7",
+        "order": 7,
+        "title": "FinOps & Objective Tool Tradeoff Matrices",
+        "firstLessonId": "sd-13-warehouse-lakehouse-streaming-cost",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-8",
+        "order": 8,
+        "title": "Complete Interview Design Walkthroughs",
+        "firstLessonId": "sd-15-walkthrough-fraud-and-clickstream",
+        "lessonCount": 3
+      }
+    ]
   }
 ]

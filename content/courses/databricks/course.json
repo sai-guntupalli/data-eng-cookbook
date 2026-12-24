@@ -7,7 +7,7 @@
   "engineType": "pyspark",
   "engineLabel": "Databricks Hands-On Lab",
   "accentColor": "#FF3621",
-  "summary": "Master the Databricks Lakehouse from first principles to production scale: Control vs Compute Plane, Photon & SQL Warehouses, dbutils, Auto Loader, Unity Catalog, Delta Live Tables (Lakeflow), Liquid Clustering, Workflows, Asset Bundles (DABs), and MLflow.",
+  "summary": "Ship production lakehouse pipelines: Unity Catalog, Photon, Auto Loader, Lakeflow Declarative Pipelines, Asset Bundles, and MLflow.",
   "tags": [
     "Databricks",
     "Unity Catalog",
@@ -57,25 +57,8 @@
       ]
     },
     {
-      "id": "mod-3",
-      "order": 3,
-      "title": "Commonly Used dbutils, Databricks SQL, Auto Loader & CLI Reference (30+ Items)",
-      "lessons": [
-        {
-          "slug": "dbutils-autoloader-and-dlt-sql-reference",
-          "title": "dbutils & Notebook/SQL Essentials (dbutils.fs, secrets, widgets, notebook.run, cloudFiles, COPY INTO, DLT SQL)",
-          "file": "3.1-dbutils-autoloader-and-dlt-sql-reference.md"
-        },
-        {
-          "slug": "unity-catalog-system-tables-and-cli-reference",
-          "title": "Unity Catalog, System Tables & Databricks CLI (GRANT/REVOKE, CREATE VOLUME, system.*, databricks bundle/jobs/fs)",
-          "file": "3.2-unity-catalog-system-tables-and-cli-reference.md"
-        }
-      ]
-    },
-    {
       "id": "mod-4",
-      "order": 4,
+      "order": 3,
       "title": "Unity Catalog & Data Governance",
       "lessons": [
         {
@@ -97,7 +80,7 @@
     },
     {
       "id": "mod-5",
-      "order": 5,
+      "order": 4,
       "title": "Data Ingestion & Auto Loader",
       "lessons": [
         {
@@ -114,7 +97,7 @@
     },
     {
       "id": "mod-6",
-      "order": 6,
+      "order": 5,
       "title": "Medallion Architecture & Delta Live Tables / Lakeflow",
       "lessons": [
         {
@@ -136,7 +119,7 @@
     },
     {
       "id": "mod-7",
-      "order": 7,
+      "order": 6,
       "title": "Performance & Storage Optimization on Databricks",
       "lessons": [
         {
@@ -153,7 +136,7 @@
     },
     {
       "id": "mod-8",
-      "order": 8,
+      "order": 7,
       "title": "Databricks Workflows & CI/CD",
       "lessons": [
         {
@@ -170,13 +153,30 @@
     },
     {
       "id": "mod-9",
-      "order": 9,
+      "order": 8,
       "title": "End-to-End Lakehouse & ML Serving Integration",
       "lessons": [
         {
           "slug": "end-to-end-lakehouse-mlflow-feature-store",
           "title": "Connecting Ingestion, Unity Catalog, BI, MLflow & Feature Store End-to-End",
           "file": "9.1-end-to-end-lakehouse-mlflow-feature-store.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-3",
+      "order": 9,
+      "title": "dbutils, Databricks SQL & CLI Reference",
+      "lessons": [
+        {
+          "slug": "dbutils-autoloader-and-dlt-sql-reference",
+          "title": "dbutils, Auto Loader & Lakeflow SQL Reference",
+          "file": "3.1-dbutils-autoloader-and-dlt-sql-reference.md"
+        },
+        {
+          "slug": "unity-catalog-system-tables-and-cli-reference",
+          "title": "Unity Catalog, System Tables & CLI Reference",
+          "file": "3.2-unity-catalog-system-tables-and-cli-reference.md"
         }
       ]
     }

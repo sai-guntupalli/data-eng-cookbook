@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { marked } from 'marked';
-import { Check, Search } from 'lucide-react';
+import { BookOpen, Check, Search } from 'lucide-react';
 import type { Drill } from '../../content/schemas';
 import { useAppContext } from '../../context/AppContext';
 
@@ -9,9 +9,14 @@ const DIFFICULTIES = ['All', 'Foundations', 'Intermediate', 'Deep Dive'] as cons
 interface DrillsTabProps {
   courseSlug: string;
   drills: Drill[];
+  onJumpToLesson?: (lessonId: string) => void;
 }
 
-export function DrillsTab({ courseSlug, drills }: DrillsTabProps) {
+function renderInline(text: string): string {
+  return marked.parseInline(text) as string;
+}
+
+export function DrillsTab({ courseSlug, drills, onJumpToLesson }: DrillsTabProps) {
   const { progress, setDrillMastered } = useAppContext();
   const [difficulty, setDifficulty] = useState<(typeof DIFFICULTIES)[number]>('All');
   const [query, setQuery] = useState('');
@@ -37,7 +42,10 @@ export function DrillsTab({ courseSlug, drills }: DrillsTabProps) {
       <div className="wb-panel p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="text-lg font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>
+            <h2
+              className="text-lg font-bold tracking-tight"
+              style={{ color: 'var(--text-primary)' }}
+            >
               Interview Q&amp;A
             </h2>
             <p className="text-sm mt-0.5" style={{ color: 'var(--text-secondary)' }}>
@@ -85,20 +93,20 @@ export function DrillsTab({ courseSlug, drills }: DrillsTabProps) {
           </div>
 
           <div
-            className="h-8 flex items-center gap-2 px-3 rounded-md border text-xs w-full sm:w-64"
+            className="wb-search-field h-8 flex items-center gap-2 px-3 rounded-md border text-xs w-full sm:w-64"
             style={{
               backgroundColor: 'var(--bg-canvas)',
-              borderColor: 'var(--border-subtle)',
+              borderColor: 'var(--border-strong)',
             }}
           >
-            <Search size={13} style={{ color: 'var(--text-muted)' }} />
+            <Search size={13} style={{ color: 'var(--text-muted)' }} className="shrink-0" />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Filter questions or topics..."
               aria-label="Filter interview questions"
-              className="w-full bg-transparent text-xs focus:outline-none"
+              className="wb-bare-input w-full bg-transparent text-xs"
               style={{ color: 'var(--text-primary)' }}
             />
           </div>
@@ -113,8 +121,8 @@ export function DrillsTab({ courseSlug, drills }: DrillsTabProps) {
             : null;
           return (
             <div key={d.id} className="wb-panel p-5 space-y-3">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="space-y-2 flex-1 min-w-[220px]">
+              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                <div className="space-y-2 flex-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-2 text-xs">
                     <span
                       className="px-2 py-0.5 rounded-md font-medium"
@@ -136,14 +144,15 @@ export function DrillsTab({ courseSlug, drills }: DrillsTabProps) {
                     </span>
                   </div>
                   <div
-                    className="text-sm sm:text-base font-semibold leading-snug"
+                    className="prose-inline text-sm sm:text-base font-semibold leading-snug"
                     style={{ color: 'var(--text-primary)' }}
-                  >
-                    {idx + 1}. {d.question}
-                  </div>
+                    dangerouslySetInnerHTML={{
+                      __html: `${idx + 1}. ${renderInline(d.question)}`,
+                    }}
+                  />
                   {d.interviewerLooksFor && (
                     <div
-                      className="text-xs px-3 py-2 rounded-md border"
+                      className="prose-inline text-xs px-3 py-2 rounded-md border"
                       style={{
                         backgroundColor: 'var(--bg-canvas)',
                         borderColor: 'var(--border-subtle)',
@@ -153,7 +162,11 @@ export function DrillsTab({ courseSlug, drills }: DrillsTabProps) {
                       <strong style={{ color: 'var(--text-primary)' }}>
                         What interviewers look for:{' '}
                       </strong>
-                      {d.interviewerLooksFor}
+                      <span
+                        dangerouslySetInnerHTML={{
+                          __html: renderInline(d.interviewerLooksFor),
+                        }}
+                      />
                     </div>
                   )}
                 </div>
@@ -161,7 +174,7 @@ export function DrillsTab({ courseSlug, drills }: DrillsTabProps) {
                 <button
                   type="button"
                   onClick={() => void setDrillMastered(courseSlug, d.id, !mastered)}
-                  className="h-8 px-3 rounded-md inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer border transition-colors"
+                  className="h-8 px-3 rounded-md inline-flex items-center justify-center gap-1.5 text-xs font-medium cursor-pointer border transition-colors self-start shrink-0 whitespace-nowrap"
                   style={{
                     backgroundColor: mastered ? 'var(--accent-success-tint)' : 'var(--bg-card)',
                     borderColor: mastered ? 'var(--accent-success)' : 'var(--border-strong)',
@@ -173,36 +186,56 @@ export function DrillsTab({ courseSlug, drills }: DrillsTabProps) {
                 </button>
               </div>
 
-              <details className="text-sm">
-                <summary
-                  className="cursor-pointer text-xs font-medium select-none"
-                  style={{ color: 'var(--accent-primary)' }}
-                >
-                  Reveal model answer and key points
-                </summary>
-                <div
-                  className="mt-3 p-4 rounded-lg border space-y-3"
-                  style={{
-                    backgroundColor: 'var(--bg-code)',
-                    borderColor: 'var(--border-subtle)',
-                    color: 'var(--text-secondary)',
-                  }}
-                >
-                  {modelAnswerHtml && (
-                    <div
-                      className="prose-lesson text-sm"
-                      dangerouslySetInnerHTML={{ __html: modelAnswerHtml }}
-                    />
-                  )}
-                  <ul className="space-y-1.5 list-disc pl-5 m-0 text-xs sm:text-sm">
-                    {d.rubric.map((point, pIdx) => (
-                      <li key={pIdx} className="leading-relaxed">
-                        {point}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </details>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <details className="text-sm flex-1 min-w-[200px]">
+                  <summary
+                    className="cursor-pointer text-xs font-medium select-none inline-flex items-center gap-1"
+                    style={{ color: 'var(--accent-primary)' }}
+                  >
+                    Reveal model answer and key points
+                  </summary>
+                  <div
+                    className="mt-3 p-4 rounded-lg border space-y-3"
+                    style={{
+                      backgroundColor: 'var(--bg-code)',
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--text-secondary)',
+                    }}
+                  >
+                    {modelAnswerHtml && (
+                      <div
+                        className="prose-lesson text-sm"
+                        dangerouslySetInnerHTML={{ __html: modelAnswerHtml }}
+                      />
+                    )}
+                    <ul className="space-y-1.5 list-disc pl-5 m-0 text-xs sm:text-sm prose-inline">
+                      {d.rubric.map((point, pIdx) => (
+                        <li
+                          key={pIdx}
+                          className="leading-relaxed"
+                          dangerouslySetInnerHTML={{ __html: renderInline(point) }}
+                        />
+                      ))}
+                    </ul>
+                    {d.relatedLesson && onJumpToLesson && (
+                      <div
+                        className="pt-2 border-t"
+                        style={{ borderColor: 'var(--border-subtle)' }}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => onJumpToLesson(d.relatedLesson!)}
+                          className="wb-btn-secondary h-7 px-2.5 inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer"
+                          style={{ color: 'var(--accent-primary)' }}
+                        >
+                          <BookOpen size={12} />
+                          <span>Review related lesson</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </details>
+              </div>
             </div>
           );
         })}

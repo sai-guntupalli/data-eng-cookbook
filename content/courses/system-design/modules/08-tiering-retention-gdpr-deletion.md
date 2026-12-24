@@ -53,15 +53,15 @@ To delete user PII reliably across Hot, Warm, and Cold without thawing petabytes
 
 ## Worked Examples
 
-Using `finops_and_slas` (`STORAGE_TIERS`) and `privacy_and_dr` (`PII_RECORDS`, `ERASURE_QUEUE`), let's calculate annual tiering savings and audit cross-tier GDPR deletion completeness.
-
-*(Uses preloaded fixtures `STORAGE_TIERS`, `PII_RECORDS`, and `ERASURE_QUEUE` — click **View Setup** to inspect the full input data.)*
+Using `finops_and_slas` (`STORAGE_TIERS`) for Example 1 and `privacy_and_dr` (`PII_RECORDS`, `ERASURE_QUEUE`) for Example 2, let's calculate annual tiering savings and audit cross-tier GDPR deletion completeness.
 
 Suppose `STORAGE_TIERS` and `PII_RECORDS` hold:
 - `STORAGE_TIERS`: Hot (`40 TB` @ `$23/TB-mo`), Warm (`120 TB` @ `$12.50/TB-mo`), Cold (`600 TB` @ `$0.99/TB-mo`) -> `760 TB` total.
 - `PII_RECORDS`: `u-101` (`hot`, `is_deleted=False`), `u-102` (`hot`, `is_deleted=True`), `u-102` (`cold`, `is_deleted=False`), `u-103` (`warm`, `is_deleted=False`), with `ERASURE_QUEUE = ['u-102']`.
 
 **Example 1: Basic — calculating annual savings from Hot/Warm/Cold tiering**
+
+*(Uses preloaded fixture `finops_and_slas` -> `STORAGE_TIERS` — click **View Setup** to inspect the full input data.)*
 
 ```python runnable="python" dataset="finops_and_slas"
 tiers = STORAGE_TIERS
@@ -80,6 +80,8 @@ print({"all_hot_mo": all_hot_monthly, "tiered_mo": round(tiered_monthly, 2), "an
 4. Annual savings: `($17,480.00 - $3,014.00) * 12 = $14,466.00 * 12 = $173,592.00/year` (`82.8%` storage cost reduction) while retaining full 7-year auditability.
 
 **Example 2: Practical pipeline case — auditing GDPR deletion completeness across all tiers**
+
+*(Uses preloaded fixture `privacy_and_dr` -> `PII_RECORDS`, `ERASURE_QUEUE` — click **View Setup** to inspect the full input data.)*
 
 ```python runnable="python" dataset="privacy_and_dr"
 erasure_set = set(ERASURE_QUEUE)
@@ -101,15 +103,10 @@ print("Pending erasure violations:", missed, "| Compliant:", len(missed) == 0)
 
 **Example 3: Edge case — handling GDPR deletions on immutable Cold Glacier archives**
 
-```python reference="Two GDPR Patterns for Immutable Archives"
-# Option A (Tokenized Vault):
-#   Raw Bronze/Warm/Cold store only `user_token` (no email/name/IP).
-#   PII lives in one encrypted PII Vault table. Deleting from Vault anonymizes all tiers!
-#
-# Option B (Merge-on-Read + Periodic Compaction for Hot/Warm Iceberg):
-#   Run weekly batched Iceberg DELETE (`WHERE user_id IN (...)`) with `merge-on-read`
-#   so deletes write tiny Positional Delete markers instead of rewriting 500 GB partitions.
-```
+| Approach | Where Raw PII Lives | Deletion Mechanism | Cold Glacier Rewrite Needed? |
+|---|---|---|---|
+| **Option A: Tokenized Vault** | One encrypted Hot PII Vault table (tiers hold only `user_token`) | Delete row from PII Vault once | **No** — all historical files become anonymous instantly |
+| **Option B: Batched MoR + Compaction** | Hot/Warm Iceberg Parquet tables | Weekly batched Iceberg `DELETE` (`merge-on-read`) + compaction + `expire_snapshots` | **Avoid** — keep raw PII out of Cold Glacier archives |
 
 *Step-by-step trace:*
 1. Rewriting frozen Cold Glacier archives (`600 TB`) for every individual deletion request requires `3–12h` restore waits, retrieval fees per GB, and massive Spark rewrite compute.

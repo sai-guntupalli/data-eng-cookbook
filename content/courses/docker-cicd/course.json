@@ -7,7 +7,7 @@
   "engineType": "python",
   "engineLabel": "DevOps Hands-On Lab",
   "accentColor": "#2496ED",
-  "summary": "Master version control, reproducible containers, and automated delivery for data teams from A to Z: Git branching, rebase & recovery, Docker layers & multi-stage builds, Compose dev stacks, 35+ everyday CLI commands, Ruff/SQLFluff/pre-commit, GitHub Actions OIDC CI/CD, and Kubernetes Pod resource tuning.",
+  "summary": "Package and ship data jobs cleanly: Git workflows, multi-stage Dockerfiles, pre-commit checks, GitHub Actions OIDC, and K8s Pods.",
   "tags": [
     "Git",
     "Docker",
@@ -52,25 +52,8 @@
       ]
     },
     {
-      "id": "mod-3",
-      "order": 3,
-      "title": "Commonly Used Git, Docker, Compose & kubectl Commands Reference (35+ Commands)",
-      "lessons": [
-        {
-          "slug": "everyday-git-and-recovery-commands",
-          "title": "Everyday Git & Recovery Commands (init, clone, status, add -p, commit --amend, branch, switch, merge, rebase -i, cherry-pick, stash, reset, revert, reflog, bisect, log)",
-          "file": "3.1-everyday-git-and-recovery-commands.md"
-        },
-        {
-          "slug": "everyday-docker-compose-kubectl-commands",
-          "title": "Everyday Docker, Compose & Kubernetes Debugging Commands (build, run, ps, logs, exec, images, inspect, stats, prune, compose, kubectl)",
-          "file": "3.2-everyday-docker-compose-kubectl-commands.md"
-        }
-      ]
-    },
-    {
       "id": "mod-4",
-      "order": 4,
+      "order": 3,
       "title": "Production Containers & Local Dev Stacks",
       "lessons": [
         {
@@ -87,7 +70,7 @@
     },
     {
       "id": "mod-5",
-      "order": 5,
+      "order": 4,
       "title": "Code Quality & Pre-Commit Automation",
       "lessons": [
         {
@@ -104,7 +87,7 @@
     },
     {
       "id": "mod-6",
-      "order": 6,
+      "order": 5,
       "title": "CI/CD Pipelines (GitHub Actions)",
       "lessons": [
         {
@@ -121,7 +104,7 @@
     },
     {
       "id": "mod-7",
-      "order": 7,
+      "order": 6,
       "title": "Packaging DE Jobs & Kubernetes Basics",
       "lessons": [
         {
@@ -133,6 +116,23 @@
           "slug": "kubernetes-pod-basics-requests-limits-oomkilled",
           "title": "Kubernetes Pod Basics (Requests/Limits, Liveness, OOMKilled) for DE Jobs",
           "file": "7.2-kubernetes-pod-basics-requests-limits-oomkilled.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-3",
+      "order": 7,
+      "title": "Git, Docker, Compose & kubectl Reference",
+      "lessons": [
+        {
+          "slug": "everyday-git-and-recovery-commands",
+          "title": "Everyday Git & Recovery Commands",
+          "file": "3.1-everyday-git-and-recovery-commands.md"
+        },
+        {
+          "slug": "everyday-docker-compose-kubectl-commands",
+          "title": "Docker, Compose & Kubernetes Debugging Commands",
+          "file": "3.2-everyday-docker-compose-kubectl-commands.md"
         }
       ]
     }

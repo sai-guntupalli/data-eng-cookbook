@@ -50,8 +50,8 @@ Notice three critical boundary guarantees:
              (100% pure Equality Hash Join!)
 ```
 
-- **Standard Range Inequality (`>=` and `<`):** Great during batch/dbt ETL when stamping `customer_sk` onto `fct_orders` once. In distributed engines like Spark or Snowflake, a non-equi predicate prevents pure hash partitioning on timestamps; if one customer (`mega_tenant`) has 10,000 versions, range comparisons degrade toward $O(F \times V)$ per key.
-- **Native `ASOF JOIN` (DuckDB, Snowflake, ClickHouse):** Sorts both inputs by `(entity_id, timestamp)` and performs a single linear merge scan ($O(N \log N)$) picking the closest preceding dimension row (`f.event_ts >= d.valid_from`) without requiring pre-computed `valid_to` bounds. Ideal for high-frequency tick/quote-to-trade matching!
+- **Standard Range Inequality (`>=` and `<`):** Great during batch/dbt ETL when stamping `customer_sk` onto `fct_orders` once. In distributed engines like Spark or Snowflake, a non-equi predicate prevents pure hash partitioning on timestamps; if one customer (`mega_tenant`) has 10,000 versions, range comparisons degrade toward `O(F × V)` per key.
+- **Native `ASOF JOIN` (DuckDB, Snowflake, ClickHouse):** Sorts both inputs by `(entity_id, timestamp)` and performs a single linear merge scan (`O(N log N)`) picking the closest preceding dimension row (`f.event_ts >= d.valid_from`) without requiring pre-computed `valid_to` bounds. Ideal for high-frequency tick/quote-to-trade matching!
 - **Point-in-Time (PIT) Snapshot Table:** Pre-joins a calendar spine (`dim_date`) with *multiple* SCD2 dimensions or Data Vault Satellites (`sat_customer_profile`, `sat_customer_billing`) into a single lookup table `(entity_id, as_of_date, sat1_load_ts, sat2_load_ts)` (or surrogate keys). Downstream Gold marts and BI tools execute fast pure equality joins on `(entity_id, as_of_date)`.
 
 ## Auditing SCD2 Timelines Before Any Temporal Join
@@ -86,7 +86,7 @@ Inspect `dim_scd2`, where `fact_orders_pit` contains `6` orders (`ORD-1` through
 
 **Example 1: Half-Open Range As-Of Join with Missing-Key Fallback**
 
-*(Uses preloaded table `fact_orders_pit` — click **View Setup** to inspect the full input data.)*
+*(Uses preloaded tables `fact_orders_pit` and `dim_customer_scd2` — click **View Setup** to inspect the full input data.)*
 
 ```sql runnable="sql" dataset="dim_scd2"
 SELECT
@@ -148,6 +148,63 @@ WHERE valid_from >= valid_to
 1. `LAG(valid_to) OVER (PARTITION BY customer_id ORDER BY valid_from, valid_to)` pulls the previous version's exclusive end date onto each subsequent version row.
 2. `valid_from >= valid_to` catches inverted bounds or zero-width same-day collisions (`valid_from = valid_to`).
 3. `valid_from <> prev_valid_to` catches both **overlaps** (`valid_from < prev_valid_to`, which cause 2× revenue fan-out) and **gaps** (`valid_from > prev_valid_to`, which cause `LEFT JOIN` to fall back to `-1` `'UNKNOWN'` mid-timeline).
+
+**Example 3: Daily PIT Snapshot Build + Pure `=` Equality Join**
+
+Pre-materialize a daily Point-in-Time lookup (`pit_customer_daily`) once during ETL so downstream BI queries join purely on `=` equality keys with zero live range inequalities:
+
+```sql runnable="sql" dataset="dim_scd2"
+WITH date_spine(as_of_date) AS (
+  VALUES
+    (DATE '2025-02-10'),
+    (DATE '2025-03-01'),
+    (DATE '2025-04-01'),
+    (DATE '2025-04-20'),
+    (DATE '2025-05-10'),
+    (DATE '2025-06-15')
+),
+pit_customer_daily AS (
+  SELECT
+    c.customer_id,
+    s.as_of_date,
+    COALESCE(d.customer_sk, -1) AS customer_sk
+  FROM (SELECT DISTINCT customer_id FROM fact_orders_pit) c
+  CROSS JOIN date_spine s
+  LEFT JOIN dim_customer_scd2 d
+    ON c.customer_id = d.customer_id
+   AND s.as_of_date >= d.valid_from
+   AND s.as_of_date < d.valid_to
+)
+SELECT
+  f.order_id,
+  f.customer_id,
+  f.order_date,
+  p.customer_sk,
+  COALESCE(d.tier, 'UNKNOWN') AS tier,
+  f.amount_usd
+FROM fact_orders_pit f
+JOIN pit_customer_daily p
+  ON f.customer_id = p.customer_id
+ AND f.order_date = p.as_of_date
+LEFT JOIN dim_customer_scd2 d
+  ON p.customer_sk = d.customer_sk
+ORDER BY f.order_id;
+```
+
+**Expected Output:**
+
+| `order_id` | `customer_id` | `order_date` | `customer_sk` | `tier` | `amount_usd` |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `ORD-1` | `C-1` | `2025-02-10` | `101` | `FREE` | `49.0` |
+| `ORD-2` | `C-1` | `2025-03-01` | `102` | `PRO` | `199.0` |
+| `ORD-3` | `C-1` | `2025-06-15` | `103` | `ENTERPRISE` | `1200.0` |
+| `ORD-4` | `C-2` | `2025-04-01` | `201` | `FREE` | `25.0` |
+| `ORD-5` | `C-3` | `2025-04-20` | `301` | `PRO` | `300.0` |
+| `ORD-6` | `C-4` | `2025-05-10` | `-1` | `UNKNOWN` | `450.0` |
+
+**Step-by-step trace:**
+1. `pit_customer_daily` executes the half-open range lookup once per `(customer_id, as_of_date)`, stamping `-1` when no SCD2 version exists (`C-4`).
+2. The final BI query uses only pure `=` hash-equi joins on `(customer_id, order_date)` and `customer_sk`, returning the exact same historical tiers as Example 1.
 
 ## Common Mistakes (Wrong vs. Right)
 

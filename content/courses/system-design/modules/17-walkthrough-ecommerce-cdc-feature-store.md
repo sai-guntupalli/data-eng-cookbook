@@ -114,12 +114,10 @@ print("Orders_30d at ts=150:", point_in_time_feature(150, history))
 
 **Example 3: Edge case — dual-write consistency between Redis online store and Iceberg offline store**
 
-```python reference="Feature Store Materialization"
-# Never compute features separately in Python batch and Go online microservices!
-# Instead, define the feature transform ONCE in Flink / Feast / Spark:
-#   - Streaming job writes each updated feature vector to BOTH Redis (online) and Iceberg (offline)
-#   - Nightly compaction + reconciliation verifies Redis TTL keys match Iceberg latest state.
-```
+| Pattern | Feature Transform Source | Online/Offline Sync & Recovery |
+|---|---|---|
+| **Separate Batch + Online Code** | Duplicated across Python SQL & Go/Java API | Prone to silent drift on nulls, refunds, and timezones |
+| **Unified Feature Pipeline (Recommended)** | Defined **once** in Flink / Feast / Spark | Streaming dual-sink to Redis + Iceberg; nightly reconciliation heals evicted Redis keys |
 
 *Step-by-step trace:*
 1. Defining `orders_30d` in one Flink/Feast feature specification guarantees identical null handling, refund exclusions, and timezone cutoffs between online and offline stores.

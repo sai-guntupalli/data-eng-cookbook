@@ -2,7 +2,7 @@
 id: sf-10-core-snowflake-sql-functions
 moduleId: sf-mod-5
 order: 1
-title: Core Snowflake SQL Functions (TRY_CAST, IFF, NVL, ZEROIFNULL, PARSE_JSON, ARRAY_AGG, LISTAGG, DATEADD, HASH)
+title: "Core Snowflake SQL Functions Reference"
 estimatedMinutes: 18
 tags: [Functions, Reference, TRY_CAST, PARSE_JSON, LISTAGG, HASH, Dates]
 linkedChallengeIds: [sf-ch-4, sf-ch-6]
@@ -83,9 +83,9 @@ SELECT
   DATE_TRUNC('month', event_ts) AS event_month,
   DATEDIFF('day', event_date, DATE '2026-03-10') AS days_ago,
   IFF(revenue > 0, 'PAID', 'FREE') AS event_class,
-  TRY_CAST(REGEXP_EXTRACT(user_id, '([0-9]+)', 1) AS INT) AS numeric_user_id,
+  TRY_CAST(REGEXP_SUBSTR(user_id, '([0-9]+)', 1) AS INT) AS numeric_user_id,
   HASH(event_id, user_id) AS row_hash,
-  MD5(event_id) AS event_md5
+  MD5_HEX(event_id) AS event_md5
 FROM events_sample
 ORDER BY event_id;
 ```
@@ -103,19 +103,27 @@ ORDER BY event_id;
 1. `DATE_TRUNC('month', event_ts)` snaps every March timestamp to `2026-03-01 00:00:00`.
 2. `DATEDIFF('day', event_date, DATE '2026-03-10')` subtracts start from end (`2026-03-10 - 2026-03-01 = 9`, `2026-03-10 - 2026-03-03 = 7`).
 3. `IFF(revenue > 0, 'PAID', 'FREE')` classifies `E-2` (`0.0`) as `'FREE'` and the three purchases as `'PAID'`.
-4. `REGEXP_EXTRACT(user_id, '([0-9]+)', 1)` (Snowflake native syntax: `REGEXP_SUBSTR(user_id, '([0-9]+)', 1, 1, 'e', 1)`) isolates `'10'`, `'20'`, `'30'`, and `TRY_CAST(... AS INT)` converts them cleanly to integers.
-5. `HASH(event_id, user_id)` produces fast 64-bit integer fingerprints, while `MD5(event_id)` (`MD5_HEX` in Snowflake) produces a deterministic hex digest.
+4. `REGEXP_SUBSTR(user_id, '([0-9]+)', 1)` (full Snowflake capture-group form: `REGEXP_SUBSTR(user_id, '([0-9]+)', 1, 1, 'e', 1)`) isolates `'10'`, `'20'`, `'30'`, and `TRY_CAST(... AS INT)` converts them cleanly to integers.
+5. `HASH(event_id, user_id)` produces fast 64-bit integer fingerprints, while `MD5_HEX(event_id)` produces a deterministic 32-character hex digest.
 
 **Example 2: Practical — JSON null normalization, `LISTAGG`, and `ARRAY_AGG`**
 
 *(Uses preloaded table `raw_orders` — click **View Setup** to inspect the full input data.)*
+
+| order_id | customer.id | total_usd | tags |
+|---|---|---|---|
+| ORD-1001 | 101 | 420.50 | `["priority", "api"]` |
+| ORD-1002 | 102 | 89.00 | `["web"]` |
+| ORD-1003 | 101 | 0.00 | `[]` |
+| ORD-1004 | 103 | 240.00 | `["api", "vip", "api"]` |
+| ORD-1005 | 104 | 65.00 | *(missing)* |
 
 ```sql runnable="snowflake" dataset="raw_orders_json"
 SELECT
   o.payload:customer.id::INT AS customer_id,
   COUNT(DISTINCT o.order_id) AS order_count,
   ROUND(SUM(NVL(o.payload:total_usd::NUMBER, 0.0)), 2) AS total_spend,
-  NVL(LISTAGG(DISTINCT f.value::STRING, ',' ORDER BY f.value::STRING), '') AS all_tags,
+  NVL(LISTAGG(DISTINCT f.value::STRING, ',') WITHIN GROUP (ORDER BY f.value::STRING), '') AS all_tags,
   ARRAY_AGG(DISTINCT o.order_id ORDER BY o.order_id) AS order_ids
 FROM raw_orders o,
 LATERAL FLATTEN(INPUT => o.payload:tags, OUTER => TRUE) f
@@ -134,7 +142,7 @@ ORDER BY customer_id;
 
 **Step-by-step trace:**
 1. Customer `101` appears in both `ORD-1001` (`$420.50`, tags `["priority", "api"]`) and `ORD-1003` (`$0.00`, tags `[]`). Notice why `COUNT(DISTINCT o.order_id)` is critical: flattening `ORD-1001`'s two tags produces 2 rows for `ORD-1001`, so plain `COUNT(*)` would have overcounted `order_count` as `3`!
-2. `LISTAGG(DISTINCT f.value::STRING, ',' ORDER BY f.value::STRING)` sorts alphabetically and deduplicates tags (`'api,priority'`), while `NVL(..., '')` turns `ORD-1005`'s missing `tags` (`NULL` from `LISTAGG`) into `''`.
+2. `LISTAGG(DISTINCT f.value::STRING, ',') WITHIN GROUP (ORDER BY f.value::STRING)` sorts alphabetically and deduplicates tags (`'api,priority'`), while `NVL(..., '')` turns `ORD-1005`'s missing `tags` (`NULL` from `LISTAGG`) into `''`.
 3. `ARRAY_AGG(DISTINCT o.order_id ORDER BY o.order_id)` packs each customer's distinct order IDs into a sorted array (`[ORD-1001, ORD-1003]`).
 
 **Example 3: Edge case — `OBJECT_CONSTRUCT_KEEP_NULL`, `SPLIT_TO_TABLE`, `TIME_SLICE`, and `HASH_AGG`**

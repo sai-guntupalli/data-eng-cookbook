@@ -103,7 +103,7 @@ ORDER BY bytes_written_mb DESC;
 3. `MoR Positional Delete` touches `2` files to look up row positions and writes `0.04 MB` of delete coordinates (`12 ms` sorted skip on read).
 4. `MoR Equality Delete` touches `0` data files during write (`0.02 MB` written), shifting `85 ms` of hash-probe anti-join work onto readers.
 
-*Why this output happened:* Deleting just `3` rows under CoW rewrote `512 MB` of Parquet files (`0 ms` read overhead), whereas MoR Positional Deletes wrote `0.04 MB` and MoR Equality Deletes wrote `0.02 MB` while pushing anti-join cost to readers (`12 ms` vs `85 ms`).
+*Why this output happened:* Even on a 2-file table, CoW turns 3 row deletes into a `512 MB` rewrite, whereas MoR shifts the tradeoff to tiny write-time delete files plus read-time reconciliation cost.
 
 ### Example 2: Practical Pipeline Case — Reconciling Active Rows with Sequence-Number Rules
 
@@ -144,12 +144,7 @@ ORDER BY b.order_id, b.row_pos;
 4. `('d2.parquet', pos 0, seq 3, 'ORD-13')`: matched in `equality_deletes` (`'ORD-13', delete_seq 4 > 3`) -> **deleted**.
 5. `('d2.parquet', pos 1, seq 5, 'ORD-11')`: key `'ORD-11'` exists in `equality_deletes` (`delete_seq = 4`), **but** `4 > 5` is **FALSE**! The newer re-inserted `ORD-11` (`$295.0`) **survives**!
 
-*Why this output happened:* Look at every row:
-
-- `ORD-10` (`d1.parquet, pos 0, seq 1`) is removed by `pos_deletes` (`seq 2 >= 1`).
-- `ORD-11` (`d1.parquet, pos 1, seq 1`) and `ORD-13` (`d2.parquet, pos 0, seq 3`) are removed by `eq_deletes` (`seq 4 > 1` and `4 > 3`).
-- `ORD-11` (`d2.parquet, pos 1, seq 5`) **survives** because its `data_seq = 5` is higher than `delete_seq = 4`!
-- `ORD-12` survives untouched.
+*Why this output happened:* The key invariant in action is `ORD-11`: the older copy in `d1.parquet` (`data_seq = 1`) is masked by equality delete `seq = 4`, while the re-inserted copy in `d2.parquet` (`data_seq = 5`) survives strict `delete_seq > data_seq`.
 
 ### Example 3: Edge Case — Configuring MoR in Iceberg v2 and Compacting Delete Files
 

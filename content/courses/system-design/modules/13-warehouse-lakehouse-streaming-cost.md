@@ -49,7 +49,7 @@ Because Parquet files are immutable, replaced files stay retained for 30 days: `
 
 ## Cross-AZ Network Egress & Small-File API Fees
 
-Cloud providers charge `~$0.01–$0.02/GB` (`$10–$20/TB`) for cross-AZ transfers inside one region. At `50 MB/s` (`~130 TB/mo`), `2/3` (`~87 TB/mo`) of unpinned Kafka reads cross AZs, burning **`$1,740/month` per consumer group**!
+Cloud providers charge `~$0.01–$0.02/GB` (`$10–$20/TB`) for cross-AZ transfers inside one region. At `50 MB/s` (`129.6 TB/mo`), `2/3` (`86.4 TB/mo`) of unpinned Kafka reads cross AZs, burning **`$1,728/month` per consumer group**!
 
 - **Kafka rack awareness:** Enable **`client.rack` follower fetching** so consumers read local-AZ replicas at `$0` cross-AZ cost.
 - **Compaction as FinOps:** Periodic compaction removes millions of tiny `100 KB` S3 Parquet files, cutting `S3 LIST/GET` API charges and driver memory bloat.
@@ -107,16 +107,21 @@ print("30d Time Travel:", time_travel_storage_tb(0.05, updates_per_day=24, reten
 
 **Example 3: Edge case — cross-AZ Kafka egress elimination with `client.rack`**
 
-```python reference="Cross-AZ Kafka FinOps Math"
-# 50 MB/s stream = ~130 TB/month.
-# Without rack awareness: ~67% of consumer reads cross AZs (~87 TB/mo * $0.02/GB = $1,740/mo per consumer group).
-# With Kafka `client.rack` (follower fetching): consumers read local-AZ replicas -> $0 cross-AZ read egress!
+```python runnable="python"
+stream_mb_s = 50.0
+monthly_tb = (stream_mb_s * 86_400 * 30) / 1_000_000.0
+cross_az_tb = monthly_tb * (2.0 / 3.0)
+usd_per_tb = 20.0  # $0.02/GB cross-AZ transfer
+per_group_usd = round(cross_az_tb * usd_per_tb, 2)
+print({"monthly_tb": round(monthly_tb, 1), "cross_az_tb": round(cross_az_tb, 1), "no_rack_usd_mo": per_group_usd, "with_client_rack_usd_mo": 0.0})
 ```
+
+*Expected printed output:* `{'monthly_tb': 129.6, 'cross_az_tb': 86.4, 'no_rack_usd_mo': 1728.0, 'with_client_rack_usd_mo': 0.0}`
 
 *Step-by-step trace:*
 1. In a 3-AZ Kafka cluster (`RF=3`), a consumer without rack awareness connects to partition leaders distributed evenly across all 3 AZs—meaning `2/3` (`66.7%`) of all reads cross AZ boundaries.
-2. At `50 MB/s` (`130 TB/mo`), `87 TB/mo` crosses AZs at `$0.02/GB` (`$20/TB`), costing `$1,740/mo` *per consumer group* (4 consumer groups = `$6,960/mo` in pure network tax!).
-3. Setting `client.rack` on consumers and `RackAwareReplicaSelector` on brokers lets consumers read from the in-sync follower inside their *own* AZ, eliminating that `$1,740/mo` tax immediately.
+2. At `50 MB/s` (`129.6 TB/mo`), `86.4 TB/mo` crosses AZs at `$0.02/GB` (`$20/TB`), costing `$1,728.00/mo` *per consumer group* (4 consumer groups = `$6,912/mo` in pure network tax!).
+3. Setting `client.rack` on consumers and `RackAwareReplicaSelector` on brokers lets consumers read from the in-sync follower inside their *own* AZ, eliminating that `$1,728/mo` tax immediately.
 
 ## Common Mistakes (Wrong vs. Right)
 

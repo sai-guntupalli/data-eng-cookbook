@@ -7,7 +7,7 @@
   "engineType": "sql",
   "engineLabel": "SQL & Schema Lab",
   "accentColor": "#9334E6",
-  "summary": "From ER diagrams and 1NF-BCNF normalization to Kimball star schemas, SCD Types 0-6, bridges, Data Vault 2.0, OBT, data contracts, and end-to-end warehouse case studies.",
+  "summary": "Design analytical schemas that stay accurate: ER models, Kimball star schemas, SCD Types 0–6, Data Vault, OBT, and data contracts.",
   "tags": [
     "ER Diagrams",
     "Normalization",
@@ -77,25 +77,8 @@
       ]
     },
     {
-      "id": "mod-4",
-      "order": 4,
-      "title": "Commonly Used Modeling Patterns, Keys & Anti-Patterns Reference",
-      "lessons": [
-        {
-          "slug": "keys-and-audit-columns-reference",
-          "title": "Key & Column Reference: Natural, Surrogate, Composite, Hash Keys & Audit Columns",
-          "file": "08-keys-and-audit-columns-reference.md"
-        },
-        {
-          "slug": "modeling-checklists-and-antipatterns",
-          "title": "Modeling Checklists & Anti-Patterns: Fan-Out, Chasm Trap, Mixed-Grain & Dimension Patterns",
-          "file": "09-modeling-checklists-and-antipatterns.md"
-        }
-      ]
-    },
-    {
       "id": "mod-5",
-      "order": 5,
+      "order": 4,
       "title": "Slowly Changing Dimensions (SCD Types 0–6) & Temporal Joins",
       "lessons": [
         {
@@ -117,7 +100,7 @@
     },
     {
       "id": "mod-6",
-      "order": 6,
+      "order": 5,
       "title": "Complex Dimensional Relationships",
       "lessons": [
         {
@@ -129,6 +112,23 @@
           "slug": "recursive-hierarchies-and-role-playing",
           "title": "Recursive Hierarchies (Parent-Child) & Role-Playing Dimensions",
           "file": "14-recursive-hierarchies-and-role-playing.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-4",
+      "order": 6,
+      "title": "Modeling Patterns, Keys & Anti-Patterns Reference",
+      "lessons": [
+        {
+          "slug": "keys-and-audit-columns-reference",
+          "title": "Key & Column Reference: Natural, Surrogate, Composite, Hash Keys & Audit Columns",
+          "file": "08-keys-and-audit-columns-reference.md"
+        },
+        {
+          "slug": "modeling-checklists-and-antipatterns",
+          "title": "Modeling Checklists & Anti-Patterns: Fan-Out, Chasm Trap, Mixed-Grain & Dimension Patterns",
+          "file": "09-modeling-checklists-and-antipatterns.md"
         }
       ]
     },

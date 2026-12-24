@@ -37,8 +37,8 @@ Clarifying numbers upfront (`CLICKSTREAM_SPEC`): `25M` DAU x `40` events/day = *
 
 Every millisecond on the synchronous checkout path counts against cart abandonment:
 
-1. **Continuous Feature Aggregation:** A **Flink** streaming job (NVMe RocksDB state backend, `2`-minute strict event-time watermark) consumes Kafka continuously, maintaining sliding velocity counters per card/device/user (`txns_last_5m`, `distinct_ips_last_1h`, `failed_auth_count_15m`) and writing updated feature vectors asynchronously into **Redis Cluster** (`30d` TTL).
-2. **Synchronous Scoring Flow:** At checkout, the API Gateway (`6 ms`) calls the Fraud Scoring Service, which fetches precomputed velocity features from **Redis** (`8 ms` p99), runs an in-process **ONNX ML model** (`14 ms`), evaluates hard deterministic business rules (`10 ms`), and emits an audit decision event back to Kafka (`total used = 60 ms`, leaving `20 ms` headroom inside the `80 ms` SLA).
+1. **Asynchronous Feature Freshness (`< 1.5 s` p99):** A **Flink** streaming job (NVMe RocksDB state backend, `2`-minute strict event-time watermark) consumes Kafka continuously, maintaining sliding velocity counters per card/device/user (`txns_last_5m`, `distinct_ips_last_1h`, `failed_auth_count_15m`) and writing updated feature vectors **asynchronously** into **Redis Cluster** (`30d` TTL). Because this runs off the checkout RPC thread, Kafka+Flink lag (`~785 ms` p99) determines **feature freshness**, *not* checkout RPC blocking latency!
+2. **Synchronous Checkout RPC Flow (`< 80 ms` p99):** At checkout, the API Gateway (`6 ms`) routes over TLS/serialization (`6 ms`) to the Fraud Scoring Service, which fetches precomputed velocity features from **Redis** (`8 ms` p99), runs an in-process **ONNX ML model** (`14 ms`), evaluates hard deterministic business rules (`10 ms`), and emits an audit event asynchronously (`total used = 44 ms`, leaving `36 ms` headroom inside the `80 ms` SLA).
 3. **Graceful Degradation:** If Redis or the ML scoring pod times out (`> 50 ms`), a circuit breaker falls back to fast deterministic rules + local cache rather than blocking legitimate holiday checkouts.
 
 ## Stage 3: Cold Analytical Path (`Iceberg Medallion` & Bot Filtering)
@@ -51,19 +51,21 @@ In parallel, a second Kafka consumer group lands **100% of raw events (including
 | Pipeline Stage | Engine & Storage | Latency / Freshness SLA | Key Reliability Mechanism |
 |---|---|---|---|
 | **1. Ingress & Bus** | Edge Collector + Schema Registry -> Kafka (`24–32` parts) | `< 50 ms` publish | `acks=all`, `RF=3`, DLQ for malformed JSON |
-| **2. Hot Fraud Path** | Flink (RocksDB) -> Redis + ONNX Scoring Service | `< 80 ms` p99 synchronous | `2m` watermark, circuit-breaker rule fallback |
+| **2a. Async Feature Pipeline** | Kafka -> Flink (RocksDB) -> Redis | `< 1.5 s` p99 feature freshness | `2m` watermark, checkpointed state |
+| **2b. Sync Scoring RPC** | Gateway -> Redis + ONNX Scoring Service | `< 80 ms` p99 synchronous | Circuit-breaker rule fallback |
 | **3. Cold Lakehouse** | Spark/Flink -> Iceberg Medallion (`Bronze/Silver/Gold`) | `5–15 min` micro-batch | `(event_id)` dedup, `48h` late-event `MERGE`, WAP gates |
 | **4. Lifecycle & DR** | S3 `Hot (90d) -> Warm (2y) -> Cold (7y)` + Multi-AZ | Tier-1 fraud `Active/Passive` DR | Ingress HMAC PII tokens + automated compaction |
 
 ## Worked Examples
 
-Using `blueprint_scenarios` (`CLICKSTREAM_SPEC`, `FRAUD_LATENCY_BUDGET_MS`), let's compute the exact ingestion/storage sizing and verify the 80ms p99 fraud latency budget.
+Using `blueprint_scenarios` (`CLICKSTREAM_SPEC`, `FRAUD_LATENCY_BUDGET_MS`, `FRAUD_ASYNC_FRESHNESS_MS`), let's compute ingestion sizing and verify both the `80 ms` synchronous RPC budget and the separate `1.5 s` async feature-freshness SLA.
 
-*(Uses preloaded fixture `blueprint_scenarios` — click **View Setup** to inspect `CLICKSTREAM_SPEC` and `FRAUD_LATENCY_BUDGET_MS`.)*
+*(Uses preloaded fixture `blueprint_scenarios` — click **View Setup** to inspect `CLICKSTREAM_SPEC`, `FRAUD_LATENCY_BUDGET_MS`, and `FRAUD_ASYNC_FRESHNESS_MS`.)*
 
-Suppose `CLICKSTREAM_SPEC` and `FRAUD_LATENCY_BUDGET_MS` hold:
+Suppose `blueprint_scenarios` defines:
 - `CLICKSTREAM_SPEC`: `dau=25M`, `events_per_user_day=40`, `bot_traffic_ratio=0.18`, `raw_event_bytes=700`, `peak_to_avg=3.2`, `compression_ratio=5.5`
-- `FRAUD_LATENCY_BUDGET_MS`: `api_gateway_auth=6`, `kafka_flink_window_state=22`, `redis_feature_fetch=8`, `onnx_model_inference=14`, `rule_engine_and_audit_emit=10`, `sla_p99_total_ms=80`
+- `FRAUD_LATENCY_BUDGET_MS` (sync RPC): `api_gateway_auth=6`, `network_tls_and_serialization=6`, `redis_feature_fetch=8`, `onnx_model_inference=14`, `rule_engine_and_audit_emit=10`, `sla_p99_total_ms=80`
+- `FRAUD_ASYNC_FRESHNESS_MS` (async lag): `kafka_ingest_p99=120`, `flink_window_emit_p99=650`, `redis_write_p99=15`, `freshness_sla_p99_ms=1500`
 
 **Example 1: Basic — sizing clickstream volume after filtering 18% bot traffic**
 
@@ -87,28 +89,35 @@ print({"total_events": total_events, "peak_mb_s": round(peak_mb_s, 2), "kafka_pa
 4. `kafka_parts = ceil(25.926 / 10) = 3` minimum partitions (provision `24–32` in prod for Flink parallelism).
 5. Filtering `18%` bot traffic leaves `820M` human events/day (`574 GB/day` raw); dividing by `5.5x` Parquet Zstd compression yields `104.36 GB/day` in Silver (`~38.1 TB/year`).
 
-**Example 2: Practical pipeline case — verifying the 80ms p99 fraud scoring latency budget**
+**Example 2: Practical pipeline case — separating sync RPC latency from async Flink→Redis freshness lag**
 
 ```python runnable="python" dataset="blueprint_scenarios"
-b = FRAUD_LATENCY_BUDGET_MS
-used_ms = sum(v for k, v in b.items() if k != "sla_p99_total_ms")
-headroom_ms = b["sla_p99_total_ms"] - used_ms
-print({"used_ms": used_ms, "sla_ms": b["sla_p99_total_ms"], "headroom_ms": headroom_ms})
+sync_b = FRAUD_LATENCY_BUDGET_MS
+sync_used_ms = sum(v for k, v in sync_b.items() if k != "sla_p99_total_ms")
+sync_headroom_ms = sync_b["sla_p99_total_ms"] - sync_used_ms
+
+async_b = FRAUD_ASYNC_FRESHNESS_MS
+async_lag_ms = sum(v for k, v in async_b.items() if k != "freshness_sla_p99_ms")
+async_headroom_ms = async_b["freshness_sla_p99_ms"] - async_lag_ms
+
+print({"sync_used_ms": sync_used_ms, "sync_sla_ms": sync_b["sla_p99_total_ms"], "sync_headroom_ms": sync_headroom_ms})
+print({"async_lag_ms": async_lag_ms, "freshness_sla_ms": async_b["freshness_sla_p99_ms"], "async_headroom_ms": async_headroom_ms})
 ```
 
-*Expected printed output:* `{'used_ms': 60, 'sla_ms': 80, 'headroom_ms': 20}`
+*Expected printed output:*
+- `{'sync_used_ms': 44, 'sync_sla_ms': 80, 'sync_headroom_ms': 36}`
+- `{'async_lag_ms': 785, 'freshness_sla_ms': 1500, 'async_headroom_ms': 715}`
 
 *Step-by-step trace:*
-1. Summing every sequential stage along the checkout scoring path: `6 (gateway) + 22 (Flink state propagation/budget) + 8 (Redis fetch) + 14 (ONNX inference) + 10 (rules + audit emit) = 60 ms`.
-2. Subtracting `60 ms` from the `80 ms` p99 SLA leaves `20 ms` of tail-latency headroom (`25%` buffer) for GC jitter or AZ network hops. If a design mistakenly placed a `150 ms` Snowflake/Iceberg query inside this loop, `used_ms` would jump to `200+ ms` and break the SLA.
+1. **Synchronous checkout RPC:** `6 (gateway) + 6 (TLS/serialization) + 8 (Redis fetch) + 14 (ONNX inference) + 10 (rules + async audit emit) = 44 ms`, leaving `36 ms` (`45%`) headroom inside the `80 ms` p99 SLA.
+2. **Asynchronous feature freshness:** `120 (Kafka ingest) + 650 (Flink window emit) + 15 (Redis write) = 785 ms` (`< 1.5 s` p99 target, `715 ms` headroom). Keeping Flink off the synchronous RPC path prevents Kafka/RocksDB checkpoint jitter from timing out live card authorizations!
 
 **Example 3: Edge case — handling offline mobile events arriving 48 hours late**
 
-```python reference="Late Mobile Clickstream Reconciliation"
-# Flink hot fraud path uses a strict 2-minute watermark (stale 48h events can't block live payments).
-# Analytical Iceberg Silver/Gold path routes >15m-late events to a late-arrival partition sweep
-# and runs an idempotent 48h `MERGE` so funnel conversion counts converge accurately!
-```
+| Path | Watermark / Sweep Window | Behavior for 48h-Late Mobile Event | Why |
+|---|---|---|---|
+| **Hot Fraud Path (Flink)** | Strict `2`-minute event-time watermark | Excluded from live velocity window | Late events must not block live payments or bloat RocksDB state |
+| **Analytical Path (Iceberg)** | Sliding `48`-hour `MERGE` sweep | Merged idempotently into Silver/Gold | Product funnel conversion counts converge accurately |
 
 *Step-by-step trace:*
 1. A subway commuter loses connectivity and uploads checkout/click events `48` hours late.
@@ -138,7 +147,7 @@ print({"used_ms": used_ms, "sla_ms": b["sla_p99_total_ms"], "headroom_ms": headr
 ## Key Takeaways
 
 - Split conflicting SLAs cleanly off **one validated Kafka backbone**: `Flink + Redis + ONNX` for `< 80 ms` online fraud blocking, and `Iceberg Medallion` for petabyte SQL analytics.
-- Break sub-second SLAs into an explicit **millisecond latency budget** (`Gateway + State + Redis + Model + Rules`) with `20–25%` tail headroom and a circuit-breaker fallback.
+- Track **synchronous checkout RPC latency** (`Gateway + TLS + Redis + Model + Rules < 80 ms`) separately from **asynchronous feature-freshness lag** (`Kafka + Flink + Redis write < 1.5 s`).
 - Retain raw suspected bot traffic in **Bronze** for security audits and ML retraining; filter bots cleanly in **Silver**.
 - Use a tight streaming watermark (`2m`) for live fraud windows paired with an idempotent `48h` Iceberg `MERGE` sweep for offline mobile stragglers.
 - Enforce **ingress PII tokenization**, **DLQ isolation**, and **WAP quality gates** so neither poison pills nor bad deployments corrupt Gold funnels or checkout decisions.

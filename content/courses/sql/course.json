@@ -7,7 +7,7 @@
   "engineType": "sql",
   "engineLabel": "Interactive SQL Lab",
   "accentColor": "#1A73E8",
-  "summary": "Master SQL from A to Z: relational tables, SELECT filtering, data types and NULL semantics, 35+ everyday functions, aggregations, joins, CTEs, window functions, DDL/DML/ACID transactions, execution plans, and production analytics patterns.",
+  "summary": "Query relational tables with precision: joins, CTEs, window functions, ACID semantics, query plans, and analytics patterns.",
   "tags": [
     "SQL",
     "Window Functions",
@@ -62,30 +62,8 @@
       ]
     },
     {
-      "id": "mod-3",
-      "order": 3,
-      "title": "Commonly Used SQL Functions Reference — 35+ Functions",
-      "lessons": [
-        {
-          "slug": "string-regex-functions",
-          "title": "String & Regex Functions (CONCAT, SUBSTRING, TRIM, REPLACE, SPLIT_PART, LOWER/UPPER, LENGTH, LEFT/RIGHT, REGEXP)",
-          "file": "07-string-regex-functions.md"
-        },
-        {
-          "slug": "date-timestamp-functions",
-          "title": "Date & Timestamp Functions (CURRENT_DATE, DATE_TRUNC, DATE_DIFF, DATE_ADD, EXTRACT, TO_DATE, STRFTIME, INTERVAL)",
-          "file": "08-date-timestamp-functions.md"
-        },
-        {
-          "slug": "math-null-json-array-functions",
-          "title": "Math, Null, Conditional & Semi-Structured Functions (ROUND, CEIL, FLOOR, ABS, MOD, POWER, COALESCE, GREATEST, JSON_EXTRACT, UNNEST, ARRAY_AGG)",
-          "file": "09-math-null-json-array-functions.md"
-        }
-      ]
-    },
-    {
       "id": "mod-4",
-      "order": 4,
+      "order": 3,
       "title": "Aggregations & Grouping",
       "lessons": [
         {
@@ -107,7 +85,7 @@
     },
     {
       "id": "mod-5",
-      "order": 5,
+      "order": 4,
       "title": "Joins & Set Operations",
       "lessons": [
         {
@@ -124,6 +102,28 @@
           "slug": "self-non-equi-set-ops",
           "title": "Self-Joins, Non-Equi Joins, UNION / INTERSECT / EXCEPT",
           "file": "15-self-non-equi-set-ops.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-3",
+      "order": 5,
+      "title": "SQL Functions Reference",
+      "lessons": [
+        {
+          "slug": "string-regex-functions",
+          "title": "String & Regex Functions Reference",
+          "file": "07-string-regex-functions.md"
+        },
+        {
+          "slug": "date-timestamp-functions",
+          "title": "Date & Timestamp Functions Reference",
+          "file": "08-date-timestamp-functions.md"
+        },
+        {
+          "slug": "math-null-json-array-functions",
+          "title": "Math, Null, Conditional & Semi-Structured Functions",
+          "file": "09-math-null-json-array-functions.md"
         }
       ]
     },

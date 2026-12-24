@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowRight,
   Bookmark,
   Check,
   ChevronDown,
@@ -11,11 +12,13 @@ import {
   PanelLeftOpen,
   Search,
   Sparkles,
+  X,
 } from 'lucide-react';
 import type { LoadedCourse } from '../../content/loader';
 import { useAppContext } from '../../context/AppContext';
 import { getAiTutorAdapter } from '../../platform/ai';
 import { extractLessonHeadings, MarkdownLessonRenderer } from '../MarkdownLessonRenderer';
+import { formatDifficultyLabel } from './difficulty';
 
 const LEARN_SIDEBAR_STORAGE_KEY = 'de-cookbook:learn-sidebar-collapsed';
 
@@ -53,6 +56,7 @@ export function CoreConceptsTab({
     useAppContext();
   const [collapsedModules, setCollapsedModules] = useState<Record<string, boolean>>({});
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(readSidebarCollapsed);
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [lessonFilter, setLessonFilter] = useState('');
   const [activeHeadingId, setActiveHeadingId] = useState<string>('');
   const aiAvailable = getAiTutorAdapter().isAvailable();
@@ -76,11 +80,13 @@ export function CoreConceptsTab({
       if (e.key === '[' && !isTypingTarget(e.target) && !e.metaKey && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
         toggleSidebar();
+      } else if (e.key === 'Escape' && mobileDrawerOpen) {
+        setMobileDrawerOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [mobileDrawerOpen]);
 
   const orderedLessons = useMemo(
     () =>
@@ -102,6 +108,15 @@ export function CoreConceptsTab({
   const current = orderedLessons[currentIdx];
   const currentLessonId = current?.parsed.frontmatter.id;
   const currentLessonTitle = current?.parsed.frontmatter.title;
+  const currentModuleId = current?.mod.id;
+
+  // Auto-expand the module containing the active lesson
+  useEffect(() => {
+    if (!currentModuleId) return;
+    setCollapsedModules((prev) =>
+      prev[currentModuleId] ? { ...prev, [currentModuleId]: false } : prev,
+    );
+  }, [currentModuleId]);
 
   useEffect(() => {
     if (!currentLessonId || !currentLessonTitle) return;
@@ -118,33 +133,52 @@ export function CoreConceptsTab({
     [current],
   );
 
+  const topLevelHeadingCount = useMemo(
+    () => headings.filter((h) => h.level === 2).length,
+    [headings],
+  );
+
+  // Accurate scroll-spy via passive scroll listener + rAF
   useEffect(() => {
     if (headings.length === 0) {
       setActiveHeadingId('');
       return;
     }
-    setActiveHeadingId(headings[0]?.id ?? '');
-    if (typeof IntersectionObserver === 'undefined') return;
 
-    const elements = headings
-      .map((h) => document.getElementById(h.id))
-      .filter((el): el is HTMLElement => el !== null);
-    if (elements.length === 0) return;
+    let rafId = 0;
+    const updateActiveHeading = () => {
+      const elements = headings
+        .map((h) => ({ id: h.id, el: document.getElementById(h.id) }))
+        .filter((x): x is { id: string; el: HTMLElement } => x.el !== null);
+      if (elements.length === 0) return;
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visible = entries
-          .filter((entry) => entry.isIntersecting)
-          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-        if (visible[0]?.target.id) {
-          setActiveHeadingId(visible[0].target.id);
+      const activationY = 140;
+      let chosen = elements[0]!.id;
+      for (const item of elements) {
+        if (item.el.getBoundingClientRect().top <= activationY) {
+          chosen = item.id;
+        } else {
+          break;
         }
-      },
-      { rootMargin: '-96px 0px -65% 0px', threshold: 0 },
-    );
+      }
+      setActiveHeadingId(chosen);
+    };
 
-    elements.forEach((el) => observer.observe(el));
-    return () => observer.disconnect();
+    updateActiveHeading();
+
+    const onScroll = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        updateActiveHeading();
+      });
+    };
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
   }, [headings, currentLessonId]);
 
   if (!current) {
@@ -160,7 +194,10 @@ export function CoreConceptsTab({
   const prevLesson = currentIdx > 0 ? orderedLessons[currentIdx - 1] : undefined;
   const nextLesson =
     currentIdx < orderedLessons.length - 1 ? orderedLessons[currentIdx + 1] : undefined;
-  const linkedChallengeId = current.parsed.frontmatter.linkedChallengeIds[0];
+
+  const linkedChallenges = current.parsed.frontmatter.linkedChallengeIds
+    .map((cid) => course.challenges.find((ch) => ch.id === cid))
+    .filter((ch): ch is NonNullable<typeof ch> => ch !== undefined);
 
   const toggleModule = (moduleId: string) => {
     setCollapsedModules((prev) => ({
@@ -177,215 +214,341 @@ export function CoreConceptsTab({
     }
   };
 
+  const handlePickLesson = (lessonId: string) => {
+    setMobileDrawerOpen(false);
+    onSelectLesson(lessonId);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const q = lessonFilter.trim().toLowerCase();
 
-  return (
-    <div className="flex flex-col lg:flex-row gap-6 items-start">
-      {/* Left Curriculum Navigation Rail */}
-      {!sidebarCollapsed && (
-        <aside
-          data-testid="learn-sidebar"
-          className="w-full lg:w-[272px] shrink-0 wb-panel flex flex-col self-start lg:sticky lg:top-[108px] max-h-[calc(100vh-132px)] overflow-hidden"
-        >
-          <div
-            className="px-3.5 py-3 border-b space-y-2.5 shrink-0"
-            style={{ borderColor: 'var(--border-subtle)' }}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
-                Curriculum
-              </span>
-              <div className="flex items-center gap-2">
-                <span
-                  className="text-xs font-mono tabular-nums"
-                  style={{ color: 'var(--text-muted)' }}
-                >
-                  {reviewedSet.size}/{orderedLessons.length}
-                </span>
-                <button
-                  type="button"
-                  onClick={toggleSidebar}
-                  aria-label="Collapse curriculum sidebar"
-                  title="Collapse sidebar ([)"
-                  className="wb-btn-ghost p-1 cursor-pointer"
-                >
-                  <PanelLeftClose size={14} />
-                </button>
-              </div>
-            </div>
-
-            <div
-              className="h-8 px-2.5 rounded-md border flex items-center gap-2"
-              style={{
-                backgroundColor: 'var(--bg-canvas)',
-                borderColor: 'var(--border-subtle)',
-              }}
+  const renderCurriculumContent = (inDrawer: boolean) => (
+    <>
+      <div
+        className="px-3.5 py-3 border-b space-y-2.5 shrink-0"
+        style={{ borderColor: 'var(--border-subtle)' }}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+            Curriculum
+          </span>
+          <div className="flex items-center gap-2">
+            <span
+              className="text-xs font-mono tabular-nums"
+              style={{ color: 'var(--text-muted)' }}
             >
-              <Search size={13} style={{ color: 'var(--text-muted)' }} className="shrink-0" />
-              <input
-                type="text"
-                value={lessonFilter}
-                onChange={(e) => setLessonFilter(e.target.value)}
-                placeholder="Filter lessons..."
-                aria-label="Filter lessons"
-                className="w-full bg-transparent text-xs focus:outline-none"
-                style={{ color: 'var(--text-primary)' }}
-              />
-            </div>
+              {reviewedSet.size}/{orderedLessons.length}
+            </span>
+            {inDrawer ? (
+              <button
+                type="button"
+                onClick={() => setMobileDrawerOpen(false)}
+                aria-label="Close curriculum menu"
+                className="wb-btn-ghost p-1 cursor-pointer"
+              >
+                <X size={15} />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={toggleSidebar}
+                aria-label="Collapse curriculum sidebar"
+                title="Collapse sidebar ([)"
+                className="wb-btn-ghost p-1 cursor-pointer"
+              >
+                <PanelLeftClose size={14} />
+              </button>
+            )}
           </div>
+        </div>
 
-          <div className="overflow-y-auto p-2.5 space-y-3 flex-1">
-            {course.meta.modules.map((mod) => {
-              const matchingLessons = mod.lessons.filter((lref) => {
-                const parsed = course.lessonsByFile[lref.file];
-                if (!parsed) return false;
-                if (!q) return true;
-                return (
-                  parsed.frontmatter.title.toLowerCase().includes(q) ||
-                  mod.title.toLowerCase().includes(q) ||
-                  parsed.frontmatter.tags.some((t) => t.toLowerCase().includes(q))
-                );
-              });
-              if (matchingLessons.length === 0) return null;
+        <div
+          className="wb-search-field h-8 px-2.5 rounded-md border flex items-center gap-2"
+          style={{
+            backgroundColor: 'var(--bg-canvas)',
+            borderColor: 'var(--border-subtle)',
+          }}
+        >
+          <Search size={13} style={{ color: 'var(--text-muted)' }} className="shrink-0" />
+          <input
+            type="text"
+            value={lessonFilter}
+            onChange={(e) => setLessonFilter(e.target.value)}
+            placeholder="Filter lessons..."
+            aria-label={inDrawer ? 'Filter lessons in drawer' : 'Filter lessons'}
+            className="wb-bare-input w-full bg-transparent text-xs"
+            style={{ color: 'var(--text-primary)' }}
+          />
+          {lessonFilter && (
+            <button
+              type="button"
+              onClick={() => setLessonFilter('')}
+              aria-label="Clear lesson filter"
+              className="p-0.5 cursor-pointer"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              <X size={12} />
+            </button>
+          )}
+        </div>
+      </div>
 
-              const isCollapsed = !q && Boolean(collapsedModules[mod.id]);
-              return (
-                <div key={mod.id} className="space-y-1">
-                  <button
-                    type="button"
-                    onClick={() => toggleModule(mod.id)}
-                    className="w-full px-2 py-1 flex items-start justify-between gap-2 text-left text-xs font-semibold cursor-pointer rounded-md hover:bg-[var(--bg-hover)] transition-colors"
+      <div className="overflow-y-auto p-2.5 space-y-3 flex-1">
+        {course.meta.modules.map((mod) => {
+          const allModLessons = mod.lessons
+            .map((lref) => course.lessonsByFile[lref.file])
+            .filter((p): p is NonNullable<typeof p> => Boolean(p));
+          const modDone = allModLessons.filter((p) => reviewedSet.has(p.frontmatter.id)).length;
+          const modPct =
+            allModLessons.length > 0 ? Math.round((modDone / allModLessons.length) * 100) : 0;
+
+          const matchingLessons = mod.lessons.filter((lref) => {
+            const parsed = course.lessonsByFile[lref.file];
+            if (!parsed) return false;
+            if (!q) return true;
+            return (
+              parsed.frontmatter.title.toLowerCase().includes(q) ||
+              mod.title.toLowerCase().includes(q) ||
+              parsed.frontmatter.tags.some((t) => t.toLowerCase().includes(q))
+            );
+          });
+          if (matchingLessons.length === 0) return null;
+
+          const isCollapsed = !q && Boolean(collapsedModules[mod.id]);
+          return (
+            <div key={mod.id} className="space-y-1">
+              <button
+                type="button"
+                onClick={() => toggleModule(mod.id)}
+                className="w-full px-2 py-1.5 text-left cursor-pointer rounded-md hover:bg-[var(--bg-hover)] transition-colors space-y-1"
+              >
+                <div className="flex items-start justify-between gap-2 text-xs font-semibold">
+                  <span
+                    className="whitespace-normal break-words leading-snug"
                     style={{ color: 'var(--text-primary)' }}
                   >
-                    <span className="whitespace-normal break-words leading-snug">
-                      {mod.order}. {mod.title}
+                    {mod.order}. {mod.title}
+                  </span>
+                  <div className="flex items-center gap-1 shrink-0 mt-0.5">
+                    <span
+                      className="font-mono text-[11px] font-normal tabular-nums"
+                      style={{ color: modDone === allModLessons.length && modDone > 0 ? 'var(--accent-success)' : 'var(--text-muted)' }}
+                    >
+                      {modDone}/{allModLessons.length}
                     </span>
                     <ChevronDown
-                      size={14}
-                      className={`shrink-0 mt-0.5 transition-transform ${
-                        isCollapsed ? '-rotate-90' : ''
-                      }`}
+                      size={13}
+                      className={`transition-transform ${isCollapsed ? '-rotate-90' : ''}`}
                       style={{ color: 'var(--text-muted)' }}
                     />
-                  </button>
-                  {!isCollapsed && (
-                    <div
-                      className="ml-2 pl-2 border-l space-y-0.5"
-                      style={{ borderColor: 'var(--border-subtle)' }}
-                    >
-                      {matchingLessons.map((lref) => {
-                        const parsed = course.lessonsByFile[lref.file];
-                        if (!parsed) return null;
-                        const lid = parsed.frontmatter.id;
-                        const active = lid === current.parsed.frontmatter.id;
-                        const done = reviewedSet.has(lid);
-                        return (
-                          <button
-                            key={lid}
-                            type="button"
-                            onClick={() => onSelectLesson(lid)}
-                            className="w-full text-left px-2.5 py-1.5 rounded-md text-xs cursor-pointer transition-colors flex items-start justify-between gap-2 relative"
-                            style={{
-                              backgroundColor: active
-                                ? 'var(--accent-primary-tint)'
-                                : 'transparent',
-                              color: active ? 'var(--accent-primary)' : 'var(--text-secondary)',
-                              fontWeight: active ? 600 : 400,
-                            }}
-                          >
-                            {active && (
-                              <span
-                                className="absolute -left-[9px] top-1.5 bottom-1.5 w-[2px] rounded-full"
-                                style={{ backgroundColor: 'var(--accent-primary)' }}
-                                aria-hidden="true"
-                              />
-                            )}
-                            <span className="whitespace-normal break-words leading-snug flex-1">
-                              {mod.order}.{parsed.frontmatter.order} {parsed.frontmatter.title}
-                            </span>
-                            {done && (
-                              <Check
-                                size={13}
-                                className="shrink-0 mt-0.5"
-                                style={{ color: 'var(--accent-success)' }}
-                                aria-label="Reviewed"
-                              />
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
+                  </div>
                 </div>
-              );
-            })}
-          </div>
-        </aside>
-      )}
-
-      {/* Center Editorial Article */}
-      <article className="flex-1 min-w-0 w-full wb-panel px-5 sm:px-8 lg:px-10 py-6 sm:py-8">
-        <div className="max-w-[72ch] mx-auto space-y-5">
-          <div
-            className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b"
-            style={{ borderColor: 'var(--border-subtle)' }}
-          >
-            <div className="space-y-2 min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                {sidebarCollapsed && (
-                  <button
-                    type="button"
-                    onClick={toggleSidebar}
-                    aria-label="Expand curriculum sidebar"
-                    className="wb-btn-secondary h-7 px-2.5 inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer tabular-nums"
+                {modPct > 0 && (
+                  <div
+                    className="h-[2px] w-full rounded-full overflow-hidden"
+                    style={{ backgroundColor: 'var(--border-subtle)' }}
                   >
-                    <PanelLeftOpen size={13} />
-                    <span>
-                      Curriculum ({reviewedSet.size}/{orderedLessons.length})
-                    </span>
-                  </button>
-                )}
-                <span className="font-medium" style={{ color: 'var(--accent-primary)' }}>
-                  Module {current.mod.order}: {current.mod.title}
-                </span>
-                <span style={{ color: 'var(--border-strong)' }} aria-hidden="true">
-                  /
-                </span>
-                <span
-                  className="inline-flex items-center gap-1 tabular-nums"
-                  style={{ color: 'var(--text-muted)' }}
-                >
-                  <Clock size={12} />
-                  {current.parsed.frontmatter.estimatedMinutes} min read
-                </span>
-              </div>
-
-              <h1
-                className="text-2xl sm:text-[1.75rem] font-bold tracking-tight leading-tight"
-                style={{ color: 'var(--text-primary)' }}
-              >
-                {current.parsed.frontmatter.title}
-              </h1>
-
-              {current.parsed.frontmatter.tags.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 pt-0.5">
-                  {current.parsed.frontmatter.tags.map((tag) => (
-                    <span
-                      key={tag}
-                      className="text-xs px-2 py-0.5 rounded-md"
+                    <div
+                      className="h-full transition-[width]"
                       style={{
-                        backgroundColor: 'var(--bg-subtle)',
-                        color: 'var(--text-secondary)',
+                        width: `${modPct}%`,
+                        backgroundColor: 'var(--accent-success)',
                       }}
-                    >
-                      {tag}
-                    </span>
-                  ))}
+                    />
+                  </div>
+                )}
+              </button>
+              {!isCollapsed && (
+                <div
+                  className="ml-2 pl-2 border-l space-y-0.5"
+                  style={{ borderColor: 'var(--border-subtle)' }}
+                >
+                  {matchingLessons.map((lref) => {
+                    const parsed = course.lessonsByFile[lref.file];
+                    if (!parsed) return null;
+                    const lid = parsed.frontmatter.id;
+                    const active = lid === current.parsed.frontmatter.id;
+                    const done = reviewedSet.has(lid);
+                    return (
+                      <button
+                        key={lid}
+                        type="button"
+                        onClick={() => handlePickLesson(lid)}
+                        className="w-full text-left px-2.5 py-1.5 rounded-md text-xs cursor-pointer transition-colors flex items-start justify-between gap-2 relative"
+                        style={{
+                          backgroundColor: active ? 'var(--accent-primary-tint)' : 'transparent',
+                          color: active ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                          fontWeight: active ? 600 : 400,
+                        }}
+                      >
+                        {active && (
+                          <span
+                            className="absolute -left-[9px] top-1.5 bottom-1.5 w-[2px] rounded-full"
+                            style={{ backgroundColor: 'var(--accent-primary)' }}
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span className="whitespace-normal break-words leading-snug flex-1">
+                          {mod.order}.{parsed.frontmatter.order} {parsed.frontmatter.title}
+                        </span>
+                        {done && (
+                          <Check
+                            size={13}
+                            className="shrink-0 mt-0.5"
+                            style={{ color: 'var(--accent-success)' }}
+                            aria-label="Reviewed"
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </div>
+          );
+        })}
+      </div>
+    </>
+  );
 
-            <div className="flex items-center gap-2 shrink-0">
+  return (
+    <div className="flex flex-col lg:flex-row gap-6 items-start">
+      {/* Desktop Left Curriculum Rail */}
+      {!sidebarCollapsed && (
+        <aside
+          data-testid="learn-sidebar"
+          className="hidden lg:flex w-[280px] shrink-0 wb-panel flex-col self-start sticky top-[72px] max-h-[calc(100vh-92px)] overflow-hidden"
+        >
+          {renderCurriculumContent(false)}
+        </aside>
+      )}
+
+      {/* Mobile Slide-Over Curriculum Drawer */}
+      {mobileDrawerOpen && (
+        <div
+          className="fixed inset-0 z-50 lg:hidden flex"
+          style={{ backgroundColor: 'var(--bg-backdrop)', backdropFilter: 'blur(2px)' }}
+          onClick={() => setMobileDrawerOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Curriculum menu"
+            onClick={(e) => e.stopPropagation()}
+            className="w-[86vw] max-w-[340px] h-full flex flex-col border-r"
+            style={{
+              backgroundColor: 'var(--bg-card)',
+              borderColor: 'var(--border-strong)',
+            }}
+          >
+            {renderCurriculumContent(true)}
+          </div>
+        </div>
+      )}
+
+      {/* Center Editorial Article */}
+      <article className="flex-1 min-w-0 w-full wb-panel px-4 sm:px-8 lg:px-10 py-5 sm:py-8">
+        <div className="max-w-[72ch] mx-auto space-y-5">
+          {/* Clean Stacked Header (Zero squeeze on mobile!) */}
+          <div
+            className="space-y-3 pb-5 border-b"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
+            {/* Row 1: Module & Read Time */}
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+              <span className="font-medium" style={{ color: 'var(--accent-primary)' }}>
+                Module {current.mod.order}: {current.mod.title}
+              </span>
+              <span
+                className="hidden sm:inline"
+                style={{ color: 'var(--border-strong)' }}
+                aria-hidden="true"
+              >
+                /
+              </span>
+              <span
+                className="inline-flex items-center gap-1 tabular-nums whitespace-nowrap"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                <Clock size={12} />
+                {current.parsed.frontmatter.estimatedMinutes} min read
+              </span>
+            </div>
+
+            {/* Row 2: Full-width Lesson Heading */}
+            <h1
+              className="text-xl sm:text-[1.75rem] font-bold tracking-tight leading-snug"
+              style={{ color: 'var(--text-primary)' }}
+            >
+              {current.parsed.frontmatter.title}
+            </h1>
+
+            {/* Row 3: Tags */}
+            {current.parsed.frontmatter.tags.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {current.parsed.frontmatter.tags.map((tag) => (
+                  <span
+                    key={tag}
+                    className="text-xs px-2 py-0.5 rounded-md"
+                    style={{
+                      backgroundColor: 'var(--bg-subtle)',
+                      color: 'var(--text-secondary)',
+                    }}
+                  >
+                    {tag}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {/* Row 4: Dedicated Action Bar */}
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setMobileDrawerOpen(true)}
+                aria-label="Open curriculum menu"
+                className="lg:hidden wb-btn-secondary h-8 px-2.5 inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer whitespace-nowrap tabular-nums"
+              >
+                <PanelLeftOpen size={13} />
+                <span>
+                  Curriculum ({reviewedSet.size}/{orderedLessons.length})
+                </span>
+              </button>
+
+              {sidebarCollapsed && (
+                <button
+                  type="button"
+                  onClick={toggleSidebar}
+                  aria-label="Expand curriculum sidebar"
+                  className="hidden lg:inline-flex wb-btn-secondary h-8 px-2.5 items-center gap-1.5 text-xs font-medium cursor-pointer whitespace-nowrap tabular-nums"
+                >
+                  <PanelLeftOpen size={13} />
+                  <span>
+                    Curriculum ({reviewedSet.size}/{orderedLessons.length})
+                  </span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() =>
+                  void setLessonReviewed(
+                    course.meta.slug,
+                    current.parsed.frontmatter.id,
+                    !isReviewed,
+                  )
+                }
+                className="h-8 px-3 rounded-md inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer border transition-colors whitespace-nowrap"
+                style={{
+                  backgroundColor: isReviewed ? 'var(--accent-success-tint)' : 'var(--bg-card)',
+                  borderColor: isReviewed ? 'var(--accent-success)' : 'var(--border-strong)',
+                  color: isReviewed ? 'var(--accent-success)' : 'var(--text-primary)',
+                }}
+              >
+                <Check size={14} />
+                <span>{isReviewed ? 'Reviewed' : 'Mark reviewed'}</span>
+              </button>
+
               <button
                 type="button"
                 onClick={() =>
@@ -398,40 +561,21 @@ export function CoreConceptsTab({
                 }
                 aria-label={bookmarked ? 'Remove lesson bookmark' : 'Bookmark lesson'}
                 title={bookmarked ? 'Saved' : 'Save for review'}
-                className="wb-btn-secondary h-8 w-8 inline-flex items-center justify-center cursor-pointer"
+                className="h-8 px-2.5 rounded-md inline-flex items-center gap-1.5 text-xs font-medium border cursor-pointer transition-colors whitespace-nowrap"
                 style={{
                   color: bookmarked ? 'var(--accent-primary)' : 'var(--text-secondary)',
                   borderColor: bookmarked ? 'var(--accent-primary)' : 'var(--border-strong)',
                   backgroundColor: bookmarked ? 'var(--accent-primary-tint)' : 'var(--bg-card)',
                 }}
               >
-                <Bookmark size={14} fill={bookmarked ? 'currentColor' : 'none'} />
-              </button>
-
-              <button
-                type="button"
-                onClick={() =>
-                  void setLessonReviewed(
-                    course.meta.slug,
-                    current.parsed.frontmatter.id,
-                    !isReviewed,
-                  )
-                }
-                className="h-8 px-3 rounded-md inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer border transition-colors"
-                style={{
-                  backgroundColor: isReviewed ? 'var(--accent-success-tint)' : 'var(--bg-card)',
-                  borderColor: isReviewed ? 'var(--accent-success)' : 'var(--border-strong)',
-                  color: isReviewed ? 'var(--accent-success)' : 'var(--text-primary)',
-                }}
-              >
-                <Check size={14} />
-                <span>{isReviewed ? 'Reviewed' : 'Mark reviewed'}</span>
+                <Bookmark size={13} fill={bookmarked ? 'currentColor' : 'none'} />
+                <span className="hidden sm:inline">{bookmarked ? 'Saved' : 'Save'}</span>
               </button>
 
               {aiAvailable && (
                 <button
                   type="button"
-                  className="wb-btn-secondary h-8 px-3 inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer"
+                  className="wb-btn-secondary h-8 px-3 inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer whitespace-nowrap"
                 >
                   <Sparkles size={13} />
                   <span>Ask AI</span>
@@ -443,67 +587,115 @@ export function CoreConceptsTab({
           <MarkdownLessonRenderer
             segments={current.parsed.segments}
             datasets={course.datasets}
-            hideInlineTocOnXl={headings.length >= 3}
+            hideInlineTocOnXl={topLevelHeadingCount >= 3}
           />
+
+          {/* Linked Practice Labs Section */}
+          {linkedChallenges.length > 0 && onJumpToChallenge && (
+            <section
+              className="mt-8 pt-6 border-t space-y-3"
+              style={{ borderColor: 'var(--border-subtle)' }}
+            >
+              <div className="flex items-center gap-2">
+                <Code2 size={15} style={{ color: 'var(--accent-primary)' }} />
+                <h2 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  Practice what you learned
+                </h2>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {linkedChallenges.map((ch) => (
+                  <button
+                    key={ch.id}
+                    type="button"
+                    onClick={() => onJumpToChallenge(ch.id)}
+                    className="p-3 rounded-lg border text-left flex items-center justify-between gap-3 cursor-pointer transition-colors hover:bg-[var(--bg-hover)]"
+                    style={{
+                      backgroundColor: 'var(--bg-canvas)',
+                      borderColor: 'var(--border-subtle)',
+                    }}
+                  >
+                    <div className="min-w-0">
+                      <div
+                        className="text-sm font-medium truncate"
+                        style={{ color: 'var(--text-primary)' }}
+                      >
+                        {ch.title}
+                      </div>
+                      <div className="text-xs flex items-center gap-2 mt-0.5">
+                        <span
+                          className="font-medium"
+                          style={{
+                            color:
+                              ch.difficulty === 'Easy'
+                                ? 'var(--accent-success)'
+                                : ch.difficulty === 'Hard'
+                                  ? 'var(--accent-error)'
+                                  : 'var(--accent-warning)',
+                          }}
+                        >
+                          {formatDifficultyLabel(ch.difficulty)}
+                        </span>
+                        <span style={{ color: 'var(--text-muted)' }}>{ch.pattern}</span>
+                      </div>
+                    </div>
+                    <ArrowRight
+                      size={14}
+                      className="shrink-0"
+                      style={{ color: 'var(--accent-primary)' }}
+                    />
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
 
           {/* Lesson Footer Navigation */}
           <div
-            className="flex flex-wrap items-center justify-between gap-3 pt-6 mt-8 border-t"
+            className="flex flex-wrap items-center justify-between gap-3 pt-6 mt-6 border-t"
             style={{ borderColor: 'var(--border-subtle)' }}
           >
             <button
               type="button"
               disabled={!prevLesson}
-              onClick={() => prevLesson && onSelectLesson(prevLesson.parsed.frontmatter.id)}
+              onClick={() => prevLesson && handlePickLesson(prevLesson.parsed.frontmatter.id)}
               className="wb-btn-secondary h-9 px-3.5 inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer disabled:opacity-40"
             >
               <ChevronLeft size={14} />
-              <span className="max-w-[200px] truncate">
+              <span className="max-w-[180px] sm:max-w-[240px] truncate">
                 {prevLesson ? prevLesson.parsed.frontmatter.title : 'Start of track'}
               </span>
             </button>
 
-            <div className="flex flex-wrap items-center gap-2">
-              {linkedChallengeId && onJumpToChallenge && (
-                <button
-                  type="button"
-                  onClick={() => onJumpToChallenge(linkedChallengeId)}
-                  className="wb-btn-secondary h-9 px-3.5 inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer"
-                  style={{ color: 'var(--accent-primary)' }}
-                >
-                  <Code2 size={14} />
-                  <span>Practice in lab</span>
-                </button>
-              )}
-
-              <button
-                type="button"
-                disabled={!nextLesson}
-                onClick={() => nextLesson && onSelectLesson(nextLesson.parsed.frontmatter.id)}
-                className="wb-btn-primary h-9 px-4 inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer disabled:opacity-40"
-              >
-                <span className="max-w-[220px] truncate">
-                  {nextLesson ? nextLesson.parsed.frontmatter.title : 'Track complete'}
-                </span>
-                <ChevronRight size={14} />
-              </button>
-            </div>
+            <button
+              type="button"
+              disabled={!nextLesson}
+              onClick={() => nextLesson && handlePickLesson(nextLesson.parsed.frontmatter.id)}
+              className="wb-btn-primary h-9 px-4 inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer disabled:opacity-40"
+            >
+              <span className="max-w-[180px] sm:max-w-[240px] truncate">
+                {nextLesson ? nextLesson.parsed.frontmatter.title : 'Track complete'}
+              </span>
+              <ChevronRight size={14} />
+            </button>
           </div>
         </div>
       </article>
 
-      {/* Right Sticky Scroll-Spy TOC Rail (Desktop xl+) */}
-      {headings.length >= 3 && (
+      {/* Right Sticky Scroll-Spy TOC Rail (Desktop xl+, h2 + indented h3!) */}
+      {topLevelHeadingCount >= 3 && (
         <aside
           data-testid="lesson-toc-rail"
           aria-label="On this page"
-          className="hidden xl:block w-[220px] shrink-0 self-start sticky top-[108px] max-h-[calc(100vh-132px)] overflow-y-auto"
+          className="hidden xl:block w-[232px] shrink-0 self-start sticky top-[72px] max-h-[calc(100vh-92px)] overflow-y-auto"
         >
-          <div className="text-xs font-semibold mb-2.5 px-2" style={{ color: 'var(--text-primary)' }}>
+          <div
+            className="text-xs font-semibold mb-2.5 px-2"
+            style={{ color: 'var(--text-primary)' }}
+          >
             On this page
           </div>
           <ul
-            className="space-y-1 m-0 p-0 list-none border-l"
+            className="space-y-0.5 m-0 p-0 list-none border-l"
             style={{ borderColor: 'var(--border-subtle)' }}
           >
             {headings.map((h) => {
@@ -513,11 +705,17 @@ export function CoreConceptsTab({
                   <button
                     type="button"
                     onClick={() => handleJumpHeading(h.id)}
-                    className="w-full text-left pl-3 pr-2 py-1 text-xs leading-snug cursor-pointer transition-colors -ml-px border-l-2"
+                    className={`w-full text-left pr-2 py-1 text-xs leading-snug cursor-pointer transition-colors -ml-px border-l-2 ${
+                      h.level === 3 ? 'pl-5' : 'pl-3'
+                    }`}
                     style={{
                       borderColor: active ? 'var(--accent-primary)' : 'transparent',
-                      color: active ? 'var(--accent-primary)' : 'var(--text-muted)',
-                      fontWeight: active ? 600 : 400,
+                      color: active
+                        ? 'var(--accent-primary)'
+                        : h.level === 3
+                          ? 'var(--text-muted)'
+                          : 'var(--text-secondary)',
+                      fontWeight: active ? 600 : h.level === 2 ? 500 : 400,
                     }}
                   >
                     {h.label}

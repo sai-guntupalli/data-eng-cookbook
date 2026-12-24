@@ -132,7 +132,7 @@ print(evaluate_watermark([{"id": "a", "event_ts": 95}, {"id": "b", "event_ts": 7
 
 **Example 3: Edge case — Transactional Outbox vs. dual writes**
 
-```python reference="Transactional Outbox SQL"
+```sql reference="Transactional Outbox SQL"
 -- Single ACID transaction inside the service database:
 BEGIN;
   UPDATE orders SET status = 'paid' WHERE order_id = 9001;
