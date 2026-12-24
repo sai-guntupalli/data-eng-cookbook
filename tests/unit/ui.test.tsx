@@ -4,6 +4,8 @@ import { MemoryRouter } from 'react-router-dom';
 import { DataTable } from '../../src/components/DataTable';
 import { CodeBlock } from '../../src/components/CodeBlock';
 import { ConceptVisualizer } from '../../src/components/ConceptVisualizer';
+import { SparkSaltingMotion } from '../../src/components/motion/SparkSaltingMotion';
+import { TestDiffView } from '../../src/components/course/TestDiffView';
 import { DiagramBlock } from '../../src/components/DiagramBlock';
 import { ChallengeBrowser } from '../../src/components/course/ChallengeBrowser';
 import { CoreConceptsTab } from '../../src/components/course/CoreConceptsTab';
@@ -18,6 +20,7 @@ import { AppProvider } from '../../src/context/AppContext';
 import { AppHeader } from '../../src/components/AppHeader';
 import { CommandPalette } from '../../src/components/CommandPalette';
 import { HomeHubPage } from '../../src/pages/HomeHubPage';
+import { MockInterviewPage } from '../../src/pages/MockInterviewPage';
 import { ProblemBankPage } from '../../src/pages/ProblemBankPage';
 import { SavedPage } from '../../src/pages/SavedPage';
 import { DrillsTab } from '../../src/components/course/DrillsTab';
@@ -948,5 +951,52 @@ describe('UI components', () => {
 
     render(<DiagramBlock title="Box Tree" content="┌─ Driver\n└─ Executor" />);
     expect(screen.queryByTestId('diagram-flow-cards')).toBeNull();
+  });
+
+  it('SparkSaltingMotion plays through scenes, TestDiffView renders mismatches, and MockInterviewPage renders presets', () => {
+    const { unmount: unmountMotion } = render(<SparkSaltingMotion />);
+    const player = screen.getByTestId('motion-explainer-player');
+    expect(player).toHaveTextContent('Spark Key Salting');
+    expect(player).toHaveTextContent('Scene 1/5');
+
+    fireEvent.click(screen.getByRole('button', { name: /04\s*Parallel Join/i }));
+    expect(player).toHaveTextContent('Scene 4/5');
+    fireEvent.click(screen.getByRole('button', { name: 'Pause animation' }));
+    expect(screen.getByRole('button', { name: 'Play animation' })).toBeInTheDocument();
+    unmountMotion();
+
+    const { unmount: unmountDiff } = render(
+      <TestDiffView
+        testName="Sample"
+        diff={{
+          kind: 'table',
+          columns: ['id', 'amt'],
+          actualColumns: ['id', 'amt'],
+          rows: [
+            {
+              rowIndex: 0,
+              status: 'mismatch',
+              actualRow: [1, 50],
+              expectedRow: [1, 75],
+              mismatchedCols: [1],
+            },
+          ],
+        }}
+      />,
+    );
+    expect(screen.getByTestId('test-diff-view')).toHaveTextContent('Got: 50');
+    expect(screen.getByTestId('test-diff-view')).toHaveTextContent('Exp: 75');
+    unmountDiff();
+
+    render(
+      <MemoryRouter>
+        <AppProvider>
+          <MockInterviewPage />
+        </AppProvider>
+      </MemoryRouter>,
+    );
+    expect(screen.getByText('Senior DE Round')).toBeInTheDocument();
+    expect(screen.getByText('Staff DE Round')).toBeInTheDocument();
+    expect(screen.getByText('SQL & PySpark Rapid')).toBeInTheDocument();
   });
 });

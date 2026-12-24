@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
-import { EditorState } from '@codemirror/state';
+import { EditorState, Prec } from '@codemirror/state';
 import { EditorView, basicSetup } from 'codemirror';
+import { keymap } from '@codemirror/view';
 import { sql } from '@codemirror/lang-sql';
 import { python } from '@codemirror/lang-python';
 import { oneDark } from '@codemirror/theme-one-dark';
@@ -13,6 +14,8 @@ interface CodeEditorProps {
   theme: ThemeMode;
   ariaLabel?: string;
   height?: number;
+  onRun?: () => void;
+  onCheckTests?: () => void;
 }
 
 const sizingTheme = EditorView.theme({
@@ -56,17 +59,49 @@ export function CodeEditor({
   theme,
   ariaLabel = 'Code editor',
   height = 360,
+  onRun,
+  onCheckTests,
 }: CodeEditorProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
   const onChangeRef = useRef(onChange);
+  const onRunRef = useRef(onRun);
+  const onCheckTestsRef = useRef(onCheckTests);
   onChangeRef.current = onChange;
+  onRunRef.current = onRun;
+  onCheckTestsRef.current = onCheckTests;
 
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
 
+    const shortcuts = Prec.highest(
+      keymap.of([
+        {
+          key: 'Mod-Enter',
+          run: () => {
+            if (onRunRef.current) {
+              onRunRef.current();
+              return true;
+            }
+            return false;
+          },
+        },
+        {
+          key: 'Mod-Shift-Enter',
+          run: () => {
+            if (onCheckTestsRef.current) {
+              onCheckTestsRef.current();
+              return true;
+            }
+            return false;
+          },
+        },
+      ]),
+    );
+
     const extensions = [
+      shortcuts,
       basicSetup,
       language === 'sql' ? sql() : python(),
       theme === 'dark' ? oneDark : lightTheme,

@@ -76,5 +76,37 @@ describe('deterministic grading engine', () => {
 
     const bad = gradeScalarOutput([1, 2], [1, 3], 1e-6);
     expect(bad.passed).toBe(false);
+    expect(bad.diff).toEqual({
+      kind: 'scalar',
+      actual: [1, 2],
+      expected: [1, 3],
+    });
+  });
+
+  it('returns structured row and cell diff on table mismatch, missing, and extra rows', () => {
+    const res = gradeTableOutput(
+      {
+        columns: ['id', 'val'],
+        rows: [
+          [1, 10],
+          [2, 99],
+        ],
+      },
+      {
+        columns: ['id', 'val'],
+        rows: [
+          [1, 10],
+          [2, 20],
+          [3, 30],
+        ],
+      },
+      { orderMatters: true, caseSensitiveColumns: false, floatTolerance: 1e-6 },
+    );
+    expect(res.passed).toBe(false);
+    expect(res.diff?.kind).toBe('table');
+    if (res.diff?.kind === 'table') {
+      expect(res.diff.rows.map((r) => r.status)).toEqual(['match', 'mismatch', 'missing']);
+      expect(res.diff.rows[1]?.mismatchedCols).toEqual([1]);
+    }
   });
 });

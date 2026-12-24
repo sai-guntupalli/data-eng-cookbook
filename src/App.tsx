@@ -14,6 +14,9 @@ const ProblemBankPage = lazy(() =>
 const SavedPage = lazy(() =>
   import('./pages/SavedPage').then((m) => ({ default: m.SavedPage })),
 );
+const MockInterviewPage = lazy(() =>
+  import('./pages/MockInterviewPage').then((m) => ({ default: m.MockInterviewPage })),
+);
 
 function WorkspaceFallback() {
   return (
@@ -76,6 +79,7 @@ export function App() {
               <Routes>
                 <Route path="/" element={<HomeHubPage />} />
                 <Route path="/problems" element={<ProblemBankPage />} />
+                <Route path="/mock" element={<MockInterviewPage />} />
                 <Route path="/saved" element={<SavedPage />} />
                 <Route path="/course/:slug" element={<CourseWorkspacePage />} />
                 <Route path="/course/:slug/:tab" element={<CourseWorkspacePage />} />

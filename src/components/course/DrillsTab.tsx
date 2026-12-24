@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react';
 import { marked } from 'marked';
-import { BookOpen, Check, Search } from 'lucide-react';
+import { BookOpen, Check, Clock, Search } from 'lucide-react';
 import type { Drill } from '../../content/schemas';
 import { useAppContext } from '../../context/AppContext';
+import { makeReviewKey } from '../../storage/localStorageStore';
+import type { ReviewRating } from '../../storage/types';
 
 const DIFFICULTIES = ['All', 'Foundations', 'Intermediate', 'Deep Dive'] as const;
 
@@ -16,8 +18,16 @@ function renderInline(text: string): string {
   return marked.parseInline(text) as string;
 }
 
+function formatDueLabel(dueAt: string): string {
+  const diffMs = new Date(dueAt).getTime() - Date.now();
+  const days = Math.ceil(diffMs / 86_400_000);
+  if (days <= 0) return 'Due today';
+  if (days === 1) return 'Due in 1d';
+  return `Due in ${days}d`;
+}
+
 export function DrillsTab({ courseSlug, drills, onJumpToLesson }: DrillsTabProps) {
-  const { progress, setDrillMastered } = useAppContext();
+  const { progress, setDrillMastered, scheduleReview } = useAppContext();
   const [difficulty, setDifficulty] = useState<(typeof DIFFICULTIES)[number]>('All');
   const [query, setQuery] = useState('');
 
@@ -235,6 +245,63 @@ export function DrillsTab({ courseSlug, drills, onJumpToLesson }: DrillsTabProps
                     )}
                   </div>
                 </details>
+
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] shrink-0">
+                  {(() => {
+                    const entry = progress.reviewQueue[makeReviewKey('drill', courseSlug, d.id)];
+                    const ratings: { rating: ReviewRating; label: string }[] = [
+                      { rating: 'hard', label: 'Hard 1d' },
+                      { rating: 'good', label: 'Good 3d' },
+                      { rating: 'easy', label: 'Easy 7d' },
+                    ];
+                    return (
+                      <>
+                        {entry && (
+                          <span
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-mono"
+                            style={{
+                              backgroundColor: 'var(--bg-subtle)',
+                              color: 'var(--text-secondary)',
+                            }}
+                          >
+                            <Clock size={11} />
+                            <span>{formatDueLabel(entry.dueAt)}</span>
+                          </span>
+                        )}
+                        {ratings.map(({ rating, label }) => {
+                          const selected = entry?.rating === rating;
+                          return (
+                            <button
+                              key={rating}
+                              type="button"
+                              onClick={() =>
+                                void scheduleReview({
+                                  kind: 'drill',
+                                  courseSlug,
+                                  itemId: d.id,
+                                  title: d.topic,
+                                  rating,
+                                })
+                              }
+                              className="h-6 px-2 rounded-md border font-medium cursor-pointer transition-colors"
+                              style={{
+                                backgroundColor: selected
+                                  ? 'var(--accent-primary-tint)'
+                                  : 'var(--bg-card)',
+                                borderColor: selected
+                                  ? 'var(--accent-primary)'
+                                  : 'var(--border-subtle)',
+                                color: selected ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                              }}
+                            >
+                              {label}
+                            </button>
+                          );
+                        })}
+                      </>
+                    );
+                  })()}
+                </div>
               </div>
             </div>
           );

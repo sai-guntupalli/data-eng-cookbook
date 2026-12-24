@@ -1,6 +1,13 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { LocalStorageProgressStore } from '../storage/localStorageStore';
-import type { BookmarkItem, ProgressStore, RecentItem, UserProgress } from '../storage/types';
+import type {
+  BookmarkItem,
+  MockSessionSummary,
+  ProgressStore,
+  RecentItem,
+  ReviewEntry,
+  UserProgress,
+} from '../storage/types';
 import { applyTheme, readStoredTheme, type ThemeMode } from '../storage/themeStore';
 
 interface AppContextValue {
@@ -13,6 +20,15 @@ interface AppContextValue {
   toggleBookmark: (item: Omit<BookmarkItem, 'savedAt'>) => Promise<void>;
   isBookmarked: (kind: 'lesson' | 'challenge', courseSlug: string, itemId: string) => boolean;
   recordRecentVisit: (item: Omit<RecentItem, 'visitedAt'>) => Promise<void>;
+  saveCodeDraft: (courseSlug: string, challengeId: string, code: string) => Promise<void>;
+  saveAcceptedSolution: (courseSlug: string, challengeId: string, code: string) => Promise<void>;
+  saveNote: (noteKey: string, text: string) => Promise<void>;
+  scheduleReview: (
+    item: Omit<ReviewEntry, 'dueAt' | 'lastReviewedAt' | 'intervalDays'>,
+  ) => Promise<void>;
+  recordMockSession: (
+    summary: Omit<MockSessionSummary, 'id' | 'completedAt'>,
+  ) => Promise<void>;
   exportProgress: () => Promise<string>;
   importProgress: (rawJson: string) => Promise<void>;
   resetProgress: () => Promise<void>;
@@ -27,6 +43,11 @@ const EMPTY_PROGRESS: UserProgress = {
   masteredDrills: {},
   bookmarks: [],
   recentItems: [],
+  codeDrafts: {},
+  acceptedSolutions: {},
+  notes: {},
+  reviewQueue: {},
+  mockHistory: [],
   updatedAt: '',
 };
 
@@ -107,6 +128,46 @@ export function AppProvider({
     [progressStore],
   );
 
+  const saveCodeDraft = useCallback(
+    async (courseSlug: string, challengeId: string, code: string) => {
+      const next = await progressStore.saveCodeDraft(courseSlug, challengeId, code);
+      setProgress(next);
+    },
+    [progressStore],
+  );
+
+  const saveAcceptedSolution = useCallback(
+    async (courseSlug: string, challengeId: string, code: string) => {
+      const next = await progressStore.saveAcceptedSolution(courseSlug, challengeId, code);
+      setProgress(next);
+    },
+    [progressStore],
+  );
+
+  const saveNote = useCallback(
+    async (noteKey: string, text: string) => {
+      const next = await progressStore.saveNote(noteKey, text);
+      setProgress(next);
+    },
+    [progressStore],
+  );
+
+  const scheduleReview = useCallback(
+    async (item: Omit<ReviewEntry, 'dueAt' | 'lastReviewedAt' | 'intervalDays'>) => {
+      const next = await progressStore.scheduleReview(item);
+      setProgress(next);
+    },
+    [progressStore],
+  );
+
+  const recordMockSession = useCallback(
+    async (summary: Omit<MockSessionSummary, 'id' | 'completedAt'>) => {
+      const next = await progressStore.recordMockSession(summary);
+      setProgress(next);
+    },
+    [progressStore],
+  );
+
   const exportProgress = useCallback(() => progressStore.exportJson(), [progressStore]);
 
   const importProgress = useCallback(
@@ -133,6 +194,11 @@ export function AppProvider({
       toggleBookmark,
       isBookmarked,
       recordRecentVisit,
+      saveCodeDraft,
+      saveAcceptedSolution,
+      saveNote,
+      scheduleReview,
+      recordMockSession,
       exportProgress,
       importProgress,
       resetProgress,
@@ -147,6 +213,11 @@ export function AppProvider({
       toggleBookmark,
       isBookmarked,
       recordRecentVisit,
+      saveCodeDraft,
+      saveAcceptedSolution,
+      saveNote,
+      scheduleReview,
+      recordMockSession,
       exportProgress,
       importProgress,
       resetProgress,

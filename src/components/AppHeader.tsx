@@ -16,6 +16,7 @@ export function AppHeader({ onOpenSearch }: AppHeaderProps) {
 
   const isTracksActive = pathname === '/' || pathname.startsWith('/course/');
   const isProblemsActive = pathname === '/problems';
+  const isMockActive = pathname === '/mock';
   const isSavedActive = pathname === '/saved';
 
   const lessonsTotal = courseManifest.reduce((acc, c) => acc + c.lessonCount, 0);
@@ -109,6 +110,14 @@ export function AppHeader({ onOpenSearch }: AppHeaderProps) {
                 Problems ({labsTotal})
               </Link>
               <Link
+                to="/mock"
+                className={`wb-nav-link px-2.5 py-1.5 font-medium no-underline whitespace-nowrap ${
+                  isMockActive ? 'wb-nav-link-active' : ''
+                }`}
+              >
+                Mock
+              </Link>
+              <Link
                 to="/saved"
                 className={`wb-nav-link px-2.5 py-1.5 font-medium no-underline inline-flex items-center gap-1.5 whitespace-nowrap tabular-nums ${
                   isSavedActive ? 'wb-nav-link-active' : ''
@@ -198,7 +207,7 @@ export function AppHeader({ onOpenSearch }: AppHeaderProps) {
         {/* Row 2: Dedicated Mobile Navigation Strip (Zero collision at 320px–767px) */}
         <nav
           aria-label="Mobile navigation"
-          className="md:hidden h-10 px-4 border-t flex items-center gap-5 overflow-x-auto no-scrollbar text-xs"
+          className="md:hidden h-10 px-4 border-t flex items-center gap-4 overflow-x-auto no-scrollbar text-xs"
           style={{ borderColor: 'var(--border-subtle)' }}
         >
           <Link
@@ -215,7 +224,16 @@ export function AppHeader({ onOpenSearch }: AppHeaderProps) {
               isProblemsActive ? 'wb-tab-active' : ''
             }`}
           >
-            Problems ({labsTotal})
+            <span>Problems</span>
+            <span className="hidden sm:inline ml-1">({labsTotal})</span>
+          </Link>
+          <Link
+            to="/mock"
+            className={`wb-tab h-full inline-flex items-center font-medium no-underline whitespace-nowrap shrink-0 ${
+              isMockActive ? 'wb-tab-active' : ''
+            }`}
+          >
+            Mock
           </Link>
           <Link
             to="/saved"

@@ -1,8 +1,9 @@
 import { useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, BookOpen, Clock, Code2, HelpCircle, Search, X } from 'lucide-react';
+import { ArrowRight, BookOpen, Clock, Code2, HelpCircle, Search, Target, Timer, X } from 'lucide-react';
 import { courseManifest, searchIndex, type CourseManifestItem } from '../content/loader';
 import type { SearchEntry } from '../content/schemas';
+import { STUDY_SPRINTS } from '../content/studySprints';
 import { useAppContext } from '../context/AppContext';
 import { CourseIcon } from '../components/CourseIcon';
 
@@ -150,6 +151,45 @@ export function HomeHubPage() {
   }, [query]);
 
   const recentItems = progress.recentItems.slice(0, 4);
+
+  const dueReviewItems = useMemo(() => {
+    const entries = Object.values(progress.reviewQueue);
+    return entries
+      .sort((a, b) => new Date(a.dueAt).getTime() - new Date(b.dueAt).getTime())
+      .slice(0, 4);
+  }, [progress.reviewQueue]);
+
+  const sprintCards = useMemo(() => {
+    return STUDY_SPRINTS.map((sprint) => {
+      let done = 0;
+      let nextItem = sprint.items[0]!;
+      let foundNext = false;
+      for (const item of sprint.items) {
+        const isDone =
+          item.kind === 'lesson'
+            ? (progress.reviewedLessons[item.courseSlug] ?? []).includes(item.itemId)
+            : (progress.solvedChallenges[item.courseSlug] ?? []).includes(item.itemId);
+        if (isDone) {
+          done += 1;
+        } else if (!foundNext) {
+          nextItem = item;
+          foundNext = true;
+        }
+      }
+      const nextHref =
+        nextItem.kind === 'lesson'
+          ? `/course/${nextItem.courseSlug}/learn/${nextItem.itemId}`
+          : `/course/${nextItem.courseSlug}/lab/${nextItem.itemId}`;
+      return {
+        sprint,
+        done,
+        total: sprint.items.length,
+        pct: Math.round((done / sprint.items.length) * 100),
+        nextItem,
+        nextHref,
+      };
+    });
+  }, [progress.reviewedLessons, progress.solvedChallenges]);
 
   const getTrackStats = (c: CourseManifestItem) => {
     const reviewed = progress.reviewedLessons[c.slug]?.length ?? 0;
@@ -620,6 +660,122 @@ export function HomeHubPage() {
             </div>
           </section>
         )}
+
+        {/* Interview Prep Hub: Due Reviews, Mock Simulator & Curated Study Sprints */}
+        <section className="space-y-3" aria-label="Interview prep tools">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div
+              className="flex items-center gap-2 text-xs font-semibold"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              <Target size={14} style={{ color: 'var(--accent-primary)' }} />
+              <span>Interview prep &amp; sprints</span>
+            </div>
+            <Link
+              to="/mock"
+              className="wb-btn-secondary h-8 px-3 inline-flex items-center gap-1.5 text-xs font-medium no-underline"
+              style={{ color: 'var(--accent-primary)' }}
+            >
+              <Timer size={13} />
+              <span>
+                Timed Mock Interview
+                {progress.mockHistory[0]
+                  ? ` (Last: ${progress.mockHistory[0].passedQuestions}/${progress.mockHistory[0].totalQuestions})`
+                  : ''}
+              </span>
+            </Link>
+          </div>
+
+          {dueReviewItems.length > 0 && (
+            <div
+              data-testid="due-review-strip"
+              className="wb-panel p-3.5 flex flex-col sm:flex-row sm:items-center gap-2.5 text-xs"
+            >
+              <span
+                className="font-semibold inline-flex items-center gap-1.5 shrink-0"
+                style={{ color: 'var(--accent-warning)' }}
+              >
+                <Clock size={13} />
+                <span>Review Queue ({dueReviewItems.length})</span>
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {dueReviewItems.map((entry) => {
+                  const dest =
+                    entry.kind === 'challenge'
+                      ? `/course/${entry.courseSlug}/lab/${entry.itemId}`
+                      : `/course/${entry.courseSlug}/drills`;
+                  const isDue = new Date(entry.dueAt).getTime() <= Date.now();
+                  return (
+                    <Link
+                      key={`${entry.kind}:${entry.courseSlug}:${entry.itemId}`}
+                      to={dest}
+                      className="px-2.5 py-1 rounded-md border no-underline inline-flex items-center gap-1.5 font-medium"
+                      style={{
+                        backgroundColor: isDue ? 'var(--accent-warning-tint)' : 'var(--bg-canvas)',
+                        borderColor: isDue ? 'var(--accent-warning-border)' : 'var(--border-subtle)',
+                        color: 'var(--text-primary)',
+                      }}
+                    >
+                      <span>{entry.title}</span>
+                      <span
+                        className="font-mono text-[10px]"
+                        style={{ color: isDue ? 'var(--accent-warning)' : 'var(--text-muted)' }}
+                      >
+                        {isDue ? 'Due' : `${entry.intervalDays}d`}
+                      </span>
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            {sprintCards.map(({ sprint, done, total, pct, nextItem, nextHref }) => (
+              <div
+                key={sprint.id}
+                data-testid={`sprint-card-${sprint.id}`}
+                className="wb-card overflow-hidden flex flex-col justify-between"
+              >
+                <div className="h-[3px] w-full" style={{ backgroundColor: 'var(--bg-subtle)' }}>
+                  <div
+                    className="h-full transition-[width]"
+                    style={{ width: `${pct}%`, backgroundColor: 'var(--accent-primary)' }}
+                  />
+                </div>
+                <div className="p-4 flex-1 flex flex-col gap-2.5">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-mono" style={{ color: 'var(--text-muted)' }}>
+                      {sprint.durationLabel}
+                    </span>
+                    <span
+                      className="font-mono font-semibold tabular-nums"
+                      style={{ color: done > 0 ? 'var(--accent-primary)' : 'var(--text-muted)' }}
+                    >
+                      {done}/{total} done
+                    </span>
+                  </div>
+                  <div className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+                    {sprint.title}
+                  </div>
+                  <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                    {sprint.description}
+                  </p>
+                  <div className="pt-1 mt-auto">
+                    <Link
+                      to={nextHref}
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold no-underline hover:underline"
+                      style={{ color: 'var(--accent-primary)' }}
+                    >
+                      <span>{done > 0 ? `Continue: ${nextItem.title}` : `Start: ${nextItem.title}`}</span>
+                      <ArrowRight size={12} />
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
 
         {/* Horizontal Swipe Stage Filter Strip on Mobile */}
         <section

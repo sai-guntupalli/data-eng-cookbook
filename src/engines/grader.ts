@@ -1,11 +1,37 @@
 import type { ChallengeComparison, TableData } from '../content/schemas';
 
+export type DiffCellValue = string | number | boolean | null;
+
+export interface TableDiffRow {
+  rowIndex: number;
+  status: 'match' | 'mismatch' | 'missing' | 'extra';
+  actualRow: DiffCellValue[] | null;
+  expectedRow: DiffCellValue[] | null;
+  mismatchedCols: number[];
+}
+
+export type GradeDiff =
+  | {
+      kind: 'table';
+      columns: string[];
+      actualColumns: string[];
+      rows: TableDiffRow[];
+    }
+  | {
+      kind: 'scalar';
+      actual: unknown;
+      expected: unknown;
+    };
+
 export interface GradeResult {
   passed: boolean;
   message: string;
+  diff?: GradeDiff;
 }
 
-type CellValue = string | number | boolean | null;
+type CellValue = DiffCellValue;
+
+const MAX_DIFF_ROWS = 25;
 
 function normalizeScalar(val: unknown): CellValue {
   if (val === null || val === undefined) return null;
@@ -53,6 +79,55 @@ function formatCell(val: CellValue): string {
   return val === null ? 'NULL' : String(val);
 }
 
+function buildTableDiffRows(
+  actualRows: CellValue[][],
+  expectedRows: CellValue[][],
+  floatTolerance: number,
+): TableDiffRow[] {
+  const maxLen = Math.min(MAX_DIFF_ROWS, Math.max(actualRows.length, expectedRows.length));
+  const out: TableDiffRow[] = [];
+
+  for (let r = 0; r < maxLen; r += 1) {
+    const actRow = r < actualRows.length ? (actualRows[r] ?? []) : null;
+    const expRow = r < expectedRows.length ? (expectedRows[r] ?? []) : null;
+
+    if (actRow === null && expRow !== null) {
+      out.push({
+        rowIndex: r,
+        status: 'missing',
+        actualRow: null,
+        expectedRow: expRow,
+        mismatchedCols: [],
+      });
+    } else if (actRow !== null && expRow === null) {
+      out.push({
+        rowIndex: r,
+        status: 'extra',
+        actualRow: actRow,
+        expectedRow: null,
+        mismatchedCols: [],
+      });
+    } else if (actRow !== null && expRow !== null) {
+      const colCount = Math.max(actRow.length, expRow.length);
+      const mismatchedCols: number[] = [];
+      for (let c = 0; c < colCount; c += 1) {
+        if (!valuesEqual(actRow[c], expRow[c], floatTolerance)) {
+          mismatchedCols.push(c);
+        }
+      }
+      out.push({
+        rowIndex: r,
+        status: mismatchedCols.length > 0 ? 'mismatch' : 'match',
+        actualRow: actRow,
+        expectedRow: expRow,
+        mismatchedCols,
+      });
+    }
+  }
+
+  return out;
+}
+
 export function gradeTableOutput(
   actual: TableData,
   expected: TableData,
@@ -62,6 +137,9 @@ export function gradeTableOutput(
   const actualCols = actual.columns.map(normCol);
   const expectedCols = expected.columns.map(normCol);
 
+  const actualRows = normalizeRows(actual.rows, comparison.orderMatters);
+  const expectedRows = normalizeRows(expected.rows, comparison.orderMatters);
+
   if (
     actualCols.length !== expectedCols.length ||
     actualCols.some((c, idx) => c !== expectedCols[idx])
@@ -69,16 +147,25 @@ export function gradeTableOutput(
     return {
       passed: false,
       message: `Column mismatch: expected [${expected.columns.join(', ')}], got [${actual.columns.join(', ')}].`,
+      diff: {
+        kind: 'table',
+        columns: expected.columns,
+        actualColumns: actual.columns,
+        rows: buildTableDiffRows(actualRows, expectedRows, comparison.floatTolerance),
+      },
     };
   }
-
-  const actualRows = normalizeRows(actual.rows, comparison.orderMatters);
-  const expectedRows = normalizeRows(expected.rows, comparison.orderMatters);
 
   if (actualRows.length !== expectedRows.length) {
     return {
       passed: false,
       message: `Row count mismatch: expected ${expectedRows.length} rows, got ${actualRows.length} rows.`,
+      diff: {
+        kind: 'table',
+        columns: expected.columns,
+        actualColumns: actual.columns,
+        rows: buildTableDiffRows(actualRows, expectedRows, comparison.floatTolerance),
+      },
     };
   }
 
@@ -90,6 +177,12 @@ export function gradeTableOutput(
         return {
           passed: false,
           message: `Row ${r + 1}, column "${expected.columns[c] ?? c}": expected ${formatCell(expRow[c] ?? null)}, got ${formatCell(actRow[c] ?? null)}.`,
+          diff: {
+            kind: 'table',
+            columns: expected.columns,
+            actualColumns: actual.columns,
+            rows: buildTableDiffRows(actualRows, expectedRows, comparison.floatTolerance),
+          },
         };
       }
     }
@@ -134,5 +227,10 @@ export function gradeScalarOutput(
   return {
     passed: false,
     message: `Expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}.`,
+    diff: {
+      kind: 'scalar',
+      actual,
+      expected,
+    },
   };
 }

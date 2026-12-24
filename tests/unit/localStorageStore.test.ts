@@ -105,6 +105,45 @@ describe('LocalStorageProgressStore', () => {
     expect(progress.solvedChallenges['python']).toEqual(['py-1']);
     expect(progress.bookmarks).toEqual([]);
     expect(progress.recentItems).toEqual([]);
+    expect(progress.codeDrafts).toEqual({});
+    expect(progress.acceptedSolutions).toEqual({});
+    expect(progress.notes).toEqual({});
+    expect(progress.reviewQueue).toEqual({});
+    expect(progress.mockHistory).toEqual([]);
+  });
+
+  it('persists code drafts, accepted solutions, notes, spaced repetition reviews, and mock history', async () => {
+    const store = new LocalStorageProgressStore();
+    await store.saveCodeDraft('sql', 'sql-ch-01', 'SELECT 1;');
+    await store.saveAcceptedSolution('sql', 'sql-ch-01', 'SELECT * FROM t;');
+    await store.saveNote('lesson:sql:sql-1', 'Watch NULL semantics.');
+    await store.scheduleReview({
+      kind: 'challenge',
+      courseSlug: 'sql',
+      itemId: 'sql-ch-01',
+      title: 'Top-2 Salaries',
+      rating: 'good',
+    });
+    await store.recordMockSession({
+      presetName: 'Senior DE Round',
+      durationSec: 1200,
+      totalQuestions: 5,
+      passedQuestions: 4,
+      weakPatterns: ['Window Functions'],
+    });
+
+    const p = await store.getProgress();
+    expect(p.codeDrafts['sql:sql-ch-01']).toBe('SELECT 1;');
+    expect(p.acceptedSolutions['sql:sql-ch-01']).toBe('SELECT * FROM t;');
+    expect(p.notes['lesson:sql:sql-1']).toBe('Watch NULL semantics.');
+    expect(p.reviewQueue['challenge:sql:sql-ch-01']?.intervalDays).toBe(3);
+    expect(p.mockHistory).toHaveLength(1);
+    expect(p.mockHistory[0]?.passedQuestions).toBe(4);
+
+    // Clearing a note removes the key
+    await store.saveNote('lesson:sql:sql-1', '   ');
+    const p2 = await store.getProgress();
+    expect(p2.notes['lesson:sql:sql-1']).toBeUndefined();
   });
 
   it('supports JSON export and import roundtrip', async () => {

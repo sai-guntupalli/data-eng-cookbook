@@ -248,5 +248,21 @@ test.describe('Data Engineering Cookbook V3 E2E', () => {
       () => document.documentElement.scrollWidth <= window.innerWidth,
     );
     expect(conceptDocOverflow).toBe(true);
+
+    // Spark Key Salting 60fps Motion Explainer fits cleanly at 375px
+    await page.goto('/#/course/pyspark/learn/spark-data-skew-bucketing-and-dpp');
+    await expect(page.getByTestId('motion-explainer-player')).toBeVisible();
+    const motionDocOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    );
+    expect(motionDocOverflow).toBe(true);
+
+    // Mobile Mock Interview page loads cleanly with zero horizontal overflow
+    await page.goto('/#/mock');
+    await expect(page.getByText('Senior DE Round')).toBeVisible();
+    const mockDocOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    );
+    expect(mockDocOverflow).toBe(true);
   });
 });

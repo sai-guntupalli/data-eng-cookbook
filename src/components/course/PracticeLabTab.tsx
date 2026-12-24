@@ -4,13 +4,17 @@ import {
   Bookmark,
   Check,
   CheckCircle2,
+  Clock,
   Compass,
   Copy,
+  Database,
   Eye,
   EyeOff,
+  History,
   Lightbulb,
   Maximize2,
   Minimize2,
+  NotebookPen,
   PanelLeftClose,
   PanelLeftOpen,
   Play,
@@ -23,15 +27,18 @@ import type { LoadedCourse } from '../../content/loader';
 import { TableDataSchema } from '../../content/schemas';
 import { useAppContext } from '../../context/AppContext';
 import { getExecutionAdapter } from '../../engines/factory';
-import { gradeScalarOutput, gradeTableOutput } from '../../engines/grader';
+import { gradeScalarOutput, gradeTableOutput, type GradeDiff } from '../../engines/grader';
 import { EXECUTION_LIMITS } from '../../engines/guardrails';
 import { isSqlRuntime, type ExecutionResult } from '../../engines/types';
+import { makeChallengeKey, makeNoteKey, makeReviewKey } from '../../storage/localStorageStore';
+import type { ReviewRating } from '../../storage/types';
 import { CodeEditor } from '../CodeEditor';
 import { DataTable } from '../DataTable';
 import { ChallengeBrowser } from './ChallengeBrowser';
 import { formatDifficultyLabel } from './difficulty';
 import { ProblemWalkthrough } from './ProblemWalkthrough';
 import { buildPySparkExamples, buildPythonExamples } from './pythonExamples';
+import { TestDiffView } from './TestDiffView';
 
 interface PracticeLabTabProps {
   course: LoadedCourse;
@@ -45,6 +52,7 @@ interface TestCaseOutcome {
   isHidden: boolean;
   passed: boolean;
   message: string;
+  diff?: GradeDiff;
 }
 
 interface LabLayoutPrefs {
@@ -110,8 +118,18 @@ export function PracticeLabTab({
   activeChallengeId,
   onSelectChallenge,
 }: PracticeLabTabProps) {
-  const { theme, progress, setChallengeSolved, toggleBookmark, isBookmarked, recordRecentVisit } =
-    useAppContext();
+  const {
+    theme,
+    progress,
+    setChallengeSolved,
+    toggleBookmark,
+    isBookmarked,
+    recordRecentVisit,
+    saveCodeDraft,
+    saveAcceptedSolution,
+    saveNote,
+    scheduleReview,
+  } = useAppContext();
   const solvedIds = new Set(progress.solvedChallenges[course.meta.slug] ?? []);
 
   const activeChallenge =
@@ -121,6 +139,10 @@ export function PracticeLabTab({
   const [showHint, setShowHint] = useState(false);
   const [showSolution, setShowSolution] = useState(false);
   const [showWalkthrough, setShowWalkthrough] = useState(false);
+  const [showNotes, setShowNotes] = useState(false);
+  const [noteDraft, setNoteDraft] = useState('');
+  const [showSchema, setShowSchema] = useState(false);
+  const [draftSaved, setDraftSaved] = useState(false);
   const [copied, setCopied] = useState(false);
   const [copiedSolution, setCopiedSolution] = useState(false);
   const [running, setRunning] = useState(false);
@@ -130,6 +152,9 @@ export function PracticeLabTab({
 
   const abortRef = useRef(false);
   const studioRowRef = useRef<HTMLDivElement | null>(null);
+  const lastLoadedKeyRef = useRef<string | null>(null);
+  const progressDraftsRef = useRef(progress.codeDrafts);
+  progressDraftsRef.current = progress.codeDrafts;
   const pythonExamples = useMemo(
     () => (activeChallenge ? buildPythonExamples(activeChallenge) : []),
     [activeChallenge],
@@ -150,17 +175,43 @@ export function PracticeLabTab({
 
   const activeChallengeKey = activeChallenge?.id;
   const activeChallengeTitle = activeChallenge?.title;
+  const activeStarterCode = activeChallenge?.starterCode ?? '';
+  const storageKey = activeChallengeKey ? makeChallengeKey(course.meta.slug, activeChallengeKey) : '';
+  const noteKey = activeChallengeKey ? makeNoteKey('challenge', course.meta.slug, activeChallengeKey) : '';
+  const acceptedCode = storageKey ? progress.acceptedSolutions[storageKey] : undefined;
+  const reviewEntry = activeChallengeKey
+    ? progress.reviewQueue[makeReviewKey('challenge', course.meta.slug, activeChallengeKey)]
+    : undefined;
 
   useEffect(() => {
-    if (activeChallenge) {
-      setCode(activeChallenge.starterCode);
-      setShowHint(false);
-      setShowSolution(false);
-      setShowWalkthrough(false);
-      setRunOutcome(null);
-      setTestOutcomes(null);
+    if (!activeChallengeKey || !storageKey) return;
+    if (lastLoadedKeyRef.current === storageKey) return;
+    lastLoadedKeyRef.current = storageKey;
+    const savedDraft = progressDraftsRef.current[storageKey];
+    setCode(savedDraft ?? activeStarterCode);
+    setDraftSaved(Boolean(savedDraft && savedDraft !== activeStarterCode));
+    setShowHint(false);
+    setShowSolution(false);
+    setShowWalkthrough(false);
+    setShowNotes(false);
+    setRunOutcome(null);
+    setTestOutcomes(null);
+  }, [activeChallengeKey, storageKey, activeStarterCode]);
+
+  // Debounced auto-save for code drafts
+  useEffect(() => {
+    if (!activeChallengeKey || !storageKey) return;
+    if (code === activeStarterCode) {
+      setDraftSaved(false);
+      return;
     }
-  }, [activeChallenge]);
+    const timer = window.setTimeout(() => {
+      void saveCodeDraft(course.meta.slug, activeChallengeKey, code).then(() => {
+        setDraftSaved(true);
+      });
+    }, 450);
+    return () => window.clearTimeout(timer);
+  }, [code, activeStarterCode, activeChallengeKey, storageKey, course.meta.slug, saveCodeDraft]);
 
   useEffect(() => {
     if (!activeChallengeKey || !activeChallengeTitle) return;
@@ -319,6 +370,7 @@ export function PracticeLabTab({
             isHidden: test.isHidden,
             passed: grade.passed,
             message: grade.message,
+            diff: grade.diff,
           });
         } else {
           const grade = gradeScalarOutput(
@@ -332,6 +384,7 @@ export function PracticeLabTab({
             isHidden: test.isHidden,
             passed: grade.passed,
             message: grade.message,
+            diff: grade.diff,
           });
         }
       }
@@ -345,6 +398,7 @@ export function PracticeLabTab({
         outcomes.every((o) => o.passed)
       ) {
         await setChallengeSolved(course.meta.slug, activeChallenge.id, true);
+        await saveAcceptedSolution(course.meta.slug, activeChallenge.id, code);
       }
     } finally {
       setRunning(false);
@@ -765,7 +819,43 @@ export function PracticeLabTab({
               <button
                 type="button"
                 onClick={() => {
+                  if (!showNotes) {
+                    setNoteDraft(progress.notes[noteKey] ?? '');
+                  }
+                  setShowNotes((n) => !n);
+                }}
+                className="h-8 px-3 rounded-md inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer border transition-colors"
+                style={{
+                  backgroundColor: showNotes ? 'var(--accent-primary-tint)' : 'var(--bg-card)',
+                  borderColor: showNotes ? 'var(--accent-primary)' : 'var(--border-strong)',
+                  color:
+                    showNotes || Boolean(progress.notes[noteKey])
+                      ? 'var(--accent-primary)'
+                      : 'var(--text-primary)',
+                }}
+              >
+                <NotebookPen size={13} />
+                <span>Notes</span>
+              </button>
+
+              {acceptedCode && acceptedCode !== code && (
+                <button
+                  type="button"
+                  onClick={() => setCode(acceptedCode)}
+                  className="wb-btn-secondary h-8 px-3 inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer"
+                  style={{ color: 'var(--accent-success)' }}
+                >
+                  <History size={13} />
+                  <span>Last passed</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
                   setCode(activeChallenge.starterCode);
+                  void saveCodeDraft(course.meta.slug, activeChallenge.id, '');
+                  setDraftSaved(false);
                   setRunOutcome(null);
                   setTestOutcomes(null);
                 }}
@@ -775,6 +865,40 @@ export function PracticeLabTab({
                 <span>Reset</span>
               </button>
             </div>
+
+            {showNotes && (
+              <div
+                className="rounded-lg p-3 border space-y-2"
+                style={{
+                  backgroundColor: 'var(--bg-canvas)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+              >
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+                    Personal Notes
+                  </span>
+                  <span style={{ color: 'var(--text-muted)' }}>Saved automatically</span>
+                </div>
+                <textarea
+                  value={noteDraft}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setNoteDraft(next);
+                    void saveNote(noteKey, next);
+                  }}
+                  rows={3}
+                  placeholder="Write your approach, edge cases, or complexity notes..."
+                  aria-label="Challenge personal notes"
+                  className="w-full rounded-md border p-2.5 text-xs leading-relaxed resize-y"
+                  style={{
+                    backgroundColor: 'var(--bg-card)',
+                    borderColor: 'var(--border-strong)',
+                    color: 'var(--text-primary)',
+                  }}
+                />
+              </div>
+            )}
 
             {showWalkthrough && <ProblemWalkthrough challenge={activeChallenge} />}
 
@@ -927,9 +1051,35 @@ export function PracticeLabTab({
               >
                 {editorLang.toUpperCase()}
               </span>
+              {draftSaved && (
+                <span
+                  data-testid="draft-saved-badge"
+                  className="text-[11px] font-medium"
+                  style={{ color: 'var(--accent-success)' }}
+                >
+                  Saved
+                </span>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
+              {activeChallenge.sampleInput.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowSchema((s) => !s)}
+                  aria-label="Toggle input schema"
+                  className="h-7 px-2 sm:px-2.5 rounded-md inline-flex items-center gap-1 text-xs font-medium border cursor-pointer"
+                  style={{
+                    backgroundColor: showSchema ? 'var(--accent-primary-tint)' : 'var(--bg-card)',
+                    borderColor: showSchema ? 'var(--accent-primary)' : 'var(--border-strong)',
+                    color: showSchema ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                  }}
+                >
+                  <Database size={12} />
+                  <span className="hidden sm:inline">Schema</span>
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => updateLayout({ focusMode: !layout.focusMode })}
@@ -988,6 +1138,7 @@ export function PracticeLabTab({
                 type="button"
                 disabled={running}
                 onClick={() => void handleRunPreview()}
+                title="Run preview (Cmd/Ctrl+Enter)"
                 className="wb-btn-secondary h-7 px-2.5 sm:px-3 inline-flex items-center gap-1 text-xs font-medium cursor-pointer disabled:opacity-50"
               >
                 <Play size={12} />
@@ -998,6 +1149,7 @@ export function PracticeLabTab({
                 type="button"
                 disabled={running}
                 onClick={() => void handleCheckTests()}
+                title="Check all tests (Cmd/Ctrl+Shift+Enter)"
                 className="wb-btn-primary h-7 px-2.5 sm:px-3 inline-flex items-center gap-1 text-xs font-medium cursor-pointer disabled:opacity-50"
               >
                 <Check size={12} />
@@ -1022,6 +1174,34 @@ export function PracticeLabTab({
             </div>
           </div>
 
+          {showSchema && activeChallenge.sampleInput.length > 0 && (
+            <div
+              data-testid="schema-quick-peek"
+              className="flex flex-wrap items-center gap-1.5 px-3 py-2 border-b text-[11px] font-mono"
+              style={{
+                backgroundColor: 'var(--bg-canvas)',
+                borderColor: 'var(--border-subtle)',
+              }}
+            >
+              {activeChallenge.sampleInput.map((tbl, i) => (
+                <span
+                  key={`${tbl.name ?? 'in'}-${i}`}
+                  className="px-2 py-0.5 rounded border"
+                  style={{
+                    backgroundColor: 'var(--bg-card)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  <strong style={{ color: 'var(--accent-primary)' }}>
+                    {tbl.name ?? `input_${i + 1}`}
+                  </strong>
+                  ({tbl.columns.join(', ')})
+                </span>
+              ))}
+            </div>
+          )}
+
           <div className="border-b w-full min-w-0" style={{ borderColor: 'var(--border-subtle)' }}>
             <CodeEditor
               value={code}
@@ -1030,6 +1210,8 @@ export function PracticeLabTab({
               theme={theme}
               ariaLabel={`${activeChallenge.title} editor`}
               height={layout.editorHeightPx}
+              onRun={() => void handleRunPreview()}
+              onCheckTests={() => void handleCheckTests()}
             />
           </div>
 
@@ -1150,17 +1332,73 @@ export function PracticeLabTab({
               </div>
             )}
 
-            {testOutcomes && !allPassed && (
+            {testOutcomes && allPassed && (
               <div
-                className="rounded-md p-3 text-xs font-mono"
+                className="rounded-md p-2.5 border flex flex-wrap items-center justify-between gap-2 text-xs"
                 style={{
-                  backgroundColor: 'var(--accent-error-tint)',
-                  color: 'var(--accent-error)',
+                  backgroundColor: 'var(--accent-success-tint)',
+                  borderColor: 'color-mix(in srgb, var(--accent-success) 35%, transparent)',
                 }}
               >
-                {testOutcomes.find((t) => !t.passed)?.message}
+                <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: 'var(--accent-success)' }}>
+                  <Clock size={13} />
+                  <span>All tests passed! Schedule next review:</span>
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  {(
+                    [
+                      { rating: 'hard', label: 'Hard (1d)' },
+                      { rating: 'good', label: 'Good (3d)' },
+                      { rating: 'easy', label: 'Easy (7d)' },
+                    ] as { rating: ReviewRating; label: string }[]
+                  ).map(({ rating, label }) => {
+                    const selected = reviewEntry?.rating === rating;
+                    return (
+                      <button
+                        key={rating}
+                        type="button"
+                        onClick={() =>
+                          void scheduleReview({
+                            kind: 'challenge',
+                            courseSlug: course.meta.slug,
+                            itemId: activeChallenge.id,
+                            title: activeChallenge.title,
+                            rating,
+                          })
+                        }
+                        className="h-6 px-2 rounded-md border font-medium cursor-pointer"
+                        style={{
+                          backgroundColor: selected ? 'var(--accent-primary)' : 'var(--bg-card)',
+                          borderColor: selected ? 'var(--accent-primary)' : 'var(--border-strong)',
+                          color: selected ? 'var(--accent-on-primary)' : 'var(--text-primary)',
+                        }}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             )}
+
+            {testOutcomes && !allPassed && (() => {
+              const firstFail = testOutcomes.find((t) => !t.passed);
+              if (!firstFail) return null;
+              return (
+                <div className="space-y-2">
+                  <div
+                    className="rounded-md p-3 text-xs font-mono"
+                    style={{
+                      backgroundColor: 'var(--accent-error-tint)',
+                      color: 'var(--accent-error)',
+                    }}
+                  >
+                    {firstFail.message}
+                  </div>
+                  {firstFail.diff && <TestDiffView diff={firstFail.diff} testName={firstFail.name} />}
+                </div>
+              );
+            })()}
 
             {runOutcome?.error && !testOutcomes && (
               <pre

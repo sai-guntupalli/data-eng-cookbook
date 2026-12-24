@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Clock,
   Code2,
+  NotebookPen,
   PanelLeftClose,
   PanelLeftOpen,
   Search,
@@ -17,7 +18,9 @@ import {
 import { conceptVisualsByLessonId, type LoadedCourse } from '../../content/loader';
 import { useAppContext } from '../../context/AppContext';
 import { getAiTutorAdapter } from '../../platform/ai';
+import { makeNoteKey } from '../../storage/localStorageStore';
 import { ConceptVisualizer } from '../ConceptVisualizer';
+import { getMotionExplainer } from '../motion';
 import { extractLessonHeadings, MarkdownLessonRenderer } from '../MarkdownLessonRenderer';
 import { formatDifficultyLabel } from './difficulty';
 
@@ -53,13 +56,21 @@ export function CoreConceptsTab({
   onSelectLesson,
   onJumpToChallenge,
 }: CoreConceptsTabProps) {
-  const { progress, setLessonReviewed, toggleBookmark, isBookmarked, recordRecentVisit } =
-    useAppContext();
+  const {
+    progress,
+    setLessonReviewed,
+    toggleBookmark,
+    isBookmarked,
+    recordRecentVisit,
+    saveNote,
+  } = useAppContext();
   const [collapsedModules, setCollapsedModules] = useState<Record<string, boolean>>({});
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(readSidebarCollapsed);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [lessonFilter, setLessonFilter] = useState('');
   const [activeHeadingId, setActiveHeadingId] = useState<string>('');
+  const [notesOpen, setNotesOpen] = useState(false);
+  const [noteDraft, setNoteDraft] = useState('');
   const aiAvailable = getAiTutorAdapter().isAvailable();
 
   const reviewedSet = new Set(progress.reviewedLessons[course.meta.slug] ?? []);
@@ -573,6 +584,40 @@ export function CoreConceptsTab({
                 <span className="hidden sm:inline">{bookmarked ? 'Saved' : 'Save'}</span>
               </button>
 
+              <button
+                type="button"
+                onClick={() => {
+                  const key = makeNoteKey(
+                    'lesson',
+                    course.meta.slug,
+                    current.parsed.frontmatter.id,
+                  );
+                  if (!notesOpen) {
+                    setNoteDraft(progress.notes[key] ?? '');
+                  }
+                  setNotesOpen((prev) => !prev);
+                }}
+                aria-label="Lesson notes"
+                title="Personal notes"
+                className="h-8 w-8 px-0 sm:w-auto sm:px-2.5 rounded-md inline-flex items-center justify-center gap-1.5 text-xs font-medium border cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                style={{
+                  color:
+                    notesOpen ||
+                    Boolean(
+                      progress.notes[
+                        makeNoteKey('lesson', course.meta.slug, current.parsed.frontmatter.id)
+                      ],
+                    )
+                      ? 'var(--accent-primary)'
+                      : 'var(--text-secondary)',
+                  borderColor: notesOpen ? 'var(--accent-primary)' : 'var(--border-strong)',
+                  backgroundColor: notesOpen ? 'var(--accent-primary-tint)' : 'var(--bg-card)',
+                }}
+              >
+                <NotebookPen size={13} />
+                <span className="hidden sm:inline">Notes</span>
+              </button>
+
               {aiAvailable && (
                 <button
                   type="button"
@@ -583,11 +628,52 @@ export function CoreConceptsTab({
                 </button>
               )}
             </div>
+
+            {notesOpen && (
+              <div
+                className="mt-2 rounded-lg border p-3 space-y-2"
+                style={{
+                  backgroundColor: 'var(--bg-canvas)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+              >
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+                    Personal Notes
+                  </span>
+                  <span style={{ color: 'var(--text-muted)' }}>Saved automatically</span>
+                </div>
+                <textarea
+                  value={noteDraft}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setNoteDraft(next);
+                    void saveNote(
+                      makeNoteKey('lesson', course.meta.slug, current.parsed.frontmatter.id),
+                      next,
+                    );
+                  }}
+                  rows={3}
+                  placeholder="Jot down key tradeoffs, gotchas, or interview talking points..."
+                  aria-label="Lesson personal notes"
+                  className="w-full rounded-md border p-2.5 text-xs leading-relaxed resize-y"
+                  style={{
+                    backgroundColor: 'var(--bg-card)',
+                    borderColor: 'var(--border-strong)',
+                    color: 'var(--text-primary)',
+                  }}
+                />
+              </div>
+            )}
           </div>
 
-          {current && conceptVisualsByLessonId[current.parsed.frontmatter.id] && (
-            <ConceptVisualizer visual={conceptVisualsByLessonId[current.parsed.frontmatter.id]!} />
-          )}
+          {current &&
+            (getMotionExplainer(current.parsed.frontmatter.id) ??
+              (conceptVisualsByLessonId[current.parsed.frontmatter.id] ? (
+                <ConceptVisualizer
+                  visual={conceptVisualsByLessonId[current.parsed.frontmatter.id]!}
+                />
+              ) : null))}
 
           <MarkdownLessonRenderer
             segments={current.parsed.segments}
