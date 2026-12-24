@@ -513,16 +513,19 @@ export function CoreConceptsTab({
               </div>
             )}
 
-            {/* Row 4: Dedicated Action Bar */}
+            {/* Row 4: Dedicated Single-Row Action Bar (Fits 375px–390px cleanly) */}
             <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => setMobileDrawerOpen(true)}
                 aria-label="Open curriculum menu"
-                className="lg:hidden wb-btn-secondary h-8 px-2 sm:px-2.5 inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer whitespace-nowrap tabular-nums shrink-0"
+                className="lg:hidden wb-btn-secondary h-8 px-2 sm:px-2.5 inline-flex items-center gap-1 text-xs font-medium cursor-pointer whitespace-nowrap tabular-nums shrink-0"
               >
                 <PanelLeftOpen size={13} />
-                <span>
+                <span className="sm:hidden">
+                  Topics ({reviewedSet.size}/{orderedLessons.length})
+                </span>
+                <span className="hidden sm:inline">
                   Curriculum ({reviewedSet.size}/{orderedLessons.length})
                 </span>
               </button>
@@ -550,7 +553,7 @@ export function CoreConceptsTab({
                     !isReviewed,
                   )
                 }
-                className="h-8 px-2.5 sm:px-3 rounded-md inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer border transition-colors whitespace-nowrap shrink-0"
+                className="h-8 px-2 sm:px-3 rounded-md inline-flex items-center gap-1 text-xs font-medium cursor-pointer border transition-colors whitespace-nowrap shrink-0"
                 style={{
                   backgroundColor: isReviewed ? 'var(--accent-success-tint)' : 'var(--bg-card)',
                   borderColor: isReviewed ? 'var(--accent-success)' : 'var(--border-strong)',
@@ -558,7 +561,8 @@ export function CoreConceptsTab({
                 }}
               >
                 <Check size={14} />
-                <span>{isReviewed ? 'Reviewed' : 'Mark reviewed'}</span>
+                <span className="sm:hidden">{isReviewed ? 'Reviewed' : 'Mark done'}</span>
+                <span className="hidden sm:inline">{isReviewed ? 'Reviewed' : 'Mark reviewed'}</span>
               </button>
 
               <button
@@ -667,18 +671,24 @@ export function CoreConceptsTab({
             )}
           </div>
 
-          {current &&
-            (getMotionExplainer(current.parsed.frontmatter.id) ??
-              (conceptVisualsByLessonId[current.parsed.frontmatter.id] ? (
-                <ConceptVisualizer
-                  visual={conceptVisualsByLessonId[current.parsed.frontmatter.id]!}
-                />
-              ) : null))}
-
           <MarkdownLessonRenderer
             segments={current.parsed.segments}
             datasets={course.datasets}
             hideInlineTocOnXl={topLevelHeadingCount >= 3}
+            inlineVisual={
+              current
+                ? (getMotionExplainer(current.parsed.frontmatter.id) ??
+                  (conceptVisualsByLessonId[current.parsed.frontmatter.id]
+                    ? {
+                        node: (
+                          <ConceptVisualizer
+                            visual={conceptVisualsByLessonId[current.parsed.frontmatter.id]!}
+                          />
+                        ),
+                      }
+                    : null))
+                : null
+            }
           />
 
           {/* Linked Practice Labs Section */}

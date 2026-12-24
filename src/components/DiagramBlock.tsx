@@ -127,12 +127,14 @@ export function DiagramBlock({ title, content }: DiagramBlockProps) {
           ))}
         </div>
       ) : (
-        <pre
-          className="whitespace-pre-wrap break-words font-mono text-xs leading-relaxed m-0 p-4"
-          style={{ color: 'var(--text-primary)', backgroundColor: 'var(--bg-code)' }}
-        >
-          <code>{content}</code>
-        </pre>
+        <div className="overflow-x-auto" style={{ backgroundColor: 'var(--bg-code)' }}>
+          <pre
+            className="whitespace-pre font-mono text-xs leading-relaxed m-0 p-4 min-w-max"
+            style={{ color: 'var(--text-primary)' }}
+          >
+            <code>{content}</code>
+          </pre>
+        </div>
       )}
     </figure>
   );

@@ -563,12 +563,51 @@ describe('UI components', () => {
     );
 
     const toc = screen.getByTestId('lesson-toc');
-    expect(toc).toBeInTheDocument();
+    expect(toc.tagName).toBe('DETAILS');
+    expect(toc).not.toHaveAttribute('open');
+    expect(toc).toHaveTextContent('On this page');
+    expect(toc).toHaveTextContent('3 sections');
     expect(toc).toHaveTextContent('First Topic');
     expect(toc).toHaveTextContent('Second Topic');
     expect(container.querySelectorAll('h2[id^="sec-"]')).toHaveLength(3);
     expect(container.querySelectorAll('li.lesson-wrong-item')).toHaveLength(1);
     expect(container.querySelectorAll('li.lesson-right-item')).toHaveLength(1);
+  });
+
+  it('MarkdownLessonRenderer injects inlineVisual right inside the matching topic section', () => {
+    render(
+      <MarkdownLessonRenderer
+        datasets={{}}
+        inlineVisual={{
+          node: <div data-testid="custom-inline-viz">Inline Salting Explainer</div>,
+          afterHeading: 'Key Salting',
+        }}
+        segments={[
+          {
+            type: 'markdown',
+            content: [
+              '## Intro',
+              '',
+              'Opening context paragraph.',
+              '',
+              '## Technique 1: Key Salting',
+              '',
+              'Salting breaks hot keys into buckets.',
+              '',
+              '- Stage 1 distributes rows.',
+            ].join('\n'),
+          },
+        ]}
+      />,
+    );
+
+    const visual = screen.getByTestId('inline-lesson-visual');
+    expect(visual).toHaveTextContent('Inline Salting Explainer');
+    const heading = screen.getByRole('heading', { name: /Key Salting/i });
+    const listItem = screen.getByText(/Stage 1 distributes rows/i);
+    // Heading precedes visual, and visual precedes the bullet list inside that section
+    expect(heading.compareDocumentPosition(visual) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(visual.compareDocumentPosition(listItem) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('extractPythonParamNames and formatPythonLiteral format Python examples cleanly', () => {
@@ -951,6 +990,8 @@ describe('UI components', () => {
 
     render(<DiagramBlock title="Box Tree" content="┌─ Driver\n└─ Executor" />);
     expect(screen.queryByTestId('diagram-flow-cards')).toBeNull();
+    const asciiPre = screen.getByTestId('diagram-block').querySelector('pre');
+    expect(asciiPre).toHaveClass('whitespace-pre');
   });
 
   it('SparkSaltingMotion plays through scenes, TestDiffView renders mismatches, and MockInterviewPage renders presets', () => {
@@ -958,6 +999,15 @@ describe('UI components', () => {
     const player = screen.getByTestId('motion-explainer-player');
     expect(player).toHaveTextContent('Spark Key Salting');
     expect(player).toHaveTextContent('Scene 1/5');
+
+    fireEvent.click(screen.getByRole('button', { name: /02\s*Salt Fact/i }));
+    expect(player).toHaveTextContent('Scene 2/5');
+    expect(player).toHaveTextContent('fact_salted = fact.withColumn');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Expand animation' }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close expanded animation' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: /04\s*Parallel Join/i }));
     expect(player).toHaveTextContent('Scene 4/5');
