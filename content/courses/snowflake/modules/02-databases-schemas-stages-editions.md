@@ -9,7 +9,9 @@ tags: [Hierarchy, Databases, Schemas, Stages, File Formats, Editions]
 
 ## Organizing Objects with Snowflake's Hierarchy, Stages, and Editions
 
-Before you ingest a single file or build your first transformation model, you must organize where objects live, how Snowflake resolves names, and which governance features your account edition unlocks. Without a deliberate namespace structure, teams quickly pile raw landing tables, experimental views, and certified executive metrics into a single `PUBLIC` schema—making access control, lineage, and retention cost management nearly impossible.
+Before you ingest a single file or build your first transformation model, organize where objects live, how Snowflake resolves names, and which governance features your edition unlocks.
+
+Without a deliberate namespace structure, teams pile raw landing tables, experimental views, and certified metrics into `PUBLIC`—making access control, lineage, and retention costs nearly impossible to manage.
 
 ### Four-Level Object Hierarchy, Stages, and File Formats
 
@@ -36,7 +38,9 @@ Objects in Snowflake fall into two scopes: **account-level objects** (Warehouses
                  └── View: V_REVENUE_DAILY
 ```
 
-When you execute SQL without typing all three parts, Snowflake resolves object names against your active session context (`USE DATABASE ...; USE SCHEMA ...;`). If your session context is set to `ANALYTICS_DB.GOLD` and you run `SELECT * FROM RAW_ORDERS`, Snowflake searches only `ANALYTICS_DB.GOLD.RAW_ORDERS` and throws `Object 'RAW_ORDERS' does not exist`—even though `ANALYTICS_DB.RAW.RAW_ORDERS` exists in the same database. In production pipelines (dbt, Airflow, Stored Procedures), always reference fully qualified three-part names (`ANALYTICS_DB.RAW.RAW_ORDERS`) or explicitly set database/schema context at the start of every script.
+Without all three parts, Snowflake resolves names against your active session context (`USE DATABASE ...; USE SCHEMA ...;`). With context set to `ANALYTICS_DB.GOLD`, running `SELECT * FROM RAW_ORDERS` searches only `ANALYTICS_DB.GOLD.RAW_ORDERS` and throws `Object 'RAW_ORDERS' does not exist`—even though `ANALYTICS_DB.RAW.RAW_ORDERS` exists.
+
+> **Key Idea:** In production pipelines (dbt, Airflow, Stored Procedures), always reference fully qualified three-part names (`ANALYTICS_DB.RAW.RAW_ORDERS`) or explicitly set database and schema context at the start of every script.
 
 ## Table Persistence Types: Permanent, Transient & Temporary
 
@@ -48,7 +52,11 @@ Not every table needs maximum disaster-recovery protection. Snowflake provides t
 | **`TRANSIENT`** | Persists until explicitly dropped; visible to all authorized roles | **0–1 day** (no 90-day option) | **No (0 days)** | High-churn Silver staging tables, daily truncated/rebuilt intermediate models |
 | **`TEMPORARY`** | Lives **only for the current SQL session**; invisible to other sessions | **0–1 day** | **No (0 days)** | Scratch worktables inside Stored Procedures or interactive session scripts |
 
-Why does **Fail-safe** matter so much? On a `PERMANENT` table, every time an `UPDATE`, `DELETE`, `MERGE`, or `CREATE OR REPLACE TABLE` replaces micro-partitions, the old partitions stay in Time Travel (default 1 day, up to 90 days) and then enter **7 days of non-configurable Fail-safe** before deletion. Rebuilding a 5 TB `PERMANENT` staging table nightly multiplies your billed storage by 8x or more! Declaring high-churn staging schemas as `CREATE TRANSIENT SCHEMA ANALYTICS_DB.STAGING` ensures every table inside defaults to `TRANSIENT`, eliminating the 7-day Fail-safe multiplier completely.
+### Why Fail-Safe Multiplies Staging Costs
+
+On a `PERMANENT` table, every `UPDATE`, `DELETE`, `MERGE`, or `CREATE OR REPLACE TABLE` replaces micro-partitions. Old partitions stay in Time Travel (default 1 day, up to 90 days) and then enter **7 days of non-configurable Fail-safe** before deletion.
+
+Rebuilding a 5 TB `PERMANENT` staging table nightly multiplies billed storage by 8x or more! Declaring `CREATE TRANSIENT SCHEMA ANALYTICS_DB.STAGING` defaults every table inside to `TRANSIENT`, eliminating the 7-day Fail-safe multiplier completely.
 
 ## Stages & File Formats
 
@@ -63,7 +71,8 @@ A **Stage** is a named object pointing to a location where raw or exported files
 
 For production **External Stages**, never embed raw cloud credentials (`AWS_KEY_ID` / `AWS_SECRET_KEY`) directly in `CREATE STAGE`. Instead, an `ACCOUNTADMIN` creates an account-level **`STORAGE INTEGRATION`** object that binds an IAM role (or Azure/GCS service principal) via trust policy, and engineers reference `STORAGE_INTEGRATION = S3_PROD_INT` on schema-level stages without ever seeing secrets.
 
-A **File Format** encapsulates how Snowflake parses files on a stage—supporting `CSV`, `JSON`, `PARQUET`, `AVRO`, `ORC`, and `XML`. Key options you will tune regularly include:
+A **File Format** encapsulates how Snowflake parses staged files—supporting `CSV`, `JSON`, `PARQUET`, `AVRO`, `ORC`, and `XML`. Key options to tune regularly include:
+
 - `COMPRESSION`: `AUTO` (detects gzip/bzip2/deflate), `GZIP`, `ZSTD`, `SNAPPY`, or `NONE`.
 - `STRIP_OUTER_ARRAY = TRUE` (for JSON): splits a top-level `[ {...}, {...} ]` JSON array into individual table rows instead of hitting the 16 MB `VARIANT` single-row limit.
 - `FIELD_OPTIONALLY_ENCLOSED_BY = '"'` and `NULL_IF = ('', 'NULL', 'N/A')` (for CSV): handles quoted commas and normalizes dirty sentinel strings to SQL `NULL` at parse time.

@@ -10,7 +10,13 @@ linkedChallengeIds: [sql-ch-26, sql-ch-38]
 
 ## Null-Safe Comparisons and Zero-Division Guards in Dirty Datasets
 
-Production datasets rarely look as clean as textbook schemas: customers sign up without referral codes, CRM fields arrive as empty strings `''` instead of `NULL`, ad campaigns log `0` impressions on paused days, and Slowly Changing Dimension (SCD) snapshots compare nullable attributes from yesterday against today. Relying on naive `=`, `<>`, or `/` operators on these columns produces two classic production failures: **division-by-zero runtime crashes** that abort batch jobs, and **silent comparison bugs** where `NULL <> 'pro'` returns `UNKNOWN` and fails to detect real data changes.
+Production datasets rarely look as clean as textbook schemas:
+
+- **Missing & blank text:** Customers sign up without referral codes, and CRM fields arrive as `''` instead of `NULL`.
+- **Zero denominators:** Ad campaigns log `0` impressions on paused days.
+- **Nullable history:** Slowly Changing Dimension (SCD) snapshots compare nullable attributes from yesterday against today.
+
+> **Watch Out:** Relying on naive `=`, `<>`, or `/` produces two classic failures: **division-by-zero crashes** that abort batch jobs, and **silent comparison bugs** where `NULL <> 'pro'` returns `UNKNOWN` and misses real changes.
 
 Three concise ANSI SQL constructs—`COALESCE`, `NULLIF`, and `IS DISTINCT FROM` / `IS NOT DISTINCT FROM`—eliminate these bugs cleanly without verbose `CASE WHEN` boilerplate.
 
@@ -19,6 +25,7 @@ Three concise ANSI SQL constructs—`COALESCE`, `NULLIF`, and `IS DISTINCT FROM`
 `COALESCE(expr1, expr2, ..., exprN)` evaluates arguments left-to-right and returns the **first expression that is not `NULL`**. If every argument is `NULL`, `COALESCE` returns `NULL`.
 
 Two subtle mechanics make `COALESCE` special:
+
 1. **Short-circuiting:** Once SQL finds a non-`NULL` argument, it stops evaluating later arguments (useful when later arguments are expensive expressions).
 2. **Type compatibility:** Like `CASE WHEN`, all arguments to `COALESCE` must resolve to a common compatible data type—`COALESCE(customer_id, 'unknown')` fails unless you `CAST(customer_id AS VARCHAR)`.
 
@@ -28,9 +35,9 @@ Two subtle mechanics make `COALESCE` special:
 - If `a = b`, `NULLIF` returns **`NULL`**.
 - Otherwise (including if `a` is already `NULL`), `NULLIF` returns **`a`**.
 
-Why is that so powerful? Because in SQL, dividing any number by `NULL` returns **`NULL`** cleanly instead of throwing a fatal `Division by zero` error! Wrapping denominators in `NULLIF(denominator, 0)` (for example, `clicks / NULLIF(impressions, 0)`) turns every zero-denominator row into `NULL` (or `0.0` if further wrapped in `COALESCE(..., 0.0)`).
+Dividing any number by `NULL` returns **`NULL`** cleanly instead of throwing a fatal `Division by zero` error. Wrapping denominators in `NULLIF(denominator, 0)` (e.g., `clicks / NULLIF(impressions, 0)`) turns zero-denominator rows into `NULL`—or `0.0` with `COALESCE(..., 0.0)`.
 
-`NULLIF` is equally handy in data cleaning for converting sentinel values (`''`, `'N/A'`, `-1`) into true SQL `NULL`s: `NULLIF(TRIM(note), '')` ensures blank whitespace strings become `NULL` so `COUNT(note)` and `COALESCE(note, 'default')` handle them consistently.
+`NULLIF` also converts sentinel values (`''`, `'N/A'`, `-1`) into true SQL `NULL`s. Writing `NULLIF(TRIM(note), '')` turns blank whitespace strings into `NULL` so `COUNT(note)` and `COALESCE(note, 'default')` handle them consistently.
 
 ```diagram title="How NULLIF Prevents Division by Zero"
 impressions = 0  ──▶ NULLIF(0, 0)  = NULL ──▶ clicks / NULL = NULL
@@ -48,7 +55,9 @@ Remember from three-valued logic that `old_tier <> new_tier` evaluates to `UNKNO
 | `'pro'` | `NULL` | `UNKNOWN` | **`FALSE`** | `UNKNOWN` | **`TRUE`** |
 | `NULL` | `NULL` | `UNKNOWN` | **`TRUE`** | `UNKNOWN` | **`FALSE`** |
 
-Notice the magic row at the bottom: `NULL IS NOT DISTINCT FROM NULL` is **`TRUE`**, and `'pro' IS DISTINCT FROM NULL` is **`TRUE`**. That makes `IS DISTINCT FROM` the gold standard for incremental change detection (`WHERE old.tier IS DISTINCT FROM new.tier`)—capturing transitions from `NULL → 'pro'`, `'pro' → NULL`, and `'free' → 'pro'` while skipping unchanged `(NULL, NULL)` pairs!
+Notice the magic row at the bottom: `NULL IS NOT DISTINCT FROM NULL` is **`TRUE`**, and `'pro' IS DISTINCT FROM NULL` is **`TRUE`**.
+
+> **Key Idea:** `IS DISTINCT FROM` is the gold standard for incremental change detection (`WHERE old.tier IS DISTINCT FROM new.tier`). It captures `NULL → 'pro'`, `'pro' → NULL`, and `'free' → 'pro'` transitions while skipping unchanged `(NULL, NULL)` pairs!
 
 *(Note: MySQL uses the spaceship operator `<=>` for `IS NOT DISTINCT FROM`, and BigQuery supports `IS DISTINCT FROM` natively in modern Standard SQL.)*
 

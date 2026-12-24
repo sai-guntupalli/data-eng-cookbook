@@ -12,7 +12,9 @@ linkedChallengeIds: [sql-ch-03, sql-ch-06, sql-ch-07]
 
 ### The Row-Collapse Limitation of GROUP BY
 
-Standard `GROUP BY` collapses rows: if you have `1,000` individual orders across `5` regions and run `GROUP BY region`, your output shrinks to `5` summary rows—permanently discarding `order_id`, `order_date`, and `customer_id`. In real analytics, however, you constantly need both granular row detail and group context side-by-side: *"Show every employee's salary alongside their department average"*, *"Compute each department's percentage of total payroll"*, or *"Track each customer's running cumulative spend order by order."*
+Standard `GROUP BY` collapses rows. If you have `1,000` individual orders across `5` regions and run `GROUP BY region`, output shrinks to `5` summary rows—permanently discarding `order_id`, `order_date`, and `customer_id`.
+
+In real analytics, you constantly need both granular row detail and group context side-by-side: *"Show every employee's salary alongside their department average"*, *"Compute each department's percentage of total payroll"*, or *"Track each customer's running cumulative spend order by order."*
 
 ### Non-Collapsing Computations with Window Functions
 
@@ -46,12 +48,14 @@ Every window function separates *what* to compute (left of `OVER`) from *which r
 | `ROWS / RANGE / GROUPS` | Explicit sliding frame bounds | Overrides the default `RANGE` cumulative frame | `ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW` |
 
 Notice two critical mechanics:
+
 1. **`NULL`s in `PARTITION BY`:** Unlike `WHERE` (where `NULL = NULL` is `UNKNOWN`), `PARTITION BY` groups all `NULL` keys together into one partition—exactly like `GROUP BY`.
 2. **Adding `ORDER BY` changes the calculation:** `SUM(amount) OVER (PARTITION BY customer_id)` computes the **entire customer total** on every row. Adding `ORDER BY order_date, order_id` switches it to a **running cumulative total** up through the current row!
 
 ## Where Window Functions Fit in Execution & Named `WINDOW` Clauses
 
 Because window functions run at **Step 5** of SQL logical execution—**after** `FROM`, `WHERE`, `GROUP BY`, and `HAVING`—two important rules follow:
+
 - **You cannot put window functions in `WHERE` or `GROUP BY`** (those clauses already finished before windows were evaluated). Filter window outputs using `QUALIFY` (DuckDB, Snowflake, BigQuery) or a CTE + outer `WHERE`.
 - **You *can* nest an aggregate inside a window function** (`SUM(SUM(e.salary)) OVER ()`). The inner `SUM(e.salary)` is evaluated during `GROUP BY`, and the outer `SUM(...) OVER ()` sums those already-collapsed group totals!
 

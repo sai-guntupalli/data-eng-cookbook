@@ -9,9 +9,13 @@ tags: [MERGE, Multi-Table Insert, Stored Procedures, Scripting, Snowpark]
 
 ## Incremental Upserts, Multi-Table Inserts, and Stored Procedures
 
-Analytical pipelines do far more than read tables with `SELECT`. Every incremental ELT architecture needs three core write and orchestration primitives: **`MERGE INTO`** to apply atomic inserts, updates, and deletes from CDC batches; **Multi-Table Inserts (`INSERT ALL` / `INSERT FIRST`)** to split one raw staging table into multiple normalized targets in a single scan; and **Stored Procedures** (in Snowflake Scripting SQL or Snowpark Python) to wrap multi-step transactions, dynamic SQL, branching, and error handling directly inside Snowflake.
+Analytical pipelines do far more than read tables with `SELECT`. Every incremental ELT architecture relies on three core write and orchestration primitives:
 
-Understanding how Snowflake executes `MERGE` at the micro-partition level—and why duplicate source keys trigger the infamous nondeterministic merge failure—separates resilient production pipelines from brittle nightly scripts that fail at 3:00 AM.
+- **`MERGE INTO`:** Applies atomic inserts, updates, and deletes from CDC batches.
+- **Multi-Table Inserts (`INSERT ALL` / `INSERT FIRST`):** Splits one staging table into multiple normalized targets in a single scan.
+- **Stored Procedures (SQL Scripting or Snowpark Python):** Wraps multi-step transactions, dynamic SQL, branching, and error handling inside Snowflake.
+
+Understanding how Snowflake executes `MERGE` on immutable micro-partitions—and why duplicate source keys trigger nondeterministic merge failures—separates resilient pipelines from brittle scripts failing at 3:00 AM.
 
 ## Deterministic `MERGE INTO` & Micro-Partition Rewrite Costs
 
@@ -27,10 +31,16 @@ Snowflake's `MERGE INTO` compares a target table (`tgt`) against a source table 
                  └── NOT MATCHED AND action <> 'DEL'  ──▶ INSERT ...
 ```
 
-Why does `MERGE` fail with `Duplicate row detected during DML action`?
-By default, **`ERROR_ON_NONDETERMINISTIC_MERGE = TRUE`**. If two rows in `src` match the *same* row in `tgt`—say `REC-1` appeared twice in a CDC batch, once as `'PENDING'` at `08:00` and once as `'PAID'` at `08:05`—Snowflake cannot know which update should win, so it aborts the transaction cleanly.
+### Avoiding Nondeterministic Merge Failures
+
+Why does `MERGE` fail with `Duplicate row detected during DML action`? By default, **`ERROR_ON_NONDETERMINISTIC_MERGE = TRUE`**.
+
+If two `src` rows match the same `tgt` row—say `REC-1` as `'PENDING'` at `08:00` and `'PAID'` at `08:05`—Snowflake cannot tell which update wins and aborts the transaction cleanly.
+
+### Operational Performance Rules
 
 Two additional operational rules govern `MERGE` performance:
+
 1. **Clause evaluation order:** Within `WHEN MATCHED`, Snowflake evaluates branches top-to-bottom and executes at most **one** matching branch per row—so always place `WHEN MATCHED AND src.metadata_action = 'DELETE' THEN DELETE` *before* your catch-all `WHEN MATCHED THEN UPDATE`.
 2. **Micro-partition rewrite amplification:** Because micro-partitions are immutable (16 MB compressed), updating even **1 row** inside a 16 MB partition forces Snowflake to rewrite the entire 16 MB partition! Always add a partition-pruning filter on the `ON` clause when possible (e.g., `ON tgt.record_id = src.record_id AND tgt.event_date >= src.min_date`) so Snowflake doesn't scan and rewrite untouched history.
 
@@ -39,6 +49,7 @@ Two additional operational rules govern `MERGE` performance:
 When one staging extract needs to be split across multiple destination tables (for example, routing `COMPLETED`, `CANCELLED`, and `OPEN` orders—or splitting valid rows vs. quarantine error rows), running three separate `INSERT INTO ... SELECT ... WHERE` statements scans the staging table three times.
 
 Snowflake's **Multi-Table Insert** scans the `SELECT` source **exactly once** and routes rows in parallel:
+
 - **`INSERT FIRST`:** Evaluates `WHEN` conditions top-to-bottom and inserts each row into **only the first matching branch** (falling back to `ELSE` if provided). Ideal for mutually exclusive routing (e.g., status buckets or dead-letter quarantine).
 - **`INSERT ALL`:** Evaluates **every** `WHEN` condition independently; a single source row can be inserted into **multiple** destination tables simultaneously. Also supports unconditional `INSERT ALL INTO tbl_a INTO tbl_b SELECT ...` to fan out identical rows to two targets in one scan.
 
@@ -53,7 +64,10 @@ Stored Procedures encapsulate procedural logic, loops, transactions (`BEGIN TRAN
 | **Best Use Case** | Multi-step DML orchestration, dynamic SQL (`EXECUTE IMMEDIATE`), `RESULT_SCAN` loops | Complex JSON/API shaping, DataFrame transformations, `scipy`/`scikit-learn` logic |
 | **Execution Security** | **`EXECUTE AS OWNER`** (default) or **`EXECUTE AS CALLER`** | **`EXECUTE AS OWNER`** (default) or **`EXECUTE AS CALLER`** |
 
+### `EXECUTE AS OWNER` vs. `EXECUTE AS CALLER`
+
 Understanding **`EXECUTE AS OWNER` vs. `EXECUTE AS CALLER`** is critical for RBAC and debugging:
+
 - **`EXECUTE AS OWNER` (default):** Runs using the **procedure creator's** role privileges. An analyst can call a procedure that writes to a restricted Gold table without holding `INSERT` rights on that table directly. However, caller-scoped session state (`USE WAREHOUSE`, `CURRENT_ROLE()`, or caller's `TEMP` tables) is restricted.
 - **`EXECUTE AS CALLER`:** Runs using the **invoking user's** active role, warehouse, and session variables—necessary for admin automation procedures that inspect `SHOW` outputs or execute `ALTER WAREHOUSE` across objects the caller owns.
 

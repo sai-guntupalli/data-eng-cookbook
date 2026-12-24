@@ -10,9 +10,12 @@ linkedChallengeIds: [sd-ch-1, sd-ch-5]
 
 ## Eliminating Training-Serving Skew with CDC and Unified Feature Stores
 
-Modern e-commerce platforms run on live operational order tables (`orders`, `order_items`, `payments`, `shipments`) inside Postgres or MySQL. Downstream teams need those exact transactions for two very different workloads: **executive BI & finance reporting** (revenue, refunds, fulfillment SLAs) and **real-time ML personalization & delivery ETA prediction** (features such as *"orders placed in the last 30 days"* or *"refund rate over 90 days"* served in `< 15 ms` at checkout).
+Operational e-commerce tables (`orders`, `order_items`, `payments`, `shipments`) in Postgres or MySQL drive two distinct workloads:
 
-When data scientists write Python/SQL feature definitions in offline notebooks while backend engineers reimplement "similar" feature queries in Go/Java microservices, **training-serving skew** silently ruins model accuracy—the model sees one definition during training and another during live inference. Connecting **Log-Based CDC** -> **Iceberg Medallion** -> **Unified Online/Offline Feature Store** gives BI, offline ML training, and `< 15 ms` online inference a single synchronized source of truth.
+- **Executive BI & finance:** Revenue, refunds, and fulfillment SLAs.
+- **Real-time ML & ETA prediction:** Features like *30-day orders* or *90-day refund rate* served in `< 15 ms` at checkout.
+
+> **Key Idea:** Reimplementing offline Python/SQL features inside Go/Java microservices creates **training-serving skew**. Connecting **Log-Based CDC** -> **Iceberg Medallion** -> **Unified Online/Offline Feature Store** gives BI, offline training, and `< 15 ms` inference one source of truth.
 
 A single WAL-backed CDC backbone drives transactional Lakehouse history and low-latency online feature vectors without touching primary OLTP checkout queries:
 
@@ -29,7 +32,9 @@ Postgres WAL ─▶ [Debezium + Kafka (LSN)] ─▶ [Flink Feature Job]
 
 ## Stage 1: Requirements & CDC Lifecycle Multiplier Math
 
-Never size an OLTP CDC pipeline solely on new orders inserted (`12M orders/day`)! Every order mutates repeatedly across its lifecycle (`created -> authorized -> paid -> packed -> shipped -> delivered/refunded`). Using `ECOMMERCE_CDC_SPEC`: `12M` orders/day * `3.5` average updates/order equals **`42M` CDC events/day** (`~486` avg events/sec, `~1,944` peak events/sec at `4x` spike). At `1,200 B` per Debezium before/after envelope, raw CDC ingress reaches **`50.4 GB/day`** (`~2.33 MB/s` peak -> `4–8` Kafka partitions keyed by `order_id`).
+Never size OLTP CDC on new inserts alone (`12M orders/day`)—every order mutates through `created -> authorized -> paid -> packed -> shipped -> delivered/refunded`.
+
+- **Throughput math (`ECOMMERCE_CDC_SPEC`):** `12M` orders x `3.5` updates = **`42M` CDC events/day** (`~486` avg, `~1,944` peak EPS at `4x` spike). At `1,200 B` per envelope, raw ingress hits **`50.4 GB/day`** (`~2.33 MB/s` peak -> `4–8` Kafka partitions keyed by `order_id`).
 - **Source Protection:** Debezium reads Postgres WAL sequentially with a heartbeat table and `pg_replication_slots` lag alerts; initial historical load uses an **Incremental Signal-Table Snapshot** so `autovacuum` never stalls on multi-hour MVCC locks.
 - **Ingress PII Boundary:** Customer emails, shipping addresses, and phone numbers are tokenized via HMAC-SHA256 at CDC ingest (storing raw PII strictly in the KMS-encrypted PII Vault) so neither Iceberg nor Redis carries raw customer PII.
 
@@ -37,11 +42,17 @@ Never size an OLTP CDC pipeline solely on new orders inserted (`12M orders/day`)
 
 Bronze captures raw Debezium envelopes (`op = 'c'|'u'|'d'`, `source_lsn`). Silver executes an idempotent `MERGE` on `order_id` ordered strictly by **`source_lsn`** (processing `op = 'd'` tombstones explicitly) and maintains **SCD Type 2 / snapshot history** inside Iceberg.
 
-Why does history matter for ML? To prevent **temporal data leakage** during model training. Suppose customer `u-101` placed an order at `ts=150` when their true 30-day order count was `2`, and placed another order at `ts=200` bringing their count to `5`. If your training query joins the `ts=150` label against *today's* current feature value (`5`), the model cheats using future events that hadn't happened yet at `ts=150`! Iceberg's **Offline Feature Store** uses **point-in-time (`ASOF`) joins** (`MAX(computed_ts) WHERE computed_ts <= order_ts`) so training data mirrors exact checkout-time reality.
+### Preventing Temporal Data Leakage
+
+History prevents **temporal data leakage** during ML training:
+
+- **The trap:** User `u-101` ordered at `ts=150` when `orders_30d` was `2`; a later order at `ts=200` raised it to `5`. Joining `ts=150` to *today's* value (`5`) leaks future events!
+- **The fix:** Iceberg's **Offline Feature Store** uses **point-in-time (`ASOF`) joins** (`MAX(computed_ts) WHERE computed_ts <= order_ts`) to mirror checkout-time reality.
 
 ## Stage 3: Single-Definition Feature Materialization to Redis (`< 15 ms`)
 
 To eliminate **training-serving skew**, define every feature transformation **once** in a unified feature registry/pipeline (e.g., Flink + Feast):
+
 - As Debezium order events flow through Kafka, Flink updates rolling per-user aggregates (`orders_30d`, `spend_30d`, `last_order_ts`) and dual-sinks each updated feature vector both to **Iceberg Offline Feature tables** (append historical feature snapshot for `ASOF` training) and **Redis Cluster** (`key = user_token`, `30`-day TTL, serving `< 15 ms` p99 reads to checkout and recommendation APIs).
 - **Online RAM Sizing:** `15M` active users * `512 B` per feature vector * `1.4x` Redis hash/key overhead = **`10.75 GB` RAM**—fitting comfortably on a small Multi-AZ Redis cluster while nightly Iceberg reconciliation guarantees Redis never drifts.
 

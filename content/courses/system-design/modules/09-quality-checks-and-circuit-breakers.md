@@ -10,9 +10,9 @@ linkedChallengeIds: [sd-ch-4]
 
 ## Halting Silent Data Corruption with Write-Audit-Publish Circuit Breakers
 
-Data pipelines rarely fail loudly with clean syntax errors. Far more often, an upstream microservice deploys a quiet schema tweak or an API drops a region, and your pipeline finishes with `exit code 0` while silently loading **zero rows**, **duplicate primary keys**, **negative prices**, or **stale 3-day-old timestamps** straight into executive dashboards and ML models.
+Data pipelines rarely fail loudly with syntax errors. Far more often, a quiet schema tweak or dropped API region lets a job exit `0` while silently loading **zero rows**, **duplicate primary keys**, **negative prices**, or **3-day-old timestamps** into executive dashboards and ML models.
 
-**Data Quality Circuit Breakers** paired with the **Write-Audit-Publish (WAP)** pattern act like an electrical breaker panel for your lakehouse. Rather than letting corrupted batches overwrite production Gold tables and trigger furious Slack threads from finance at 9:00 AM, you isolate every incoming batch on a staging branch, audit four observability dimensions automatically, and halt promotion before a single downstream user sees bad data.
+> **Key Idea:** **Write-Audit-Publish (WAP)** circuit breakers act like an electrical breaker panel—isolate every incoming batch on a staging branch, audit four observability dimensions automatically, and halt promotion before bad data reaches downstream users.
 
 A production quality gate evaluates four distinct data observability pillars inside an isolated staging boundary, separating **hard blockers** (halt promotion and page on-call) from **soft warnings** (promote safely and notify triage):
 
@@ -36,18 +36,22 @@ Every Tier-1 dataset needs explicit automated assertions across four orthogonal 
 | **Schema** | Structural contract compliance at table boundaries | Column names, types, nullability, enum domain | **Blocker** on missing required col or type break |
 | **Distribution** | Row-level mathematical & relational invariants | `pk_duplicates`, `null_fk_pct`, `min/max` bounds | **Blocker** on `pk_dup > 0` or `null_fk > 0.5%`; **Warn** on tail drift |
 
-Notice the crucial difference between **pipeline runtime** and **data freshness**: a job can run on schedule at `06:00` and finish in `4` minutes (`green`), yet process empty or stale `T-2` upstream partitions. Always assert freshness against `MAX(source_event_ts)`, never `ingest_ts` alone!
+Notice the crucial difference between **pipeline runtime** and **data freshness**: a job can finish at `06:00` in `4` minutes (`green`) while processing empty or stale `T-2` upstream partitions. Always assert freshness against `MAX(source_event_ts)`, never `ingest_ts` alone!
 
 ## Write-Audit-Publish (WAP) Isolation Mechanics
 
-Running quality tests *after* `INSERT OVERWRITE` onto `prod.gold_revenue` means executives and downstream ML pipelines query broken numbers during the audit window—and if a blocker triggers, you have to run an emergency rollback. **Write-Audit-Publish** flips the order cleanly using zero-copy branching in Iceberg (`CREATE BRANCH`), Nessie, or Snowflake/Delta clones:
+Running quality tests *after* `INSERT OVERWRITE` onto `prod.gold_revenue` lets executives and ML jobs query broken numbers during the audit window—forcing emergency rollbacks on failure. **Write-Audit-Publish** flips the order using zero-copy branching in Iceberg (`CREATE BRANCH`), Nessie, or Snowflake/Delta clones:
+
 1. **Write:** The ETL job writes the new batch exclusively to an isolated branch (`prod.fct_orders.branch_audit_2026_05_14`). Production readers querying `main` experience zero read contention and zero unverified rows.
 2. **Audit:** A validation runner executes SQL/Python checks (PK uniqueness, FK null rates, same-weekday volume bounds, value ranges) against the audit branch.
 3. **Publish (or Quarantine):** If zero **blocker** checks fail, an atomic metadata pointer swap (`fast_forward('main', 'audit_...')`) exposes the entire batch instantaneously in milliseconds. If any blocker fails, `main` remains on yesterday's clean snapshot while the failed branch stays intact for engineer forensics.
 
 ## Seasonality Baselines & Alert Fatigue Prevention
 
-Hardcoding static row thresholds (`rows > 1,000,000`) or comparing Tuesday against Monday (`abs(today - yesterday)`) produces constant false alarms because B2B SaaS traffic drops `40–60%` every Saturday and consumer apps spike on weekends. Use **same-day-of-week rolling baselines** (e.g., comparing Saturday against the median or mean of the last 4 Saturdays) and reserve **Blocker** severity strictly for invariants that genuinely break downstream truth (duplicate PKs, missing required keys, `0` rows, extreme drops), keeping noisy distributional nudges as **Warnings**.
+Static row thresholds (`rows > 1,000,000`) or comparing Tuesday against Monday (`abs(today - yesterday)`) trigger constant false alarms—B2B SaaS traffic drops `40–60%` every Saturday while consumer apps spike on weekends.
+
+- **Same-day-of-week baselines:** Compare Saturday against the median or mean of the last 4 Saturdays.
+- **Strict Blocker discipline:** Reserve **Blocker** severity for structural failures (duplicate PKs, missing keys, `0` rows, extreme drops), keeping noisy distributional nudges as **Warnings**.
 
 ## Worked Examples
 

@@ -10,9 +10,9 @@ linkedChallengeIds: [sd-ch-3]
 
 ## Controlling Cloud Data Unit Economics Beyond Raw Storage Costs
 
-In modern cloud data platforms, **raw object storage is rarely the expensive line item**—S3 Standard costs only `~$23/TB-month`. What turns a `$15,000/month` platform into an `$80,000/month` budget crisis is **unpruned compute scans**, **24/7 idle streaming clusters**, **Time Travel storage amplification** on frequently merged tables, and **hidden cross-AZ network egress fees**.
+In modern cloud platforms, **raw object storage is rarely expensive**—S3 Standard costs just `~$23/TB-month`. Budget crises (`$15k/mo -> $80k/mo`) come from **unpruned compute scans**, **24/7 idle streaming clusters**, **Time Travel churn**, and **hidden cross-AZ network egress fees**.
 
-Data **FinOps** treats cost as an architectural first-class metric alongside latency and correctness. By calculating unit economics—`cost per TB processed`, `cost per million events`, and `cost per BI query`—you can choose the right compute pricing model (per-TB serverless vs. hourly warehouse vs. Spot Spark) and prevent silent 10x cost leaks before they land on the monthly AWS or Snowflake invoice.
+> **Key Idea:** Data **FinOps** treats cost as a first-class architectural metric alongside latency and correctness. Track `cost per TB processed`, `cost per million events`, and `cost per BI query` to pick the right pricing model and catch 10x cost leaks early.
 
 Every data platform's monthly cloud bill concentrates into four primary cost multipliers, each behaving differently across Warehouses, Lakehouses, and Streaming clusters:
 
@@ -26,6 +26,7 @@ Every data platform's monthly cloud bill concentrates into four primary cost mul
 ## Compute Pricing Models & Idle Capacity Traps
 
 Different engines bill compute in fundamentally different ways:
+
 - **Serverless Per-TB Scanned (Athena, BigQuery On-Demand):** Charges `~$5.00–$6.25 per TB scanned` with zero idle cost. Amazing for sparse ad-hoc queries scanning pruned partitions (`10 GB` = `$0.06`), *terrible* for hourly jobs repeatedly scanning `2+ TB` tables (`$9,000+/month`).
 - **Auto-Suspending Hourly Warehouses (Snowflake, Databricks SQL, Redshift Serverless):** Charges per cluster-hour while active (suspending after `60s` idle). Great for predictable hourly `MERGE`s and concurrent BI dashboards where result caching and local SSD cache cut repeated scans.
 - **Always-On Streaming & Managed Spot Clusters (Kafka + Flink, Spot Spark):** Flink TaskManagers and Kafka brokers run `24/7` (`730 hours/month`), so provisioning for `4x` peak leaves `75%` of compute idle overnight unless autoscaling is configured. Spot Spark slashes heavy batch ETL compute by `60–70%`, at the cost of a `3–5 minute` cluster startup delay unsuitable for `< 5m` SLAs.
@@ -39,11 +40,19 @@ Different engines bill compute in fundamentally different ways:
 
 ## Time Travel Churn & Unpruned MERGE Amplification
 
-The sneakiest warehouse/lakehouse cost bug happens on **high-churn tables**. Suppose an hourly `MERGE` updates rows across `50 GB` of active micro-partitions (`24` rewrites/day) on a Snowflake or Iceberg table with `30`-day Time Travel (`DATA_RETENTION_TIME_IN_DAYS = 30`). Because micro-partitions and Parquet files are immutable, every hourly `MERGE` creates `50 GB` of new files while keeping the `50 GB` replaced files alive inside Time Travel for 30 days: `0.05 TB * 24 * 30 = 36 TB` of hidden historical churn (`30x` larger than `1`-day retention)! Always drop Time Travel to `1–3 days` on high-churn Silver/staging tables, and always constrain `MERGE` predicates with partition bounds (`target.event_date >= CURRENT_DATE - 3`).
+The sneakiest warehouse/lakehouse cost bug hits **high-churn tables**. Suppose an hourly `MERGE` updates `50 GB` of micro-partitions (`24` rewrites/day) with `30`-day Time Travel (`DATA_RETENTION_TIME_IN_DAYS = 30`).
+
+Because Parquet files are immutable, replaced files stay retained for 30 days: `0.05 TB * 24 * 30 = 36 TB` of churn (`30x` larger than `1`-day retention)!
+
+- **Shorten Time Travel:** Set `1–3 days` on high-churn Silver and staging tables.
+- **Prune `MERGE` targets:** Always filter `target.event_date >= CURRENT_DATE - 3`.
 
 ## Cross-AZ Network Egress & Small-File API Fees
 
-Cloud providers charge `~$0.01–$0.02/GB` (`$10–$20/TB`) for cross-AZ data transfer inside the same region. A `50 MB/s` Kafka topic moves `~130 TB/month`: without rack awareness, roughly `2/3` (`~87 TB/mo`) of consumer reads cross AZ boundaries, burning **`$1,740/month` per consumer group** purely on inter-AZ bandwidth! Enabling Kafka **`client.rack` follower fetching** lets consumers read from their local-AZ replica at `$0` cross-AZ read cost. Similarly, leaving millions of tiny `100 KB` S3 Parquet files incurs `S3 LIST/GET` API charges and driver memory bloat—making periodic compaction a direct FinOps win.
+Cloud providers charge `~$0.01–$0.02/GB` (`$10–$20/TB`) for cross-AZ transfers inside one region. At `50 MB/s` (`~130 TB/mo`), `2/3` (`~87 TB/mo`) of unpinned Kafka reads cross AZs, burning **`$1,740/month` per consumer group**!
+
+- **Kafka rack awareness:** Enable **`client.rack` follower fetching** so consumers read local-AZ replicas at `$0` cross-AZ cost.
+- **Compaction as FinOps:** Periodic compaction removes millions of tiny `100 KB` S3 Parquet files, cutting `S3 LIST/GET` API charges and driver memory bloat.
 
 ## Worked Examples
 

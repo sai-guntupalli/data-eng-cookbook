@@ -11,7 +11,9 @@ tags: [Query Profile, FinOps, Resource Monitors, Spillover, Join Explosion]
 
 When a Snowflake pipeline suddenly jumps from 2 minutes to 45 minutes—or your monthly credit bill doubles—guessing blindly by resizing a warehouse from `MEDIUM` to `2XLARGE` rarely fixes the underlying bug. Often a `2XLARGE` burns `8x` more credits per minute on an accidental Cartesian join or a broken filter without finishing meaningfully faster.
 
-Snowflake's **Query Profile** gives you X-ray vision into the compiled operator DAG—exposing exactly where time, memory, and I/O went (`Bytes spilled to local/remote storage`, `Partitions scanned vs. total`, `Join` row explosions, and `Queued (overload)` wait time). Paired with **Resource Monitors**, **`STATEMENT_TIMEOUT_IN_SECONDS`**, **`QUERY_TAG`** attribution, and **Snowflake Budgets**, you move from reactive bill shock to disciplined FinOps engineering.
+Snowflake's **Query Profile** gives you X-ray vision into the compiled operator DAG—exposing `Bytes spilled to local/remote storage`, `Partitions scanned vs. total`, `Join` row explosions, and `Queued (overload)` wait time.
+
+> **Key Idea:** Paired with **Resource Monitors**, **`STATEMENT_TIMEOUT_IN_SECONDS`**, **`QUERY_TAG`** attribution, and **Snowflake Budgets**, Query Profile moves teams from reactive bill shock to disciplined FinOps engineering.
 
 ```diagram title="Reading Snowflake Query Profile Bottlenecks"
 [Query Profile Operator DAG]
@@ -57,6 +59,7 @@ A **Resource Monitor** tracks credits consumed by assigned Virtual Warehouses (o
 ## `QUERY_TAG`, `STATEMENT_TIMEOUT_IN_SECONDS` & FinOps Chargeback
 
 Two lightweight session/warehouse parameters prevent runaway mistakes and enable exact cost attribution:
+
 - **`STATEMENT_TIMEOUT_IN_SECONDS`:** Defaults to `172,800` seconds (**48 hours**!) at the account level. Set this to `600–1800` seconds on BI/ad-hoc warehouses so a forgotten cross-join dies after 10 minutes instead of burning credits all weekend.
 - **`QUERY_TAG`:** Set `ALTER SESSION SET QUERY_TAG = 'team=revops;pipeline=daily_ltv';` in dbt, Airflow, or BI connectors so `ACCOUNT_USAGE.QUERY_HISTORY` and `WAREHOUSE_METERING_HISTORY` attribute credits down to individual models, teams, or dashboards.
 
@@ -132,7 +135,9 @@ ORDER BY diagnosis, exec_sec DESC;
 
 **Example 3: Edge case — why `SUSPEND_IMMEDIATE` is dangerous on critical Prod ETL warehouses**
 
-Suppose you attach `ON 100 PERCENT DO SUSPEND_IMMEDIATE` to `PROD_ETL_WH` which feeds executive revenue tables. If an unusual Black Friday traffic spike consumes `100%` of the monthly quota at `23:55` on the 28th, `SUSPEND_IMMEDIATE` **kills live `MERGE` pipelines mid-run**, leaving Gold dashboards broken until an admin raises the quota! For mission-critical production ETL warehouses, use **`NOTIFY`-only Resource Monitors** (sending PagerDuty/Slack alerts at `75%`, `90%`, `100%`) combined with `STATEMENT_TIMEOUT_IN_SECONDS`, while reserving `SUSPEND` + `SUSPEND_IMMEDIATE` hard cutoffs for **dev, ad-hoc, and Reader Account** warehouses.
+Suppose you attach `ON 100 PERCENT DO SUSPEND_IMMEDIATE` to `PROD_ETL_WH`, which feeds executive revenue tables. If a Black Friday spike hits `100%` of monthly quota at `23:55` on the 28th, `SUSPEND_IMMEDIATE` **kills live `MERGE` pipelines mid-run**, leaving Gold dashboards broken until quota rises!
+
+> **Watch Out:** On mission-critical Prod ETL warehouses, use **`NOTIFY`-only Resource Monitors** (PagerDuty/Slack alerts at `75%`, `90%`, `100%`) plus `STATEMENT_TIMEOUT_IN_SECONDS`. Reserve `SUSPEND` + `SUSPEND_IMMEDIATE` hard cutoffs for **dev, ad-hoc, and Reader Account** warehouses.
 
 ## Common Mistakes (Wrong vs. Right)
 

@@ -12,7 +12,9 @@ linkedChallengeIds: [sql-ch-17, sql-ch-19]
 
 ### Escape from Inside-Out Subquery Nesting
 
-As business logic grows beyond a quick ad-hoc lookup—filtering raw events, deduplicating late arrivals, aggregating returns to order grain, and joining back to customer dimensions—nesting subqueries inside `FROM` forces readers to parse SQL **inside-out**. You start in the middle of the file, jump outward, and track five levels of indentation just to verify what grain a query is currently operating at.
+As business logic grows beyond a quick ad-hoc lookup, nesting subqueries inside `FROM` forces readers to parse SQL **inside-out**. Real pipelines filter raw events, deduplicate late arrivals, aggregate returns to order grain, and join customer dimensions.
+
+With nested subqueries, you start in the middle of the file and jump outward. You end up tracking five levels of indentation just to verify the current grain.
 
 ### Top-to-Bottom Transformations with WITH
 
@@ -34,6 +36,7 @@ LEFT JOIN net_orders ...;
 ```
 
 Notice the scoping rules:
+
 1. **Single `WITH` keyword:** Write `WITH` once at the top; separate multiple CTEs with commas (no `WITH` before the second CTE, and **no trailing comma** before the final `SELECT`).
 2. **Forward dependency only (non-recursive):** CTE #2 can reference CTE #1, and CTE #3 can reference both #1 and #2, but CTE #1 cannot reference CTE #2.
 3. **Optional column list:** You can declare explicit output column names in the header (`WITH summary(cust_id, total) AS (SELECT ...)`), which is handy when expressions don't have clean aliases.
@@ -47,11 +50,14 @@ A persistent SQL myth claims *"CTEs always materialize temporary tables and ruin
 | **Inlined (Default)** | DuckDB, Postgres 12+, Snowflake, BigQuery, Spark | Optimizer folds the CTE AST directly into the main query plan | **Helps:** pushes outer `WHERE` predicates and column pruning straight down to storage scans! |
 | **Materialized (`AS MATERIALIZED`)** | Postgres (`AS MATERIALIZED`), DuckDB (`AS MATERIALIZED`), or multi-referenced heavy CTEs | Engine executes the CTE once and caches results in memory/temp disk | **Helps:** avoids recomputing an expensive window/join referenced 3 times. **Hurts:** blocks filter pushdown! |
 
-If a single-use CTE filters `orders` and the outer query adds `WHERE order_date >= DATE '2024-03-01'`, an **inlining** optimizer pushes that date filter all the way into the Parquet/table scan inside Step 1. Conversely, if two branches scan the exact same complex 500M-row aggregation CTE, explicitly requesting `AS MATERIALIZED` (in Postgres/DuckDB) or persisting to a **temporary table** prevents the engine from running that expensive scan twice.
+Suppose a single-use CTE filters `orders` and the outer query adds `WHERE order_date >= DATE '2024-03-01'`. An **inlining** optimizer pushes that date filter straight into the Parquet or table scan inside Step 1.
+
+Conversely, suppose two branches scan the exact same complex 500M-row aggregation CTE. Explicitly requesting `AS MATERIALIZED` (in Postgres/DuckDB) or persisting to a **temporary table** prevents running that expensive scan twice.
 
 ## Grain-Safe Pipeline Design (Import → Staging → Aggregate → Final)
 
 In production SQL style (especially dbt), chained CTEs follow a predictable four-layer rhythm:
+
 1. **Source / Import CTEs:** Filter out soft deletes, test accounts, and irrelevant statuses early (`completed_orders`).
 2. **Grain-Alignment CTEs:** Aggregate `1:N` child tables (`returns_by_order`, `payments_by_order`) to the parent key *before* joining, eliminating fan-out traps.
 3. **Enrichment / Logic CTEs:** Join aligned CTEs `1:1` or `N:1` and compute business formulas (`gross - refunded = net`).

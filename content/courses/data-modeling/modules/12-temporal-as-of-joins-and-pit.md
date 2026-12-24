@@ -18,7 +18,9 @@ Once your warehouse stores SCD Type 2 history—multiple rows per `customer_id` 
 
 To reconstruct exact historical context, you need a **Temporal As-Of Join**: matching each fact event timestamp to the **single** dimension version whose half-open interval `[valid_from, valid_to)` contains that timestamp.
 
-However, running non-equi range joins (`>=` and `<`) across billions of fact rows and multiple Type 2 dimensions inside live BI dashboards forces expensive nested-loop or broadcast range scans. At warehouse scale, teams solve this either by stamping resolved surrogate keys (`customer_sk`) onto fact rows during ETL, or by materializing **Point-in-Time (PIT) snapshot tables** that turn multi-table temporal range joins into blazing-fast equality joins.
+However, running non-equi range joins (`>=` and `<`) across billions of fact rows and multiple Type 2 dimensions inside live BI dashboards forces expensive nested-loop or broadcast range scans.
+
+> **Key Idea:** At warehouse scale, stamp resolved surrogate keys (`customer_sk`) onto fact rows during ETL, or materialize **Point-in-Time (PIT) snapshot tables** that turn multi-table temporal range joins into blazing-fast equality joins.
 
 ## Temporal As-Of Range Predicate & Boundary Semantics
 
@@ -27,6 +29,7 @@ Every SCD Type 2 As-Of join evaluates two conditions simultaneously:
 2. **Half-Open Interval Containment:** `f.order_date >= d.valid_from AND f.order_date < d.valid_to`
 
 Notice three critical boundary guarantees:
+
 - **Exact transition timestamp (`order_date = valid_from`):** Passes `>=` on the *new* version and fails `<` on the *old* version, yielding **at most 1 match**.
 - **Late/Missing dimension fallback:** Wrapping in `LEFT JOIN` + `COALESCE(d.customer_sk, -1)` ensures orders for unseen customers (`C-4`) survive instead of disappearing silently.
 - **Interval hygiene invariant:** For an As-Of join to stay strictly `N:1` (never duplicating fact rows), the SCD2 dimension must contain **zero overlaps** (`prev.valid_to <= curr.valid_from`) and **zero invalid intervals** (`valid_from >= valid_to`).
@@ -54,6 +57,7 @@ Notice three critical boundary guarantees:
 ## Auditing SCD2 Timelines Before Any Temporal Join
 
 Because a single overlapping SCD2 interval (`sk=101` ending `2025-03-05` while `sk=102` starts `2025-03-01`) silently doubles every order placed between March 1 and March 4, every production warehouse must run automated timeline integrity checks in CI/CD verifying:
+
 1. `valid_from < valid_to` (no inverted or zero-width intervals).
 2. `prev_valid_to = valid_from` (contiguous gap-free chain, or `<= valid_from` if intentional gaps are permitted).
 3. `COUNT(*) FILTER (WHERE is_current) = 1` per natural key (exactly one active row).

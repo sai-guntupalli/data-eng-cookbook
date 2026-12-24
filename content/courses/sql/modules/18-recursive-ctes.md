@@ -12,7 +12,9 @@ linkedChallengeIds: [sql-ch-27, sql-ch-28]
 
 ### Beyond Fixed-Depth Self-Joins
 
-Standard SQL joins operate at a **fixed depth**. You can write one self-join for *"employee -> manager"*, or three self-joins for *"employee -> manager -> director -> VP"*, but real hierarchies never stay neatly capped at three levels. One engineering team sits 2 hops below the CEO while another sits 7 hops down; a server cluster's Bill of Materials (BOM) mixes 2-level and 5-level sub-assemblies; and a sparse clickstream table needs a continuous calendar spine across arbitrary date ranges.
+Standard SQL joins operate at a **fixed depth**. You can write one self-join for *"employee -> manager"*, or three self-joins for *"employee -> manager -> director -> VP"*, but real hierarchies never stay capped at three levels.
+
+One engineering team sits 2 hops below the CEO while another sits 7 hops down. A server cluster's Bill of Materials (BOM) mixes 2-level and 5-level sub-assemblies, and sparse clickstreams need continuous calendar spines across arbitrary date ranges.
 
 ### Iterative Self-Reference and Cycle Risks
 
@@ -57,6 +59,7 @@ Crucially, in a **Bill of Materials (BOM)** where `NIC` can be reached by two di
 Real organizational charts and social graphs sometimes contain corrupt cycles (`Alice -> Bob -> Alice`) or diamond paths. If your recursive query joins `e.manager_id = w.emp_id` with `UNION ALL` and hits a cycle, it loops forever until the engine kills it with `Max recursion depth exceeded` or out-of-memory errors.
 
 Always build **two defensive guards** into graph traversals:
+
 1. **Path / Visited Array Guard:** Carry an array/string path of visited IDs from the anchor (`[emp_id]`), and filter `WHERE NOT LIST_CONTAINS(w.visited_ids, e.emp_id)` in DuckDB (or `WHERE e.emp_id <> ALL(w.visited_ids)` in PostgreSQL, or `CYCLE` clause in Postgres 14+/Oracle).
 2. **Hard Depth Cap:** Add `AND w.depth < 20` (adjusted to your domain) as a safety circuit breaker against runaway explosion on dense graphs.
 

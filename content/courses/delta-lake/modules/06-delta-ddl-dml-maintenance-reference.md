@@ -9,9 +9,11 @@ tags: [Reference, Delta SQL, PySpark, MERGE INTO, OPTIMIZE, VACUUM, CLONE, RESTO
 
 ## Delta Lake Lifecycle Commands Across SQL & PySpark
 
-In day-to-day lakehouse engineering, roughly 90% of your Delta Lake operations draw from a core catalog of **25+ DDL, DML, inspection, recovery, and maintenance commands** across Delta SQL and PySpark (`DeltaTable` API). When an incident happens at 2:00 AM—say an upstream backfill wiped three partitions or a streaming sink created 200,000 tiny files—you cannot afford to guess whether `RESTORE`, `SHALLOW CLONE`, `replaceWhere`, `OPTIMIZE`, or `REORG TABLE` is the right tool or what edge-case traps each command carries.
+Roughly 90% of daily Delta Lake work uses a core catalog of **25+ DDL, DML, inspection, recovery, and maintenance commands** across Delta SQL and PySpark (`DeltaTable` API).
 
-This reference chapter organizes every essential Delta command by lifecycle stage, giving you exact SQL syntax, PySpark equivalents, **NULL / empty-input / predicate edge behaviors**, and concrete production pipeline use cases.
+> **Key Idea:** During a 2:00 AM incident—a bad backfill wiping three partitions or a stream emitting 200,000 tiny files—knowing exact semantics for `RESTORE`, `SHALLOW CLONE`, `replaceWhere`, `OPTIMIZE`, and `REORG TABLE` prevents costly recovery mistakes.
+
+This reference organizes every essential Delta command by lifecycle stage with exact SQL syntax, PySpark equivalents, **NULL / empty-input / predicate edge behaviors**, and production use cases.
 
 ```diagram title="Delta Command Lifecycle: Create -> Mutate -> Optimize -> Audit & Vacuum"
 [CREATE / CONVERT / CLONE]     ─▶ Initializes _delta_log v0
@@ -112,6 +114,7 @@ ORDER BY version ASC;
 | `5` | `2025-03-01 04:01:00` | `VACUUM END` | `0` | `0` | `0` |
 
 **Step-by-step trace:**
+
 1. `v0` (`CREATE TABLE`): initializes `_delta_log/000...000.json` with `protocol` and `metaData` actions and zero data files.
 2. `v1` (`WRITE`): appends `12` Parquet files totaling `1,800,000` rows. Active file count = `12`.
 3. `v2` (`MERGE`): updates/inserts `42,000` output rows by removing `2` old files and adding `3` new files. Active file count = `12 - 2 + 3 = 13`.
@@ -167,6 +170,7 @@ VACUUM silver.orders RETAIN 168 HOURS;
 | **Physically purge DVs / dropped columns** | `REORG TABLE t APPLY (PURGE)` + `VACUUM` | `VACUUM` alone (cannot delete files still active with DVs) |
 
 **Decision Rules of Thumb:**
+
 - Start every incident triage with **`DESCRIBE HISTORY`** and **`DESCRIBE DETAIL`**—within 10 seconds you know the bad commit version, file count, and average file size.
 - Prefer **`CLUSTER BY`** + **`OPTIMIZE`** for new tables; reserve **`PARTITIONED BY`** + **`ZORDER BY`** for multi-TB tables needing physical partition isolation.
 - Never bypass `retentionDurationCheck` in production pipelines; reserve low retention windows solely for isolated scratch/staging tables.

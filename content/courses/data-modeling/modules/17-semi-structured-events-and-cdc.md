@@ -9,15 +9,20 @@ tags: [JSON, Arrays, Structs, CDC, Debezium, Tombstones, Deduplication]
 
 ## Ingesting Nested JSON Payloads and CDC Tombstone Streams
 
-Modern data pipelines rarely begin with tidy, flat relational CSVs. Product analytics streams arrive from mobile and web SDKs as deeply nested **JSON** payloads (`user_id`, `device` structs, `items[]` arrays of arbitrary length), while operational databases replicate changes via **Change Data Capture (CDC)** tools like Debezium—emitting streams of `create` (`'c'`), `update` (`'u'`), snapshot-read (`'r'`), and `delete` (`'d'`) tombstone events.
+Modern data pipelines rarely begin with tidy, flat relational CSVs:
+
+- **Nested JSON Streams:** Mobile and web SDKs emit payloads with `user_id`, `device` structs, and `items[]` arrays of arbitrary length.
+- **CDC Logs (Debezium):** Operational databases emit `create` (`'c'`), `update` (`'u'`), snapshot-read (`'r'`), and `delete` (`'d'`) tombstone events.
 
 Handling nested JSON and CDC logs carelessly at the Bronze → Silver boundary triggers two silent production disasters:
+
 1. **Dropped Events on Empty Arrays:** Running a standard `CROSS JOIN UNNEST(items)` silently deletes every parent event (`page_view`) whose `items` array is empty (`[]`) or `NULL`.
 2. **Zombie Record Resurrection:** Filtering `WHERE op <> 'd'` *before* deduplicating a CDC stream erases the delete tombstone, causing the earlier `'c'` or `'u'` row to bubble back up as latest state—resurrecting deleted users and canceled subscriptions!
 
 ## Nested JSON, Structs & Arrays: Bronze → Silver → Gold Strategy
 
 Semi-structured payloads trade write flexibility for query ergonomics across the Medallion layers:
+
 - **Bronze (Raw Landing):** Keep the untouched JSON/VARIANT payload (`raw_payload`) alongside envelope metadata (`event_id`, `event_ts`, `_ingested_at`). If the mobile team adds a new `coupon_code` field tomorrow, ingestion never breaks.
 - **Silver (Typed & Flattened Contracts):** Extract high-value top-level fields (`user_id`, `event_name`) into strict SQL columns (`VARCHAR`, `TIMESTAMPTZ`) while optionally keeping `STRUCT` / `ARRAY<STRUCT>` for secondary metadata.
 - **Gold (Star Facts):** When analysts need SQL `GROUP BY sku` or `SUM(qty)` over nested cart items (`items[]`), **explode (`UNNEST`)** the array into a child fact table (`fct_event_items`) keyed by `(event_id, item_idx)`. Always use **`LEFT JOIN UNNEST(...) ON true`** if parent events with empty arrays (`[]`) must stay visible, and remember never to sum parent-level measures (`cart_discount_usd`) after unnesting!
@@ -25,6 +30,7 @@ Semi-structured payloads trade write flexibility for query ergonomics across the
 ## Anatomy of a Debezium-Style CDC Log
 
 A CDC stream captures every committed WAL (Write-Ahead Log) mutation in order:
+
 - **`op` (Operation code):** `'r'` (initial snapshot read), `'c'` (insert/create), `'u'` (update), `'d'` (delete tombstone where `after` / business attributes are often `NULL`).
 - **`ts_ms` (Source commit timestamp):** Millisecond wall-clock timestamp when the transaction committed.
 - **`lsn` / `tx_id` / `pos` (Log Sequence Number):** Strictly monotonic WAL offset inside the source database. **Crucial:** A single OLTP transaction or high-throughput batch frequently commits an insert and an immediate update within the *same* millisecond (`ts_ms` ties!). Sorting solely by `ts_ms DESC` becomes non-deterministic—you **must** break ties with `lsn DESC`.
@@ -45,6 +51,7 @@ WRONG: Filter op <> 'd' FIRST ─▶ lsn=102 gets rn=1 ─▶ ZOMBIE!
 ## Converting CDC Streams into Type 1 Current State vs. Type 2 History
 
 Once deduplicated cleanly by `(ts_ms DESC, lsn DESC)`, a CDC log supports both downstream patterns:
+
 - **Type 1 Current-State Mirror:** Rank all ops (`rn = 1`), then either exclude `op = 'd'` (`WHERE rn = 1 AND op <> 'd'`) or persist `_is_deleted = (op = 'd')` so downstream incremental models know which keys to soft-delete.
 - **SCD Type 2 Historical Dimension:** Keep *every* genuine state transition in `ts_ms, lsn` order (collapsing consecutive identical `hash_diff` updates), compute `valid_to = LEAD(ts_ms)` across all events including `'d'`, and mark the `'d'` interval either as closed (`valid_to = delete_ts`) or active with `_is_deleted = true`.
 

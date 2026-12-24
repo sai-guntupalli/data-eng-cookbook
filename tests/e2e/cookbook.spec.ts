@@ -11,7 +11,7 @@ const BANNED_UI_STRINGS = [
   '5-MIN WARMUP DRILL',
 ];
 
-test.describe('Data Engineering Cookbook V2 E2E', () => {
+test.describe('Data Engineering Cookbook V3 E2E', () => {
   test('renders 15 ordered courses without internal jargon, persists Light/Dark theme, and supports global search', async ({
     page,
   }) => {
@@ -51,20 +51,46 @@ test.describe('Data Engineering Cookbook V2 E2E', () => {
     await search.fill('Dynamic Tables');
     const dropdown = page.getByTestId('search-results');
     await expect(dropdown).toBeVisible();
-    await dropdown.locator('button').filter({ hasText: 'lesson' }).first().click();
+    await dropdown.locator('button').filter({ hasText: 'lesson' }).filter({ hasText: /Dynamic Tables/i }).first().click();
 
     await expect(page).toHaveURL(/#\/course\/snowflake\/learn/);
-    await expect(page.getByRole('button', { name: /1\. Learn/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Learn$/i })).toBeVisible();
     await expect(page.getByRole('button', { name: /copy/i }).first()).toBeVisible();
     const lessonBody = await page.locator('article').innerText();
     expect(lessonBody).not.toContain('What It Is & Why It Matters');
+    const openedTitle = (await page.locator('article h1').innerText()).trim();
 
-    // Verify collapsible curriculum sidebar toggles cleanly
+    // Verify lesson bookmark persists into Saved page
+    await page.getByRole('button', { name: 'Bookmark lesson' }).click();
+    await expect(page.getByRole('button', { name: 'Remove lesson bookmark' })).toBeVisible();
+
+    // Verify collapsible curriculum sidebar and instant filter toggle cleanly
     await expect(page.getByTestId('learn-sidebar')).toBeVisible();
+    await page.getByLabel('Filter lessons').fill('Dynamic');
+    await expect(page.getByTestId('learn-sidebar')).toContainText('Dynamic');
+    await page.getByLabel('Filter lessons').fill('');
     await page.getByRole('button', { name: 'Collapse curriculum sidebar' }).click();
     await expect(page.getByTestId('learn-sidebar')).toHaveCount(0);
     await page.getByRole('button', { name: 'Expand curriculum sidebar' }).click();
     await expect(page.getByTestId('learn-sidebar')).toBeVisible();
+
+    // Verify Saved route shows exact bookmarked lesson after reload
+    await page.getByRole('link', { name: /Saved/i }).click();
+    await expect(page).toHaveURL(/#\/saved/);
+    await expect(page.getByRole('heading', { name: 'Saved', exact: true })).toBeVisible();
+    await expect(page.locator('main').getByText(openedTitle, { exact: false }).first()).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Saved', exact: true })).toBeVisible();
+    await expect(page.locator('main').getByText(openedTitle, { exact: false }).first()).toBeVisible();
+
+    // Verify Command Palette opens with keyboard shortcut
+    await page.getByRole('button', { name: 'Open command palette' }).click();
+    const palette = page.getByTestId('command-palette');
+    await expect(palette).toBeVisible();
+    await page.getByLabel('Search cookbook').fill('Apache Iceberg');
+    await expect(palette).toContainText('Apache Iceberg');
+    await page.getByRole('button', { name: 'Close command palette' }).click();
+    await expect(palette).toHaveCount(0);
 
     // Check DiagramBlock renders cleanly without TEXT badge or Copy button inside diagram figure
     const diagram = page.getByTestId('diagram-block').first();
@@ -130,7 +156,7 @@ test.describe('Data Engineering Cookbook V2 E2E', () => {
     await page.getByRole('button', { name: 'Check Tests' }).click();
     await expect(page.getByText(/1 \/ 65 solved/)).toBeVisible({ timeout: 45_000 });
 
-    await page.getByRole('button', { name: /3\. Interview Q&A/i }).click();
+    await page.getByRole('button', { name: /^Interview \(\d+\)/i }).click();
     await expect(page.getByRole('heading', { name: 'Interview Q&A' })).toBeVisible();
     await expect(page.getByText(/What interviewers look for:/i).first()).toBeVisible();
   });

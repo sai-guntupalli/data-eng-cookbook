@@ -8,7 +8,7 @@ interface DiagramBlockProps {
 export function DiagramBlock({ title, content }: DiagramBlockProps) {
   return (
     <figure
-      className="my-4 rounded-xl border p-4"
+      className="my-4 rounded-lg border overflow-hidden"
       data-testid="diagram-block"
       style={{
         backgroundColor: 'var(--bg-code)',
@@ -16,17 +16,18 @@ export function DiagramBlock({ title, content }: DiagramBlockProps) {
       }}
     >
       <figcaption
-        className="flex items-center gap-2 text-xs font-semibold mb-2.5 pb-2 border-b"
+        className="flex items-center gap-2 text-xs font-semibold px-3.5 py-2 border-b"
         style={{
-          color: 'var(--accent-primary)',
+          backgroundColor: 'var(--bg-subtle)',
+          color: 'var(--text-primary)',
           borderColor: 'var(--border-subtle)',
         }}
       >
-        <GitBranch size={13} />
-        <span>{title ?? 'Visual Flow'}</span>
+        <GitBranch size={13} style={{ color: 'var(--accent-primary)' }} />
+        <span>{title ?? 'Visual flow'}</span>
       </figcaption>
       <pre
-        className="whitespace-pre-wrap break-words font-mono text-xs sm:text-[13px] leading-relaxed m-0"
+        className="whitespace-pre-wrap break-words font-mono text-xs leading-relaxed m-0 p-4"
         style={{ color: 'var(--text-primary)' }}
       >
         <code>{content}</code>

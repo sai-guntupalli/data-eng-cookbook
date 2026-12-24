@@ -9,11 +9,14 @@ tags: [Delta Sharing, Delta UniForm, Iceberg Interop, Open Protocol, Zero-Copy]
 
 ## Zero-Copy Cross-Platform Sharing & Multi-Format Interoperability
 
-As data teams grew beyond single-engine silos, two expensive bottlenecks emerged:
-1. **Cross-Organization & Cross-Cloud Data Sharing:** Delivering live tables to external customers, partners, or a BI team running Power BI/DuckDB/Snowflake historically required nightly CSV/Parquet exports over SFTP or duplicating terabytes across S3 buckets—introducing stale data, brittle ETL, and double storage bills.
-2. **Table Format Lock-In:** Standardizing writers on Delta Lake meant Iceberg-native engines (like Snowflake Iceberg tables or Iceberg-only Trino/BigQuery catalogs) could not query those tables natively without copying every Parquet file into a second Iceberg table.
+Modern data platforms outgrew single-engine silos and expensive copy pipelines. **Delta Sharing** and **Delta UniForm** let teams store and govern Parquet files once while every authorized engine and partner reads them directly.
 
-**Delta Sharing** (an open REST protocol for zero-copy, cross-platform data sharing) and **Delta UniForm** (Universal Format—generating lightweight Iceberg/Hudi metadata alongside `_delta_log`) solve both problems using one unifying idea: **store and govern the Parquet files once, and let every authorized engine and partner read them directly**.
+> **Key Idea:** Zero-copy sharing and multi-format metadata translation replace nightly SFTP exports, duplicate S3 buckets, and table-format lock-in.
+
+Two bottlenecks motivated this design:
+
+1. **Cross-Organization & Cross-Cloud Sharing:** Delivering live tables to partners or Power BI/DuckDB/Snowflake historically meant nightly CSV/Parquet exports or duplicating terabytes across S3 buckets—creating stale data, brittle ETL, and double storage bills.
+2. **Table Format Lock-In:** Writing Delta tables left Iceberg-native engines (Snowflake Iceberg, Iceberg-only Trino/BigQuery catalogs) unable to query them without copying every Parquet file into a second Iceberg table.
 
 ```diagram title="Delta UniForm + Delta Sharing Over One Parquet Copy"
                [Single Immutable Parquet Data Copy on S3]
@@ -32,6 +35,7 @@ Spark / DBX         Snowflake / Trino/BQ     [Delta Sharing Server]
 ## Delta Sharing Architecture (Open REST + Pre-Signed URLs)
 
 Delta Sharing is an open protocol (Linux Foundation) separating **authentication/planning** from **bulk data transfer**:
+
 1. **Authenticate & Authorize:** The recipient client (DuckDB, pandas, Apache Spark, Power BI, Snowflake, or Tableau) authenticates to the **Delta Sharing Server** using a bearer token or OIDC federation and requests a table (`GET /shares/{share}/schemas/{schema}/tables/{table}/query`) with optional SQL/JSON predicate hints (`region = 'EU'`).
 2. **Metadata Pruning on the Server:** The sharing server reads `_delta_log` (without touching Parquet data!), applies partition and min/max data-skipping pruning for the recipient's filter, and identifies only the matching Parquet files.
 3. **Direct Parallel Stream via Pre-Signed URLs:** Instead of proxying gigabytes through an API server, the sharing server generates **short-lived pre-signed S3/ADLS/GCS URLs** (typically valid 15–60 minutes) and returns them in the JSON response. The recipient streams Parquet bytes **directly** from object storage in parallel!
@@ -40,6 +44,7 @@ Delta Sharing is an open protocol (Linux Foundation) separating **authentication
 ## Delta UniForm Internals (Write Delta, Read as Iceberg or Hudi)
 
 When **`'delta.universalFormat.enabledFormats' = 'iceberg'`** is enabled on a Delta table:
+
 1. **Normal Delta Commit:** Writers commit normally to `_delta_log/` (`000...42.json`) with zero extra write latency on the critical path.
 2. **Async Metadata Translation:** Immediately after commit, a lightweight background translator converts the Delta commit's `add`/`remove` actions and schema into native **Apache Iceberg `metadata.json`**, **Manifest List**, and **Manifest Avro** files (e.g., snapshot `70042`) pointing to the **exact same Parquet file paths** on S3.
 3. **Compatibility Requirements (`IcebergCompatV2`):** Iceberg requires numeric field IDs inside Parquet schemas and specific Deletion Vector semantics. Setting `'delta.enableIcebergCompatV2' = 'true'` automatically enforces `'delta.columnMapping.mode' = 'name'` (which assigns Iceberg-compatible field IDs) and guards against incompatible Delta features.
@@ -79,6 +84,7 @@ ORDER BY table_name;
 | `gold.orders` | `42` | `70042` | `120` | `48.0` | `0.40` |
 
 **Step-by-step trace:**
+
 1. `gold.orders` has `120` Parquet files (often ~15–30 GB total). Emitting Iceberg snapshot `70042` (plus Hudi commit `20250312080000`) adds only `48.0 KB` (`0.40 KB` per data file)—demonstrating why UniForm scales to multi-TB tables with essentially zero storage duplication.
 2. Both Delta clients (`v42`) and Iceberg clients (`snapshot 70042`) read the exact same `120` Parquet objects with full Snapshot Isolation.
 
@@ -106,6 +112,7 @@ ORDER BY egress_mb DESC;
 | `partner_analytics` | `beta_duckdb` | `gold.customers` | `tier = 'ENTERPRISE'` | `2` | `18.5` |
 
 **Step-by-step trace:**
+
 1. When `acme_snowflake` queries `gold.orders` filtered by `region = 'EU'`, the Delta Sharing server evaluates `_delta_log` stats and issues pre-signed URLs for only `14` of the `120` Parquet files (`1780.0 MB`), skipping the remaining `106` non-EU files.
 2. When `beta_duckdb` queries `gold.customers` filtered by `tier = 'ENTERPRISE'`, only `2` of `12` files (`18.5 MB`) are returned as pre-signed URLs—keeping cross-cloud egress costs minimal.
 
@@ -151,6 +158,7 @@ GRANT SELECT ON SHARE partner_analytics TO RECIPIENT beta_duckdb;
 | **Delta Sharing** | Cross-org, cross-cloud, multi-tool secure table & CDF sharing | Provider governs Delta; external recipients read via REST + pre-signed URLs | Zero extra data copies (network egress only on read) | Partner feeds, data products, DuckDB/pandas/Power BI external access |
 
 **Decision Rules of Thumb:**
+
 - Choose **Delta UniForm** when internal or cloud-catalog consumers (Snowflake, BigQuery, Trino) live inside your cloud/catalog ecosystem and natively speak Iceberg.
 - Choose **Delta Sharing** when sharing across **company boundaries, different clouds (AWS ↔ Azure/GCP), or lightweight clients** (DuckDB, pandas, Power BI) without granting direct IAM bucket permissions.
 - Always share **`WITH HISTORY`** on Delta Shares feeding downstream incremental pipelines so recipients can pull Change Data Feed (`startingVersion`) instead of re-downloading full snapshots daily.

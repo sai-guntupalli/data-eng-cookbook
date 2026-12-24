@@ -10,9 +10,15 @@ linkedChallengeIds: [sd-ch-2]
 
 ## Designing Pipelines for Schema Change, Retries, and Safe Replays
 
-In production, pipelines never run cleanly once and remain frozen forever. Upstream microservice teams add fields, refactor event payloads, and deprecate old columns; network timeouts trigger retries that deliver the same event twice; and downstream SQL logic bugs force data engineers to reprocess six months of historical partitions.
+In production, pipelines never run cleanly once and remain frozen forever. Upstream teams add fields and deprecate columns, network timeouts trigger duplicate retries, and SQL logic bugs force six-month historical backfills.
 
-Without structural safeguards, any one of those routine events breaks production: a column rename crashes every downstream Spark job, a task retry silently double-counts revenue, and a backfill overwrites live data or gets rate-limited by an external API. Three core engineering properties keep pipelines resilient through constant change: **compatible schema evolution**, **idempotent sinks** (re-running a job or re-delivering an event yields the exact same table state), and **immutable replayable Bronze storage**.
+> **Key Idea:** Without structural safeguards, routine change breaks production—renames crash Spark jobs, retries double-count revenue, and backfills overwrite live data or hit API rate limits.
+
+Three core engineering properties keep pipelines resilient through constant change:
+
+- **Compatible schema evolution:** Enforce non-breaking field changes across independent deployments.
+- **Idempotent sinks:** Re-running a job or re-delivering an event yields the exact same table state.
+- **Immutable replayable Bronze storage:** Reprocess historical bugs locally without re-hitting upstream sources.
 
 Think of pipeline resilience as three concentric defense layers wrapping ingestion, transformation, and historical recovery:
 
@@ -34,13 +40,23 @@ A **Schema Registry** (using Avro, Protobuf, or JSON Schema) enforces a formal d
 | **Full** | Both backward and forward compatible | Deploy producers & consumers in **any order** | Strict Tier-1 Kafka topics with independent teams |
 | **None** | No compatibility check enforced | Unsafe in production | Sandbox/dev experiments only |
 
-Only **adding an optional/nullable field (with a default value)** or **deleting an optional field (under Full/Forward rules)** preserves safe independent deployments. Breaking changes—renaming a column in place, changing `STRING` to `INT64`, or dropping a required field—must follow an **expand-and-contract migration**: add the new column (`amount_cents`), dual-write both old and new fields in the producer, migrate all downstream SQL/consumers to the new column, and only then deprecate and remove the old field (`amt_cents`).
+Only **adding an optional/nullable field (with a default value)** or **deleting an optional field (under Full/Forward rules)** preserves safe independent deployments.
+
+### Expand-and-Contract Migrations
+
+Breaking changes—renaming a column in place, changing `STRING` to `INT64`, or dropping a required field—must follow an **expand-and-contract migration**:
+
+1. **Expand:** Add the new column (`amount_cents`).
+2. **Dual-write:** Emit both old and new fields from the producer.
+3. **Migrate:** Update all downstream SQL and consumers to read the new column.
+4. **Contract:** Deprecate and remove the old field (`amt_cents`).
 
 ## Idempotent Sinks & Effective-Once Semantics
 
-Distributed networks cannot guarantee "exactly-once delivery" end-to-end across heterogeneous systems; instead, they deliver **at-least-once** (messages and Airflow tasks *will* retry on transient timeouts). You achieve **effective-once results** by making every sink **idempotent**, meaning applying operation `f(x)` twice produces the exact same target state as applying it once (`f(f(x)) = f(x)`).
+Distributed networks cannot guarantee "exactly-once delivery" end-to-end across heterogeneous systems; they deliver **at-least-once** (messages and Airflow tasks *will* retry on transient timeouts). You achieve **effective-once results** through **idempotent** sinks where applying `f(x)` twice produces the exact same state (`f(f(x)) = f(x)`).
 
 Two patterns cover 95% of data engineering sinks:
+
 1. **Atomic Partition Overwrite (`REPLACE WHERE` / `INSERT OVERWRITE`):** For batch SQL/Spark transforms partitioned by `event_date` or `event_hour`, never run `INSERT INTO` inside a retryable DAG. Instead, rewrite the entire target partition atomically (`REPLACE WHERE event_date = '2026-05-14'`) or swap an isolated WAP branch pointer. Re-running the task 10 times leaves the exact same rows.
 2. **Deterministic Key `MERGE` / Upsert:** For streaming or CDC sinks, deduplicate incoming batches by `(primary_key)` keeping the highest monotonic `source_lsn` or `version`, then execute an atomic `MERGE INTO target USING source ON target.pk = source.pk WHEN MATCHED AND source.lsn >= target.lsn THEN UPDATE ...`.
 

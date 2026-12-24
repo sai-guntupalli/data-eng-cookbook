@@ -53,6 +53,7 @@ FIX (Pre-Aggregate Each Fact to Conformed Grain):
 ## Pre-Merge Schema Review Checklist
 
 Run every new Silver/Gold table PR through these seven gates before merging:
+
 1. **Grain Statement:** Does the schema YAML state *"one row represents..."* and enforce a `unique` + `not_null` test on that exact key?
 2. **Additivity Annotation:** Are semi-additive balances (`eop_*`) and non-additive ratios (`*_pct`) separated from additive flows, with base numerators/denominators preserved?
 3. **Zero Null Foreign Keys:** Are all dimension foreign keys `NOT NULL`, defaulting missing/inapplicable links to `-1` (`Unknown`) or `-2` (`N/A`)?

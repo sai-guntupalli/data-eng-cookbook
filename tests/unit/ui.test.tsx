@@ -15,8 +15,10 @@ import {
 } from '../../src/components/course/pythonExamples';
 import { AppProvider } from '../../src/context/AppContext';
 import { AppHeader } from '../../src/components/AppHeader';
+import { CommandPalette } from '../../src/components/CommandPalette';
 import { HomeHubPage } from '../../src/pages/HomeHubPage';
 import { ProblemBankPage } from '../../src/pages/ProblemBankPage';
+import { SavedPage } from '../../src/pages/SavedPage';
 import type { LoadedCourse } from '../../src/content/loader';
 import type { Challenge } from '../../src/content/schemas';
 import * as engineFactory from '../../src/engines/factory';
@@ -191,7 +193,7 @@ describe('UI components', () => {
     render(
       <MemoryRouter>
         <AppProvider>
-          <AppHeader />
+          <AppHeader onOpenSearch={vi.fn()} />
           <HomeHubPage />
         </AppProvider>
       </MemoryRouter>,
@@ -210,7 +212,7 @@ describe('UI components', () => {
     expect(document.documentElement.dataset.theme).toBe('dark');
   });
 
-  it('CoreConceptsTab toggles collapsible curriculum sidebar and persists state', () => {
+  it('CoreConceptsTab toggles collapsible curriculum sidebar and persists state', async () => {
     const mockCourse: LoadedCourse = {
       meta: {
         slug: 'sql',
@@ -262,11 +264,47 @@ describe('UI components', () => {
     );
 
     expect(screen.getByTestId('learn-sidebar')).toBeInTheDocument();
+    expect(screen.getByLabelText('Filter lessons')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Collapse curriculum sidebar' }));
     expect(screen.queryByTestId('learn-sidebar')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Expand curriculum sidebar' }));
     expect(screen.getByTestId('learn-sidebar')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bookmark lesson' }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Remove lesson bookmark' })).toBeInTheDocument();
+    });
+  });
+
+  it('CommandPalette searches tracks/lessons and SavedPage lists bookmarked items', async () => {
+    const onClose = vi.fn();
+    const { unmount } = render(
+      <MemoryRouter>
+        <AppProvider>
+          <CommandPalette open onClose={onClose} />
+        </AppProvider>
+      </MemoryRouter>,
+    );
+
+    const palette = screen.getByTestId('command-palette');
+    expect(palette).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Search cookbook'), {
+      target: { value: 'Dynamic Tables' },
+    });
+    expect(palette).toHaveTextContent('Dynamic Tables');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    unmount();
+
+    render(
+      <MemoryRouter>
+        <AppProvider>
+          <SavedPage />
+        </AppProvider>
+      </MemoryRouter>,
+    );
+    expect(screen.getByText('No saved items yet')).toBeInTheDocument();
   });
 
   it('ChallengeBrowser collapses filter list while keeping bank header visible, and PracticeLabTab supports Focus Mode & resizers', () => {

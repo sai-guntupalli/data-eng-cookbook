@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { LocalStorageProgressStore } from '../storage/localStorageStore';
-import type { ProgressStore, UserProgress } from '../storage/types';
+import type { BookmarkItem, ProgressStore, RecentItem, UserProgress } from '../storage/types';
 import { applyTheme, readStoredTheme, type ThemeMode } from '../storage/themeStore';
 
 interface AppContextValue {
@@ -10,6 +10,9 @@ interface AppContextValue {
   setLessonReviewed: (courseSlug: string, lessonId: string, reviewed: boolean) => Promise<void>;
   setChallengeSolved: (courseSlug: string, challengeId: string, solved: boolean) => Promise<void>;
   setDrillMastered: (courseSlug: string, drillId: string, mastered: boolean) => Promise<void>;
+  toggleBookmark: (item: Omit<BookmarkItem, 'savedAt'>) => Promise<void>;
+  isBookmarked: (kind: 'lesson' | 'challenge', courseSlug: string, itemId: string) => boolean;
+  recordRecentVisit: (item: Omit<RecentItem, 'visitedAt'>) => Promise<void>;
   exportProgress: () => Promise<string>;
   importProgress: (rawJson: string) => Promise<void>;
   resetProgress: () => Promise<void>;
@@ -22,6 +25,8 @@ const EMPTY_PROGRESS: UserProgress = {
   reviewedLessons: {},
   solvedChallenges: {},
   masteredDrills: {},
+  bookmarks: [],
+  recentItems: [],
   updatedAt: '',
 };
 
@@ -78,6 +83,30 @@ export function AppProvider({
     [progressStore],
   );
 
+  const toggleBookmark = useCallback(
+    async (item: Omit<BookmarkItem, 'savedAt'>) => {
+      const next = await progressStore.toggleBookmark(item);
+      setProgress(next);
+    },
+    [progressStore],
+  );
+
+  const isBookmarked = useCallback(
+    (kind: 'lesson' | 'challenge', courseSlug: string, itemId: string) =>
+      progress.bookmarks.some(
+        (b) => b.kind === kind && b.courseSlug === courseSlug && b.itemId === itemId,
+      ),
+    [progress.bookmarks],
+  );
+
+  const recordRecentVisit = useCallback(
+    async (item: Omit<RecentItem, 'visitedAt'>) => {
+      const next = await progressStore.recordRecentVisit(item);
+      setProgress(next);
+    },
+    [progressStore],
+  );
+
   const exportProgress = useCallback(() => progressStore.exportJson(), [progressStore]);
 
   const importProgress = useCallback(
@@ -101,6 +130,9 @@ export function AppProvider({
       setLessonReviewed,
       setChallengeSolved,
       setDrillMastered,
+      toggleBookmark,
+      isBookmarked,
+      recordRecentVisit,
       exportProgress,
       importProgress,
       resetProgress,
@@ -112,6 +144,9 @@ export function AppProvider({
       setLessonReviewed,
       setChallengeSolved,
       setDrillMastered,
+      toggleBookmark,
+      isBookmarked,
+      recordRecentVisit,
       exportProgress,
       importProgress,
       resetProgress,

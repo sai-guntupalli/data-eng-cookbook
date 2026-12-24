@@ -64,8 +64,10 @@ Always inspect `SNOWFLAKE.ACCOUNT_USAGE.DYNAMIC_TABLE_REFRESH_HISTORY` (or `INFO
 ## Dynamic Tables vs. Streams + Tasks Decision Boundary
 
 Dynamic Tables do **not** replace Streams + Tasks everywhere. Because a Dynamic Table is strictly a declarative `SELECT` materialization:
-- It **cannot** run procedural branching (`IF / ELSE`), call REST webhooks, execute `CALL my_stored_proc()`, or write custom `MERGE` logic (such as retaining historical Type-2 SCD rows when source records are physically deleted from Bronze!).
-- Notice also **Materialized Views vs. Dynamic Tables**: Materialized Views support **transparent base-table query rewrite** (queries hitting the raw table automatically route to the MV) and guarantee zero staleness at read time, but **forbid joins and window functions**. Dynamic Tables allow joins, `QUALIFY`, and multi-hop DAGs, but callers must query the Dynamic Table name directly and tolerate up to `TARGET_LAG` staleness.
+
+- **No procedural control flow:** It **cannot** run `IF / ELSE` branching, call REST webhooks, execute `CALL my_stored_proc()`, or run custom `MERGE` logic (such as retaining historical Type-2 SCD rows when source records are physically deleted from Bronze!).
+- **Materialized Views vs. Dynamic Tables:** Materialized Views support **transparent base-table query rewrite** (queries hitting the raw table automatically route to the MV) and guarantee zero staleness at read time, but **forbid joins and window functions**.
+- **Dynamic Tables trade-off:** Dynamic Tables allow joins, `QUALIFY`, and multi-hop DAGs, but callers must query the Dynamic Table name directly and tolerate up to `TARGET_LAG` staleness.
 
 ## Worked Examples
 

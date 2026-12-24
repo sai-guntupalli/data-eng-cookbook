@@ -15,7 +15,11 @@ Writing a logically correct SQL query is only half the job—at production scale
 
 ### Views, Cached Materializations, and Lookup Structures
 
-Three core database objects solve reuse and speed: **Views** (`CREATE VIEW`) save reusable SQL definitions with zero storage duplication; **Materialized Views** pre-compute and cache expensive query results on disk for instant dashboard reads; and **Indexes** build sorted lookup structures so OLTP engines jump straight to matching rows in `O(log N)` instead of scanning millions of pages sequentially.
+Three core database objects solve reuse and speed:
+
+- **Views (`CREATE VIEW`):** Save reusable SQL definitions with zero storage duplication.
+- **Materialized Views:** Pre-compute and cache expensive results on disk for instant dashboard reads.
+- **Indexes:** Build sorted lookup structures so OLTP engines jump straight to rows in `O(log N)` instead of scanning millions of pages.
 
 Knowing when to reach for a view vs. a materialized view vs. an index—and how **sargable predicates** and **columnar micro-partition clustering** differ from OLTP B-Trees—is essential for building fast, maintainable data platforms.
 
@@ -27,7 +31,9 @@ Knowing when to reach for a view vs. a materialized view vs. an index—and how 
 | **Materialized View (`CREATE MATERIALIZED VIEW`)** | **Yes** (cached physical copy) | Snapshot as of last `REFRESH` (or incremental auto-refresh) | **Millisecond reads** (can even hold indexes!) | `REFRESH MATERIALIZED VIEW` rebuilds/updates cache |
 | **ETL Summary Table (`CTAS` / dbt model)** | **Yes** | Scheduled batch/streaming cadence | **Millisecond reads** | Orchestrated in pipeline DAG (`Airflow` / `dbt`) |
 
-Notice an important optimization: querying `SELECT ... FROM my_view WHERE tier = 'pro'` does **not** run the whole view first and filter afterward! The optimizer expands the view SQL inline (**view merging**) and pushes `WHERE tier = 'pro'` straight down to the underlying base table scan. Caution: stacking views 5 layers deep (`view_c -> view_b -> view_a`) can obscure expensive `GROUP BY`s and joins, causing analysts to query a "simple" view that triggers a massive cluster scan!
+Querying `SELECT ... FROM my_view WHERE tier = 'pro'` does **not** execute the whole view first and filter afterward. The optimizer expands the view SQL inline (**view merging**) and pushes `WHERE tier = 'pro'` straight down to base table scans.
+
+> **Watch Out:** Stacking views 5 layers deep (`view_c -> view_b -> view_a`) obscures expensive `GROUP BY`s and joins. Analysts can query a "simple" view that quietly triggers a massive cluster scan!
 
 ## Physical Index Structures: B-Tree, Hash, Composite & Covering
 
@@ -40,6 +46,7 @@ Covering Index:    Root -> Branch -> Leaf (done!) ──▶ 0 heap lookups!
 ```
 
 Understand how the four major index patterns behave:
+
 1. **B-Tree Index (Default):** Stores keys in sorted order. Accelerates `=`, `<`, `<=`, `>`, `>=`, `BETWEEN`, `ORDER BY`, and **prefix** `LIKE 'abc%'` (never leading-wildcard `LIKE '%abc'`).
 2. **Hash Index:** `O(1)` lookup strictly for exact equality (`=`). **Cannot** accelerate range queries (`>`, `BETWEEN`), `LIKE`, or `ORDER BY`.
 3. **Composite Index `(a, b, c)` — The Leftmost-Prefix Rule:** Entries are sorted first by `a`, then by `b`, then by `c`. An index on `(customer_id, order_date)` accelerates `WHERE customer_id = 10`, `WHERE customer_id = 10 AND order_date >= '2025-01-01'`, and `ORDER BY customer_id, order_date`—but **cannot** seek `WHERE order_date >= '2025-01-01'` alone because `order_date` is scattered across every `customer_id`! Rule: put **equality (`=`) columns first**, **range (`>`, `BETWEEN`) columns last**.
@@ -47,9 +54,12 @@ Understand how the four major index patterns behave:
 
 ## Sargability & OLTP Indexes vs. Columnar Warehouse Clustering
 
-**Sargable** stands for *Search ARGument ABLE*—a predicate written so the engine can seek an index or prune storage partitions directly. Wrapping an indexed/partitioned column in a function (`WHERE DATE_TRUNC('month', order_date) = ...` or `WHERE LOWER(email) = ...`) hides raw column boundaries and forces a full scan (**non-sargable**)! Always rewrite filters as clean bounds on the raw column: `order_date >= DATE '2025-01-01' AND order_date < DATE '2025-02-01'`.
+**Sargable** stands for *Search ARGument ABLE*—a predicate written so the engine can seek an index or prune storage partitions directly. Wrapping an indexed column in a function (`WHERE DATE_TRUNC('month', order_date) = ...` or `WHERE LOWER(email) = ...`) hides raw column boundaries and forces a full scan (**non-sargable**).
+
+Always rewrite filters as clean bounds on the raw column: `order_date >= DATE '2025-01-01' AND order_date < DATE '2025-02-01'`.
 
 Finally, remember **OLTP vs. Analytical Warehouses**:
+
 - **OLTP (Postgres, MySQL):** Row-oriented storage relies heavily on B-Tree indexes for selective point lookups (`< 5–10%` of rows). If a query returns `40%` of the table, the planner rightly ignores the B-Tree and does a sequential scan (random heap lookups cost more than sequential reads!).
 - **Cloud Warehouses (Snowflake, BigQuery, DuckDB, Parquet/Iceberg):** Columnar storage does **not** use OLTP B-Trees for analytics. Instead, it stores **Min/Max Zone Maps** per micro-partition/row-group (`16MB–128MB` chunks) and relies on **Partitioning + Clustering / Sort Keys** so sargable range predicates skip 99% of storage files automatically!
 
@@ -124,6 +134,7 @@ WHERE customer_id = 10
 **Example 3: Edge case — why composite index column order breaks `WHERE order_date >= ...`**
 
 Suppose you have `CREATE INDEX idx ON events (user_id, event_ts)`.
+
 - Query A: `WHERE user_id = 42 AND event_ts >= '2025-01-01'` -> **Fast Index Seek!** `user_id = 42` narrows the B-Tree to one contiguous sub-range sorted by `event_ts`.
 - Query B: `WHERE event_ts >= '2025-01-01'` (omitting `user_id`) -> **Cannot seek `idx`!** Because `user_id = 1`, `user_id = 2`, ..., `user_id = 9,999,999` each have their own isolated `event_ts` values scattered across the entire index, the engine must either scan the entire table or scan the full index leaf chain! Always put **equality columns (`=`) first** and **range columns (`>`, `BETWEEN`) last**, or create a separate index starting with `event_ts` if time-only lookups are common.
 

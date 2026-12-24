@@ -9,11 +9,11 @@ tags: [Lambda, Kappa, Medallion, Bronze, Silver, Gold, Lakehouse]
 
 ## Resolving the Freshness-vs-Correctness Tension Across Paradigms
 
-For over a decade, data engineering teams wrestled with a painful architectural tension: fast streaming pipelines lacked historical completeness and late-data accuracy, while accurate nightly batch jobs ran hours behind business operations. **Lambda**, **Kappa**, and **Lakehouse Medallion** are the three foundational storage-and-compute paradigms designed to resolve that tradeoff.
+For over a decade, teams faced a painful architectural tension: fast streaming lacked historical completeness and late-data accuracy, while accurate nightly batch jobs ran hours behind operations. **Lambda**, **Kappa**, and **Lakehouse Medallion** resolve that tradeoff in different ways.
 
-Picking the wrong paradigm drains engineering capacity for years. A classic **Lambda** stack forces your team to build, test, and debug **two completely separate transformation codebases**—for example, a Flink Java job for the 5-minute speed view and a Spark SQL/dbt pipeline for the nightly batch view. Even tiny differences in session window boundaries, timezone truncation, or null handling create **semantic drift**, where yesterday's conversion rate mysteriously jumps by 4% at 7:00 AM when batch overwrites speed.
+> **Key Idea:** Picking the wrong paradigm drains engineering capacity for years—a classic **Lambda** stack forces **two separate codebases** (e.g., Flink Java for 5-minute speed and Spark SQL/dbt for nightly batch), causing **semantic drift** where yesterday's conversion rate jumps 4% at 7:00 AM.
 
-Each paradigm solves the freshness-versus-correctness tension by choosing where streaming and batch paths converge:
+Even tiny differences in session window boundaries, timezone truncation, or null handling trigger those silent metric mismatches. Each paradigm chooses where streaming and batch paths converge:
 
 ```diagram title="Lambda vs Kappa vs Unified Medallion"
 Lambda:    Stream ─▶ Flink ─▶ Speed DB  ──┐
@@ -26,13 +26,25 @@ Medallion: Ingest ─▶ [Bronze Raw] ─▶ [Silver Clean] ─▶ [Gold Marts]
 
 ## Lambda vs. Kappa Mechanics and Drift Modes
 
-In **Lambda Architecture** (popularized before ACID lakehouses existed), incoming events fork immediately into a **Speed Layer** (streaming engine updating low-latency serving tables with approximate watermarks) and a **Batch Layer** (landing raw files to HDFS/S3 and recomputing exact views overnight). At read time, a **Serving Layer** stitches historical batch partitions with today's speed partition. While Lambda delivers low latency alongside full historical accuracy, maintaining two engines, two schemas, and two sets of business logic doubles operational cost and causes subtle morning metric jumps whenever late events excluded by the speed watermark get picked up by nightly batch.
+### Lambda Architecture
 
-**Kappa Architecture** eliminates the batch layer entirely: everything—live processing and historical backfills—flows through **one single streaming codebase** reading from an immutable, long-retention event log (Kafka with tiered storage or Apache Pulsar). To fix a bug or backfill a new metric, you spin up a second parallel streaming job reading from offset `0` into a `v2` serving table and cut consumers over atomically. Kappa works brilliantly for pure event-driven streams, though executing wide multi-table star-schema `JOIN`s across terabytes of historical state in a stream engine remains memory-heavy compared to batch columnar SQL.
+Popularized before ACID lakehouses existed, **Lambda** forks incoming events into two paths:
+
+- **Speed Layer:** A streaming engine updates low-latency serving tables with approximate watermarks.
+- **Batch Layer:** Raw files land in HDFS/S3 and recompute exact views overnight.
+- **Serving Layer:** Stitches historical batch partitions with today's speed partition at read time.
+
+Lambda delivers both low latency and historical accuracy, but maintaining two engines, schemas, and logic paths doubles operational cost. Late events excluded by the speed watermark appear overnight, causing sudden morning metric jumps.
+
+### Kappa Architecture
+
+**Kappa** eliminates the batch layer entirely: live processing and historical backfills flow through **one single streaming codebase** reading an immutable, long-retention event log (Kafka with tiered storage or Apache Pulsar).
+
+To fix a bug or backfill a metric, spin up a parallel streaming job from offset `0` into a `v2` table and cut consumers over atomically. Kappa excels for event-driven streams, though wide star-schema `JOIN`s across terabytes remain memory-heavy compared to batch columnar SQL.
 
 ## Unified Lakehouse Medallion Architecture (Bronze / Silver / Gold)
 
-Modern open table formats (**Apache Iceberg**, **Delta Lake**, **Apache Hudi**) resolve the Lambda/Kappa trade-off by bringing ACID transactions, time travel, and incremental streaming reads directly onto cheap object storage (`S3`/`GCS`). In a **Unified Lakehouse Medallion** architecture, the *same* SQL/Spark/Flink codebase processes incremental micro-batches (every 1–15 minutes) and bounded historical `MERGE` backfills against one shared set of tables:
+Modern open table formats (**Apache Iceberg**, **Delta Lake**, **Apache Hudi**) bring ACID transactions, time travel, and incremental reads directly onto cheap object storage (`S3`/`GCS`). One SQL/Spark/Flink codebase handles both incremental micro-batches (`1–15` min) and bounded `MERGE` backfills:
 
 | Layer | Purpose | Storage Format & Write Mode | Compaction & Retention | Typical SLA |
 |---|---|---|---|---|
@@ -42,9 +54,12 @@ Modern open table formats (**Apache Iceberg**, **Delta Lake**, **Apache Hudi**) 
 
 ## Unifying Streaming Freshness with Batch Correctness
 
-In a Unified Medallion lakehouse, you can avoid Lambda drift completely by combining **incremental micro-batches** with a **bounded late-arrival sweep**. During the day, a single Spark Structured Streaming or Flink job reads Bronze commits every 5 minutes and executes an idempotent `MERGE` into Silver (`event_date >= CURRENT_DATE - 2`). If a mobile device reconnects 36 hours late, its event lands in Bronze and is picked up cleanly by the *same* `MERGE` logic (or a scheduled nightly sweep covering `[D-7, D]`), updating Gold aggregates atomically with zero duplicate codebases.
+Unified Medallion avoids Lambda drift by pairing **incremental micro-batches** with a **bounded late-arrival sweep**:
 
-Meanwhile, **asynchronous compaction** (`OPTIMIZE` / `rewrite_data_files`) runs out-of-band every few hours to coalesce 5-minute streaming commits into `256 MB` sorted Parquet files, followed by `expire_snapshots` so query performance stays fast without slowing ingestion.
+- **Intraday micro-batches:** One Spark Structured Streaming or Flink job reads Bronze every 5 minutes and runs an idempotent `MERGE` into Silver (`event_date >= CURRENT_DATE - 2`).
+- **Late-arrival sweep:** A 36-hour-late mobile event lands in Bronze and merges via the *same* logic (or a nightly `[D-7, D]` sweep), updating Gold atomically.
+
+Meanwhile, **asynchronous compaction** (`OPTIMIZE` / `rewrite_data_files`) runs out-of-band every few hours to coalesce 5-minute commits into `256 MB` sorted Parquet files. Running `expire_snapshots` afterward keeps query speed fast without slowing ingestion.
 
 ## Worked Examples
 
@@ -53,6 +68,7 @@ Using `paradigm_slas` (`PARADIGM_BENCHMARKS`, `MEDALLION_LAYERS`), let's compare
 *(Uses preloaded fixture `paradigm_slas` — click **View Setup** to inspect `PARADIGM_BENCHMARKS` and `MEDALLION_LAYERS`.)*
 
 Suppose `PARADIGM_BENCHMARKS` and `MEDALLION_LAYERS` contain:
+
 - `PARADIGM_BENCHMARKS`: Hourly Batch (`trigger=60m, compute=14m, $1,850/mo`), Micro-Batch 5m (`trigger=5m, compute=2.5m, $4,100/mo`), Lambda Dual Path (`$8,900/mo`), Kappa Unified Stream (`$6,400/mo`).
 - `MEDALLION_LAYERS`: `Bronze` (`425 GB/day`, ratio `1.0`, `365d`), `Silver` (`425 GB/day`, ratio `0.68`, `730d`), `Gold` (`425 GB/day`, ratio `0.12`, `1095d`).
 

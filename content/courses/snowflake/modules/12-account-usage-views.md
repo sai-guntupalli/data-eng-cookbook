@@ -50,6 +50,7 @@ Before querying telemetry, you must know which of Snowflake's two system schemas
 ## Critical Metadata Subtlety: Soft Deletes & `VARIANT` Arrays
 
 Two quirks trip up engineers writing production `ACCOUNT_USAGE` queries for the first time:
+
 1. **Soft-deleted rows (`DELETED_ON IS NULL`):** Views like `GRANTS_TO_ROLES`, `TABLES`, `SCHEMATA`, and `ROLES` retain revoked grants and dropped objects for 365 days! Always add `WHERE deleted_on IS NULL` (or `WHERE deleted IS NULL` on `TABLES`) when auditing *currently active* permissions or live objects.
 2. **Nested `VARIANT` arrays in `ACCESS_HISTORY`:** `BASE_OBJECTS_ACCESSED` and `DIRECT_OBJECTS_ACCESSED` are JSON `ARRAY` columns (`[{"objectName": "DB.GOLD.CUSTOMERS_PII", "columns": [{"columnName": "EMAIL"}]}]`). In production Snowflake, you explode them with `LATERAL FLATTEN` to audit column-level reads across views and downstream tables.
 

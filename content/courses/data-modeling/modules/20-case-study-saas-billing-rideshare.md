@@ -28,6 +28,7 @@ RIDESHARE MARKETPLACE:
 ```
 
 In SaaS billing, we separate three cleanly grained tables:
+
 1. **`fct_sub_events` (Transaction Fact):** Append-only log (`NEW`, `UPGRADE`, `DOWNGRADE`, `CHURN`, `REACTIVATION`).
 2. **`fct_mrr_monthly` (Periodic Snapshot):** Dense `(account_id, month_start)` table built over a `dim_month` spine. Each row stores `bop_mrr_cents` (Beginning of Period = prior month's EOP), `eop_mrr_cents` (End of Period), and explicit movement classification:
    - **`NEW`:** `bop = 0` and `eop > 0` (first active month; or `REACTIVATION` if previously churned) → `new_mrr = eop`
@@ -42,6 +43,7 @@ In SaaS billing, we separate three cleanly grained tables:
 ## Rideshare Marketplace: Eliminating Survivorship Bias & Geospatial Lag
 
 Rideshare modeling solves two high-scale problems:
+
 - **End-to-End Funnel (`fct_trip_requests` — Accumulating Snapshot):** Every tap of *"Request Ride"* creates a row (`trip_request_id`) updated as milestones happen (`requested_ts → matched_ts → pickup_ts → completed_ts` or `canceled_ts`). Riders who see a `2.8×` surge quote and abandon—or wait 4 minutes and cancel before matching (`driver_sk = '-1'`)—stay visible for conversion elasticity modeling.
 - **Dense Spatial Grid (`fct_supply_demand_5m` — Periodic Snapshot):** Crosses active city **H3 spatial hexagons** (`dim_h3_hex`) with 5-minute time buckets (`bucket_5m_ts`), recording `idle_drivers_cnt`, `open_requests_cnt`, and `avg_quoted_surge`. Pre-computing H3 hex IDs (`pickup_h3_key`, `dropoff_h3_key` as a **role-playing dimension**) replaces costly runtime point-in-polygon geospatial joins with fast equality hash joins!
 

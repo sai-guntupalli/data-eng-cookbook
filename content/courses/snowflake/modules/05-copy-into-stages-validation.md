@@ -9,15 +9,19 @@ tags: [COPY INTO, Stages, Data Loading, VALIDATION_MODE, ON_ERROR]
 
 ## High-Throughput Bulk Loading and Unloading with `COPY INTO`
 
-Getting raw CSV, JSON, Parquet, or Avro files from cloud object storage (Amazon S3, Google Cloud Storage, or Azure Blob) into Snowflake tables cleanly, idempotently, and at high throughput is the entry point of nearly every analytical pipeline. Using single-row `INSERT` statements over JDBC/ODBC is orders of magnitude too slow for gigabytes or terabytes of raw data.
+Getting raw CSV, JSON, Parquet, or Avro files from cloud object storage (S3, GCS, or Azure Blob) into Snowflake cleanly and idempotently is the entry point of nearly every analytical pipeline. Single-row `INSERT` statements over JDBC/ODBC are orders of magnitude too slow for gigabytes or terabytes of raw data.
 
-Snowflake's **`COPY INTO <table>`** command is its high-throughput bulk loader. It leverages your active Virtual Warehouse's worker threads to stream, decompress, parse, and convert staged files into encrypted columnar micro-partitions in parallel. Crucially, Snowflake tracks the cryptographic content hash of every loaded file in per-table metadata for **64 days**—meaning re-running the exact same `COPY INTO` job skips already-loaded files automatically without duplicating rows.
+Snowflake's **`COPY INTO <table>`** command is its high-throughput bulk loader. Your active Virtual Warehouse threads stream, decompress, parse, and convert staged files into encrypted columnar micro-partitions in parallel.
 
-Equally important are `COPY INTO`'s pre-flight **Validation Modes**, row-level **Error Handling** (`ON_ERROR`), and its reverse operation—**unloading** Snowflake query results back to S3/GCS/Azure as partitioned Parquet or CSV files.
+> **Key Idea:** Snowflake tracks every loaded file's cryptographic content hash in per-table metadata for **64 days**—re-running the same `COPY INTO` skips already-loaded files automatically without duplicating rows.
+
+Equally important are `COPY INTO`'s pre-flight **Validation Modes**, row-level **Error Handling** (`ON_ERROR`), and its reverse operation—**unloading** query results back to S3/GCS/Azure as partitioned Parquet or CSV files.
 
 ## Parallel Execution, File Sizing & 64-Day Load History Deduplication
 
-When you run `COPY INTO target_table FROM @my_stage/prefix/`, Cloud Services first lists matching files in the stage (filtered optionally by `PATTERN = '.*2026_03.*\.parquet'` or an explicit `FILES = ('a.parquet', 'b.parquet')` list). It then checks the target table's **64-day load history** (`LOAD_HISTORY` metadata) and discards any file whose path + ETag/MD5 checksum was already loaded within the last 64 days.
+When you run `COPY INTO target_table FROM @my_stage/prefix/`, Cloud Services first lists matching files (filtered optionally by `PATTERN = '.*2026_03.*\.parquet'` or `FILES = ('a.parquet', 'b.parquet')`).
+
+It then checks the target table's **64-day load history** (`LOAD_HISTORY` metadata) and discards any file whose path + ETag/MD5 checksum was already loaded within the last 64 days.
 
 ```diagram title="Bulk Loading & Unloading Lifecycle with COPY INTO"
 [S3 / GCS / Azure] ─▶ [External Stage] ─▶ [Check 64-Day Load History]
@@ -29,12 +33,19 @@ When you run `COPY INTO target_table FROM @my_stage/prefix/`, Cloud Services fir
  0 rows inserted                                   Writes Micro-Parts
 ```
 
-Next, Snowflake distributes the remaining files across all threads of your Virtual Warehouse (`8` threads per node—so a `SMALL` warehouse with 2 nodes runs 16 parallel file readers). Because parallelism operates primarily **at the file boundary** (though large uncompressed/splittable files can be split, compressed single streams like gzipped JSON are single-threaded per file), file sizing makes or breaks throughput:
+### Optimal File Sizing for Parallel Threads
+
+Next, Snowflake distributes remaining files across all Virtual Warehouse threads (`8` threads per node—a `SMALL` warehouse with 2 nodes runs 16 parallel readers). Because parallelism operates primarily at the **file boundary** (compressed single streams like gzipped JSON are single-threaded per file, though large uncompressed/splittable files can be split), file sizing drives throughput:
+
 - **Optimal size:** **100 MB to 250 MB compressed** per file keeps all warehouse threads saturated evenly without drowning Cloud Services in file-listing overhead.
 - **Too small (< 5 MB):** Thousands of tiny files waste compilation time checking metadata and create poorly packed micro-partitions.
 - **Too large (> 5 GB single `.csv.gz`):** One warehouse thread grinds away parsing the massive gzip stream while the other 15 threads sit completely idle.
 
-What happens after 64 days? Snowflake expires older load metadata (or if a file's contents change, its checksum changes). For long-lived stages holding years of files, never rely solely on scanning the entire root bucket forever—either partition paths by date (`@stage/orders/2026/03/01/`), move processed files, or filter via `PATTERN`. And avoid `FORCE = TRUE` in scheduled jobs because it bypasses the 64-day dedup guard and reloads everything.
+### What Happens After 64 Days
+
+After 64 days, Snowflake expires older load metadata (and any changed file content alters its checksum). For long-lived stages holding years of files, never scan the entire root bucket forever—partition paths by date (`@stage/orders/2026/03/01/`), move processed files, or filter via `PATTERN`.
+
+> **Watch Out:** Avoid `FORCE = TRUE` in scheduled jobs—it bypasses the 64-day dedup guard and reloads everything.
 
 ## Validation Modes, Error Policies & Schema Transformations
 
@@ -58,6 +69,7 @@ This returns every failed row's exact line number, column name, file name, and e
 ## Unloading Data (`COPY INTO @stage FROM ...`)
 
 The exact same `COPY INTO` keyword works in reverse to export query results to cloud object storage:
+
 - `COPY INTO @my_stage/exports/2026-03-01/ FROM (SELECT ...)` executes your `SELECT` in parallel across warehouse nodes and writes multiple compressed files (up to `MAX_FILE_SIZE`, default 16 MB, tunable up to 5 GB—commonly `268435456` for 256 MB Parquet chunks).
 - `SINGLE = TRUE` forces output into one file (capped at 5 GB; kills parallel write speed, so reserve it only for small vendor drops).
 - `HEADER = TRUE` writes column headers into CSV exports (`PARQUET` embeds schema natively).

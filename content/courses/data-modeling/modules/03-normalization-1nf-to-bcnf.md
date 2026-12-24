@@ -11,13 +11,16 @@ tags: [Normalization, 1NF, 2NF, 3NF, BCNF, Update Anomalies]
 
 ### Functional Dependencies and Single-Place Truth
 
-Imagine an operations team tracking sales in a single flat spreadsheet where every order row repeats the customer's full name, shipping city, and a comma-separated list of SKUs. When customer `Ava Lin` moves from Seattle to Portland, someone updates two of her recent rows and misses a third—leaving the database contradicting itself about where Ava actually lives.
+Imagine an operations team tracking sales in a single flat spreadsheet where every order row repeats the customer's full name, shipping city, and a comma-separated list of SKUs.
+
+When customer `Ava Lin` moves from Seattle to Portland, someone updates two recent rows and misses a third—leaving the database contradicting itself about where Ava actually lives.
 
 **Normalization** is a formal progression of schema rules (**1NF → 2NF → 3NF → BCNF**) grounded in **functional dependencies** (`X → Y`, meaning "knowing `X` uniquely determines `Y`"). Its sole goal is to ensure that every independent business fact lives in **exactly one canonical place**.
 
 ### Insert, Update, and Delete Anomalies Prevented
 
 By eliminating duplicate non-key attributes, normalization structurally prevents three notorious data-corruption bugs known as **anomalies**:
+
 1. **Insert Anomaly:** You cannot record a brand-new product (`SKU-C`) or customer (`C-3`) until an order exists to host their row.
 2. **Update Anomaly:** Changing one customer's city requires hunting down and rewriting thousands of historical order rows; missing even one row corrupts truth.
 3. **Delete Anomaly:** Canceling and deleting Ben Cruz's only order (`O-3`) accidentally erases Ben's entire customer record from the company database.
@@ -61,7 +64,9 @@ A **functional dependency** `X → Y` holds when every value of attribute(s) `X`
 
 ## Lossless Decomposition Check
 
-Whenever you split a table `R` into `R1` and `R2` to reach 3NF or BCNF, the split must be **lossless**: joining `R1` and `R2` back together on their shared column(s) must reproduce the exact original rows without inventing spurious combinations. Mathematically, a decomposition is lossless if the shared column(s) `(R1 ∩ R2)` form a superkey of either `R1` or `R2` (for example, `customer_id` is the PK of `oltp_customers`).
+Whenever you split a table `R` into `R1` and `R2` to reach 3NF or BCNF, the split must be **lossless**: joining `R1` and `R2` back together on their shared column(s) must reproduce the exact original rows without inventing spurious combinations.
+
+> **Key Idea:** Mathematically, a decomposition is lossless if the shared column(s) `(R1 ∩ R2)` form a superkey of either `R1` or `R2` (for example, `customer_id` is the PK of `oltp_customers`).
 
 ## Worked Examples
 
@@ -140,6 +145,7 @@ ORDER BY o.order_id;
 **Example 3: The BCNF Edge Case (Overlapping Candidate Keys)**
 
 Consider a university table `course_assignments(student_id, subject, instructor)` with two business rules: (1) each student has one instructor per subject (`(student_id, subject) → instructor`), and (2) each instructor teaches *only one* subject (`instructor → subject`). Candidate keys are `(student_id, subject)` and `(student_id, instructor)`.
+
 - **Why it passes 3NF:** In `instructor → subject`, `subject` is part of a candidate key (a prime attribute), so 3NF allows it.
 - **Why it fails BCNF:** `instructor` is *not* a superkey (multiple students have the same instructor). If Prof. Lee switches from `Math` to `Physics`—or if Prof. Lee's only student drops out—you hit an update or delete anomaly!
 - **BCNF Fix:** Split into `instructor_subjects(instructor [PK], subject)` and `enrollments(student_id, instructor [PK])`. Both tables now have superkey determinants only, eliminating every anomaly.

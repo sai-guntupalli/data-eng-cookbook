@@ -10,9 +10,11 @@ linkedChallengeIds: [sd-ch-2, sd-ch-4]
 
 ## Guaranteeing Exact Billing Accuracy Under Multi-Tenant Whale Skew
 
-Usage-based SaaS platforms—API gateways, cloud compute providers, AI token APIs, and observability vendors—convert raw telemetry streams directly into customer invoices. Unlike product clickstream analytics where a `0.5%` discrepancy barely registers, **usage metering pipelines must never double-charge a customer or silently drop billable usage**, even across client network retries, worker crashes, late edge-agent heartbeats, and schema upgrades.
+Usage-based SaaS platforms—API gateways, cloud compute providers, AI token APIs, and observability vendors—turn raw telemetry directly into customer invoices.
 
-Every multi-tenant SaaS pipeline also runs straight into the **noisy-neighbor (whale skew)** problem: a handful of giant enterprise accounts (`< 0.1%` of customers) routinely generate `50%–70%` of total daily events, while thousands of SMB accounts send small trickles. If all tenants share one `hash(tenant_id)` Kafka partition or Spark shuffle bucket, one enterprise bulk batch stalls invoice visibility for every other tenant on the platform.
+> **Key Idea:** Unlike clickstream analytics, **usage metering must never double-charge or silently drop billable events** across retries, crashes, late heartbeats, or schema upgrades.
+
+Every multi-tenant pipeline also hits **noisy-neighbor (whale skew)**: a few enterprise accounts (`< 0.1%` of customers) generate `50%–70%` of daily events. Sharing one `hash(tenant_id)` Kafka partition or Spark bucket lets one enterprise batch stall every SMB dashboard.
 
 A bulletproof SaaS metering pipeline combines **tier-isolated ingestion**, **strict `(tenant_id, idempotency_key)` deduplication**, **bucketed Iceberg storage**, and **immutable ledger accounting gated by Write-Audit-Publish (WAP)**:
 
@@ -24,13 +26,15 @@ SMBs   ─▶ [Shared Topic]    ─▶ [Shared Pool] ──▶ [Iceberg+WAP] ─
 
 ## Stage 1: Requirements & Tenant Skew Quantification
 
-Clarifying requirements upfront (`SAAS_METERING_TENANTS`): `4` enterprise whales (`25M` events/day each = `100M/day`), `120` mid-market accounts (`400k/day` = `48M/day`), and `8,000` SMBs (`3.5k/day` = `28M/day`), totaling **`176M` billable events/day**. Just `4` tenants generate **`56.82%`** of total volume!
+From `SAAS_METERING_TENANTS`, `4` enterprise whales (`25M/day` = `100M`), `120` mid-market accounts (`400k/day` = `48M`), and `8,000` SMBs (`3.5k/day` = `28M`) total **`176M` billable events/day**—so `4` tenants generate **`56.82%`** of volume!
+
 - **Correctness SLA:** Zero double-billing (`effective-once` via idempotency keys), `15-minute` customer usage dashboard freshness, and strict monthly invoice freeze at `T + 2h` grace period.
 - **Noisy-Neighbor Isolation:** Route enterprise whale tenants onto dedicated Kafka topics (`metering.whales`) and dedicated Spark/Flink worker pools (or composite salted keys `tenant_id + hash(idempotency_key) % 16`), keeping SMB billing latency predictable even when a whale runs a 50M-event burst.
 
 ## Stage 2: Exact-Once Billing Mechanics & Storage Layout
 
 Because HTTP/gRPC metering SDKs and Kafka consumers both operate under **at-least-once delivery**, deduplication is mandatory:
+
 1. **Producer Contract:** Every billable event carries `(tenant_id, idempotency_key, event_ts, metric_name, units)` validated at ingress via Schema Registry + DLQ.
 2. **Two-Tier Deduplication:** Streaming workers deduplicate hot retries (`24–48h` RocksDB/Redis window keyed by `(tenant_id, idempotency_key)`), while Silver hourly Iceberg `MERGE` (or `ROW_NUMBER()` over bounded partitions) guarantees idempotency across retries and replays.
 3. **Bucketed Iceberg Table (Never Per-Tenant Tables!):** Store all `8,124` tenants inside **one shared Iceberg table** partitioned by `(days(event_ts), bucket(16, tenant_id))` and sorted by `(tenant_id, event_ts)`. That gives single-tenant invoice queries instant partition + min/max pruning without creating `8,000` separate S3 prefixes or `100,000` tiny Parquet files!
@@ -38,6 +42,7 @@ Because HTTP/gRPC metering SDKs and Kafka consumers both operate under **at-leas
 ## Stage 3: WAP Invoice Gates & Immutable Late Adjustments
 
 Never push hourly/monthly usage totals straight to Stripe or NetSuite without a **Write-Audit-Publish (WAP) circuit breaker**:
+
 - Audit staged billing aggregations on an isolated Iceberg branch for: `units >= 0`, `null_tenant_id == 0`, `duplicate_idempotency_keys == 0`, and `<= 3x` anomaly spike vs. each tenant's 7-day baseline (catching client infinite-retry SDK loops before sending a `$500k` surprise bill!).
 - **Closed-Invoice Policy:** Once month `M` closes after the `T + 2h` grace window, **never mutate closed invoice rows**. If an offline edge agent reconnects 3 days later with missing month `M` events, record them as explicit **prior-period adjustment (credit/debit) line items** in open month `M+1` so financial ledgers remain 100% auditable.
 

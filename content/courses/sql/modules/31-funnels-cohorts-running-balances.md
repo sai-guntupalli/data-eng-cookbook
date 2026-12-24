@@ -11,6 +11,7 @@ linkedChallengeIds: [sql-ch-19, sql-ch-20, sql-ch-21, sql-ch-23, sql-ch-40]
 ## Modeling Ordered Funnels, Retention Cohorts, Attribution, and Ledger Balances
 
 Once raw event logs are deduplicated and sessionized, growth, product, and finance stakeholders rely on four recurring analytical models:
+
 1. **Strict Ordered Funnels:** What percentage of landing visitors reach `signup`, then `activate`, then `purchase` *in that exact chronological sequence*?
 2. **Retention Cohorts:** Out of everyone who first appeared in Week 0 / Month 0, what percentage returned in Period 1, Period 2, and Period 3?
 3. **Marketing Attribution:** Which touchpoint (`first_touch` vs. `last_touch`) inside a 30-day lookback window gets credit for a conversion?
@@ -30,11 +31,14 @@ funnel_events (many rows/user)
        (NULL at any missing step makes <= UNKNOWN -> cleanly excluded!)
 ```
 
-Notice why `MIN(step_ts)` works for strictly ordered earliest-completion funnels—and watch its subtle edge case: if a user did `purchase` on `Jan 1` (perhaps a repeat buyer) and then clicked `landing` on `Jan 5`, `MIN(t_purch) < MIN(t_land)`. For multi-attempt funnels where `purchase` *after* a later `landing` should count, pair conditional `LEAD` checks or `MAX(CASE WHEN step = 'purchase' ...)` bounded after `t_land`!
+`MIN(step_ts)` works cleanly for strictly ordered earliest-completion funnels. Watch one edge case: if a repeat buyer completed `purchase` on `Jan 1` and later clicked `landing` on `Jan 5`, `MIN(t_purch) < MIN(t_land)`.
+
+For multi-attempt funnels where `purchase` *after* a later `landing` should count, use conditional `LEAD` checks or `MAX(CASE WHEN step = 'purchase' ...)` bounded after `t_land`.
 
 ## Pattern 2: Cohort Retention Matrix (`cohort_sizes` Isolation)
 
 Build retention cohorts in four modular CTEs:
+
 1. **`user_periods`:** Deduplicate `(user_id, period)` with `SELECT DISTINCT` so a user clicking 50 times in Month 1 only counts once.
 2. **`cohorts`:** Compute `cohort_period = MIN(period)` per `user_id` (`GROUP BY user_id`).
 3. **`cohort_sizes`:** Compute `cohort_size = COUNT(*)` per `cohort_period` in a **dedicated CTE**! (Never rely on `MAX(retained_users) OVER (PARTITION BY cohort_period)`—if Period 0 is missing or filtered, that breaks!)
@@ -52,6 +56,7 @@ Build retention cohorts in four modular CTEs:
 *(Uses preloaded table `funnel_events` — click **View Setup** to inspect the full input data.)*
 
 Look at the 4 users in `funnel_events` (`funnel_logs`):
+
 - **User `10`:** `landing (Jan 1 10:00)` -> `signup (Jan 1 10:05)` -> `activate (Jan 2 09:00)` -> `purchase (Jan 5 12:00)`
 - **User `11`:** `landing (Jan 2 11:00)` -> `signup (Jan 2 11:10)` -> `purchase (Jan 6 10:00)` (**skipped `activate`!**)
 - **User `12`:** `landing (Jan 6 08:00)` only

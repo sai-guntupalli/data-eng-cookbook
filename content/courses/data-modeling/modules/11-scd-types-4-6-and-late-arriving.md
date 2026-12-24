@@ -11,6 +11,7 @@ linkedChallengeIds: [dm-late-dim-stub-resolution]
 ## Scaling Volatile Attributes, Dual Perspectives, and Out-of-Order Arrivals
 
 Basic SCD Types 1 and 2 handle most dimension tables cleanly—until two real-world production pressures hit:
+
 1. **Dimension Explosion & Dual-Perspective Reporting:** High-velocity attributes such as `credit_score`, `age`, or `loyalty_points_balance` change too often for Type 2 on a 50M-row `dim_customer` (**solved by SCD Type 4 Mini-Dimensions**). Meanwhile, executives routinely ask to view last year's orders grouped by *both* the customer's tier at order time *and* their current tier today (**solved by SCD Type 6 Hybrid**).
 2. **Out-of-Order Streaming Arrival:** In event-driven pipelines, an order event from Kafka often lands in the warehouse hours before the nightly CRM batch brings the brand-new customer record. Dropping that order loses revenue; leaving `customer_sk = NULL` breaks BI dashboards. Handling **late-arriving dimensions** and **late-arriving facts** keeps append-only fact tables lossless and accurate.
 
@@ -53,6 +54,7 @@ Setting `valid_from = '1900-01-01'` ensures the stub covers any early fact times
 ## Late-Arriving Facts
 
 What if the dimension history (`C-1` was `'FREE'` in Feb, `'PRO'` in March, `'ENTERPRISE'` in June) is already complete, and a backfilled February order arrives late in July?
+
 - **Never** join late-arriving facts to `WHERE is_current = true` (that would wrongly assign `C-1`'s June `'ENTERPRISE'` key to a February order).
 - **Always** resolve `customer_sk` using the **fact's business `order_date`** against the SCD2 half-open interval (`order_date >= valid_from AND order_date < valid_to`), even if the fact arrived months after the fact date!
 

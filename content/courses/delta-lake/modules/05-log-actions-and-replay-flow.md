@@ -10,12 +10,15 @@ linkedChallengeIds: [delta-ch-2]
 
 ## Structured JSON Actions Powering Delta Table State
 
-Every `00000...N.json` file inside `_delta_log/` is a newline-delimited sequence of JSON objects called **Actions**. There is no hidden binary database behind Delta Lake—everything Delta provides (ACID snapshots, file-level min/max data skipping, schema enforcement, Deletion Vectors, streaming idempotency, and `DESCRIBE HISTORY` auditing) is implemented directly through these structured Actions.
+Every `00000...N.json` file inside `_delta_log/` is a newline-delimited sequence of JSON objects called **Actions**. Delta Lake has no hidden binary database underneath—every feature runs directly on these Actions.
+
+> **Key Idea:** ACID snapshots, file-level min/max data skipping, schema enforcement, Deletion Vectors, streaming idempotency, and `DESCRIBE HISTORY` auditing all derive from structured JSON Actions in `_delta_log/`.
 
 ### Why Log Fields Drive Reader Compatibility & Streaming
-Imagine debugging a production outage where a Trino or Athena dashboard suddenly fails with `Unsupported reader feature: deletionVectors`, or where a downstream Spark Streaming consumer suddenly skips compacted files as expected without re-reading duplicates. Both behaviors trace straight back to two JSON fields inside `_delta_log` Actions (`protocol` and `add.dataChange`).
 
-Mastering the schema and reconciliation semantics of every Log Action—and how Delta replays them across checkpoints and JSON commits—equips you to read raw `_delta_log` files fluently during incident triage and architect high-performance pipelines.
+When a Trino or Athena dashboard fails with `Unsupported reader feature: deletionVectors`, or a Spark Streaming consumer skips compacted files without duplicating rows, both behaviors trace straight to two fields: `protocol` and `add.dataChange`.
+
+Reading raw `_delta_log` Actions fluently speeds up incident triage and helps you design predictable multi-engine pipelines.
 
 ```diagram title="Inside a Single _delta_log Commit File & Replay State"
 00000000000000000011.json (Newline-Delimited JSON Actions):
@@ -38,21 +41,24 @@ Mastering the schema and reconciliation semantics of every Log Action—and how 
 | **`txn`** | `appId`, `version`, `lastUpdated` | Latest `version` per `appId` is kept | Tracks streaming batch epochs so Spark Streaming restarts never double-write |
 
 Two newer auxiliary actions also appear in modern Delta tables (Protocol Reader 3 / Writer 7):
+
 - **`domainMetadata`:** Stores custom engine metadata per domain (for example, Liquid Clustering's `delta.clustering` bounds and Row Tracking state).
 - **`sidecar` (V2 Checkpoints):** Points from a compact Parquet checkpoint file to sharded Parquet files in `_delta_log/_sidecars/` holding millions of `add`/`remove` rows.
 
 ## Log Replay Reconciliation Rules (Why Order & `dataChange` Matter)
 
 During log replay from `checkpoint` + `JSONs`:
+
 1. **Path + DV Keying:** Traditionally, `add` and `remove` reconcile by `path`. With Deletion Vectors enabled, an `UPDATE`/`DELETE` emits a `remove` for the old `(path, old_dv)` alongside a new `add` for the same `(path, new_dv)` inside the **exact same commit**. Because the `add` has a new `deletionVector` descriptor (or appears with `ADD` semantics replacing the unmasked file), the active snapshot keeps the file with its updated `deletionVector` pointer and adjusted `numRecords`.
 2. **`dataChange: true` vs `dataChange: false`:** Operations that modify logical table rows (`INSERT`, `DELETE`, `UPDATE`, `MERGE`) write `dataChange: true`. Pure physical rewrites (`OPTIMIZE`, `ZORDER`, `REORG`) write `dataChange: false` on both their `remove` and `add` actions. Downstream **Structured Streaming** readers (`spark.readStream.format("delta")`) ignore `dataChange: false` commits by default so `OPTIMIZE` never triggers duplicate downstream processing!
 3. **Tombstone Retention in Checkpoints:** Even after a file receives a `remove`, Delta keeps that `remove` tombstone inside checkpoints until `deletionTimestamp` is older than `delta.deletedFileRetentionDuration` (default 7 days). That way, `VACUUM` can inspect the checkpoint without scanning thousands of old JSON files—and Time Travel can verify file lineage.
 
 ## `stats` JSON Inside `add` Actions
 
-Notice how `add.stats` embeds JSON strings directly inside `_delta_log`:
+Each `add.stats` field embeds a JSON summary directly inside `_delta_log`:
 `"stats": "{\"numRecords\":999400,\"minValues\":{\"amount\":10.0},\"maxValues\":{\"amount\":250.0},\"nullCount\":{\"amount\":0}}"`
-By default, Delta collects `minValues`, `maxValues`, and `nullCount` for the **first 32 columns** (`delta.dataSkippingNumIndexedCols`). When a query filters `WHERE amount = 800.0`, the planner evaluates that JSON metadata during log replay—skipping non-matching Parquet files **without issuing a single S3 Footer `GET` request** to those files!
+
+By default, Delta records `minValues`, `maxValues`, and `nullCount` for the **first 32 columns** (`delta.dataSkippingNumIndexedCols`). For `WHERE amount = 800.0`, the planner skips non-matching Parquet files during replay—**without issuing a single S3 Footer `GET`**.
 
 ## Worked Examples
 
@@ -86,32 +92,6 @@ WITH replay AS (
   FROM delta_commit_actions
 ),
 dedup AS (
-  SELECT *, ROW_NUMBER() OVER (PARTITION BY file_path ORDER BY version DESC, seq_tie_or_tie DESC) AS rn
-  FROM (SELECT *, tie AS seq_tie_or_tie FROM replay)
-)
-SELECT
-  action_type AS final_state,
-  COUNT(*) AS file_count,
-  ROUND(SUM(size_bytes) / (1024.0 * 1024.0), 1) AS total_mb,
-  SUM(num_records) AS total_rows
-FROM dedup
-WHERE rn = 1
-GROUP BY action_type
-ORDER BY action_type;
-```
-
-Wait—let's check the exact runnable query from the existing `05-log-actions-and-replay-flow.md`! We MUST keep the existing runnable SQL block working identically. Let's inspect lines 48–71 of original `05-log-actions-and-replay-flow.md` (we read it earlier):
-```sql
-WITH replay AS (
-  SELECT checkpoint_version AS version, 'ADD' AS action_type, file_path, size_bytes, num_records,
-         1 AS tie
-  FROM delta_checkpoint_files
-  UNION ALL
-  SELECT version, action_type, file_path, size_bytes, num_records,
-         CASE WHEN action_type = 'ADD' THEN 2 ELSE 1 END AS tie
-  FROM delta_commit_actions
-),
-dedup AS (
   SELECT *, ROW_NUMBER() OVER (PARTITION BY file_path ORDER BY version DESC, tie DESC) AS rn
   FROM replay
 )
@@ -125,7 +105,6 @@ WHERE rn = 1
 GROUP BY action_type
 ORDER BY action_type;
 ```
-Good catch—keep that exact query verbatim! Let's write the worked example with that exact query.
 
 **Expected Output:**
 
@@ -135,6 +114,7 @@ Good catch—keep that exact query verbatim! Let's write the worked example with
 | `REMOVE` | `1` | `124.0` | `980000` |
 
 **Step-by-step trace:**
+
 1. `replay` combines the baseline `v10` checkpoint files with commits `v11..v13`.
 2. `ROW_NUMBER()` partitions by `file_path` and orders by `version DESC, tie DESC` so `part-0001.parquet`'s `v11 ADD` (`tie = 2`) beats its `v11 REMOVE` (`tie = 1`) and `v10 ADD`.
 3. `part-0003.parquet` has its sole `v12 ADD`; `part-0002.parquet` has its latest state as `v13 REMOVE`.
@@ -161,6 +141,7 @@ WHERE action_type = 'ADD'
 | `part-0003.parquet` | `500.0` | `1200.0` | `480000` |
 
 **Step-by-step trace:**
+
 1. `part-0001.parquet`'s `ADD` action records `min_amount = 10.0` and `max_amount = 250.0`. Since `250.0 < 800.0`, it fails `max_amount >= 800.0` and is skipped completely during log replay.
 2. Only `part-0003.parquet` (`[500.0, 1200.0]`) overlaps `800.0` and gets scheduled as a scan task.
 
@@ -197,6 +178,7 @@ WHERE action_type = 'ADD'
 | **`commitInfo`** | **No** (JSON files only) | Yes (records metrics) | `DESCRIBE HISTORY` and OCC conflict audits |
 
 **Decision Rules of Thumb:**
+
 - Use **`commitInfo` (`DESCRIBE HISTORY`)** to audit *who* ran a write and *which* `operationMetrics` (`numAddedFiles`, `numDeletedRows`) changed.
 - Check **`protocol` (`DESCRIBE DETAIL` -> `minReaderVersion`, `tableFeatures`)** before connecting external BI or third-party engines.
 - If a streaming job fails on `OPTIMIZE` commits, verify `ignoreChanges` / `dataChange: false` handling rather than disabling compaction.

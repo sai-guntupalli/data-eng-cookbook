@@ -10,9 +10,16 @@ linkedChallengeIds: [sql-ch-34, sql-ch-35]
 
 ## Bucketing Rows with GROUP BY and Filtering Groups with HAVING
 
-Whereas global aggregates collapse an entire table down to one row, `GROUP BY` partitions a table into distinct buckets—one per unique `customer_id`, `tier`, or `order_month`—and outputs **one summary row per bucket**. `HAVING` then filters those collapsed summary buckets based on their aggregated values (such as *"keep only customers with at least 2 completed orders"* or *"find duplicate primary keys where `COUNT(*) > 1`"*).
+Whereas global aggregates collapse an entire table to one row, `GROUP BY` partitions rows into distinct buckets—one per unique `customer_id`, `tier`, or `order_month`—and outputs **one summary row per bucket**.
 
-Two mistakes account for the vast majority of aggregation bugs in interviews and production pipelines: violating the **non-key `SELECT` rule** (projecting a non-grouped column like `order_date` without aggregating it), and putting row-level filters inside `HAVING` instead of `WHERE` (forcing the engine to hash and aggregate millions of rows only to throw them away at the very end). Understanding the strict boundary between `WHERE`, `GROUP BY`, and `HAVING` gives you complete control over output grain and query performance.
+`HAVING` then filters those collapsed buckets by their aggregated values (e.g., *"customers with at least 2 completed orders"* or *"duplicate primary keys where `COUNT(*) > 1`"*).
+
+> **Key Idea:** Understanding the strict boundary between `WHERE` (row filter), `GROUP BY` (bucketing grain), and `HAVING` (group filter) prevents both silent grain bugs and wasted scan cost.
+
+### Two Most Common Aggregation Bugs
+
+- **Non-key `SELECT` violation:** Projecting a non-grouped column like `order_date` without aggregating it.
+- **Late filtering in `HAVING`:** Putting row-level filters inside `HAVING` instead of `WHERE`, forcing the engine to hash and aggregate millions of rows before discarding them.
 
 ## Logical Execution Pipeline: `WHERE` → `GROUP BY` → `HAVING`
 
@@ -45,6 +52,7 @@ Think of `GROUP BY` as sorting incoming rows into labeled folders, summarizing e
 ## Physical Execution: Hash Aggregation vs. Sort Aggregation
 
 Under the hood, SQL engines execute `GROUP BY` using one of two algorithms:
+
 - **Hash Aggregation (default in DuckDB, Postgres, Spark, Snowflake):** Builds an in-memory hash table keyed by the `GROUP BY` columns, updating running aggregate accumulators in `O(N)` time. If there are millions of distinct groups and memory fills up, the engine spills partitions to disk.
 - **Sort Aggregation:** Sorts rows by the `GROUP BY` keys (`O(N log N)`) and streams through consecutive runs, useful when rows are already pre-sorted by an index or when memory is tightly bounded.
 
@@ -52,7 +60,9 @@ That is why filtering early in `WHERE` (before `GROUP BY`) dramatically cuts bot
 
 ## Positional Shorthand (`GROUP BY 1, 2`) vs. Explicit Column Names
 
-DuckDB, Postgres, BigQuery, and Snowflake allow `GROUP BY 1, 2` (and `GROUP BY ALL` in DuckDB/Snowflake) to refer to columns 1 and 2 of `SELECT`. While convenient in ad-hoc exploration, explicit column names (`GROUP BY c.customer_id, c.customer_name`) are safer in production code—reordering columns in `SELECT` with `GROUP BY 1, 2` can silently change the grouping grain without throwing an error!
+DuckDB, Postgres, BigQuery, and Snowflake allow `GROUP BY 1, 2` (and `GROUP BY ALL` in DuckDB/Snowflake) to reference `SELECT` positions.
+
+> **Watch Out:** Positional shorthand works for ad-hoc exploration, **not** production SQL. Explicit column names (`GROUP BY c.customer_id, c.customer_name`) prevent reordering `SELECT` from silently changing your grouping grain without an error!
 
 ## Worked Examples
 

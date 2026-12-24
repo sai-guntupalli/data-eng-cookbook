@@ -33,15 +33,16 @@ export function DrillsTab({ courseSlug, drills }: DrillsTabProps) {
   }, [drills, difficulty, query]);
 
   return (
-    <div className="space-y-4">
-      <div className="g-surface rounded-2xl p-4 sm:p-5 space-y-4">
+    <div className="max-w-4xl mx-auto space-y-5">
+      <div className="wb-panel p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="text-base font-bold" style={{ color: 'var(--text-primary)' }}>
+            <h2 className="text-lg font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>
               Interview Q&amp;A
             </h2>
-            <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-              Test your understanding on core concepts, tradeoffs, and failure modes before revealing the answer.
+            <p className="text-sm mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+              Practice explaining core concepts, tradeoffs, and failure modes before revealing the
+              answer.
             </p>
           </div>
 
@@ -51,19 +52,21 @@ export function DrillsTab({ courseSlug, drills }: DrillsTabProps) {
               style={{ backgroundColor: 'var(--bg-subtle)' }}
             >
               <div
-                className="h-full rounded-full transition-all"
+                className="h-full rounded-full transition-[width]"
                 style={{ width: `${pct}%`, backgroundColor: 'var(--accent-success)' }}
               />
             </div>
-            <span className="text-xs font-mono font-semibold" style={{ color: 'var(--text-primary)' }}>
+            <span
+              className="text-xs font-mono font-semibold tabular-nums"
+              style={{ color: 'var(--text-primary)' }}
+            >
               {masteredSet.size} / {drills.length}
             </span>
           </div>
         </div>
 
-        {/* Difficulty Filters & Search */}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             {DIFFICULTIES.map((level) => {
               const active = difficulty === level;
               return (
@@ -71,12 +74,9 @@ export function DrillsTab({ courseSlug, drills }: DrillsTabProps) {
                   key={level}
                   type="button"
                   onClick={() => setDifficulty(level)}
-                  className="px-3 py-1 rounded-full text-xs font-medium cursor-pointer border transition"
-                  style={{
-                    backgroundColor: active ? 'var(--accent-primary)' : 'var(--bg-code)',
-                    borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
-                    color: active ? '#ffffff' : 'var(--text-secondary)',
-                  }}
+                  className={`h-8 px-3 rounded-md text-xs font-medium cursor-pointer transition-colors border ${
+                    active ? 'wb-btn-primary' : 'wb-btn-secondary'
+                  }`}
                 >
                   {level}
                 </button>
@@ -85,9 +85,9 @@ export function DrillsTab({ courseSlug, drills }: DrillsTabProps) {
           </div>
 
           <div
-            className="flex items-center gap-2 px-3 py-1.5 rounded-full border text-xs w-full sm:w-64"
+            className="h-8 flex items-center gap-2 px-3 rounded-md border text-xs w-full sm:w-64"
             style={{
-              backgroundColor: 'var(--bg-code)',
+              backgroundColor: 'var(--bg-canvas)',
               borderColor: 'var(--border-subtle)',
             }}
           >
@@ -112,12 +112,12 @@ export function DrillsTab({ courseSlug, drills }: DrillsTabProps) {
             ? (marked.parse(d.modelAnswer, { async: false, gfm: true }) as string)
             : null;
           return (
-            <div key={d.id} className="g-surface rounded-2xl p-5 space-y-3">
+            <div key={d.id} className="wb-panel p-5 space-y-3">
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="space-y-1.5 flex-1 min-w-[220px]">
+                <div className="space-y-2 flex-1 min-w-[220px]">
                   <div className="flex flex-wrap items-center gap-2 text-xs">
                     <span
-                      className="px-2.5 py-0.5 rounded-full font-medium"
+                      className="px-2 py-0.5 rounded-md font-medium"
                       style={{
                         backgroundColor: 'var(--accent-primary-tint)',
                         color: 'var(--accent-primary)',
@@ -126,7 +126,7 @@ export function DrillsTab({ courseSlug, drills }: DrillsTabProps) {
                       {d.topic}
                     </span>
                     <span
-                      className="px-2.5 py-0.5 rounded-full"
+                      className="px-2 py-0.5 rounded-md"
                       style={{
                         backgroundColor: 'var(--bg-subtle)',
                         color: 'var(--text-secondary)',
@@ -135,18 +135,24 @@ export function DrillsTab({ courseSlug, drills }: DrillsTabProps) {
                       {d.difficulty}
                     </span>
                   </div>
-                  <div className="text-sm font-semibold leading-snug" style={{ color: 'var(--text-primary)' }}>
+                  <div
+                    className="text-sm sm:text-base font-semibold leading-snug"
+                    style={{ color: 'var(--text-primary)' }}
+                  >
                     {idx + 1}. {d.question}
                   </div>
                   {d.interviewerLooksFor && (
                     <div
-                      className="text-xs px-3 py-1.5 rounded-lg inline-block"
+                      className="text-xs px-3 py-2 rounded-md border"
                       style={{
-                        backgroundColor: 'var(--bg-code)',
+                        backgroundColor: 'var(--bg-canvas)',
+                        borderColor: 'var(--border-subtle)',
                         color: 'var(--text-secondary)',
                       }}
                     >
-                      <strong style={{ color: 'var(--text-primary)' }}>What interviewers look for: </strong>
+                      <strong style={{ color: 'var(--text-primary)' }}>
+                        What interviewers look for:{' '}
+                      </strong>
                       {d.interviewerLooksFor}
                     </div>
                   )}
@@ -155,26 +161,27 @@ export function DrillsTab({ courseSlug, drills }: DrillsTabProps) {
                 <button
                   type="button"
                   onClick={() => void setDrillMastered(courseSlug, d.id, !mastered)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium cursor-pointer transition"
+                  className="h-8 px-3 rounded-md inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer border transition-colors"
                   style={{
-                    backgroundColor: mastered ? 'var(--accent-success-tint)' : 'var(--bg-subtle)',
+                    backgroundColor: mastered ? 'var(--accent-success-tint)' : 'var(--bg-card)',
+                    borderColor: mastered ? 'var(--accent-success)' : 'var(--border-strong)',
                     color: mastered ? 'var(--accent-success)' : 'var(--text-secondary)',
                   }}
                 >
                   {mastered && <Check size={13} />}
-                  <span>{mastered ? 'Confident' : 'Needs Review'}</span>
+                  <span>{mastered ? 'Confident' : 'Needs review'}</span>
                 </button>
               </div>
 
-              <details className="text-xs">
+              <details className="text-sm">
                 <summary
-                  className="cursor-pointer font-medium select-none"
+                  className="cursor-pointer text-xs font-medium select-none"
                   style={{ color: 'var(--accent-primary)' }}
                 >
-                  Reveal Model Answer &amp; Key Points
+                  Reveal model answer and key points
                 </summary>
                 <div
-                  className="mt-2.5 p-4 rounded-xl border space-y-3"
+                  className="mt-3 p-4 rounded-lg border space-y-3"
                   style={{
                     backgroundColor: 'var(--bg-code)',
                     borderColor: 'var(--border-subtle)',
@@ -183,11 +190,11 @@ export function DrillsTab({ courseSlug, drills }: DrillsTabProps) {
                 >
                   {modelAnswerHtml && (
                     <div
-                      className="prose-lesson text-xs"
+                      className="prose-lesson text-sm"
                       dangerouslySetInnerHTML={{ __html: modelAnswerHtml }}
                     />
                   )}
-                  <ul className="space-y-1.5 list-disc pl-5 m-0">
+                  <ul className="space-y-1.5 list-disc pl-5 m-0 text-xs sm:text-sm">
                     {d.rubric.map((point, pIdx) => (
                       <li key={pIdx} className="leading-relaxed">
                         {point}

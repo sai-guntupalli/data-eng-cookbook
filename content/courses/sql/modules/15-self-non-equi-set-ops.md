@@ -10,17 +10,23 @@ linkedChallengeIds: [sql-ch-13, sql-ch-22]
 
 ## Self-Joins, Interval Non-Equi Joins, and Vertical Set Operations
 
-Not every join connects two *different* tables with an `=` sign. Often the relationship lives **inside a single table**—linking employees to their direct managers in `employees`, or comparing two purchases inside the same shopping basket in `order_items`. That requires a **self-join**, where you alias the same table twice (`e` and `m`, or `a` and `b`) so SQL treats them as two independent inputs. Likewise, many real pipelines require **non-equi joins** (`<`, `<=`, `>`, `BETWEEN`), such as matching transaction timestamps against Slowly Changing Dimension (SCD Type 2) `[valid_from, valid_to)` intervals, assigning tiered pricing brackets, or deduplicating unordered pairs via `a.sku < b.sku`.
+Not every join connects two *different* tables with `=`. Some relationships live **inside one table** or require **range comparisons**:
 
-Alongside horizontal joins, SQL provides vertical **set operations**—`UNION ALL`, `UNION`, `INTERSECT`, and `EXCEPT`—to stack partitions or compute exact row-level diffs between staging and production tables. Knowing the difference between streaming `UNION ALL` and deduplicating `UNION` (and why `EXCEPT` handles `NULL`s far more safely than `NOT IN`) is essential for both query performance and data quality engineering.
+- **Self-joins:** Alias one table twice (`e` and `m`, or `a` and `b`) to link employees to direct managers or compare two items in the same basket.
+- **Non-equi joins:** Match with `<`, `<=`, `>`, or `BETWEEN` for SCD Type 2 `[valid_from, valid_to)` intervals, tiered pricing brackets, or unordered pair deduplication (`a.sku < b.sku`).
+
+> **Key Idea:** Vertical **set operations**—`UNION ALL`, `UNION`, `INTERSECT`, and `EXCEPT`—stack partitions or compute exact row-level diffs between staging and production tables.
+
+Knowing when to use streaming `UNION ALL` vs. deduplicating `UNION` (and why `EXCEPT` handles `NULL`s far more safely than `NOT IN`) is essential for performance and data quality engineering.
 
 ## Self-Joins and Non-Equi Joins
 
 In a **self-join**, SQL opens two independent logical scans of the same table under distinct aliases (`FROM employees e LEFT JOIN employees m ON m.emp_id = e.manager_id`). Use `LEFT JOIN` whenever top-level root nodes (such as a CEO with `manager_id IS NULL`) must stay in the result.
 
 In a **non-equi join**, the `ON` clause uses range or inequality operators instead of `=`:
+
 - **Pair deduplication (`a.sku < b.sku`):** Eliminates both self-pairs `(A, A)` and mirror duplicates `(B, A)` when `(A, B)` is already emitted.
-- **Interval / SCD Type 2 lookups (`o.order_ts >= d.valid_from AND o.order_ts < d.valid_to`):** Joins point-in-time facts to historical dimension versions. Note that because there is no `=` key, engines often fall back to nested-loop or inequality-range joins unless an equi-join key (like `AND o.customer_id = d.customer_id`) narrows candidates first!
+- **Interval / SCD Type 2 lookups (`o.order_ts >= d.valid_from AND o.order_ts < d.valid_to`):** Matches point-in-time facts to historical dimension versions. Always pair with an equi-join key (like `AND o.customer_id = d.customer_id`) so engines avoid slow nested-loop scans!
 
 ## Set Operations: `UNION ALL`, `UNION`, `INTERSECT`, `EXCEPT`
 

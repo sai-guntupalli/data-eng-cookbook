@@ -10,9 +10,11 @@ linkedChallengeIds: [sf-ch-8]
 
 ## Elastic Virtual Warehouses and Linear Scaling Economics
 
-A **Virtual Warehouse** is Snowflake's elastic compute cluster—a group of cloud virtual machines provisioned with CPU cores, memory (RAM), and fast local NVMe SSD storage. Unlike traditional databases where you buy fixed hardware capacity upfront and pray it survives peak load, Snowflake lets you spin up, resize, suspend, and resume Virtual Warehouses in roughly one second via SQL.
+A **Virtual Warehouse** is Snowflake's elastic compute cluster—cloud virtual machines with CPU, RAM, and local NVMe SSD storage. Unlike fixed hardware clusters, you can spin up, resize, suspend, and resume Virtual Warehouses in roughly one second via SQL.
 
-Every step up the warehouse T-shirt ladder (`XSMALL` -> `SMALL` -> `MEDIUM` -> `LARGE`) **doubles** the node count, total CPU, RAM, local SSD cache, and hourly credit burn rate. That linear doubling creates a counterintuitive economic superpower: if moving a heavy join from a `MEDIUM` (4 credits/hr) to a `LARGE` (8 credits/hr) cuts runtime from 20 minutes to 10 minutes, you pay the **exact same credits** while cutting wall-clock latency in half—and if the extra RAM eliminates disk spill, the `LARGE` warehouse actually costs **less** than the `MEDIUM`.
+Every step up the T-shirt ladder (`XSMALL` -> `SMALL` -> `MEDIUM` -> `LARGE`) **doubles** node count, CPU, RAM, SSD cache, and hourly credit burn rate.
+
+That linear doubling creates a major economic advantage. Moving a heavy join from `MEDIUM` (4 credits/hr) to `LARGE` (8 credits/hr) halves a 20-minute runtime to 10 minutes for the **exact same credits**—and if extra RAM eliminates disk spill, `LARGE` actually costs **less**.
 
 Getting warehouse sizing, `AUTO_SUSPEND`, `AUTO_RESUME`, and safety timeouts right is the single highest-leverage FinOps and performance skill in Snowflake operations.
 
@@ -30,7 +32,11 @@ Snowflake bills compute in **credits** based on the warehouse size and active se
 | `2XLARGE` (`2XL`) | 32 | 32 | 0.5333 | 0.00889 | Massive historical backfills, heavy shuffles |
 | `3XLARGE`–`6XLARGE` | 64–512 | 64–512 | 1.067–8.533 | 0.0178–0.1422 | Petabyte re-clustering, huge initial migrations (cloud-region dependent) |
 
-For memory-intensive Python ML training or giant feature joins that still spill on standard nodes, Snowflake also offers **Snowpark-Optimized Warehouses** (`WAREHOUSE_TYPE = 'SNOWPARK-OPTIMIZED'`, starting at `MEDIUM` and up), which provision **16x more memory per node** than standard warehouses (billed at roughly 1.5x the credits of the matching standard size, depending on size/cloud). Notice also that resizing a *running* warehouse (`ALTER WAREHOUSE ... SET WAREHOUSE_SIZE = 'LARGE'`) takes effect immediately for *newly queued* queries without aborting queries already mid-flight; existing queries finish on the original nodes while new nodes warm up.
+### Snowpark-Optimized Warehouses & Live Resizing
+
+For memory-intensive Python ML training or giant feature joins that still spill on standard nodes, use **Snowpark-Optimized Warehouses** (`WAREHOUSE_TYPE = 'SNOWPARK-OPTIMIZED'`, starting at `MEDIUM` and up). They provision **16x more memory per node** at roughly 1.5x the credits of the matching standard size, depending on size/cloud.
+
+Resizing a *running* warehouse (`ALTER WAREHOUSE ... SET WAREHOUSE_SIZE = 'LARGE'`) applies immediately to *newly queued* queries without aborting in-flight work. Existing queries finish on the original nodes while new nodes warm up.
 
 ## The 60-Second Minimum Billing Rule & Lifecycle Parameters
 
@@ -48,9 +54,14 @@ Snowflake bills Virtual Warehouses per second, **with one critical catch**:
 [SUSPENDED]: Billing STOPS immediately; Local NVMe SSD cache is WIPED!
 ```
 
-Every time a warehouse transitions from `SUSPENDED` to `STARTED` (or adds a new cluster or scales up), Snowflake bills a **60-second minimum** for those newly provisioned nodes. Suppose an `XSMALL` warehouse has `AUTO_SUSPEND = 5`, and a dashboard script sends one 2-second query every 45 seconds. Each query triggers a fresh resume, billing 60 seconds per wake-up even though the warehouse only worked 2 seconds—causing you to pay for 60 seconds every 45 seconds of wall time!
+Every transition from `SUSPENDED` to `STARTED` (or adding a cluster / scaling up) bills a **60-second minimum** for newly provisioned nodes.
+
+Suppose an `XSMALL` warehouse uses `AUTO_SUSPEND = 5` and receives one 2-second query every 45 seconds. Each query triggers a fresh resume and 60-second charge—billing 60 seconds every 45 seconds of wall time!
+
+### Core Lifecycle DDL Parameters
 
 Four core DDL parameters govern this lifecycle:
+
 - **`AUTO_SUSPEND` (seconds):** Idle seconds before Snowflake suspends the warehouse. Use **`60–120`** seconds for batch ETL/dbt warehouses (so tightly chained tasks stay warm, then stop promptly after the DAG ends) and **`180–300`** seconds for interactive BI warehouses (so analyst drill-downs keep hitting the local SSD cache). Note: `0` or `NULL` disables auto-suspend completely—a classic budget disaster!
 - **`AUTO_RESUME = TRUE`:** Automatically wakes a suspended warehouse when any query targets it. Always enable this in production so jobs don't fail with `No active warehouse`.
 - **`INITIALLY_SUSPENDED = TRUE`:** Prevents the warehouse from burning a 60-second minimum charge at `CREATE WAREHOUSE` time before any SQL actually runs.
@@ -58,11 +69,12 @@ Four core DDL parameters govern this lifecycle:
 
 ## Memory Exhaustion & Disk Spillover Mechanics
 
-Inside each warehouse node, Snowflake tries to hold hash tables for joins, `GROUP BY` buckets, and `ORDER BY` sort buffers in **RAM**. When a query's working set exceeds available cluster RAM, Snowflake avoids crashing with Out-Of-Memory by **spilling** intermediate partitions in two stages:
+Each warehouse node tries to hold hash tables for joins, `GROUP BY` buckets, and `ORDER BY` sort buffers in **RAM**. When a query's working set exceeds cluster RAM, Snowflake avoids Out-Of-Memory crashes by **spilling** intermediate partitions in two stages:
+
 1. **Local Disk Spill (`bytes_spilled_to_local_storage`):** Written to the node's local NVMe SSDs. Performance degrades modestly (roughly 2x–4x slower than pure RAM).
 2. **Remote Disk Spill (`bytes_spilled_to_remote_storage`):** When local NVMe SSDs also fill up, Snowflake spills over HTTPS to cloud object storage (S3/GCS/Azure Blob). Performance collapses **5x–20x**, and you pay full compute credits while threads wait on remote object-store I/O.
 
-Whenever you observe `bytes_spilled_to_remote_storage > 0`, **scaling UP** the warehouse (`MEDIUM` -> `LARGE` -> `XLARGE`) doubles memory per step and frequently cuts total query cost because runtime drops faster than the hourly rate rises.
+Whenever `bytes_spilled_to_remote_storage > 0`, **scaling UP** (`MEDIUM` -> `LARGE` -> `XLARGE`) doubles memory per step and often lowers total query cost because runtime drops faster than the hourly rate rises.
 
 ## Worked Examples
 

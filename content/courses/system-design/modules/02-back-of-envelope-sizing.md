@@ -10,15 +10,20 @@ linkedChallengeIds: [sd-ch-1]
 
 ## Converting Scale Statements into Storage and Throughput Budgets
 
-Once you know the daily event count and average payload size, **back-of-the-envelope sizing** converts vague scale statements ("500 million events per day") into concrete engineering numbers: average and peak MB/s throughput, minimum Kafka partitions or Kinesis shards, broker disk capacity across replication factors, multi-year Parquet lakehouse terabytes, and daily file counts.
+Once you know daily event count and average payload size, **back-of-the-envelope sizing** turns vague scale claims ("500 million events per day") into concrete budgets. These include peak MB/s throughput, Kafka partitions or Kinesis shards, broker disk across replication factors, multi-year Parquet terabytes, and daily file counts.
+
+> **Key Idea:** Capacity math is a sanity check on physics and budgets—it catches `1,000 records/sec` shard ceilings, weekend replay disk exhaustion, and `40,000` tiny Parquet files before you write a line of infrastructure code.
 
 ### Why Capacity Arithmetic Prevents Silent Bottlenecks
 
-Think of capacity math as a sanity check on physics and budgets. Without doing the arithmetic, it is easy to design a pipeline that silently chokes on a `1,000 records/sec` per-shard ceiling, runs out of broker disk during a weekend replay, or writes `40,000` tiny Parquet files per day that grind every analytical query to a halt. In a 45-minute interview, spending 4 minutes walking cleanly through left-to-right capacity math proves you understand how distributed storage, network serialization, and object stores actually behave at scale.
+Without running the numbers, it is easy to design pipelines that silently choke under peak traffic or bloat query metadata. Walking cleanly through left-to-right capacity math in 4 minutes shows you understand distributed storage, serialization, and object-store behavior at scale.
 
 ### SI Unit Conventions and Left-to-Right Flow
 
-Capacity sizing flows strictly from left to right using decimal SI units (`1 KB = 10^3 B`, `1 MB = 10^6 B`, `1 GB = 10^9 B`, `1 TB = 10^12 B`) and `86,400` seconds per day (when doing mental math on a whiteboard, `~10^5` seconds/day gives a quick conservative check within 15%, which you can refine with `86,400`).
+Capacity sizing flows strictly from left to right using decimal SI units:
+
+- **Decimal SI units:** `1 KB = 10^3 B`, `1 MB = 10^6 B`, `1 GB = 10^9 B`, and `1 TB = 10^12 B`.
+- **Seconds per day:** Use `86,400` exact (`~10^5` gives a quick whiteboard check within 15%).
 
 ```diagram title="Left-to-Right Capacity Sizing Flow"
 Events/day x Bytes/event = Raw GB/day
@@ -29,10 +34,14 @@ Events/day x Bytes/event = Raw GB/day
 
 ## Throughput and Partition / Shard Sizing Mechanics
 
-First, translate daily volume into instantaneous bandwidth. Multiply `events_per_day * raw_bytes_per_event` to obtain `raw_bytes_per_day`, then divide by `86,400` seconds/day and `1,000,000` (`1e6`) to get **average ingress MB/s**. Because user traffic, batch cron drops, and checkout bursts cluster into peak hours, multiply average MB/s by the **peak-to-average multiplier** (typically `2x–5x`, or `3x` as a sensible default) to get **peak MB/s** and **peak events/sec (EPS)**.
+First, translate daily volume into instantaneous bandwidth:
+
+- **Average ingress (`MB/s`):** Multiply `events_per_day * raw_bytes_per_event` for `raw_bytes_per_day`, then divide by `86,400` and `1,000,000` (`1e6`).
+- **Peak ingress (`MB/s` & `EPS`):** Multiply average rate by the **peak-to-average multiplier** (typically `2x–5x`, defaulting to `3x`) to capture diurnal spikes and cron bursts.
 
 Next, size your streaming buffer on **peak** throughput, never average:
-- **Kafka Partitions:** A single Kafka partition safely sustains `~10 MB/s` of ingress/egress under standard compression and producer batching. Compute `ceil(peak_mb_s / 10)` as the *throughput floor*, then adjust upward (`max(throughput_floor, target_consumer_parallelism)`) so consumer groups have enough parallel workers (commonly `6–24` partitions for medium topics, avoiding both `1`-partition bottlenecks and `1,000`-partition metadata sprawl).
+
+- **Kafka Partitions:** A single Kafka partition safely sustains `~10 MB/s` of ingress/egress under standard compression and producer batching. Compute `ceil(peak_mb_s / 10)` as the *throughput floor*, then adjust upward (`max(throughput_floor, target_consumer_parallelism)`) for consumer parallelism (commonly `6–24` partitions for medium topics, avoiding both `1`-partition bottlenecks and `1,000`-partition metadata sprawl).
 - **AWS Kinesis Data Streams Shards:** Each provisioned Kinesis shard has **two hard write limits**: `1 MB/s` **or** `1,000 records/sec` (whichever is tighter!). For small `200 B` payloads, record count binds long before byte bandwidth (`max(ceil(peak_mb_s / 1.0), ceil(peak_eps / 1000))`).
 
 | Sizing Step | Exact Formula | Standard Constant / Heuristic |
@@ -45,9 +54,12 @@ Next, size your streaming buffer on **peak** throughput, never average:
 
 ## Broker Disk, Columnar Compression, and File Count Math
 
-Unlike streaming partitions (which scale on peak velocity), **storage capacity integrates over total volume**. For Kafka brokers, you must retain raw (or snappy-compressed) topic segments across your retention window (`3–7 days` to survive weekend consumer outages), multiplied by the **Replication Factor (`RF = 3`)**, and divided by `0.70` to keep disk utilization under `70%`—leaving headroom for segment compaction, leader failover catch-up, and unexpected traffic surges.
+Unlike streaming partitions (which scale on peak velocity), **storage capacity integrates over total volume**.
+
+- **Kafka broker disk:** Retain raw (or snappy-compressed) topic segments over `3–7 days` to survive weekend outages, multiply by **Replication Factor (`RF = 3`)**, and divide by `0.70` to keep disk usage under `70%` for compaction, failover catch-up, and surges.
 
 For the analytical lakehouse (S3/GCS/ADLS), raw JSON/CSV shrinks dramatically when converted to columnar **Parquet** with **Zstd** or **Snappy** compression:
+
 - **Columnar Compression Ratio:** Nested JSON clickstream or CDC envelopes typically compress `4x–5x` in Zstd Parquet (`3x` for high-entropy UUIDs/text, `6x–10x` for repetitive enums/timestamps). Note that you pay storage for **compressed** lakehouse TB, and Medallion layers add multipliers (`Bronze 1.0x` + `Silver ~0.68x` deduped/typed + `Gold ~0.12x` aggregated).
 - **Target Parquet File Size (`128–512 MB`):** Cloud object stores charge `~10–50 ms` per HTTP `GET` and metadata `LIST` call. Dividing `daily_parquet_mb / target_file_mb` checks whether a naive micro-batch job will create `50,000` tiny files/day (triggering the **small-file problem**) or a healthy `100–400` compacted `256 MB` files/day.
 
@@ -61,9 +73,12 @@ For the analytical lakehouse (S3/GCS/ADLS), raw JSON/CSV shrinks dramatically wh
 
 ## Compute Memory, Shuffle, and Concurrency Sizing
 
-Storage math tells you disk bills; compute math tells you whether jobs finish inside the SLA without out-of-memory (OOM) crashes. In **stateful streaming** (Flink), retaining a `T`-day deduplication or join window in state requires `active_keys * bytes_per_key * 1.5` (where `1.5x` accounts for RocksDB index/metadata overhead). A 7-day window over `10M` keys/day (`70M` keys * `200 B * 1.5 = 21 GB`) overflows small JVM heaps but fits comfortably on NVMe-backed RocksDB.
+Storage math tells you disk bills; compute math tells you whether jobs finish inside the SLA without out-of-memory (OOM) crashes.
 
-In **batch Spark or SQL warehouses**, size worker memory and cluster tier around **partitioned data scanned per run** rather than total table size. If a daily job scans `500 GB` of compressed Parquet (which expands `~3x–4x` to `~1.5–2 TB` in memory when decompressed), a cluster with `64` vCPUs and `256 GB` RAM streams through columnar row groups comfortably, whereas a naive `SELECT *` without partition pruning forces unnecessary disk spills and network shuffles.
+- **Stateful streaming (Flink):** Retaining a `T`-day deduplication or join window requires `active_keys * bytes_per_key * 1.5` (`1.5x` covers RocksDB index/metadata overhead). A 7-day window over `10M` keys/day (`70M * 200 B * 1.5 = 21 GB`) overflows small JVM heaps but fits comfortably on NVMe-backed RocksDB.
+- **Batch Spark or SQL warehouses:** Size worker memory and cluster tier around **partitioned data scanned per run** rather than total table size.
+
+For example, `500 GB` of compressed Parquet expands `~3x–4x` (`~1.5–2 TB`) in memory. A cluster with `64` vCPUs and `256 GB` RAM streams through columnar row groups cleanly, whereas `SELECT *` without partition pruning forces disk spills and network shuffles.
 
 ## Worked Examples
 

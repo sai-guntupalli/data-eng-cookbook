@@ -10,11 +10,14 @@ linkedChallengeIds: [delta-ch-5]
 
 ## Adaptive Data Clustering & Merge-on-Read Deletion Vectors
 
-For years, Delta Lake engineers faced two painful tradeoffs. First, if queries filtered by both `event_date` and `tenant_id`, rigid `PARTITIONED BY` + `OPTIMIZE ... ZORDER BY` forced full partition rewrites whenever new unsorted batches landed and locked you into fixed partition keys forever. Second, Delta's Copy-on-Write (CoW) storage meant deleting or updating just 12 rows inside a 256 MB Parquet file forced rewriting all 256 MB into a brand-new file—making frequent CDC `MERGE`s and GDPR `DELETE`s painfully slow.
+For years, Delta engineers faced two painful tradeoffs: rigid `PARTITIONED BY` + `ZORDER BY` required full partition rewrites on new batches, and Copy-on-Write (CoW) rewrote entire 256 MB Parquet files just to delete 12 rows.
 
-Two architectural breakthroughs solved both problems:
-1. **Liquid Clustering (`CLUSTER BY`)** replaced rigid Hive directories and `ZORDER BY` with incremental, adaptive **Hilbert curve** clustering whose keys can evolve without rewriting historical data.
-2. **Deletion Vectors (DVs)** brought **Merge-on-Read (MoR)** to Delta Lake—recording deleted row positions in a tiny 4 KB Roaring Bitmap instead of rewriting entire Parquet files!
+> **Key Idea:** **Liquid Clustering** eliminates rigid partition keys and non-incremental rewrites, while **Deletion Vectors** replace 256 MB file rewrites with tiny 4 KB row-level bitmaps.
+
+Two architectural breakthroughs solved both bottlenecks:
+
+1. **Liquid Clustering (`CLUSTER BY`):** Replaced Hive directories and `ZORDER BY` with incremental **Hilbert curve** clustering whose keys evolve without rewriting historical data.
+2. **Deletion Vectors (DVs):** Brought **Merge-on-Read (MoR)** to Delta—recording deleted row positions in a 4 KB Roaring Bitmap instead of rewriting entire Parquet files.
 
 ```diagram title="Z-ORDER vs Liquid Clustering & Deletion Vectors (MoR)"
 1. Clustering Evolution:
@@ -31,6 +34,7 @@ Two architectural breakthroughs solved both problems:
 Why not simply `ORDER BY (event_date, tenant_id)`? A linear lexicographical sort prioritizes `event_date` 100% and `tenant_id` 0% across distinct dates—so a query filtering `WHERE tenant_id = 750` (across 30 dates) still scans every single file!
 
 **Space-filling curves** map 2D/3D/4D coordinates `(event_date, tenant_id)` onto a 1D file-ordering line while keeping multi-dimensional neighbors close together:
+
 - **Z-Ordering (`OPTIMIZE t ZORDER BY (col1, col2)`):** Interleaves binary bits of normalized column values (`Z`-shaped jumps). **Limitations:** (1) It must operate inside fixed `PARTITIONED BY` boundaries; (2) it is **not incremental**—running `OPTIMIZE ZORDER` repeatedly inside an active partition tends to rewrite previously Z-ordered files; (3) you cannot change clustering columns cleanly without re-clustering everything; (4) `Z`-jumps occasionally jump far across space.
 - **Liquid Clustering (`CLUSTER BY (col1, col2)`):** Uses a **Hilbert space-filling curve** (superior spatial locality with zero big diagonal jumps) and replaces `PARTITIONED BY` completely:
   - **Incremental by design:** `_delta_log` (`domainMetadata`) tracks which files belong to already-clustered Hilbert Zcubes. Running `OPTIMIZE t` skips well-clustered files and compacts only newly ingested or unclustered files!
@@ -39,7 +43,8 @@ Why not simply `ORDER BY (event_date, tenant_id)`? A linear lexicographical sort
 
 ## Deletion Vectors (Merge-on-Read in Delta Lake)
 
-Historically, Delta used **Copy-on-Write (CoW)**: `DELETE`, `UPDATE`, and `MERGE` rewrote every touched Parquet file minus the deleted/old rows. With **`'delta.enableDeletionVectors' = 'true'`** (Reader 3 / Writer 7):
+Classic Delta used **Copy-on-Write (CoW)**, rewriting every touched Parquet file on `DELETE`, `UPDATE`, or `MERGE`. Turning on **`'delta.enableDeletionVectors' = 'true'`** (Reader 3 / Writer 7) shifts writes to **Merge-on-Read (MoR)**:
+
 1. **Write Path (Fast MoR):** Instead of rewriting a 256 MB Parquet file to remove 12 rows, Delta writes a compressed **Roaring Bitmap** (typically 4 KB, stored either inline in `_delta_log` or as a small `deletion_vector_<uuid>.bin` file alongside the table) mapping `row_idx -> is_deleted`. For `UPDATE` or `MERGE`, Delta marks old positions deleted in the bitmap and appends only the newly updated rows into a small new Parquet file.
 2. **Read Path (Vectorized Masking):** Readers load the Roaring Bitmap into memory in microseconds and apply a vectorized row-index mask while decoding the original immutable Parquet file—skipping deleted rows cleanly.
 3. **Compaction (`OPTIMIZE` / `REORG`):** Deletion Vectors accumulate over many small `MERGE`/`DELETE` commits. Running `OPTIMIZE` (or `REORG TABLE t APPLY (PURGE)` for GDPR physical erasure) folds active DVs back into clean, compact Parquet files with zero deleted rows.
@@ -79,6 +84,7 @@ ORDER BY bytes_written_mb ASC;
 | `Copy-on-Write (Rewrite)` | `256.0` | `12` | `255.9` | `1.0` |
 
 **Step-by-step trace:**
+
 1. To delete `12` rows from a `256.0 MB` Parquet file, **Copy-on-Write** must download, decompress, filter, re-encode, re-compress, and upload **`255.9 MB`** (`write_efficiency_x = 1.0`).
 2. **Deletion Vectors (MoR)** writes only a **`0.004 MB` (`4 KB`)** Roaring Bitmap recording those 12 integer row positions—achieving **`64,000x` lower write amplification**!
 
@@ -109,6 +115,7 @@ ORDER BY b.file_path, b.row_idx;
 | `part-02.parquet` | `1` | `ORD-105` | `95.0` |
 
 **Step-by-step trace:**
+
 1. The `LEFT JOIN` matches each physical Parquet row `(file_path, row_idx)` against the active Roaring Bitmap entries in `dv_roaring_bitmap`.
 2. `part-01.parquet` `row_idx = 1` (`ORD-102`) matches `dv-aaa.bin`, and `part-02.parquet` `row_idx = 0` (`ORD-104`) matches `dv-bbb.bin`—both get non-null `dv.deleted_row_idx` values.
 3. `WHERE dv.deleted_row_idx IS NULL` filters out the bitmapped positions in flight, returning only live orders `ORD-101`, `ORD-103`, and `ORD-105` while leaving `part-01.parquet` and `part-02.parquet` untouched on S3.
@@ -155,6 +162,7 @@ ALTER TABLE gold.events CLUSTER BY (tenant_id, event_date);
 | **Legacy reader compatibility** | Universal (Reader `1`, Writer `2`) | Requires Reader `3` / Writer `7` (`deletionVectors`, `clustering`) |
 
 **Decision Rules of Thumb:**
+
 - Default all **new Delta tables** to **`CLUSTER BY (...)`** + **`delta.enableDeletionVectors = true`** (unless an external legacy reader requires Reader `1`/`2`).
 - Keep `CLUSTER BY` to **<= 4 columns**—if you need point lookups on a 5th unsorted UUID column, add a **Bloom filter** instead.
 - If a table has >20–30% deleted rows masked by Deletion Vectors, run **`OPTIMIZE`** (or `REORG ... APPLY (PURGE)`) to restore dense columnar scan efficiency.

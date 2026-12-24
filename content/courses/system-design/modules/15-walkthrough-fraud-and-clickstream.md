@@ -10,9 +10,12 @@ linkedChallengeIds: [sd-ch-1, sd-ch-4]
 
 ## Splitting a Shared Event Stream Across Hot Fraud and Cold Analytical SLAs
 
-Combining **sub-100ms real-time payment fraud blocking** with **petabyte-scale product clickstream analytics** is one of the most popular—and trickiest—Data Engineering system design interviews. The platform must serve two incompatible consumer SLAs from the exact same stream of user events: a checkout API requiring a fraud risk score in **`< 80 ms` p99** before authorizing a credit card, and product/growth analysts running multi-month SQL funnel and attribution queries across **1 billion events per day**.
+Combining **sub-100ms real-time payment fraud blocking** with **petabyte-scale clickstream analytics** is a classic, tricky system design problem. One event stream must serve two incompatible SLAs:
 
-Trying to serve both workloads from one database fails inevitably: heavy 90-day analytical scans starve live checkout latency, while operational key-value databases cannot scan billions of behavioral events cost-effectively. The winning blueprint **ingests once through a validated Kafka backbone and splits cleanly into a Hot Stateful Fraud Path (`Flink + Redis + ONNX`) and a Cold Lakehouse Analytical Path (`Iceberg Medallion`)**.
+- **Online checkout API:** Fraud risk score in **`< 80 ms` p99** before card authorization.
+- **Product & growth BI:** Multi-month SQL funnel queries across **1 billion events/day**.
+
+> **Key Idea:** One database cannot serve both workloads—90-day scans starve checkout latency, while KV stores cannot scan billions of rows cheaply. Ingest once via **Kafka**, then split into a **Hot Fraud Path (`Flink + Redis + ONNX`)** and a **Cold Lakehouse Path (`Iceberg Medallion`)**.
 
 Walk through the end-to-end architecture following the 45-minute DE framework: **Requirements -> Capacity Sizing -> Dual-Path Architecture -> Edge Cases & Operations**.
 
@@ -25,20 +28,23 @@ App ─▶ [Collector + Schema Reg] ─▶ [Kafka (RF=3)]
 
 ## Stage 1: Requirements, Capacity & Partitioning
 
-Clarifying our numbers upfront (`CLICKSTREAM_SPEC`): `25M` DAU generating `40` events/user/day equals **`1 billion events/day`** (`700 B/event` = `700 GB/day` raw). With a `3.2x` peak multiplier, ingress hits **`25.93 MB/s`** (`~37,037` peak events/sec).
+Clarifying numbers upfront (`CLICKSTREAM_SPEC`): `25M` DAU x `40` events/day = **`1B` events/day** (`700 B/event` = `700 GB/day` raw). At `3.2x` peak, ingress hits **`25.93 MB/s`** (`~37,037` peak events/sec).
+
 - **Kafka Sizing:** `ceil(25.93 / 10) = 3` partition minimum by bandwidth; provision **`24–32` partitions** keyed by `user_token` (or `session_id`) so Flink velocity windows stay co-located per user without cross-worker shuffles, and retain `7` days on Kafka (`0.7 TB * 7 * 3 / 0.7 = 21 TB` broker disk) with `client.rack` follower fetching to eliminate cross-AZ consumer egress.
 - **Ingress Contract & Security:** An edge collector normalizes payloads, checks Protobuf/Avro schemas against Schema Registry, routes malformed poison pills to a **DLQ**, and runs **HMAC-SHA256 ingress PII tokenization** on emails/IPs before events hit Kafka/Bronze.
 
 ## Stage 2: Hot Fraud Path (`< 80 ms` p99 Budget)
 
 Every millisecond on the synchronous checkout path counts against cart abandonment:
+
 1. **Continuous Feature Aggregation:** A **Flink** streaming job (NVMe RocksDB state backend, `2`-minute strict event-time watermark) consumes Kafka continuously, maintaining sliding velocity counters per card/device/user (`txns_last_5m`, `distinct_ips_last_1h`, `failed_auth_count_15m`) and writing updated feature vectors asynchronously into **Redis Cluster** (`30d` TTL).
 2. **Synchronous Scoring Flow:** At checkout, the API Gateway (`6 ms`) calls the Fraud Scoring Service, which fetches precomputed velocity features from **Redis** (`8 ms` p99), runs an in-process **ONNX ML model** (`14 ms`), evaluates hard deterministic business rules (`10 ms`), and emits an audit decision event back to Kafka (`total used = 60 ms`, leaving `20 ms` headroom inside the `80 ms` SLA).
 3. **Graceful Degradation:** If Redis or the ML scoring pod times out (`> 50 ms`), a circuit breaker falls back to fast deterministic rules + local cache rather than blocking legitimate holiday checkouts.
 
 ## Stage 3: Cold Analytical Path (`Iceberg Medallion` & Bot Filtering)
 
-In parallel, a second Kafka consumer group lands **100% of raw events (including suspected bots)** into **Bronze Iceberg** (`append-only`, `5.5x` Zstd Parquet = `~127 GB/day` raw). Do **not** drop suspected bot traffic prior to Bronze—security and fraud teams need raw bot logs for forensic audits and model retraining!
+In parallel, a second Kafka consumer group lands **100% of raw events (including suspected bots)** into **Bronze Iceberg** (`append-only`, `5.5x` Zstd Parquet = `~127 GB/day`). Never drop bots before Bronze—security teams need raw logs for forensics and retraining!
+
 - **Silver (`5–15m` micro-batch):** Deduplicates on `(event_id)` to absorb retries, tags/filters the `18%` bot traffic (`104.36 GB/day` human traffic), reconciles late offline mobile events (`up to 48h`) via idempotent `MERGE`, and compacts asynchronously to `256 MB` files.
 - **Gold & ML Offline Store:** Builds daily funnel conversion marts behind **Write-Audit-Publish (WAP)** quality gates and stores historical labeled fraud outcomes for point-in-time (`ASOF`) model retraining—eliminating training-serving skew.
 

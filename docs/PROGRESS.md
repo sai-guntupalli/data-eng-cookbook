@@ -1,7 +1,7 @@
 # Project Progress & Architecture Log
 
-**Last Updated:** 2026-12-16  
-**Current Phase:** V2 Complete — 15-Track A–Z Curriculum (335 Lessons, Atomic *Automate the Boring Stuff* Python Rewrite) & Strict Validation Verified
+**Last Updated:** 2026-12-23  
+**Current Phase:** V3 Complete — Clean-Slate Google Editorial Workbench UI, Future-Ready Platform Adapters, Global Paragraph Grouping (335 Lessons `<= 75`w Max) & Verified Suite
 
 ## Milestone Checklist
 
@@ -20,6 +20,9 @@
 - [x] Phase J: Requirement-first Challenge Prompts across all 252 problems — rewrote all prompts into plain-English business requirements (goal + `- ` requirement bullets + output schema/sort order, zero API/algorithm spoilers) with formatted Markdown rendering in `PracticeLabTab.tsx` and automated validation in `scripts/validate-content.ts`
 - [x] Phase K: Standardized challenge difficulty labels to `Easy / Medium / Hard` (`src/components/course/difficulty.ts`, `ChallengeBrowser.tsx`, `ProblemBankPage.tsx`) and authored **+30 Easy starter challenges** (`pyspark` +10 -> 65, `sql` +10 -> 70, `python` +10 -> 70; **282 total verified challenges**) so every category across SQL, Python, and PySpark has Easy → Medium → Hard progression
 - [x] Phase L: Rewrote the Python track (`14` modules / `53` atomic single-concept lessons, `328` inline runnable examples) modeled on *Automate the Boring Stuff with Python* (3rd Ed.), organizing `enumerate`/`zip` and list comprehensions directly inside Module 6 Lists, keeping zero forward references across Part I, and enforcing atomic rules (`>= 650` total / `>= 450` prose words, `>= 3` inline runnable examples, single-concept heading guards) in `scripts/validate-content.ts` (`335` lessons and `824` runnable examples total)
+- [x] Phase M (V3 Spec & Platform Boundaries): Created `docs/superpowers/specs/2026-12-23-v3-redesign-architecture-and-content.md` and `docs/superpowers/plans/2026-12-23-v3-redesign-plan.md`; added `src/platform/auth.ts` (`AuthAdapter` / `LocalGuestAuthAdapter`) and `src/platform/ai.ts` (`AiTutorAdapter` / `NullAiAdapter`); upgraded `UserProgress` (`version: 1` backward-compatible) with `bookmarks` and capped `recentItems` (12) in `src/storage/types.ts`, `src/storage/localStorageStore.ts`, and `src/context/AppContext.tsx`
+- [x] Phase N (V3 Google Editorial Workbench UI): Rebuilt design system (`src/styles/tokens.css` OKLCH Light/Dark tokens + Hallmark `src/index.css`, `Plus Jakarta Sans` + `JetBrains Mono`), built global `CommandPalette` (`⌘K` / `Ctrl+K` / `/`) and `SavedPage` (`#/saved`), rebuilt `AppHeader`, `HomeHubPage` (with Continue Learning strip & hairline Stage cards), `CourseWorkspacePage` (Material underline tabs `Learn`, `Practice`, `Interview`), 3-column `CoreConceptsTab` (instant lesson filter, `[` collapse shortcut, Bookmark toggle, sticky right scroll-spy TOC), `MarkdownLessonRenderer` (inline SVG Wrong/Right status badges), `PracticeLabTab`, `ChallengeBrowser`, `ProblemBankPage`, `DrillsTab`, `CodeBlock`, `DiagramBlock`, `DataTable`, and `BackupModal`
+- [x] Phase O (Global Content Readability Rollout): Refactored dense prose paragraphs across all 15 tracks (335 lessons, zero loss of technical depth, frontmatter, code blocks, tables, or Wrong/Right pairs), cleaned pre-existing stray draft text in `content/courses/delta-lake/modules/05-log-actions-and-replay-flow.md`, and enabled the global `<= 75`-word plain prose paragraph guard across all 15 courses in `scripts/validate-content.ts`
 
 ## V2 Ordered Course Inventory
 
@@ -47,4 +50,5 @@
 1. **Zero Internal Jargon in User UI:** Home Hub removes the V1 Bento runtime card and `5-Min Warmup`; workspaces standardize on 3 tabs (`1. Learn (A–Z Guide)`, `2. Practice Lab`, `3. Interview Q&A`) with clean labels (`Interactive SQL Lab`, `PySpark Practice Lab`, etc.).
 2. **A–Z 6-Part Lesson Standard + `<DiagramBlock>`:** Every lesson teaches fundamentals through production internals with input/output tables, execution traces, Wrong vs. Right examples, a dedicated 30+ functions/commands reference module per track, and wrapped `<DiagramBlock>` visual flows (` ```diagram `) without horizontal clipping or `TEXT`/`Copy` UI chrome.
 3. **Pure-Python 3.9+ `pyspark_shim.py`:** Extended with 30+ additional stdlib-only PySpark expressions (`substring`, `trim`, `initcap`, `lpad`, `rpad`, `regexp_extract`, `date_trunc`, `add_months`, `date_format`, `from_json`, `get_json_object`, `transform`, `filter`, `ntile`, `sha2`, etc.) tested offline by `test:pyshim`.
-4. **Cloud-Portable Core:** `ExecutionAdapter` (`src/engines/types.ts`) and `ProgressStore` (`src/storage/types.ts`) keep the static bundle cloud-portable across GitHub Pages or custom container hosting.
+4. **Cloud-Portable Core & Future Extensions:** `ExecutionAdapter` (`src/engines/types.ts`), `ProgressStore` (`src/storage/types.ts`), `AuthAdapter` (`src/platform/auth.ts`), and `AiTutorAdapter` (`src/platform/ai.ts`) keep the static GitHub Pages bundle cleanly portable to self-hosted backends, subscriptions, and AI tutoring.
+5. **Hallmark App-Screen Discipline:** Zero tracked all-caps labels, zero middle-dot chains, zero glued arrows, zero decorative status dots, zero hero glow blobs, zero card-in-card nesting, zero `transition: all`, and inline SVG status badges instead of raw emoji glyphs in comparison strips.

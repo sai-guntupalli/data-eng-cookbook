@@ -13,11 +13,15 @@ In traditional Hive, Spark, or data-lake architectures, engineers spend hours de
 
 ### Automatic Micro-Partitions and Zone Map Metadata
 
-Snowflake eliminates manual folder partitioning entirely. Every table is automatically divided into immutable, contiguous storage files called **micro-partitions**, each holding **`50–500 MB` of uncompressed row data** (which compresses down to roughly **`~16 MB` columnar blobs** in S3, GCS, or Azure Blob). Even better, Cloud Services automatically records **Zone Map metadata** (`min`, `max`, `null_count`, `distinct_count`) for every single column inside every micro-partition.
+Snowflake eliminates manual folder partitioning entirely. Every table is automatically divided into immutable, contiguous storage files called **micro-partitions**, each holding **`50–500 MB` of uncompressed row data** (`~16 MB` compressed columnar blobs in S3, GCS, or Azure Blob).
+
+> **Key Idea:** Cloud Services automatically records **Zone Map metadata** (`min`, `max`, `null_count`, `distinct_count`) for every single column inside every micro-partition.
 
 ### Partition Pruning vs. Non-Sargable Scans
 
-Before your Virtual Warehouse reads a single byte from object storage, Cloud Services evaluates your `WHERE` clause against those Zone Maps and **prunes** away irrelevant micro-partitions—turning a 20 TB full scan into a 200 MB targeted read in milliseconds. Conversely, writing non-sargable predicates or performing row-by-row DML shatters Zone Maps and causes silent 50x query slowdowns.
+Before your Virtual Warehouse reads a single byte from object storage, Cloud Services evaluates your `WHERE` clause against Zone Maps and **prunes** irrelevant micro-partitions—turning a 20 TB full scan into a 200 MB read in milliseconds.
+
+Conversely, non-sargable predicates or row-by-row DML shatter Zone Maps and cause silent 50x query slowdowns.
 
 ```diagram title="Micro-Partition Pruning via Min/Max Zone Maps"
 Query: WHERE event_date >= '2026-03-02' AND event_date < '2026-03-03'
@@ -28,13 +32,15 @@ Query: WHERE event_date >= '2026-03-02' AND event_date < '2026-03-03'
 
 ## Columnar Micro-Partition Anatomy (`50–500 MB` Uncompressed -> `~16 MB` Compressed)
 
-Inside each micro-partition, Snowflake does **not** store rows sequentially like a CSV. Instead, it organizes the `50–500 MB` batch **column-by-column**, applying dictionary encoding, run-length encoding, and Zstandard/LZ4 compression per column:
+Inside each micro-partition, Snowflake does **not** store rows sequentially like a CSV. It organizes the `50–500 MB` batch **column-by-column**, applying dictionary encoding, run-length encoding, and Zstandard/LZ4 compression per column:
+
 - **Vertical Pruning (Column Pruning):** If your table has `200` columns and your query runs `SELECT user_id, SUM(revenue)`, the Virtual Warehouse fetches **only** the `user_id` and `revenue` column byte-ranges from the surviving micro-partitions, ignoring the other `198` columns completely. (This is why `SELECT *` hurts performance even when row filtering prunes well!)
 - **Horizontal Pruning (Partition Pruning):** Cloud Services keeps a global directory of `[min, max]` ranges for each micro-partition. If `MP #1` has `event_date` min=`2026-03-01`, max=`2026-03-01`, Cloud Services knows `event_date = '2026-03-02'` is impossible inside `MP #1` and never dispatches `MP #1` to the Virtual Warehouse.
 
 ## Zone Map Metadata, Clustering Depth & Overlap
 
 How clean is your horizontal pruning? Snowflake measures micro-partition alignment using two key metrics (exposed via `SYSTEM$CLUSTERING_INFORMATION`):
+
 - **Overlap:** Two micro-partitions *overlap* on column `C` if their `[min, max]` intervals intersect. If rows arrive sorted by `event_ts`, `MP #1` spans `[00:00..02:00]` and `MP #2` spans `[02:00..04:00]`—overlap is `0`. Any single-hour filter hits just `1` partition.
 - **Clustering Depth (`average_depth`):** The average number of overlapping micro-partitions that contain any given value of `C`. An `average_depth` of `1.0` means zero overlap (ideal pruning); an `average_depth` of `500` across a 500-partition table means **every single value overlaps every partition**, forcing 100% full scans!
 
@@ -48,6 +54,7 @@ How clean is your horizontal pruning? Snowflake measures micro-partition alignme
 ## Sargability & The Non-Sargable Predicate Trap
 
 A predicate is **sargable** (Search ARGument-able) when the optimizer can evaluate it directly against `[min, max]` Zone Map bounds without transforming every stored column value first:
+
 - **Breaks Pruning:** Wrapping the column in a non-monotonic function or expression (`WHERE TO_CHAR(event_ts, 'YYYY-MM-DD') = '2026-03-02'`, `WHERE YEAR(event_date) = 2026`, `WHERE amount * 1.1 > 100`, or `WHERE COALESCE(status, 'NONE') = 'PAID'`). Because Cloud Services only knows `min` and `max` of raw `event_ts` or `amount`, complex expressions force a full micro-partition scan!
 - **Join Pruning (Dynamic Runtime Pruning):** Even in `JOIN fact f ON f.date_key = d.date_key WHERE d.month = '2026-03'`, Snowflake evaluates the small dimension side (`d`) first, builds a min/max filter of matching `date_key` values, and pushes that dynamic filter down at runtime to prune `fact` micro-partitions!
 - **Tiny-File Fragmentation:** Issuing 10,000 individual `INSERT INTO ... VALUES (...)` statements creates 10,000 tiny micro-partitions (far smaller than 50 MB), inflating Cloud Services metadata overhead and slowing scans. Always batch loads (`100–250 MB` compressed files via `COPY INTO` or Snowpipe Streaming buffers).
@@ -132,7 +139,11 @@ ORDER BY scan_pct DESC;
 
 **Example 3: Edge case — how unsorted `INSERT OVERWRITE` destroys Zone Maps**
 
-Suppose `events` arrives chronologically by `event_ts`, giving `1,000` micro-partitions where each partition spans a tight 1-day range (`average_depth = 1.0`). An engineer runs `CREATE OR REPLACE TABLE events AS SELECT * FROM events ORDER BY user_id;` to speed up a single user lookup. Now `U-10` and `U-99` both have events from Jan 1 through Dec 31 inside *every* micro-partition (`min(event_ts) = Jan 1`, `max(event_ts) = Dec 31` across all 1,000 partitions!). Every existing daily dashboard query `WHERE event_date = '2026-03-02'` suddenly jumps from `4` partitions scanned to **`1,000` partitions scanned (250x slower)**!
+Suppose `events` arrives chronologically by `event_ts`, giving `1,000` micro-partitions where each spans a tight 1-day range (`average_depth = 1.0`).
+
+An engineer runs `CREATE OR REPLACE TABLE events AS SELECT * FROM events ORDER BY user_id;` to speed up a single user lookup. Now `U-10` and `U-99` both have events from Jan 1 through Dec 31 inside *every* micro-partition (`min(event_ts) = Jan 1`, `max(event_ts) = Dec 31` across all 1,000 partitions!).
+
+> **Watch Out:** Every existing daily dashboard query `WHERE event_date = '2026-03-02'` suddenly jumps from `4` partitions scanned to **`1,000` partitions scanned (250x slower)**!
 
 ## Common Mistakes (Wrong vs. Right)
 

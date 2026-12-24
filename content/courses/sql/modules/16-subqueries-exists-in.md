@@ -12,13 +12,18 @@ linkedChallengeIds: [sql-ch-18, sql-ch-36]
 
 ### Dynamic Lookups Inside Queries
 
-In everyday analytics, you constantly need to answer questions that depend on a second computation: *"Which employees earn more than their department average?"*, *"Which customers have placed at least one completed order?"*, or *"Which accounts have never referred another user?"* A **subquery** is a query nested inside another SQL statement—inside `SELECT`, `FROM`, `WHERE`, or `HAVING`—that computes an intermediate value, list, or existence check on the fly.
+In analytics, questions often depend on a second computation: *"Employees earning above their department average?"*, *"Customers with at least one completed order?"*, or *"Accounts that never referred anyone?"*
+
+> **Key Idea:** A **subquery** is a query nested inside `SELECT`, `FROM`, `WHERE`, or `HAVING` that computes an intermediate value, list, or existence check on the fly.
 
 ### Silent Failure Modes: NULL Traps and Fan-Out
 
-Without understanding how SQL evaluates nested queries, engineers walk straight into two silent production failures. First, **`NOT IN (subquery)` returns zero rows** whenever the inner list contains even a single `NULL`—silently turning a churn or anti-join report into an empty table without raising any error. Second, substituting an `INNER JOIN` for an existence check silently multiplies rows (**fan-out**) whenever a parent record has multiple matching child rows, inflating revenue and counts downstream.
+Two silent production failures strike nested queries frequently:
 
-Mastering scalar, list, and correlated subqueries—alongside `EXISTS` / `NOT EXISTS` semi-join and anti-join semantics—gives you complete control over row grain, three-valued `NULL` logic, and optimizer unnesting in analytical pipelines.
+- **`NOT IN` NULL trap:** `NOT IN (subquery)` returns **zero rows** whenever the inner list contains even a single `NULL`—silently emptying churn or anti-join reports without raising an error.
+- **Join fan-out:** Substituting `INNER JOIN` for an existence check multiplies parent rows whenever multiple child rows match, inflating revenue and counts downstream.
+
+Mastering scalar, list, and correlated subqueries—plus `EXISTS` / `NOT EXISTS` semi-join and anti-join semantics—gives you tight control over grain, three-valued `NULL` logic, and optimizer unnesting.
 
 ## Subquery Taxonomy: Scalar, List, and Inline Views
 
@@ -32,7 +37,12 @@ Databases classify subqueries by **shape** (how many rows and columns they retur
 | **Derived table (inline view)** | `N` rows, `K` columns | `FROM (...) AS alias` | Requires an alias in strict ANSI engines (PostgreSQL, MySQL) |
 | **Correlated subquery** | `1` or `N` rows per outer row | `WHERE EXISTS (...)`, `WHERE sal > (...)` | References outer alias; logical per-row execution |
 
-When a scalar subquery returns **zero rows** (for instance, searching for an employee's latest bonus when they have none), SQL does not throw an error—it silently returns `NULL`. When a scalar subquery returns **two or more rows**, SQL aborts with a cardinality violation (`More than one row returned by a subquery used as an expression`). Always guarantee uniqueness with an aggregate (`AVG`, `MAX`) or `LIMIT 1` if you place a subquery in a scalar slot.
+Watch both edge cases when placing a subquery in a scalar slot:
+
+- **Zero rows returned:** SQL does not error—it silently evaluates to `NULL` (e.g., searching for a bonus when an employee has none).
+- **Two or more rows returned:** SQL aborts with a cardinality violation (`More than one row returned by a subquery used as an expression`).
+
+Always guarantee uniqueness with an aggregate (`AVG`, `MAX`) or `LIMIT 1`.
 
 ## Correlated Evaluation vs. Optimizer Unnesting
 
@@ -51,7 +61,9 @@ Modern Optimizer (DuckDB / Postgres / Snowflake):
   EXISTS / NOT EXISTS          ──▶ Rewrite to Hash Semi-Join / Anti-Join
 ```
 
-Modern columnar and MPP optimizers (**unnesting / decorrelation**) automatically transform most correlated `EXISTS`, `NOT EXISTS`, and aggregate comparisons into hash semi-joins, anti-joins, or grouped joins. However, deeply nested `OR` branches inside correlated predicates or non-equi expressions can sometimes defeat decorrelation and force slow nested-loop scans on multi-million-row tables.
+Modern columnar and MPP optimizers (**unnesting / decorrelation**) automatically rewrite most correlated `EXISTS`, `NOT EXISTS`, and aggregate comparisons into hash semi-joins, anti-joins, or grouped joins.
+
+> **Watch Out:** Deeply nested `OR` branches inside correlated predicates or non-equi expressions can defeat decorrelation and force slow nested-loop scans on multi-million-row tables.
 
 ## Three-Valued Logic: Why `NOT IN` Fails on `NULL` While `NOT EXISTS` Succeeds
 
@@ -69,12 +81,14 @@ x NOT IN (1, 2, NULL)
 ```
 
 By contrast, `EXISTS (SELECT 1 FROM ...)` returns **strictly two-valued booleans** (`TRUE` or `FALSE`, never `UNKNOWN`):
+
 - If the inner `WHERE` matches at least one row (i.e., evaluates to `TRUE` for at least one inner row), `EXISTS` immediately **short-circuits** and returns `TRUE`.
 - If every inner row evaluates to `FALSE` or `UNKNOWN` (for example `NULL = 5` is `UNKNOWN`), zero rows pass the inner filter, so `EXISTS` returns `FALSE`—and **`NOT EXISTS` returns `TRUE`**!
 
 ## `ANY` / `SOME` and `ALL` Subquery Quantifiers
 
 Beyond `IN` and `EXISTS`, ANSI SQL supports quantified comparisons against a list subquery:
+
 - **`x > ANY (subquery)`** (synonym `SOME`): `TRUE` if `x` is greater than at least one non-`NULL` value (equivalent to `x > MIN(col)` when no `NULL`s complicate an empty set; returns `FALSE` on an empty subquery).
 - **`x > ALL (subquery)`**: `TRUE` if `x` exceeds *every* value returned. Beware: just like `NOT IN`, **`> ALL` becomes `UNKNOWN` if any inner row is `NULL`**, and returns `TRUE` vacuously on an empty subquery! For safety and readability, prefer explicit `MIN`/`MAX` scalar subqueries or `NOT EXISTS`.
 
@@ -219,7 +233,7 @@ ORDER BY c.customer_id;
 | `NOT IN (SELECT col ...)` | **No — breaks on any `NULL`** | N/A | Dangerous on nullable columns | Only literal non-`NULL` constants (`NOT IN ('a','b')`) |
 | `LEFT JOIN ... WHERE right.pk IS NULL` | **Yes** (if `right.pk` non-null) | **Yes** (if `right.pk` unique or filtered) | Full outer probe + null filter | Anti-join when you prefer explicit `JOIN` syntax |
 
-**Rule of thumb:** Use `EXISTS` / `NOT EXISTS` whenever testing against another table, use `IN` for short literal constant lists (`status IN ('paid', 'shipped')`), and **ban `NOT IN (SELECT ...)`** in production code reviews unless `col IS NOT NULL` is explicitly enforced in the subquery.
+> **Key Idea:** Use `EXISTS` / `NOT EXISTS` whenever testing against another table, use `IN` for short literal constant lists (`status IN ('paid', 'shipped')`), and **ban `NOT IN (SELECT ...)`** in code reviews unless `col IS NOT NULL` is explicitly enforced inside the subquery.
 
 ## Key Takeaways
 

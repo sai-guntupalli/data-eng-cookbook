@@ -9,9 +9,15 @@ tags: [Time Travel, RESTORE, Shallow Clone, Deep Clone, Auditing]
 
 ## Immutable Snapshots for Time Travel, Rollback & Cloning
 
-In a traditional data warehouse or raw Parquet data lake, running an accidental `DELETE FROM orders` without a `WHERE` clause—or deploying a buggy transformation that zeroes out revenue—triggers a multi-hour firefight restoring daily S3 backups or re-running upstream pipelines from scratch.
+In a raw Parquet lake, an accidental `DELETE FROM orders` without a `WHERE` clause—or a buggy transform zeroing out revenue—triggers hours of restoring backups or re-running upstream pipelines.
 
-Because Delta Lake never mutates existing Parquet files in place and keeps an ordered history of `_delta_log` commits (`add`/`remove` actions), every historical snapshot stays intact until `VACUUM` physically deletes expired files. Out of this single architectural property, Delta gives you **Time Travel** (querying historical snapshots cleanly), **`RESTORE`** (rolling back bad commits in seconds), and **Cloning** (`SHALLOW CLONE` for zero-copy dev/QA branches and `DEEP CLONE` for independent backups and disaster recovery).
+> **Key Idea:** Delta Lake never mutates Parquet files in place and keeps ordered `_delta_log` commits, so every historical snapshot stays queryable until `VACUUM` deletes expired files.
+
+This single architectural property unlocks three capabilities:
+
+- **Time Travel:** Query historical snapshots cleanly with `VERSION AS OF` or `TIMESTAMP AS OF`.
+- **`RESTORE`:** Roll back bad commits in seconds by appending a new commit that restores prior pointers.
+- **Cloning:** Branch tables instantly with `SHALLOW CLONE` (zero-copy dev/QA) or copy independently with `DEEP CLONE` (backups and DR).
 
 ```diagram title="Delta Time Travel, RESTORE & Cloning Mechanics"
 Prod: v0 ─▶ v1 (15 files) ─▶ v2 (bad DELETE) ─▶ v3 (RESTORE TO v1)
@@ -23,7 +29,8 @@ Prod: v0 ─▶ v1 (15 files) ─▶ v2 (bad DELETE) ─▶ v3 (RESTORE TO v1)
 
 ## How Time Travel Resolves `VERSION AS OF` vs `TIMESTAMP AS OF`
 
-You can query historical snapshots in SQL (`SELECT * FROM prod.orders VERSION AS OF 1` or `TIMESTAMP AS OF '2025-03-02 08:00:00'`) or PySpark (`.option("versionAsOf", 1)` / `.option("timestampAsOf", ...)`):
+Query historical snapshots in SQL (`VERSION AS OF 1` or `TIMESTAMP AS OF '2025-03-02 08:00:00'`) or PySpark (`.option("versionAsOf", 1)` / `.option("timestampAsOf", ...)`):
+
 - **Version Lookup:** Delta replays `_delta_log/` up to `000...001.json` (starting from the latest checkpoint `<= 1`) and reads only the files active at `v1`.
 - **Timestamp Lookup:** Delta scans `commitInfo` timestamps across JSON commits and picks the **latest commit whose timestamp is `<=` the requested timestamp**.
 - **Edge cases:**
@@ -33,7 +40,8 @@ You can query historical snapshots in SQL (`SELECT * FROM prod.orders VERSION AS
 
 ## How `RESTORE` Works Without Erasing Audit History
 
-Running `RESTORE TABLE prod.orders TO VERSION AS OF 1` does **not** delete `v2` from `_delta_log/`. Instead, Delta compares the active file set at `head` (`v2`) against the active file set at target (`v1`) and writes a brand-new commit **`v3`**:
+Running `RESTORE TABLE prod.orders TO VERSION AS OF 1` does **not** erase `v2` from `_delta_log/`. Instead, Delta diffs active files at `head` (`v2`) against target (`v1`) and commits **`v3`**:
+
 - Any files added in `v2` get `remove` actions in `v3`.
 - Any files removed in `v2` get `add` actions in `v3` (pointing to the exact existing Parquet files still sitting on S3!).
 - `v2` remains visible in `DESCRIBE HISTORY` for compliance auditing, zero bytes are re-copied, and the rollback completes in seconds—unless `VACUUM` already deleted `v1`'s physical files.
@@ -91,6 +99,7 @@ ORDER BY version;
 | `3` | `2025-03-03 09:00:00` | `RESTORE v1` | `15` | `1.8` | `1.4` |
 
 **Step-by-step trace:**
+
 1. `LAG(active_gb) OVER (ORDER BY version)` compares each version's logical footprint against the immediately preceding commit (`v0` has `NULL` delta because no prior commit exists).
 2. `v1` (`APPEND`) added `5` files (`+0.6 GB`), reaching `1.8 GB`.
 3. `v2` (`DELETE (BAD)`) kept `15` active rewritten/DV-masked entries representing only `0.4 GB` of live data (`-1.4 GB` delta)—while leaving `v1`'s original `1.8 GB` files sitting un-vacuumed on S3!
@@ -120,6 +129,7 @@ ORDER BY clone_type;
 | `staging_orders_shallow` | `SHALLOW CLONE` | `1.8` | `0.0` | `0.25` | `0.25` |
 
 **Step-by-step trace:**
+
 1. Both clones receive `0.25 GB` of new QA test writes (`extra_writes_gb`), stored inside each clone's own directory without touching production.
 2. `staging_orders_shallow` copies `0.0 GB` from source (`referenced_source_gb = 1.8 GB` read via cross-table path pointers), so incremental billable storage is just **`0.25 GB`**.
 3. `dr_orders_deep` physically copies all `1.8 GB` (`billable_clone_gb = 2.05 GB`), buying complete isolation from production `VACUUM` or accidental `DROP TABLE`.
@@ -164,6 +174,7 @@ CREATE OR REPLACE TABLE dr.orders_backup DEEP CLONE prod.orders;
 | **`DEEP CLONE`** | Copies table bytes | Minutes–hours (incremental on re-run) | **Yes** | Cross-account/region DR, table migration, long-term freezes |
 
 **Decision Rules of Thumb:**
+
 - Always verify target data with `SELECT ... VERSION AS OF N` **before** running `RESTORE TABLE ... TO VERSION AS OF N`.
 - Remember **`DEEP CLONE` is incremental**: running `CREATE OR REPLACE TABLE dr.t DEEP CLONE prod.t` nightly only copies new Parquet files added since yesterday's clone!
 - For zero-copy **table migration** across catalogs/paths within the same bucket without downtime, `DEEP CLONE` preserves full metadata safely, whereas `SHALLOW CLONE` is best reserved for temporary dev/test isolation.

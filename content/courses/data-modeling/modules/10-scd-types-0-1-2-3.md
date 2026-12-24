@@ -12,7 +12,9 @@ linkedChallengeIds: [dm-scd2-next-state, dm-scd2-interval-audit]
 
 ### Why In-Place Overwrites Corrupt Historical Reports
 
-In live operational applications, entities change constantly: customers upgrade subscription tiers, move cities, or switch account executives. If your analytical warehouse blindly mirrors those updates by overwriting `dim_customer.tier` from `'FREE'` to `'ENTERPRISE'` in place, every historical 2024 order placed while the customer was `'FREE'` suddenly looks like `'ENTERPRISE'` revenue—destroying cohort retention charts and rewriting past sales commissions.
+In live operational applications, entities change constantly: customers upgrade subscription tiers, move cities, or switch account executives.
+
+> **Watch Out:** Overwriting `dim_customer.tier` from `'FREE'` to `'ENTERPRISE'` in place makes every 2024 `'FREE'` order look like `'ENTERPRISE'` revenue—destroying cohort retention charts and rewriting past sales commissions.
 
 ### Per-Attribute Strategies: Types 0, 1, 2, and 3
 
@@ -34,6 +36,7 @@ Notice that **columns on the same table can use mixed SCD rules**: on `dim_custo
 ## Why SCD Type 2 Requires Half-Open Intervals `[valid_from, valid_to)`
 
 When modeling Type 2 validity ranges, engineers sometimes store closed inclusive dates (`valid_from = 2025-01-01`, `valid_to = 2025-02-28`) and query with `BETWEEN`. That pattern fails immediately in two ways:
+
 1. **Midnight / Sub-Day Gaps:** An order at `2025-02-28 14:30:00` fails `<= TIMESTAMP '2025-02-28 00:00:00'` unless every `valid_to` is manually hacked to `23:59:59.999999`.
 2. **Boundary Double-Matches:** Using `2025-03-01` as both old `valid_to` and new `valid_from` with `BETWEEN` matches *both* `sk=101` and `sk=102` on `2025-03-01`, silently doubling that day's revenue!
 
@@ -51,7 +54,10 @@ Order on 2025-03-01:
 
 ## Null-Safe Change Detection (`IS DISTINCT FROM` vs `<>`)
 
-In SQL three-valued logic, comparing `NULL <> 'US-WEST'` evaluates to `UNKNOWN` (falsy in `WHERE`), *not* `TRUE`! If a customer's `region` starts as `NULL` and later gets populated as `'US-WEST'`, a naive `WHERE cur.region <> u.region` silently drops the update forever. Similarly, `NULL = NULL` is `UNKNOWN`, causing naive anti-no-op checks to treat unchanged `NULL`s as constant changes—emitting duplicate rows every night!
+In SQL three-valued logic, comparing `NULL <> 'US-WEST'` evaluates to `UNKNOWN` (falsy in `WHERE`), *not* `TRUE`!
+
+- **Dropped updates:** If `region` starts as `NULL` and becomes `'US-WEST'`, a naive `WHERE cur.region <> u.region` silently drops the update forever.
+- **Spurious duplicates:** `NULL = NULL` is `UNKNOWN`, so naive anti-no-op checks treat unchanged `NULL`s as changes—emitting duplicate rows every night!
 
 Always compare Type 2 attributes using **`IS DISTINCT FROM`** (which treats `NULL` as equal to `NULL` and distinct from any non-null value) or via a `COALESCE`-padded **`hash_diff`**.
 
@@ -62,6 +68,7 @@ If a staging batch contains multiple updates for `C-1` on the same `effective_da
 ## Worked Examples
 
 Inspect `dim_scd2`, where `dim_customer_scd2` holds existing Type 2 history (`C-1` 3 rows, `C-2` 1 row, `C-3` 2 rows) and `stg_customer_updates` brings three incoming records on `2025-07-01` / `2025-05-01`:
+
 - `C-2`: `'FREE'` → `'PRO'` on `2025-07-01` (genuine attribute change).
 - `C-3`: `'PRO'`, `'EU-CENTRAL'` on `2025-07-01` (matches current row → **no-op**!).
 - `C-4`: `'ENTERPRISE'`, `'AP-SOUTH'` on `2025-05-01` (**brand-new** customer).

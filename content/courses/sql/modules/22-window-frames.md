@@ -17,6 +17,7 @@ When you compute a 7-day rolling revenue average, a 3-period centered moving ave
 ### Hidden Frame Defaults That Break Rolling Metrics
 
 Most subtle rolling-metric bugs in production dashboards stem from two hidden defaults:
+
 1. Whenever `ORDER BY` appears inside `OVER (...)` without an explicit frame clause, SQL silently enables **`RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`**—which groups **all rows sharing the same `ORDER BY` timestamp together** instead of stepping one row at a time!
 2. Using `ROWS BETWEEN 6 PRECEDING AND CURRENT ROW` on a table where slow days have zero rows does **not** compute a 7-day rolling window—it counts 7 physical rows, which might accidentally span 3 weeks or 6 months!
 
@@ -29,6 +30,7 @@ A full frame clause sits right after `ORDER BY` inside `OVER (...)`:
 `<MODE> BETWEEN <start_bound> AND <end_bound>`
 
 Every bound must be one of five options (with `<start_bound>` logically at or before `<end_bound>`):
+
 1. **`UNBOUNDED PRECEDING`**: The very first row (or peer group) of the partition.
 2. **`<N> PRECEDING`**: `N` rows (`ROWS`), `N` value/interval units (`RANGE`), or `N` peer groups (`GROUPS`) before the current row.
 3. **`CURRENT ROW`**: The current physical row (`ROWS`), or the entire peer group matching the current `ORDER BY` value (`RANGE` / `GROUPS`).

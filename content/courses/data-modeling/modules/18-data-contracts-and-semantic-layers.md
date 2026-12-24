@@ -12,6 +12,7 @@ tags: [Data Contracts, Schema Evolution, Semantic Layer, Governance, Metrics]
 Picture a familiar Monday-morning incident: an application engineer refactors the checkout service, renaming `amount_cents` to `total_cents` or adding a new `'PARTIAL_REFUND'` enum to `status`. The microservice deploy passes all backend unit tests—and silently breaks 14 downstream warehouse models, executive revenue dashboards, and ML churn features.
 
 Two complementary architectural boundaries solve this organizational disconnect:
+
 1. **Data Contracts** treat analytical schemas as **versioned public APIs** between data producers (app teams, CDC topics) and consumers (warehouse pipelines)—enforcing column types, non-null invariants, allowed enums, freshness SLAs, and backward-compatible schema evolution right in producer CI/CD.
 2. **A Semantic Layer** sits downstream of your Gold Star Schema and defines business metrics (`gross_revenue_usd`, `avg_order_value_usd`, `gross_margin_pct`) **once in governed code**, ensuring Looker, Tableau, Python notebooks, and AI agents never invent conflicting SQL formulas.
 
@@ -28,6 +29,7 @@ Two complementary architectural boundaries solve this organizational disconnect:
 ```
 
 A production-ready Data Contract specifies five enforceable commitments:
+
 - **Ownership & Escalation:** Named producer team email/Slack channel and consumer SLA (`freshness_max_minutes: 30`).
 - **Physical Schema & Units:** Explicit column names, SQL types (`BIGINT` vs `VARCHAR`), and unit suffixes (`_cents`, `_utc`).
 - **Semantic Invariants:** Domain constraints such as `not_null`, `unique`, `value >= 0`, or strict `accepted_values` enums (`['PAID', 'VOIDED', 'OPEN']`).
@@ -47,6 +49,7 @@ A production-ready Data Contract specifies five enforceable commitments:
 ## The Expand-and-Contract Zero-Downtime Migration Workflow
 
 Whenever a breaking rename or semantic change is genuinely needed, execute **Expand-and-Contract** over three deliberate phases:
+
 1. **Expand:** Add the new column (`unit_list_price_usd`) alongside the old column (`list_price_usd`), populate both identically (via dual-write or a SQL contract view), and mark `list_price_usd` deprecated with a sunset date.
 2. **Migrate:** Consumers update their queries and dashboards at their own pace from v1 to v2 while zero pipelines break; monitor query logs until v1 column reads drop to zero.
 3. **Contract:** After the agreed deprecation window (e.g., 30–60 days) and zero active readers remain, drop `list_price_usd` cleanly.

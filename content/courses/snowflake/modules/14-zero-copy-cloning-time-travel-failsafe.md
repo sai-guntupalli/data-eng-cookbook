@@ -10,11 +10,17 @@ linkedChallengeIds: [sf-ch-9]
 
 ## Immutable Micro-Partitions Behind Cloning, Time Travel, and Fail-Safe
 
-In traditional on-premise or legacy cloud warehouses, spinning up a realistic `DEV` or `QA` replica of a 20 TB production database means kicking off an overnight bulk copy job, doubling your storage bill, and managing stale snapshots. Worse, when a deployment script runs an accidental `DROP TABLE` or `UPDATE` missing its `WHERE` clause, engineers spend hours restoring from cold backups while downstream dashboards sit broken.
+In traditional warehouses, spinning up a realistic `DEV` or `QA` replica of a 20 TB production database means an overnight bulk copy job, double storage, and stale snapshots.
+
+Worse, an accidental `DROP TABLE` or `UPDATE` missing its `WHERE` clause triggers hours of cold-backup restores while dashboards sit broken.
 
 ### Copy-on-Write Cloning, Time Travel, and Fail-Safe
 
-Snowflake eliminates both pains because its underlying storage is built on **immutable micro-partitions** tracked by metadata pointers in Cloud Services. That single design unlocks three tightly coupled capabilities: **Zero-Copy Cloning** (instant `DEV`/`QA` copies and pre-release backups with zero initial storage cost), **Time Travel** (self-service querying and restoring historical snapshots), and **Fail-safe** (a 7-day disaster-recovery safety net managed by Snowflake Support).
+Snowflake eliminates both pains because storage runs on **immutable micro-partitions** tracked by Cloud Services metadata pointers. That single design unlocks three coupled capabilities:
+
+- **Zero-Copy Cloning:** Instant `DEV`/`QA` copies and pre-release backups with zero initial storage cost.
+- **Time Travel:** Self-service querying and restoring of historical snapshots.
+- **Fail-safe:** A 7-day disaster-recovery safety net managed by Snowflake Support.
 
 ### The Shared-Retention Storage Cost Trap
 
@@ -34,6 +40,7 @@ However, those three features share ownership of deleted and overwritten micro-p
 When you execute `CREATE DATABASE dev_db CLONE prod_db`, Snowflake does **not** copy a single micro-partition in S3, GCS, or Azure Blob. Instead, Cloud Services creates a new database metadata entry whose tables point directly to the exact same immutable micro-partition files owned by `prod_db`. Even a 50 TB database clones in seconds.
 
 Storage only diverges via **copy-on-write**:
+
 - If `dev_db` inserts 1 GB of new test rows, `dev_db` pays for only that 1 GB of new micro-partitions.
 - If `dev_db` updates or deletes 1 row inside a 16 MB shared micro-partition, Snowflake writes a *new* 16 MB micro-partition owned by `dev_db` while `prod_db` continues pointing to the original file.
 - Conversely, if `prod_db` later deletes or updates rows whose micro-partitions are still referenced by `dev_db`, `prod_db` stops owning them as active data, and Snowflake tracks them under `RETAINED_FOR_CLONE_BYTES` so deleting the source table never corrupts the clone.
@@ -49,7 +56,11 @@ Snowflake enforces distinct Time Travel and Fail-safe retention rules across its
 | **Transient** | `0–1` day | **0 days** (disabled!) | Yes | High-churn Bronze/Staging & intermediate ETL/dbt tables |
 | **Temporary** | `0–1` day | **0 days** (disabled!) | **No** (dropped when session closes) | Scratch work tables inside a single script/stored procedure |
 
-**The Staging Storage Trap:** Whenever you run `INSERT OVERWRITE`, `TRUNCATE + INSERT`, or a broad `MERGE` on a `PERMANENT` table, Snowflake never mutates existing micro-partitions in place. It writes brand-new micro-partitions and shifts the previous snapshot into **Time Travel**—and once Time Travel expires, into **7 mandatory days of Fail-safe**. Even if you set `DATA_RETENTION_TIME_IN_DAYS = 0` on a `PERMANENT` table, every daily overwrite still remains billed in Fail-safe for 7 full days (`7x` storage multiplier on daily full reloads, or `8x` with 1-day Time Travel!).
+### The Staging Storage Trap
+
+Whenever you run `INSERT OVERWRITE`, `TRUNCATE + INSERT`, or a broad `MERGE` on a `PERMANENT` table, Snowflake writes brand-new micro-partitions rather than mutating existing ones. Old snapshots move into **Time Travel**, then into **7 mandatory days of Fail-safe**.
+
+> **Watch Out:** Even with `DATA_RETENTION_TIME_IN_DAYS = 0` on a `PERMANENT` table, daily full overwrites stay billed in Fail-safe for 7 days (`7x` storage multiplier, or `8x` with 1-day Time Travel!).
 
 ## Time Travel vs. Fail-Safe Recovery Boundaries
 

@@ -9,12 +9,15 @@ tags: [ACID, OCC, Concurrency, WriteSerializable, Serializable, Conflict Resolut
 
 ## Parallel Lakehouse Writes via Optimistic Concurrency Control
 
-In a busy production lakehouse, tables rarely have a single writer. A Structured Streaming job appends clickstream events every 60 seconds, a late-arriving backfill updates yesterday's partition, a GDPR job deletes a user's records, and an `OPTIMIZE` job compacts old small files—often at the exact same time.
+Production tables rarely have a single writer. A Structured Streaming job appends clickstream events every 60 seconds while backfills, GDPR deletes, and `OPTIMIZE` run concurrently.
+
+> **Key Idea:** Holding coarse table locks on S3 would stall streaming SLAs and idle Spark clusters. Delta uses **Optimistic Concurrency Control (OCC)** to execute writers in parallel and validate conflicts only at `_delta_log` commit time.
 
 ### Lock-Free Execution & Commit-Time Conflict Checks
-Holding coarse-grained table locks across S3 would stall streaming SLAs and leave expensive Spark clusters sitting idle. Instead, Delta Lake implements **Optimistic Concurrency Control (OCC)**: concurrent writers execute in parallel without acquiring upfront locks, write their candidate Parquet files optimistically, and only resolve potential conflicts at the final millisecond when attempting to commit `000...N.json` to `_delta_log/`.
 
-Understanding Delta's OCC validation rules, isolation levels (`WriteSerializable` vs `Serializable`), exception classes, and Row-Level Concurrency prevents midnight pipeline failures and retry storms.
+Writers create candidate Parquet files optimistically without acquiring upfront locks, then attempt to atomically write `000...N.json`.
+
+Mastering OCC validation rules, isolation levels (`WriteSerializable` vs `Serializable`), exception classes, and Row-Level Concurrency prevents midnight pipeline failures and retry storms.
 
 ```diagram title="Delta Lake Optimistic Concurrency Control (OCC) Lifecycle"
 Writer A (readVer=10) ─▶ writes Parquet ─▶ puts 0011.json ─▶ COMMITTED!
@@ -30,6 +33,7 @@ Writer B (readVer=10) ─▶ writes Parquet ─▶ tries 0011.json ─▶ 412 Ex
 ## The Four Steps of an OCC Commit Attempt
 
 Suppose Writer A and Writer B both begin reading table snapshot `v10`:
+
 1. **Record Read Set (`readVersion = 10`):** As Writer B scans data for its `UPDATE`, `DELETE`, or `MERGE`, Delta tracks **which files** Writer B read and **which partition/filter predicates** (`readPredicates`) it evaluated. A blind `APPEND` (`INSERT INTO`) reads zero existing files.
 2. **Write New Parquet Files:** Both writers generate immutable Parquet files in parallel without blocking each other or existing readers.
 3. **Attempt Mutual-Exclusion Commit (`v11`):** Writer A wins the race and atomically writes `000...011.json`. When Writer B tries to write `000...011.json`, the `LogStore` / conditional PUT rejects it (`FileAlreadyExists`).
@@ -50,10 +54,17 @@ Suppose Writer A and Writer B both begin reading table snapshot `v10`:
 
 ## `WriteSerializable` vs `Serializable` and Row-Level Concurrency
 
-Why does Delta default to **`WriteSerializable`** instead of **`Serializable`**?
-In `WriteSerializable`, every committed transaction preserves a valid serial order for *writes*, while allowing a blind `APPEND` (such as a continuous streaming sink) to commit concurrently with an `UPDATE` or `DELETE`—even if the `UPDATE` read `v10` before the `APPEND` landed. That small relaxation avoids constant `ConcurrentAppendException` crashes on streaming-plus-backfill tables. Switch to **`Serializable`** (`ALTER TABLE t SET TBLPROPERTIES ('delta.isolationLevel' = 'Serializable')`) only when strict read-then-write serializability across concurrent blind appends is required (e.g., financial ledger reconciliation).
+### Why `WriteSerializable` Is the Default
 
-**Row-Level Concurrency (with Deletion Vectors):** Historically, file-level OCC aborted `OPTIMIZE + DELETE` or `MERGE + MERGE` whenever they touched *different rows* inside the **same 128 MB Parquet file**. When **Deletion Vectors** and **Row-Level Concurrency** are active, Delta compares modified row IDs inside the bitmap—allowing `UPDATE` on row 5 and `DELETE` on row 900,000 of the same file (or `OPTIMIZE` + concurrent `DELETE` in many engines) to resolve and commit cleanly!
+`WriteSerializable` preserves a valid serial order for *writes*, while letting a blind `APPEND` (like a streaming sink) commit alongside an `UPDATE` or `DELETE` even if the `UPDATE` read `v10` first.
+
+That small relaxation prevents constant `ConcurrentAppendException` crashes on streaming-plus-backfill tables. Switch to **`Serializable`** (`ALTER TABLE t SET TBLPROPERTIES ('delta.isolationLevel' = 'Serializable')`) only when strict read-then-write serializability across concurrent blind appends is required (e.g., financial ledger reconciliation).
+
+### Row-Level Concurrency (with Deletion Vectors)
+
+Historically, file-level OCC aborted `OPTIMIZE + DELETE` or `MERGE + MERGE` whenever they touched *different rows* inside the **same 128 MB Parquet file**.
+
+> **Key Idea:** With **Deletion Vectors** and **Row-Level Concurrency** enabled, Delta compares modified row IDs inside the bitmap—so `UPDATE` on row 5 and `DELETE` on row 900,000 (or `OPTIMIZE` + `DELETE` in many engines) commit cleanly.
 
 ## Worked Examples
 
@@ -113,6 +124,7 @@ ORDER BY c.tx_id;
 | `tx-5` | `blind_append_etl` | `APPEND` | `dt=2025-03-11` | `Serializable` | `CONFLICT_CHECK (Serializable checks read predicates)` |
 
 **Step-by-step trace:**
+
 1. `tx-3` (`OPTIMIZE`) commits `v11`, emitting a `remove` (`dataChange=false`) for `f_old_a.parquet` and an `add` for `f_compact_8.parquet` on `dt=2025-03-08`.
 2. `tx-1` and `tx-2` (`streaming_ingest` and `backfill_job`) are blind `APPEND`s (`files_read = 'none'`) on `dt=2025-03-10` under `WriteSerializable`. Even though `v11` landed while they ran, they have zero read-file overlap and rebase cleanly as `v12` and `v13`.
 3. `tx-4` (`gdpr_delete`) read `f_old_a.parquet` at `v10` and wants to attach Deletion Vector `f_old_a_dv.bin` to it. Because `tx-3` just removed `f_old_a.parquet` in `v11`, Delta throws `ConcurrentDeleteReadException` under file-level OCC (`tx-4` must retry against `f_compact_8.parquet` unless Row-Level Concurrency / automatic retry handles it).
@@ -153,6 +165,7 @@ WHEN NOT MATCHED THEN INSERT *;
 | **`Serializable`** | **No** (strict serial check) | **No** | Financial ledgers or audit tables forbidding concurrent blind appends |
 
 **Decision Rules of Thumb:**
+
 - Whenever you see `ConcurrentAppendException`, inspect `DESCRIBE HISTORY` around `readVersion`: 9 times out of 10, adding a partition filter to `MERGE`/`DELETE` fixes it permanently.
 - Whenever you see `ConcurrentDeleteReadException` against `OPTIMIZE`, enable **Deletion Vectors** (unlocking Row-Level Concurrency) or stagger `OPTIMIZE` to run on completed partitions.
 - Configure orchestrator retries (2–3 retries with jitter) on OCC-heavy `MERGE` tasks—automatic retries resolve transient races cleanly at the new version.

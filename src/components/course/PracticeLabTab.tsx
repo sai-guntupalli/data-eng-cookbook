@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { marked } from 'marked';
 import {
+  Bookmark,
   Check,
   CheckCircle2,
   Copy,
@@ -107,7 +108,8 @@ export function PracticeLabTab({
   activeChallengeId,
   onSelectChallenge,
 }: PracticeLabTabProps) {
-  const { theme, progress, setChallengeSolved } = useAppContext();
+  const { theme, progress, setChallengeSolved, toggleBookmark, isBookmarked, recordRecentVisit } =
+    useAppContext();
   const solvedIds = new Set(progress.solvedChallenges[course.meta.slug] ?? []);
 
   const activeChallenge =
@@ -143,6 +145,9 @@ export function PracticeLabTab({
     }
   }, [layout]);
 
+  const activeChallengeKey = activeChallenge?.id;
+  const activeChallengeTitle = activeChallenge?.title;
+
   useEffect(() => {
     if (activeChallenge) {
       setCode(activeChallenge.starterCode);
@@ -153,12 +158,19 @@ export function PracticeLabTab({
     }
   }, [activeChallenge]);
 
+  useEffect(() => {
+    if (!activeChallengeKey || !activeChallengeTitle) return;
+    void recordRecentVisit({
+      kind: 'challenge',
+      courseSlug: course.meta.slug,
+      itemId: activeChallengeKey,
+      title: activeChallengeTitle,
+    });
+  }, [course.meta.slug, activeChallengeKey, activeChallengeTitle, recordRecentVisit]);
+
   if (!activeChallenge) {
     return (
-      <div
-        className="g-surface rounded-2xl p-8 text-center text-sm"
-        style={{ color: 'var(--text-secondary)' }}
-      >
+      <div className="wb-panel p-8 text-center text-sm" style={{ color: 'var(--text-secondary)' }}>
         No coding challenges available for this course yet.
       </div>
     );
@@ -171,6 +183,7 @@ export function PracticeLabTab({
       ? activeChallenge.hints
       : [activeChallenge.hint];
 
+  const bookmarked = isBookmarked('challenge', course.meta.slug, activeChallenge.id);
   const showProblemPanel = !layout.focusMode && !layout.problemCollapsed;
   const isCustomLayout =
     layout.problemWidthPct !== DEFAULT_LAYOUT.problemWidthPct ||
@@ -334,7 +347,6 @@ export function PracticeLabTab({
     }
   };
 
-  // Drag handlers for horizontal (problem vs studio) and vertical (editor / output heights)
   const startHorizontalResize = (e: React.PointerEvent<HTMLDivElement>) => {
     const container = studioRowRef.current;
     if (!container) return;
@@ -422,48 +434,72 @@ export function PracticeLabTab({
         style={studioVars}
         className="flex flex-col lg:flex-row items-stretch gap-4 lg:gap-0"
       >
-        {/* Left Problem Description & Sample Tables */}
+        {/* Left Problem Description */}
         {showProblemPanel && (
           <div
             data-testid="lab-problem-panel"
-            className="lab-problem-pane shrink-0 g-surface rounded-2xl p-5 space-y-4 self-start"
+            className="lab-problem-pane shrink-0 wb-panel p-5 space-y-4 self-start"
           >
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span
-                  className="px-2.5 py-0.5 rounded-full font-semibold"
+            <div className="space-y-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                  <span
+                    className="px-2 py-0.5 rounded-md font-medium"
+                    style={{
+                      backgroundColor:
+                        activeChallenge.difficulty === 'Easy'
+                          ? 'var(--accent-success-tint)'
+                          : activeChallenge.difficulty === 'Hard'
+                            ? 'var(--accent-error-tint)'
+                            : 'var(--accent-warning-tint)',
+                      color:
+                        activeChallenge.difficulty === 'Easy'
+                          ? 'var(--accent-success)'
+                          : activeChallenge.difficulty === 'Hard'
+                            ? 'var(--accent-error)'
+                            : 'var(--accent-warning)',
+                    }}
+                  >
+                    {formatDifficultyLabel(activeChallenge.difficulty)}
+                  </span>
+                  <span
+                    className="px-2 py-0.5 rounded-md font-medium"
+                    style={{
+                      backgroundColor: 'var(--accent-primary-tint)',
+                      color: 'var(--accent-primary)',
+                    }}
+                  >
+                    {activeChallenge.pattern}
+                  </span>
+                  <span
+                    className="px-2 py-0.5 rounded-md"
+                    style={{ backgroundColor: 'var(--bg-subtle)', color: 'var(--text-secondary)' }}
+                  >
+                    {activeChallenge.style === 'leetcode' ? 'Interview coding' : 'DE scenario'}
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    void toggleBookmark({
+                      kind: 'challenge',
+                      courseSlug: course.meta.slug,
+                      itemId: activeChallenge.id,
+                      title: activeChallenge.title,
+                    })
+                  }
+                  aria-label={bookmarked ? 'Remove challenge bookmark' : 'Bookmark challenge'}
+                  title={bookmarked ? 'Saved' : 'Save problem'}
+                  className="wb-btn-secondary h-7 w-7 shrink-0 inline-flex items-center justify-center cursor-pointer"
                   style={{
-                    backgroundColor:
-                      activeChallenge.difficulty === 'Easy'
-                        ? 'var(--accent-success-tint)'
-                        : activeChallenge.difficulty === 'Hard'
-                          ? 'var(--accent-error-tint)'
-                          : 'var(--accent-warning-tint)',
-                    color:
-                      activeChallenge.difficulty === 'Easy'
-                        ? 'var(--accent-success)'
-                        : activeChallenge.difficulty === 'Hard'
-                          ? 'var(--accent-error)'
-                          : 'var(--accent-warning)',
+                    color: bookmarked ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                    borderColor: bookmarked ? 'var(--accent-primary)' : 'var(--border-strong)',
+                    backgroundColor: bookmarked ? 'var(--accent-primary-tint)' : 'var(--bg-card)',
                   }}
                 >
-                  {formatDifficultyLabel(activeChallenge.difficulty)}
-                </span>
-                <span
-                  className="px-2.5 py-0.5 rounded-full font-medium"
-                  style={{
-                    backgroundColor: 'var(--accent-primary-tint)',
-                    color: 'var(--accent-primary)',
-                  }}
-                >
-                  {activeChallenge.pattern}
-                </span>
-                <span
-                  className="px-2.5 py-0.5 rounded-full"
-                  style={{ backgroundColor: 'var(--bg-subtle)', color: 'var(--text-secondary)' }}
-                >
-                  {activeChallenge.style === 'leetcode' ? 'Interview Coding' : 'DE Scenario'}
-                </span>
+                  <Bookmark size={13} fill={bookmarked ? 'currentColor' : 'none'} />
+                </button>
               </div>
 
               <h2 className="text-base font-bold" style={{ color: 'var(--text-primary)' }}>
@@ -473,40 +509,37 @@ export function PracticeLabTab({
                 data-testid="challenge-prompt"
                 className="prose-prompt"
                 dangerouslySetInnerHTML={{
-                  __html: marked.parse(activeChallenge.prompt, { async: false, gfm: true }) as string,
+                  __html: marked.parse(activeChallenge.prompt, {
+                    async: false,
+                    gfm: true,
+                  }) as string,
                 }}
               />
             </div>
 
             {pythonExamples.length > 0 ? (
               <div className="space-y-3" data-testid="python-examples-section">
-                <div
-                  className="text-xs font-semibold uppercase tracking-wide"
-                  style={{ color: 'var(--text-muted)' }}
-                >
+                <div className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
                   {pythonExamples.length > 1 ? 'Examples' : 'Example'}
                 </div>
                 {pythonExamples.map((ex, idx) => (
                   <div
                     key={ex.id}
                     data-testid="python-example-card"
-                    className="rounded-xl border p-3.5 space-y-2.5"
+                    className="rounded-lg border p-3.5 space-y-2.5"
                     style={{
                       backgroundColor: 'var(--bg-code)',
                       borderColor: 'var(--border-subtle)',
                     }}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span
-                        className="text-xs font-semibold"
-                        style={{ color: 'var(--text-primary)' }}
-                      >
+                      <span className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
                         Example {idx + 1}
                       </span>
                       <div className="flex flex-wrap items-center gap-1.5">
                         {activeChallenge.entryFn && (
                           <code
-                            className="text-[11px] px-2 py-0.5 rounded-full border font-mono"
+                            className="text-xs px-2 py-0.5 rounded-md border font-mono"
                             style={{
                               backgroundColor: 'var(--bg-card)',
                               borderColor: 'var(--border-subtle)',
@@ -518,7 +551,7 @@ export function PracticeLabTab({
                         )}
                         {ex.label && (
                           <span
-                            className="text-[11px] px-2 py-0.5 rounded-full"
+                            className="text-xs px-2 py-0.5 rounded-md"
                             style={{
                               backgroundColor: 'var(--bg-subtle)',
                               color: 'var(--text-muted)',
@@ -531,14 +564,11 @@ export function PracticeLabTab({
                     </div>
 
                     <div className="space-y-1">
-                      <div
-                        className="text-[11px] font-semibold uppercase tracking-wide"
-                        style={{ color: 'var(--text-muted)' }}
-                      >
+                      <div className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
                         Input
                       </div>
                       <pre
-                        className="p-2.5 rounded-lg border font-mono text-xs overflow-x-auto m-0 leading-relaxed"
+                        className="p-2.5 rounded-md border font-mono text-xs overflow-x-auto m-0 leading-relaxed"
                         style={{
                           backgroundColor: 'var(--bg-card)',
                           borderColor: 'var(--border-subtle)',
@@ -552,14 +582,11 @@ export function PracticeLabTab({
                     </div>
 
                     <div className="space-y-1">
-                      <div
-                        className="text-[11px] font-semibold uppercase tracking-wide"
-                        style={{ color: 'var(--text-muted)' }}
-                      >
+                      <div className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
                         Output
                       </div>
                       <pre
-                        className="p-2.5 rounded-lg border font-mono text-xs overflow-x-auto m-0 leading-relaxed"
+                        className="p-2.5 rounded-md border font-mono text-xs overflow-x-auto m-0 leading-relaxed"
                         style={{
                           backgroundColor: 'var(--bg-card)',
                           borderColor: 'var(--border-subtle)',
@@ -574,31 +601,25 @@ export function PracticeLabTab({
               </div>
             ) : pysparkExamples.length > 0 ? (
               <div className="space-y-3" data-testid="pyspark-examples-section">
-                <div
-                  className="text-xs font-semibold uppercase tracking-wide"
-                  style={{ color: 'var(--text-muted)' }}
-                >
+                <div className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
                   {pysparkExamples.length > 1 ? 'Examples' : 'Example'}
                 </div>
                 {pysparkExamples.map((ex, idx) => (
                   <div
                     key={ex.id}
                     data-testid="pyspark-example-card"
-                    className="rounded-xl border p-3.5 space-y-3"
+                    className="rounded-lg border p-3.5 space-y-3"
                     style={{
                       backgroundColor: 'var(--bg-code)',
                       borderColor: 'var(--border-subtle)',
                     }}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span
-                        className="text-xs font-semibold"
-                        style={{ color: 'var(--text-primary)' }}
-                      >
+                      <span className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
                         Example {idx + 1}
                       </span>
                       <code
-                        className="text-[11px] px-2 py-0.5 rounded-full border font-mono max-w-full overflow-x-auto"
+                        className="text-xs px-2 py-0.5 rounded-md border font-mono max-w-full overflow-x-auto"
                         style={{
                           backgroundColor: 'var(--bg-card)',
                           borderColor: 'var(--border-subtle)',
@@ -610,10 +631,7 @@ export function PracticeLabTab({
                     </div>
 
                     <div className="space-y-2">
-                      <div
-                        className="text-[11px] font-semibold uppercase tracking-wide"
-                        style={{ color: 'var(--text-muted)' }}
-                      >
+                      <div className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
                         {ex.dataframes.length > 1 ? 'Input DataFrames' : 'Input DataFrame'}
                       </div>
                       <div className="space-y-2">
@@ -625,14 +643,11 @@ export function PracticeLabTab({
 
                     {ex.params.length > 0 && (
                       <div className="space-y-1" data-testid="pyspark-example-params">
-                        <div
-                          className="text-[11px] font-semibold uppercase tracking-wide"
-                          style={{ color: 'var(--text-muted)' }}
-                        >
+                        <div className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
                           Parameters
                         </div>
                         <pre
-                          className="p-2.5 rounded-lg border font-mono text-xs overflow-x-auto m-0 leading-relaxed"
+                          className="p-2.5 rounded-md border font-mono text-xs overflow-x-auto m-0 leading-relaxed"
                           style={{
                             backgroundColor: 'var(--bg-card)',
                             borderColor: 'var(--border-subtle)',
@@ -647,10 +662,7 @@ export function PracticeLabTab({
                     )}
 
                     <div className="space-y-2">
-                      <div
-                        className="text-[11px] font-semibold uppercase tracking-wide"
-                        style={{ color: 'var(--text-muted)' }}
-                      >
+                      <div className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
                         Expected Output
                       </div>
                       <DataTable table={ex.expectedTable} />
@@ -661,22 +673,19 @@ export function PracticeLabTab({
             ) : (
               <div
                 data-testid="sql-example-card"
-                className="rounded-xl border p-3.5 space-y-3"
+                className="rounded-lg border p-3.5 space-y-3"
                 style={{
                   backgroundColor: 'var(--bg-code)',
                   borderColor: 'var(--border-subtle)',
                 }}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span
-                    className="text-xs font-semibold"
-                    style={{ color: 'var(--text-primary)' }}
-                  >
+                  <span className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
                     Example 1
                   </span>
                   {visibleTestLabel && (
                     <span
-                      className="text-[11px] px-2 py-0.5 rounded-full"
+                      className="text-xs px-2 py-0.5 rounded-md"
                       style={{
                         backgroundColor: 'var(--bg-subtle)',
                         color: 'var(--text-muted)',
@@ -688,11 +697,8 @@ export function PracticeLabTab({
                 </div>
 
                 <div className="space-y-2">
-                  <div
-                    className="text-[11px] font-semibold uppercase tracking-wide"
-                    style={{ color: 'var(--text-muted)' }}
-                  >
-                    {activeChallenge.sampleInput.length > 1 ? 'Input Tables' : 'Input Table'}
+                  <div className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
+                    {activeChallenge.sampleInput.length > 1 ? 'Input Table' + 's' : 'Input Table'}
                   </div>
                   <div className="space-y-2">
                     {activeChallenge.sampleInput.map((tbl, i) => (
@@ -702,10 +708,7 @@ export function PracticeLabTab({
                 </div>
 
                 <div className="space-y-2">
-                  <div
-                    className="text-[11px] font-semibold uppercase tracking-wide"
-                    style={{ color: 'var(--text-muted)' }}
-                  >
+                  <div className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
                     Expected Output
                   </div>
                   <DataTable table={activeChallenge.expectedOutput} />
@@ -717,23 +720,19 @@ export function PracticeLabTab({
               <button
                 type="button"
                 onClick={() => setShowHint((h) => !h)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium border cursor-pointer"
-                style={{
-                  backgroundColor: 'var(--bg-subtle)',
-                  borderColor: 'var(--border-subtle)',
-                  color: 'var(--text-primary)',
-                }}
+                className="wb-btn-secondary h-8 px-3 inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer"
               >
                 <Lightbulb size={13} />
-                <span>{showHint ? 'Hide Hints' : 'Hints'}</span>
+                <span>{showHint ? 'Hide hints' : 'Hints'}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setShowSolution((s) => !s)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium cursor-pointer"
+                className="h-8 px-3 rounded-md inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer border"
                 style={{
                   backgroundColor: 'var(--accent-primary-tint)',
+                  borderColor: 'transparent',
                   color: 'var(--accent-primary)',
                 }}
               >
@@ -748,12 +747,7 @@ export function PracticeLabTab({
                   setRunOutcome(null);
                   setTestOutcomes(null);
                 }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium border cursor-pointer"
-                style={{
-                  backgroundColor: 'var(--bg-card)',
-                  borderColor: 'var(--border-subtle)',
-                  color: 'var(--text-secondary)',
-                }}
+                className="wb-btn-secondary h-8 px-3 inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer"
               >
                 <RotateCcw size={13} />
                 <span>Reset</span>
@@ -762,7 +756,7 @@ export function PracticeLabTab({
 
             {showHint && (
               <div
-                className="rounded-xl p-3.5 text-xs leading-relaxed border space-y-2"
+                className="rounded-lg p-3.5 text-xs leading-relaxed border space-y-2"
                 style={{
                   backgroundColor: 'var(--accent-warning-tint)',
                   borderColor: 'var(--accent-warning-border)',
@@ -782,7 +776,7 @@ export function PracticeLabTab({
 
             {showSolution && (
               <div
-                className="rounded-xl p-3.5 text-xs border space-y-2.5"
+                className="rounded-lg p-3.5 text-xs border space-y-2.5"
                 style={{
                   backgroundColor: 'var(--bg-code)',
                   borderColor: 'var(--border-subtle)',
@@ -790,26 +784,24 @@ export function PracticeLabTab({
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
-                    Reference Solution
+                    Reference solution
                   </span>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => void handleCopySolution()}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium cursor-pointer border"
+                      className="wb-btn-secondary h-7 px-2.5 inline-flex items-center gap-1 text-xs font-medium cursor-pointer"
                       style={{
-                        backgroundColor: 'var(--bg-card)',
-                        borderColor: 'var(--border-subtle)',
                         color: copiedSolution ? 'var(--accent-success)' : 'var(--text-secondary)',
                       }}
                     >
                       {copiedSolution ? <Check size={12} /> : <Copy size={12} />}
-                      <span>{copiedSolution ? 'Copied!' : 'Copy'}</span>
+                      <span>{copiedSolution ? 'Copied' : 'Copy'}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setCode(activeChallenge.solutionCode)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium cursor-pointer"
+                      className="h-7 px-2.5 rounded-md inline-flex items-center gap-1 text-xs font-medium cursor-pointer"
                       style={{
                         backgroundColor: 'var(--accent-primary-tint)',
                         color: 'var(--accent-primary)',
@@ -828,9 +820,10 @@ export function PracticeLabTab({
                 )}
 
                 <pre
-                  className="p-3 rounded-lg font-mono text-xs overflow-x-auto m-0 leading-relaxed"
+                  className="p-3 rounded-md font-mono text-xs overflow-x-auto m-0 leading-relaxed border"
                   style={{
                     backgroundColor: 'var(--bg-card)',
+                    borderColor: 'var(--border-subtle)',
                     color: 'var(--text-primary)',
                   }}
                 >
@@ -841,7 +834,7 @@ export function PracticeLabTab({
           </div>
         )}
 
-        {/* Vertical Split Resizer between Problem Panel & Code Studio (desktop only) */}
+        {/* Vertical Split Resizer */}
         {showProblemPanel && (
           <div
             role="separator"
@@ -873,15 +866,15 @@ export function PracticeLabTab({
           </div>
         )}
 
-        {/* Right Code Studio Card */}
+        {/* Right Code Studio */}
         <div
           data-testid="lab-code-studio"
-          className="flex-1 min-w-0 g-elevated rounded-2xl overflow-hidden flex flex-col self-start"
+          className="flex-1 min-w-0 wb-panel overflow-hidden flex flex-col self-start"
         >
           <div
-            className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b text-xs"
+            className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 border-b text-xs"
             style={{
-              backgroundColor: 'var(--bg-card)',
+              backgroundColor: 'var(--bg-subtle)',
               borderColor: 'var(--border-subtle)',
             }}
           >
@@ -892,53 +885,44 @@ export function PracticeLabTab({
                   onClick={() => updateLayout({ problemCollapsed: !layout.problemCollapsed })}
                   aria-label={showProblemPanel ? 'Hide problem panel' : 'Show problem panel'}
                   title={showProblemPanel ? 'Hide problem panel' : 'Show problem panel'}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium border cursor-pointer"
-                  style={{
-                    backgroundColor: 'var(--bg-subtle)',
-                    borderColor: 'var(--border-subtle)',
-                    color: 'var(--text-secondary)',
-                  }}
+                  className="wb-btn-secondary h-7 px-2.5 inline-flex items-center gap-1 text-xs font-medium cursor-pointer"
                 >
                   {showProblemPanel ? <PanelLeftClose size={12} /> : <PanelLeftOpen size={12} />}
                   <span className="hidden sm:inline">
-                    {showProblemPanel ? 'Hide Problem' : 'Show Problem'}
+                    {showProblemPanel ? 'Hide problem' : 'Show problem'}
                   </span>
                 </button>
               )}
 
-              <span
-                className="w-2 h-2 rounded-full"
-                style={{ backgroundColor: 'var(--accent-primary)' }}
-              />
               <span className="font-mono font-semibold" style={{ color: 'var(--text-primary)' }}>
                 {fileName}
               </span>
               <span
-                className="px-2 py-0.5 rounded-full text-xs uppercase"
-                style={{ backgroundColor: 'var(--bg-subtle)', color: 'var(--text-muted)' }}
+                className="px-2 py-0.5 rounded-md text-xs font-medium"
+                style={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-muted)' }}
               >
-                {editorLang}
+                {editorLang.toUpperCase()}
               </span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => updateLayout({ focusMode: !layout.focusMode })}
                 aria-label={layout.focusMode ? 'Exit focus mode' : 'Enter focus mode'}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium border cursor-pointer"
+                className="h-7 px-2.5 rounded-md inline-flex items-center gap-1 text-xs font-medium border cursor-pointer"
                 style={{
                   backgroundColor: layout.focusMode
                     ? 'var(--accent-primary-tint)'
-                    : 'var(--bg-subtle)',
+                    : 'var(--bg-card)',
                   borderColor: layout.focusMode
                     ? 'var(--accent-primary)'
-                    : 'var(--border-subtle)',
+                    : 'var(--border-strong)',
                   color: layout.focusMode ? 'var(--accent-primary)' : 'var(--text-secondary)',
                 }}
               >
                 {layout.focusMode ? <Minimize2 size={12} /> : <Maximize2 size={12} />}
-                <span>{layout.focusMode ? 'Exit Focus' : 'Focus Mode'}</span>
+                <span>{layout.focusMode ? 'Exit focus' : 'Focus mode'}</span>
               </button>
 
               {isCustomLayout && (
@@ -947,41 +931,30 @@ export function PracticeLabTab({
                   onClick={resetLayout}
                   aria-label="Reset studio layout"
                   title="Reset studio layout"
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium border cursor-pointer"
-                  style={{
-                    backgroundColor: 'var(--bg-card)',
-                    borderColor: 'var(--border-subtle)',
-                    color: 'var(--text-secondary)',
-                  }}
+                  className="wb-btn-secondary h-7 px-2.5 inline-flex items-center gap-1 text-xs font-medium cursor-pointer"
                 >
                   <RotateCcw size={11} />
-                  <span className="hidden md:inline">Reset Layout</span>
+                  <span className="hidden md:inline">Reset layout</span>
                 </button>
               )}
 
               <button
                 type="button"
                 onClick={() => void handleCopy()}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium cursor-pointer"
+                className="wb-btn-secondary h-7 px-2.5 inline-flex items-center gap-1 text-xs font-medium cursor-pointer"
                 style={{
-                  backgroundColor: 'var(--bg-subtle)',
                   color: copied ? 'var(--accent-success)' : 'var(--text-secondary)',
                 }}
               >
                 {copied ? <Check size={12} /> : <Copy size={12} />}
-                <span>{copied ? 'Copied!' : 'Copy'}</span>
+                <span>{copied ? 'Copied' : 'Copy'}</span>
               </button>
 
               <button
                 type="button"
                 disabled={running}
                 onClick={() => void handleRunPreview()}
-                className="inline-flex items-center gap-1 px-3.5 py-1 rounded-full text-xs font-medium border cursor-pointer disabled:opacity-50"
-                style={{
-                  backgroundColor: 'var(--bg-card)',
-                  borderColor: 'var(--border-strong)',
-                  color: 'var(--text-primary)',
-                }}
+                className="wb-btn-secondary h-7 px-3 inline-flex items-center gap-1 text-xs font-medium cursor-pointer disabled:opacity-50"
               >
                 <Play size={12} />
                 <span>Run</span>
@@ -991,11 +964,7 @@ export function PracticeLabTab({
                 type="button"
                 disabled={running}
                 onClick={() => void handleCheckTests()}
-                className="inline-flex items-center gap-1 px-4 py-1 rounded-full text-xs font-medium cursor-pointer g-pill-shadow disabled:opacity-50"
-                style={{
-                  backgroundColor: 'var(--accent-primary)',
-                  color: '#ffffff',
-                }}
+                className="wb-btn-primary h-7 px-3 inline-flex items-center gap-1 text-xs font-medium cursor-pointer disabled:opacity-50"
               >
                 <Check size={12} />
                 <span>{running ? 'Checking...' : 'Check Tests'}</span>
@@ -1006,7 +975,7 @@ export function PracticeLabTab({
                   type="button"
                   onClick={handleStopExecution}
                   aria-label="Stop execution"
-                  className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-medium cursor-pointer"
+                  className="h-7 px-2.5 rounded-md inline-flex items-center gap-1 text-xs font-medium cursor-pointer"
                   style={{
                     backgroundColor: 'var(--accent-error-tint)',
                     color: 'var(--accent-error)',
@@ -1030,7 +999,6 @@ export function PracticeLabTab({
             />
           </div>
 
-          {/* Horizontal Resizer for Code Editor Height */}
           <div
             role="separator"
             tabIndex={0}
@@ -1064,9 +1032,8 @@ export function PracticeLabTab({
             />
           </div>
 
-          {/* Execution & Test Suite Output */}
           <div
-            className="p-4 space-y-3 overflow-y-auto"
+            className="p-4 space-y-3 overflow-y-auto tabular-nums"
             style={{
               backgroundColor: 'var(--bg-card)',
               height: `${layout.outputHeightPx}px`,
@@ -1074,14 +1041,11 @@ export function PracticeLabTab({
           >
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex flex-wrap items-center gap-2">
-                <span
-                  className="font-semibold uppercase tracking-wide"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
-                  Execution &amp; Test Suite
+                <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  Execution and test suite
                 </span>
                 <span
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-mono text-[11px]"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-mono text-xs"
                   style={{
                     backgroundColor: 'var(--bg-subtle)',
                     color: 'var(--text-muted)',
@@ -1089,11 +1053,19 @@ export function PracticeLabTab({
                   title="Execution guardrails keep browser runs responsive"
                 >
                   <ShieldCheck size={11} />
-                  <span>
-                    {EXECUTION_LIMITS.defaultTimeoutMs / 1000}s max ·{' '}
-                    {EXECUTION_LIMITS.maxResultRows.toLocaleString()} rows ·{' '}
-                    {Math.round(EXECUTION_LIMITS.maxStdoutChars / 1024)} KB output
-                  </span>
+                  <span>{EXECUTION_LIMITS.defaultTimeoutMs / 1000}s limit</span>
+                </span>
+                <span
+                  className="px-2 py-0.5 rounded-md font-mono text-xs"
+                  style={{ backgroundColor: 'var(--bg-subtle)', color: 'var(--text-muted)' }}
+                >
+                  {EXECUTION_LIMITS.maxResultRows.toLocaleString()} rows
+                </span>
+                <span
+                  className="px-2 py-0.5 rounded-md font-mono text-xs"
+                  style={{ backgroundColor: 'var(--bg-subtle)', color: 'var(--text-muted)' }}
+                >
+                  {Math.round(EXECUTION_LIMITS.maxStdoutChars / 1024)} KB output
                 </span>
               </div>
 
@@ -1112,7 +1084,9 @@ export function PracticeLabTab({
                 }}
               >
                 {testOutcomes
-                  ? `${passedCount} / ${activeChallenge.tests.length} tests passed${runOutcome ? ` · ${runOutcome.durationMs} ms` : ''}`
+                  ? `${passedCount} / ${activeChallenge.tests.length} tests passed${
+                      runOutcome ? ` (${runOutcome.durationMs} ms)` : ''
+                    }`
                   : runOutcome
                     ? runOutcome.ok
                       ? `Executed in ${runOutcome.durationMs} ms`
@@ -1127,7 +1101,7 @@ export function PracticeLabTab({
                   <span
                     key={t.id}
                     title={t.message}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-medium"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-medium"
                     style={{
                       backgroundColor: t.passed
                         ? 'var(--accent-success-tint)'
@@ -1144,7 +1118,7 @@ export function PracticeLabTab({
 
             {testOutcomes && !allPassed && (
               <div
-                className="rounded-xl p-3 text-xs font-mono"
+                className="rounded-md p-3 text-xs font-mono"
                 style={{
                   backgroundColor: 'var(--accent-error-tint)',
                   color: 'var(--accent-error)',
@@ -1156,7 +1130,7 @@ export function PracticeLabTab({
 
             {runOutcome?.error && !testOutcomes && (
               <pre
-                className="rounded-xl p-3 text-xs font-mono overflow-x-auto whitespace-pre-wrap m-0"
+                className="rounded-md p-3 text-xs font-mono overflow-x-auto whitespace-pre-wrap m-0"
                 style={{
                   backgroundColor: 'var(--accent-error-tint)',
                   color: 'var(--accent-error)',
@@ -1168,16 +1142,14 @@ export function PracticeLabTab({
 
             {runOutcome?.stdout && (
               <div className="space-y-1">
-                <div
-                  className="text-[11px] font-semibold uppercase tracking-wide"
-                  style={{ color: 'var(--text-muted)' }}
-                >
+                <div className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
                   Console Output (stdout)
                 </div>
                 <pre
-                  className="rounded-xl p-3 text-xs font-mono overflow-x-auto whitespace-pre-wrap m-0"
+                  className="rounded-md p-3 text-xs font-mono overflow-x-auto whitespace-pre-wrap m-0 border"
                   style={{
                     backgroundColor: 'var(--bg-code)',
+                    borderColor: 'var(--border-subtle)',
                     color: 'var(--text-primary)',
                   }}
                 >
@@ -1188,10 +1160,7 @@ export function PracticeLabTab({
 
             {runOutcome?.table && (
               <div className="space-y-1">
-                <div
-                  className="text-[11px] font-semibold uppercase tracking-wide"
-                  style={{ color: 'var(--text-muted)' }}
-                >
+                <div className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
                   Result Table
                 </div>
                 <DataTable table={runOutcome.table} />
@@ -1200,31 +1169,32 @@ export function PracticeLabTab({
 
             {runOutcome && runOutcome.value !== undefined && !runOutcome.table && (
               <div className="space-y-1">
-                <div
-                  className="text-[11px] font-semibold uppercase tracking-wide"
-                  style={{ color: 'var(--text-muted)' }}
-                >
+                <div className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
                   Return Value
                 </div>
                 {editorLang === 'python' && runOutcome.value === null ? (
                   <div
-                    className="rounded-xl p-3 text-xs flex flex-wrap items-center gap-2 border"
+                    className="rounded-md p-3 text-xs flex flex-wrap items-center gap-2 border"
                     style={{
                       backgroundColor: 'var(--bg-code)',
                       borderColor: 'var(--border-subtle)',
                       color: 'var(--text-secondary)',
                     }}
                   >
-                    <code className="font-mono font-semibold" style={{ color: 'var(--text-primary)' }}>
+                    <code
+                      className="font-mono font-semibold"
+                      style={{ color: 'var(--text-primary)' }}
+                    >
                       None
                     </code>
-                    <span>— Function returned None (add a return statement to output your result).</span>
+                    <span>Function returned None. Add a return statement to output your result.</span>
                   </div>
                 ) : (
                   <pre
-                    className="rounded-xl p-3 text-xs font-mono overflow-x-auto m-0"
+                    className="rounded-md p-3 text-xs font-mono overflow-x-auto m-0 border"
                     style={{
                       backgroundColor: 'var(--bg-code)',
+                      borderColor: 'var(--border-subtle)',
                       color: 'var(--text-primary)',
                     }}
                   >
@@ -1236,20 +1206,19 @@ export function PracticeLabTab({
 
             {!runOutcome && !testOutcomes && (
               <div
-                className="rounded-xl p-3 text-xs border"
+                className="rounded-md p-3 text-xs border"
                 style={{
                   backgroundColor: 'var(--bg-code)',
                   borderColor: 'var(--border-subtle)',
                   color: 'var(--text-secondary)',
                 }}
               >
-                Click <strong>Run</strong> to preview your output on the sample input, or{' '}
+                Select <strong>Run</strong> to preview your output on the sample input, or{' '}
                 <strong>Check Tests</strong> to validate against all test cases.
               </div>
             )}
           </div>
 
-          {/* Horizontal Resizer for Output Height */}
           <div
             role="separator"
             tabIndex={0}

@@ -12,7 +12,9 @@ linkedChallengeIds: [sql-ch-01, sql-ch-02, sql-ch-04]
 
 ### Why Global LIMIT Fails Per-Group Top-N Queries
 
-Analytical SQL revolves around Top-N and partitioning questions: *"Return the top 3 earners in every department"*, *"Keep only the single latest event per user"*, or *"Assign customers into 4 equal spending quartiles."* Standard `ORDER BY ... LIMIT 3` only returns 3 rows for the **entire query**, not 3 rows per category—and it offers no clean way to handle tied values.
+Analytical SQL revolves around Top-N and partitioning questions: *"Return the top 3 earners in every department"*, *"Keep only the single latest event per user"*, or *"Assign customers into 4 equal spending quartiles."*
+
+Standard `ORDER BY ... LIMIT 3` only returns 3 rows for the **entire query**, not 3 rows per category—and it offers no clean way to handle tied values.
 
 ### Partitioned Ranking and Tie-Breaking Pitfalls
 
@@ -32,6 +34,7 @@ Suppose a department has four employees earning `[220k, 185k, 185k, 155k]`. Look
 | Judy | `155,000` | `4` | **`4`** (skips `3`!) | **`3`** (no gaps!) |
 
 Notice the exact rule for each:
+
 - **`ROW_NUMBER()`:** Assigns strictly unique consecutive integers `1, 2, 3, 4` inside each partition. If `ORDER BY` has ties, the winner between tied rows is **arbitrary (non-deterministic)** unless you append a unique tie-breaker column (`emp_id ASC`).
 - **`RANK()`:** Assigns identical ranks to ties (`2, 2`), then jumps ahead by the count of tied rows (`1 + 2 + 1 = 4`), leaving gaps just like Olympic medals.
 - **`DENSE_RANK()`:** Assigns identical ranks to ties (`2, 2`), then increments by exactly `+1` (`3`), leaving **zero gaps**. Whenever a problem says *"Nth highest distinct salary"* or *"top 2 salary tiers per department"*, you need `DENSE_RANK()`.
@@ -53,6 +56,7 @@ Need N equal-count buckets (quartiles/deciles)?
 ## How `NTILE(n)` Distributes Remainder Rows
 
 `NTILE(n)` splits `R` ordered rows in a partition into `n` buckets as evenly as possible:
+
 - Let `q = R / n` (integer quotient) and `rem = R % n` (remainder).
 - The **first `rem` buckets** receive `q + 1` rows each; the remaining `n - rem` buckets receive `q` rows each.
 - Example: `9` rows into `NTILE(4)` gives `9 / 4 = 2` remainder `1` -> bucket sizes `[3, 2, 2, 2]`.
@@ -60,7 +64,9 @@ Need N equal-count buckets (quartiles/deciles)?
 
 ## Sorting `NULL`s and Frame Rules
 
-All ranking functions (`ROW_NUMBER`, `RANK`, `DENSE_RANK`, `NTILE`) **operate on the entire partition** and **ignore any window frame clause** (`ROWS`/`RANGE`)—you should never specify a frame on them. Be mindful of `NULL`s in `ORDER BY`: PostgreSQL and DuckDB default to `NULLS LAST` on `ASC` and `NULLS FIRST` on `DESC`! If a nullable column like `score` is ranked `ORDER BY score DESC`, `NULL` scores can jump straight to **Rank #1** unless you explicitly write `ORDER BY score DESC NULLS LAST`!
+All ranking functions (`ROW_NUMBER`, `RANK`, `DENSE_RANK`, `NTILE`) **operate on the entire partition** and **ignore any window frame clause** (`ROWS`/`RANGE`)—you should never specify a frame on them.
+
+Be mindful of `NULL`s in `ORDER BY`: PostgreSQL and DuckDB default to `NULLS LAST` on `ASC` and `NULLS FIRST` on `DESC`! If a nullable column like `score` is ranked `ORDER BY score DESC`, `NULL` scores can jump straight to **Rank #1** unless you explicitly write `ORDER BY score DESC NULLS LAST`!
 
 ## Worked Examples
 

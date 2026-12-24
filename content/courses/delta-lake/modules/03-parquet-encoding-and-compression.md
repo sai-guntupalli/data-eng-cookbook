@@ -9,12 +9,18 @@ tags: [Parquet, Encoding, Dictionary, RLE, Bit-Packing, Snappy, ZSTD]
 
 ## Parquet's Two-Stage Pipeline: Type Encoding Then Compression
 
-Engineers frequently treat Parquet **encoding** and **compression** as synonyms—for example, assuming `SNAPPY` or `ZSTD` does all the space-saving work. In reality, Parquet runs a strict **two-stage write pipeline** inside every 1 MB Page: first, **type-specific encoding** exploits semantic patterns in the column (repetition, narrow integer ranges, monotonic timestamps) to pack values into far fewer bits; second, a **general-purpose byte compressor** (`Snappy`, `ZSTD`, `LZ4`, or `GZIP`) compresses the already-encoded byte buffer.
+Engineers often treat Parquet **encoding** and **compression** as synonyms, assuming `SNAPPY` or `ZSTD` does all the space-saving work. Instead, Parquet executes a strict **two-stage write pipeline** inside every 1 MB Page.
+
+> **Key Idea:** Choosing the right encoding, sort order, and codec together cuts storage and scan CPU far more than toggling compression codecs alone.
+
+- **Stage 1 (Type-specific encoding):** Exploits semantic patterns in the column—repetition, narrow integer ranges, and monotonic timestamps—to pack values into far fewer bits.
+- **Stage 2 (Byte compression):** Runs a general-purpose compressor (`Snappy`, `ZSTD`, `LZ4`, or `GZIP`) over the already-encoded byte buffer.
 
 ### Production Storage Traps & Dictionary Fallback
-Getting this pipeline right matters hugely in production: a poorly encoded `PLAIN + GZIP` table can consume 5x more S3 storage and 4x more CPU decompression time than an `RLE_DICTIONARY / DELTA_BINARY_PACKED + ZSTD` table holding the exact same data. Worse, if an unsorted column overflows Parquet's dictionary page threshold mid-file, Parquet silently drops back to `PLAIN` encoding—bloating storage unexpectedly even though `ZSTD` is turned on.
 
-Understanding how Dictionary, RLE, Bit-Packing, and Delta encodings work alongside Snappy and ZSTD allows you to design schemas, sort orders, and codecs intentionally rather than by guesswork.
+A poorly encoded `PLAIN + GZIP` table can consume 5x more S3 storage and 4x more CPU decompression time than `RLE_DICTIONARY / DELTA_BINARY_PACKED + ZSTD` holding identical data.
+
+> **Watch Out:** If an unsorted column overflows Parquet's dictionary page threshold mid-file, Parquet silently drops back to `PLAIN` encoding—bloating storage even with `ZSTD` enabled.
 
 ```diagram title="Parquet Two-Stage Page Write & Read Pipeline"
 Write Path (per ~1 MB Page):
@@ -36,6 +42,7 @@ Read Path (Projected Column):
 ## Dictionary Page Limit & Silent Fallback to `PLAIN`
 
 A crucial operational detail: Parquet builds one dictionary per **Column Chunk** (one column inside one Row Group) and caps the Dictionary Page size—typically **1 MB** (`parquet.dictionary.page.size`, default `1048576` bytes).
+
 - If a 1M-row Row Group has 50,000 unique short strings (~700 KB total), the entire Column Chunk stays `RLE_DICTIONARY`.
 - If the column contains 200,000 unique strings (~4 MB), the dictionary hits 1 MB after ~250,000 rows, **stops adding entries**, and silently switches all remaining Data Pages in that Row Group to `PLAIN` encoding!
 - Sorting or clustering data (`ZORDER` or `CLUSTER BY`) before writing concentrates duplicate values within the same Row Groups, keeping distinct counts low per chunk and preventing dictionary fallback.
@@ -49,7 +56,7 @@ A crucial operational detail: Parquet builds one dictionary per **Column Chunk**
 | **`ZSTD` (Level 1–3)** | High (`~3.5–5x` on raw) | Fast (~1.2–3 GB/s/core) | Moderate | **Modern default** for Silver/Gold Delta tables on S3/ADLS/GCS (best $/TB + I/O) |
 | **`GZIP`** | High (`~4x`) | Slow (`~300–500 MB/s/core`) | High | Legacy cold archives; avoid on interactive analytical tables |
 
-Why does `ZSTD` dominate cloud lakehouses? On S3/ADLS, network transfer and HTTP latency are far more expensive than CPU cycles. At level 1–3, `ZSTD` compresses 30–40% tighter than `Snappy` while decompressing almost as fast—meaning queries finish faster because fewer bytes cross the S3 network wire.
+> **Key Idea:** On S3 and ADLS, network transfer and HTTP latency outweigh CPU cost. At level 1–3, `ZSTD` compresses 30–40% tighter than `Snappy` at nearly the same decompression speed, so fewer bytes cross the wire.
 
 ## Worked Examples
 
@@ -98,6 +105,7 @@ ORDER BY col_profile, total_ratio DESC;
 | `payload_json (high entropy)` | `PLAIN` | `SNAPPY` | `4000.0` | `4000.0` | `1450.0` | `2.8` | `1800.0` |
 
 **Step-by-step trace:**
+
 1. On `country_code`: **Stage 1 (`RLE_DICTIONARY`) alone** drops `400.0` MB to `1.2` MB (`333.3x`!), and Stage 2 (`ZSTD`) trims the remaining `1.2` MB to `0.7` MB (`571.4x`). Encoding delivered >99% of the savings.
 2. On `event_ts_ms`: `PLAIN + SNAPPY` leaves `encoded_mb` at `800.0` MB and compresses only to `410.0` MB (`2.0x`) because raw 64-bit timestamps look noisy to Snappy's byte matcher. Switching to `DELTA_BINARY_PACKED + ZSTD` shrinks `encoded_mb` to `95.0` MB (`8.4x` from delta encoding) and `compressed_mb` to `42.0` MB (`19.0x` total) while **doubling** read throughput (`1400` → `2800 MB/s`) due to smaller bit-packed decoding buffers.
 3. On `payload_json`: Neither Dictionary nor Delta can find structural patterns, so `encoded_mb` stays `4000.0` MB (`PLAIN`). Here **Stage 2 codec choice dominates**: `ZSTD` shrinks `1450.0` MB (`SNAPPY`) down to `920.0` MB—saving `530 MB` of S3 transfer per scan.
@@ -116,7 +124,9 @@ spark.conf.set("spark.sql.parquet.compression.codec", "zstd")
 
 **Example 3: Edge Case — Encrypted, Pre-Compressed, or Random Hash Columns**
 
-Suppose a table includes `token_sha256` or `encrypted_ssn_bytes`. Because cryptographic outputs have maximum entropy (~8 bits per byte), `RLE_DICTIONARY` overflows its 1 MB dictionary and falls back to `PLAIN`, and `ZSTD` at level 9 burns 5x more writer CPU to achieve a `1.01x` ratio (sometimes actually expanding the buffer by a few header bytes). For high-entropy cryptographic columns, avoid high ZSTD levels (`level 1–3` or `SNAPPY` is optimal) and keep those columns excluded from hot analytical projections.
+Consider columns like `token_sha256` or `encrypted_ssn_bytes`. Cryptographic outputs have maximum entropy (~8 bits per byte), so `RLE_DICTIONARY` overflows its 1 MB dictionary and falls back to `PLAIN`.
+
+Running `ZSTD` at level 9 burns 5x more writer CPU for a `1.01x` ratio—and can even expand buffers by a few header bytes. Stick to `level 1–3` or `SNAPPY` and exclude these columns from hot analytical projections.
 
 ## Common Mistakes (Wrong vs. Right)
 
@@ -140,6 +150,7 @@ Suppose a table includes `token_sha256` or `encrypted_ssn_bytes`. Because crypto
 | **Already-Encrypted / Random Blobs** | **`SNAPPY` or `NONE`** | Separate into sidecar table if possible | Avoids wasting ZSTD CPU on incompressible ciphertext |
 
 **Decision Rules of Thumb:**
+
 - Never use `GZIP` on new Parquet/Delta tables; **`ZSTD`** strictly dominates `GZIP` on decompression speed at similar ratios.
 - If **encoding** (`RLE_DICTIONARY` / `DELTA_BINARY_PACKED`) shrinks a column >20x, codec choice barely changes file size—optimize for fastest decompression (`ZSTD` level 1 or `SNAPPY`).
 - If a table is dominated by `PLAIN` strings/JSON (`payload_json`), switching from `SNAPPY` to `ZSTD` immediately saves 30–40% of S3 storage and network scan volume.

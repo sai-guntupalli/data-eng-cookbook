@@ -11,7 +11,9 @@ tags: [ACID, Transactions, Isolation Levels, MVCC, Locks, Concurrency]
 
 ### Torn Writes and Partial Refresh Outages
 
-Picture transferring `$100` from Account A to Account B: you execute `UPDATE accounts SET balance = balance - 100 WHERE id = 1`, and a millisecond later—before the second `UPDATE` runs—the server loses power. Without transaction guarantees, `$100` vanished into thin air! Or picture a daily ETL job running `DELETE FROM daily_kpis WHERE dt = '2025-01-15'` followed by `INSERT ...` as two auto-committed statements: for the 45 seconds between `DELETE` and `INSERT`, every executive refreshing the BI dashboard sees **`$0` revenue**!
+Picture transferring `$100` from Account A to Account B: you subtract `$100` from Account A, and power drops before adding `$100` to Account B. Without transactions, `$100` vanishes into thin air!
+
+Or picture a daily ETL job running `DELETE FROM daily_kpis WHERE dt = '2025-01-15'` then `INSERT ...` as two auto-committed statements. For 45 seconds in between, dashboards display **`$0` revenue**!
 
 ### ACID Guarantees, Snapshots, and Locking
 
@@ -56,6 +58,7 @@ Stronger isolation protects against increasingly subtle concurrency bugs—at th
 ## MVCC Snapshots, Locks & Deadlocks
 
 Modern databases (**PostgreSQL, DuckDB, Snowflake, Delta Lake, Iceberg**) rely on **MVCC (Multi-Version Concurrency Control)** rather than blocking readers with read locks:
+
 - When you `UPDATE` or `DELETE`, the engine does not overwrite the old row in place—it writes a **new version** stamped with the writer's transaction ID (`xmax` / snapshot version).
 - **Readers never block writers, and writers never block readers:** a long-running BI query reads the consistent snapshot from the moment it started, completely unaffected by concurrent `INSERT`s or `DELETE + INSERT` swaps until the writer executes `COMMIT`!
 - **Two writers touching the same row** still coordinate via **row-level exclusive locks** (OLTP) or **optimistic concurrency control** (Snowflake/Delta/Iceberg—if two jobs commit conflicting writes to the same file/partition, one aborts with a conflict error and retries).
@@ -136,6 +139,7 @@ COMMIT;
 ```
 
 Trace why the two isolation levels diverge:
+
 1. Under **Read Committed** (Postgres default), every individual statement takes a fresh snapshot. Session A's first `SELECT` sees `500 + 300 = 800`; after Session B commits `600`, Session A's second `SELECT` takes a new snapshot and sees `600 + 300 = 900` (**non-repeatable read**!).
 2. Under **Repeatable Read / Snapshot Isolation**, Session A freezes its snapshot at `BEGIN` (or first statement). Even after Session B commits, Session A's second `SELECT` still reads `800`—critical when generating multi-query financial reports that must reconcile across tables!
 

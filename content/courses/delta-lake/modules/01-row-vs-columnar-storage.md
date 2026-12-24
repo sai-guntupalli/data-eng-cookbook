@@ -9,12 +9,20 @@ tags: [Parquet, Columnar Storage, CSV, Avro, Column Projection]
 
 ## Physical Disk Transposition: Row-Oriented vs. Columnar Formats
 
-Every storage format answers one fundamental question about how a two-dimensional table is laid out on a one-dimensional disk or object store: do you write all fields of row 1 before starting row 2, or do you write all values of column 1 before starting column 2? **Row-oriented formats**—such as CSV, JSON Lines, and Apache Avro—keep every attribute of a single record contiguous in memory and on disk. **Columnar formats**—such as Apache Parquet and Apache ORC—transpose the table into vertical stripes so every value of a single column sits side by side.
+Every storage format answers one question about mapping a 2D table onto 1D disk or object storage: write all fields of row 1 first, or write all values of column 1 first?
+
+> **Key Idea:** The physical layout choice determines how much data a query reads from object storage, how tightly columns compress, and how fast CPUs scan rows.
+
+- **Row-oriented formats** (CSV, JSON Lines, Apache Avro): keep every attribute of a single record contiguous in memory and on disk.
+- **Columnar formats** (Apache Parquet, Apache ORC): transpose the table into vertical stripes so every value of a single column sits side by side.
 
 ### The Cost of Wide-Table Scans on Row Storage
-Consider a real-world production failure: a SaaS analytics team lands 40 TB of daily clickstream events on Amazon S3 as gzipped JSON Lines (`events.json.gz`), with 110 columns including a 2 KB nested `payload_json` debug blob. A nightly dashboard query only needs three columns (`SELECT event_date, country, SUM(amount_cents) FROM events GROUP BY 1, 2`), yet the query engine must download, gunzip, and tokenize all 40 TB just to extract three numbers per row—burning $2,000+ in compute and object-store egress per week.
 
-In a modern Lakehouse built on Delta Lake, Parquet serves as the physical data layer while the transaction log coordinates table state. Mastering row-versus-columnar mechanics is the prerequisite for every downstream optimization: column pruning, compression ratios, vectorized execution, and file sizing all flow directly from this physical transposition.
+Suppose a SaaS analytics team lands 40 TB of daily clickstream events on Amazon S3 as gzipped JSON Lines (`events.json.gz`). The table has 110 columns, including a 2 KB nested `payload_json` debug blob.
+
+A nightly dashboard only queries three columns: `SELECT event_date, country, SUM(amount_cents) FROM events GROUP BY 1, 2`. Yet the engine must download, gunzip, and tokenize all 40 TB to extract three numbers per row—burning $2,000+ per week in compute and object-store egress.
+
+In a Delta Lake lakehouse, Parquet is the physical data layer while the transaction log coordinates table state. Column pruning, compression ratios, vectorized execution, and file sizing all flow directly from this row-versus-columnar transposition.
 
 ```diagram title="Row-Oriented vs Columnar Disk Byte Layout"
 Row-Oriented (CSV / JSON / Avro):
@@ -31,15 +39,25 @@ Columnar (Apache Parquet):
 
 ## Memory Hierarchy, Object-Store Range Requests, and Column Projection
 
-Disks, SSDs, and cloud object stores (S3, ADLS Gen2, GCS) do not return individual fields inside a byte stream—they transfer contiguous byte ranges or blocks. In a row-oriented file, `amount_cents` for row 1 and `amount_cents` for row 2 are separated by every other column in row 1. Even if your SQL query never mentions `payload_json`, the reader must still transfer those bytes across the network, decompress the block, and parse field delimiters to locate where row 2 begins.
+Disks, SSDs, and cloud object stores (S3, ADLS Gen2, GCS) transfer contiguous byte ranges or blocks, not individual fields inside a byte stream.
 
-In Apache Parquet, the file footer records the exact starting byte offset and byte length of every column segment. When an engine runs `SELECT event_date, amount_cents FROM events`, its reader issues targeted HTTP `GET` byte-range requests solely for those two column byte ranges. Unselected columns—which routinely account for 80–95% of bytes in wide event tables—are never requested from S3, never enter network buffers, and never touch CPU decompression routines.
+In a row-oriented file, `amount_cents` for row 1 and row 2 sit separated by every other column in row 1. Even if a query ignores `payload_json`, the reader still transfers those bytes, decompresses the block, and parses delimiters to find row 2.
+
+### Byte-Range Column Projection in Parquet
+
+Apache Parquet's file footer records the exact starting byte offset and byte length of every column segment. When an engine executes `SELECT event_date, amount_cents FROM events`, it issues targeted HTTP `GET` byte-range requests solely for those two column ranges.
+
+> **Key Idea:** Unselected columns routinely account for 80–95% of bytes in wide event tables—with Parquet, they are never requested from S3, buffered, or decompressed.
 
 ## Homogeneous Typing, Entropy, and Compression Amplification
 
-Row-oriented compression (such as `events.csv.gz`) runs DEFLATE over a mixed stream of timestamps, country codes, integers, and free-form JSON strings. Because adjacent bytes belong to completely unrelated data types with different distributions, the compressor's sliding window quickly fills with heterogeneous patterns and achieves modest ratios (often 2.5x–4x).
+Row-oriented compression (such as `events.csv.gz`) runs DEFLATE over a mixed stream of timestamps, country codes, integers, and free-form JSON strings. Because adjacent bytes belong to unrelated types and distributions, the sliding window fills with heterogeneous patterns and reaches only modest ratios (often 2.5x–4x).
 
-Columnar layout places values of the **exact same physical type and domain** next to one another. A `country` column contains millions of `'US'`, `'CA'`, and `'DE'` strings in a row; an `event_date` column contains thousands of identical dates before incrementing by one. That structural uniformity unlocks type-aware encodings (dictionary mapping, run-length encoding, bit-packing, and delta encoding) *before* byte compression even runs—often shrinking low-cardinality columns by 50x–300x while keeping each column independently seekable.
+### Why Columnar Uniformity Unlocks Type-Aware Encodings
+
+Columnar layout places values of the **exact same physical type and domain** side by side. A `country` column holds millions of `'US'`, `'CA'`, and `'DE'` strings together; an `event_date` column repeats each date thousands of times before incrementing by one.
+
+That structural uniformity enables type-aware encodings—dictionary mapping, run-length encoding, bit-packing, and delta encoding—*before* byte compression even runs. Low-cardinality columns routinely shrink by 50x–300x while remaining independently seekable.
 
 ## Vectorized Execution vs Row-by-Row Deserialization
 
@@ -54,6 +72,7 @@ Columnar layout places values of the **exact same physical type and domain** nex
 ## Nested Schemas: Dremel Repetition and Definition Levels
 
 A common misconception is that columnar formats only work for flat tables. Apache Parquet implements Google Dremel's **record shredding** algorithm using two small integer streams alongside each leaf column:
+
 - **Definition level (`D`):** Tracks how many optional or repeated parent fields are actually defined (distinguishing a `NULL` leaf from an empty parent struct or missing optional array).
 - **Repetition level (`R`):** Tracks at which nested list boundary a new value begins, letting Parquet reconstruct arbitrarily nested `STRUCT` and `ARRAY` schemas without duplicating parent keys or sacrificing column projection on `payload.user.id`.
 
@@ -96,6 +115,7 @@ FROM table_columns;
 | `31800.0` | `11511.7` | `169.7` | `99.47` |
 
 **Step-by-step trace:**
+
 1. `SUM(raw_row_mb)` sums all 7 columns (`400 + 600 + 1200 + 800 + 3600 + 800 + 24000`) to `31800.0` MB—the I/O required to scan an uncompressed row-oriented file even for a 3-column query.
 2. `SUM(parquet_mb)` sums all 7 encoded/compressed columns to `11511.7` MB (`2.76x` smaller overall, dominated by `payload_json` and `trace_uuid`).
 3. The `CASE WHEN is_selected THEN parquet_mb ELSE 0 END` filter simulates Parquet's footer byte-range projection: it includes only `event_date` (`4.5` MB), `country` (`5.2` MB), and `amount_cents` (`160.0` MB), totaling `169.7` MB while skipping `31630.3` MB of unselected columns.
@@ -130,13 +150,16 @@ ORDER BY compression_ratio DESC;
 | `trace_uuid` | `98000000` | `PLAIN` | `3600.0` | `2980.0` | `1.2` |
 
 **Step-by-step trace:**
+
 1. `country` (`42` distinct values) and `event_date` (`365` distinct values) are both marked `is_sorted = true`. Because identical values sit in long contiguous runs, `RLE_DICTIONARY` encodes each run as a single `(count, dictionary_id)` pair, hitting `115.4x` and `88.9x`.
 2. Notice `event_type` has *fewer* distinct values (`28`) than `country` (`42`), yet compresses to `72.0` MB (`16.7x`) instead of `5.2` MB because `is_sorted = false`: random interleaving breaks long runs, forcing bit-packed dictionary IDs per row instead of multi-thousand-row RLE runs.
 3. `trace_uuid` has `98M` nearly unique random strings (`PLAIN` encoding, high entropy), so ZSTD can only shave off `1.2x` (`3600.0` MB down to `2980.0` MB).
 
 **Example 3: Edge Case — `SELECT *` and Single-Row Point Lookups**
 
-Suppose a pipeline executes `SELECT * FROM events WHERE trace_uuid = '9f8a...'` on this table. Because every column is requested, Parquet must fetch byte ranges for all 7 column segments—including `payload_json` (`7,900` MB) and `trace_uuid` (`2,980` MB)—and reassemble all 100M row tuples in memory. Column projection drops from `99.47%` savings to `0%`, and CPU row-stitching overhead can actually make `SELECT *` slower than reading a row-oriented Avro file.
+Suppose a pipeline runs `SELECT * FROM events WHERE trace_uuid = '9f8a...'` on this table. Because every column is requested, Parquet fetches byte ranges for all 7 column segments—including `payload_json` (`7,900` MB) and `trace_uuid` (`2,980` MB)—and reassembles all 100M row tuples in memory.
+
+> **Watch Out:** Column projection drops from `99.47%` savings to `0%`, and CPU row-stitching overhead can make `SELECT *` slower than reading a row-oriented Avro file.
 
 ## Common Mistakes (Wrong vs. Right)
 
@@ -160,6 +183,7 @@ Suppose a pipeline executes `SELECT * FROM events WHERE trace_uuid = '9f8a...'` 
 | **Apache ORC** | Columnar (binary) | Yes (binary Protobuf footer) | Per-column RLE/Dict + ZLIB/ZSTD; built-in bloom/stride indexes | Legacy Hive/Presto ACID workloads | Multi-engine open ecosystem breadth compared to Parquet |
 
 **Decision Rules of Thumb:**
+
 - Choose **Avro/Protobuf** while records are **in motion** (row-by-row event buses, <1 ms per-message serialization).
 - Choose **Parquet (inside Delta Lake)** the moment data lands **at rest** for querying, whenever queries read fewer than ~50% of columns or aggregate across >10,000 rows.
 - If a table is small (<100 MB) or read exclusively via `SELECT *`, file format choice barely matters—prioritize schema safety (`Avro` or `Delta/Parquet`) over CSV.

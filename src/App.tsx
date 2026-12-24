@@ -1,7 +1,8 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppProvider } from './context/AppContext';
 import { AppHeader } from './components/AppHeader';
+import { CommandPalette } from './components/CommandPalette';
 import { HomeHubPage } from './pages/HomeHubPage';
 
 const CourseWorkspacePage = lazy(() =>
@@ -10,30 +11,60 @@ const CourseWorkspacePage = lazy(() =>
 const ProblemBankPage = lazy(() =>
   import('./pages/ProblemBankPage').then((m) => ({ default: m.ProblemBankPage })),
 );
+const SavedPage = lazy(() =>
+  import('./pages/SavedPage').then((m) => ({ default: m.SavedPage })),
+);
 
 function WorkspaceFallback() {
   return (
-    <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8">
+    <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-8">
       <div
-        className="g-surface rounded-2xl p-8 text-center text-xs"
+        className="wb-panel p-8 text-center text-sm"
         style={{ color: 'var(--text-secondary)' }}
       >
-        Loading course workspace...
+        Loading workspace...
       </div>
     </main>
   );
 }
 
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  if (target.isContentEditable) return true;
+  if (target.closest('.cm-editor')) return true;
+  return false;
+}
+
 export function App() {
+  const [paletteOpen, setPaletteOpen] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((prev) => !prev);
+      } else if (e.key === '/' && !isEditableTarget(e.target) && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        setPaletteOpen(true);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   return (
     <AppProvider>
       <HashRouter>
         <div className="min-h-screen flex flex-col">
-          <AppHeader />
+          <AppHeader onOpenSearch={() => setPaletteOpen(true)} />
+          <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
           <Suspense fallback={<WorkspaceFallback />}>
             <Routes>
               <Route path="/" element={<HomeHubPage />} />
               <Route path="/problems" element={<ProblemBankPage />} />
+              <Route path="/saved" element={<SavedPage />} />
               <Route path="/course/:slug" element={<CourseWorkspacePage />} />
               <Route path="/course/:slug/:tab" element={<CourseWorkspacePage />} />
               <Route path="/course/:slug/:tab/:itemId" element={<CourseWorkspacePage />} />

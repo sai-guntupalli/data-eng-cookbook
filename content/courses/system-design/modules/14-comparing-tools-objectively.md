@@ -9,11 +9,11 @@ tags: [Tradeoffs, Tool Selection, Kafka, Spark, Flink, Iceberg, Snowflake]
 
 ## Evaluating Competing Data Tools Through Physics, Cost, and Switch Triggers
 
-In nearly every Data Engineering system design interview, the interviewer will challenge your stack: *"Why did you pick Kafka over Kinesis?", "Why Iceberg over Delta Lake?", "Why Flink over Spark Structured Streaming?", or "Why Snowflake over Trino?"* Candidates who respond with *"Because Kafka is industry standard"* or *"I used Spark at my last job"* sound memorized rather than staff-level.
+In nearly every Data Engineering interview, someone asks: *"Why Kafka over Kinesis?", "Why Iceberg over Delta Lake?", "Why Flink over Spark?", or "Why Snowflake over Trino?"* Answering *"because it's industry standard"* sounds memorized rather than staff-level.
 
-Objective tool selection evaluates competing technologies across **workload physics, latency semantics, operational headcount burden, ecosystem lock-in, and cost curve**—and, most importantly, explicitly states the **switch trigger** where the runner-up becomes the better choice. Mastering this comparative framing turns tool questions from defensive quizzes into high-signal architectural discussions.
+> **Key Idea:** Evaluate competing tools across **workload physics, latency semantics, ops headcount, ecosystem lock-in, and cost curve**—and always name the **switch trigger** where the runner-up becomes the better choice.
 
-Evaluate any pair of competing tools across **five concrete engineering axes**, pick the winner for your clarified constraints, and state the quantitative threshold that flips your decision:
+Mastering this comparative framing turns tool questions from defensive quizzes into high-signal architectural discussions:
 
 ```diagram title="5-Axis Objective Tool Evaluation"
 [1. Latency & Semantics] ──┐
@@ -25,6 +25,7 @@ Evaluate any pair of competing tools across **five concrete engineering axes**, 
 ## The Five-Axis Comparison Framework
 
 Whenever comparing two technologies in an interview or RFC, score both against:
+
 1. **Latency & Processing Semantics:** Does the SLA require true event-by-event `< 100 ms` processing with arbitrary stateful timers (`Flink`), or `1–15 min` micro-batches (`Spark`)?
 2. **Throughput Ceiling & Cost Curve:** Does the engine hit per-shard caps on tiny events (`Kinesis 1,000 rec/s`), or charge per-TB scanned on frequent big merges (`Athena/BigQuery` vs. `Snowflake/Spark`)?
 3. **Operational & Team Burden:** Do you have 6 platform engineers to run Kubernetes Flink/Trino/Kafka operators, or a 3-person data team that needs managed SaaS (`Kinesis`, `Snowflake`, `BigQuery`)?
@@ -43,7 +44,10 @@ Whenever comparing two technologies in an interview or RFC, score both against:
 
 ## Avoiding False Dichotomies: Hybrid Architectures
 
-Junior engineers argue dogmatically for "100% Snowflake" or "100% DIY Lakehouse." Staff engineers recognize that **hybrid pipelines** frequently minimize total cost of ownership (TCO): run heavy `50 TB/day` Bronze->Silver ingestion and ML feature prep on cheap **Spot Spark over Iceberg**, then expose curated `2 TB/day` **Gold star-schema marts** in a cloud **Warehouse** (Snowflake/BigQuery) or Trino cluster to handle `200` concurrent BI analysts without queue contention.
+Junior engineers argue dogmatically for "100% Snowflake" or "100% DIY Lakehouse." Staff engineers know **hybrid pipelines** often minimize total cost of ownership (TCO):
+
+- **Heavy ETL on lakehouse:** Run `50 TB/day` Bronze->Silver ingestion and ML feature prep on cheap **Spot Spark over Iceberg**.
+- **High-concurrency BI on warehouse:** Expose curated `2 TB/day` **Gold star-schema marts** in Snowflake/BigQuery or Trino for `200` concurrent analysts without queue contention.
 
 ## Worked Examples
 

@@ -53,10 +53,12 @@ Snowflake provisions five built-in system roles in every account (plus `ORGADMIN
 ## Access Roles vs. Functional Roles + Future Grants
 
 Enterprise Snowflake architectures split custom roles into two clean layers:
+
 - **Access Roles (`AR_*`):** Tied strictly to *objects* and privilege tiers (e.g., `AR_ANALYTICS_GOLD_READ`, `AR_ANALYTICS_SILVER_WRITE`, `AR_TRANSFORM_WH_USAGE`). Access Roles are **never** granted directly to humans.
 - **Functional Roles (`FR_*`):** Tied to *teams, personas, or service accounts* (e.g., `FR_ANALYST`, `FR_BI_LEAD`, `FR_DBT_PROD`). Functional Roles inherit one or more Access Roles (and lower Functional Roles) and are granted to Users—and rolled up into `SYSADMIN`.
 
 To eliminate manual `GRANT SELECT` scripts after every dbt or ETL deployment, pair Access Roles with **Future Grants** and **Managed Access Schemas**:
+
 - `GRANT SELECT ON FUTURE TABLES IN SCHEMA ANALYTICS_DB.GOLD TO ROLE AR_GOLD_READ;` automatically grants `SELECT` the instant any new table appears in `GOLD`.
 - **Managed Access Schema (`CREATE SCHEMA ... WITH MANAGED ACCESS`):** Centralizes all `GRANT` authority to the schema owner and `SECURITYADMIN`—preventing individual table owners from ad-hoc sharing tables outside approved RBAC policies.
 - **Important precedence rule:** Schema-level future grants take precedence over database-level future grants if both exist, and future grants require `SECURITYADMIN` (or `MANAGE GRANTS`).
@@ -65,7 +67,9 @@ To eliminate manual `GRANT SELECT` scripts after every dbt or ETL deployment, pa
 
 By default, a Snowflake session activates **one primary role** at a time (`CURRENT_ROLE()`). If Alice holds both `ROLE_FINANCE_READ` and `ROLE_MARKETING_READ`, she would normally have to run `USE ROLE ...` back and forth and couldn't join a Finance table with a Marketing table in one query!
 
-Enabling **`USE SECONDARY ROLES ALL`** (or `ALTER USER alice SET DEFAULT_SECONDARY_ROLES = ('ALL');`) activates **all** roles granted to Alice simultaneously for read/query authorization (`SELECT`, `USAGE`), while keeping `CREATE` object ownership tied strictly to her active **primary role**. Remember: inside security policies, `CURRENT_ROLE()` checks only the primary role, whereas `IS_ROLE_IN_SESSION()` checks the primary role, its inherited tree, *and* all active secondary roles.
+Enabling **`USE SECONDARY ROLES ALL`** (or `ALTER USER alice SET DEFAULT_SECONDARY_ROLES = ('ALL');`) activates **all** roles granted to Alice simultaneously for read/query authorization (`SELECT`, `USAGE`). `CREATE` object ownership stays tied strictly to her active **primary role**.
+
+> **Key Idea:** Inside security policies, `CURRENT_ROLE()` checks only the primary role, whereas `IS_ROLE_IN_SESSION()` checks the primary role, its inherited tree, *and* all active secondary roles.
 
 ## Worked Examples
 
@@ -155,7 +159,9 @@ ORDER BY tp.object_name, tp.privilege, rt.depth;
 
 **Example 3: Edge case — Secondary Roles (`USE SECONDARY ROLES ALL`) and object creation**
 
-When Alice has `DEFAULT_SECONDARY_ROLES = ('ALL')` and logs in with primary role `ROLE_ANALYST`, she can `SELECT` from tables readable by `ROLE_FINANCE` (a secondary role) and join them to `ROLE_ANALYST` tables. However, if she runs `CREATE TABLE ANALYTICS_DB.SANDBOX.MY_TMP AS ...`, the new table's `OWNERSHIP` goes strictly to her **primary role** (`ROLE_ANALYST`), and she must have `CREATE TABLE` privilege on `SANDBOX` via her primary role—secondary roles never confer `CREATE` or `OWNERSHIP` mutations!
+When Alice has `DEFAULT_SECONDARY_ROLES = ('ALL')` and logs in with primary role `ROLE_ANALYST`, she can `SELECT` from tables readable by `ROLE_FINANCE` (a secondary role) and join them to `ROLE_ANALYST` tables.
+
+If she runs `CREATE TABLE ANALYTICS_DB.SANDBOX.MY_TMP AS ...`, `OWNERSHIP` goes strictly to her **primary role** (`ROLE_ANALYST`). She must hold `CREATE TABLE` on `SANDBOX` via her primary role—secondary roles never confer `CREATE` or `OWNERSHIP` mutations!
 
 ## Common Mistakes (Wrong vs. Right)
 

@@ -43,33 +43,37 @@ export function BackupModal({ open, onClose }: BackupModalProps) {
   const handleReset = async () => {
     setErrorMsg(null);
     await resetProgress();
-    setStatusMsg('All local progress cleared.');
+    setStatusMsg('All progress cleared.');
   };
 
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ backgroundColor: 'rgba(32, 33, 36, 0.45)', backdropFilter: 'blur(4px)' }}
+      style={{ backgroundColor: 'var(--bg-backdrop)', backdropFilter: 'blur(3px)' }}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="g-elevated rounded-2xl max-w-lg w-full p-5 sm:p-6 space-y-4">
-        <div className="flex items-center justify-between gap-3">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Study Progress Backup"
+        className="wb-modal max-w-lg w-full p-5 sm:p-6 space-y-4"
+      >
+        <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="text-base font-bold" style={{ color: 'var(--text-primary)' }}>
               Study Progress Backup
             </h2>
             <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-              Export or restore your reviewed lessons, solved labs, and mastered drills.
+              Export or restore your reviewed lessons, solved labs, drills, and saved items.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close backup modal"
-            className="p-1.5 rounded-full cursor-pointer"
-            style={{ backgroundColor: 'var(--bg-subtle)', color: 'var(--text-secondary)' }}
+            className="wb-btn-ghost p-1.5 cursor-pointer"
           >
             <X size={16} />
           </button>
@@ -79,8 +83,7 @@ export function BackupModal({ open, onClose }: BackupModalProps) {
           <button
             type="button"
             onClick={() => void handleDownload()}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-medium cursor-pointer g-pill-shadow"
-            style={{ backgroundColor: 'var(--accent-primary)', color: '#ffffff' }}
+            className="wb-btn-primary h-9 px-3.5 inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer"
           >
             <Download size={14} />
             <span>Export JSON</span>
@@ -89,25 +92,21 @@ export function BackupModal({ open, onClose }: BackupModalProps) {
           <button
             type="button"
             onClick={() => void handleReset()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-medium cursor-pointer border"
-            style={{
-              backgroundColor: 'var(--bg-subtle)',
-              borderColor: 'var(--border-subtle)',
-              color: 'var(--accent-error)',
-            }}
+            className="wb-btn-secondary h-9 px-3.5 inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer"
+            style={{ color: 'var(--accent-error)' }}
           >
             <RotateCcw size={14} />
-            <span>Reset All</span>
+            <span>Reset all</span>
           </button>
         </div>
 
-        <div className="space-y-2 pt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+        <div className="space-y-2 pt-3 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
           <label
             htmlFor="progress-import-json"
             className="block text-xs font-semibold"
             style={{ color: 'var(--text-primary)' }}
           >
-            Import Progress JSON
+            Import progress JSON
           </label>
           <textarea
             id="progress-import-json"
@@ -115,7 +114,7 @@ export function BackupModal({ open, onClose }: BackupModalProps) {
             value={importText}
             onChange={(e) => setImportText(e.target.value)}
             placeholder="Paste exported JSON here..."
-            className="w-full rounded-xl p-3 text-xs font-mono border focus:outline-none"
+            className="w-full rounded-lg p-3 text-xs font-mono border focus:outline-none"
             style={{
               backgroundColor: 'var(--bg-code)',
               borderColor: 'var(--border-strong)',
@@ -126,11 +125,8 @@ export function BackupModal({ open, onClose }: BackupModalProps) {
             type="button"
             onClick={() => void handleImport()}
             disabled={!importText.trim()}
-            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-medium cursor-pointer disabled:opacity-50"
-            style={{
-              backgroundColor: 'var(--accent-primary-tint)',
-              color: 'var(--accent-primary)',
-            }}
+            className="wb-btn-secondary h-8 px-3 inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer disabled:opacity-50"
+            style={{ color: 'var(--accent-primary)' }}
           >
             <Upload size={14} />
             <span>Import JSON</span>
@@ -139,7 +135,7 @@ export function BackupModal({ open, onClose }: BackupModalProps) {
 
         {statusMsg && (
           <div
-            className="text-xs px-3 py-2 rounded-lg"
+            className="text-xs px-3 py-2 rounded-md"
             style={{
               backgroundColor: 'var(--accent-success-tint)',
               color: 'var(--accent-success)',
@@ -150,7 +146,7 @@ export function BackupModal({ open, onClose }: BackupModalProps) {
         )}
         {errorMsg && (
           <div
-            className="text-xs px-3 py-2 rounded-lg"
+            className="text-xs px-3 py-2 rounded-md"
             style={{
               backgroundColor: 'var(--accent-error-tint)',
               color: 'var(--accent-error)',

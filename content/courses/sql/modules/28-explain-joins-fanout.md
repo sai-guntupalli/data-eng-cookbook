@@ -10,9 +10,12 @@ linkedChallengeIds: [sql-ch-17]
 
 ## Diagnosing Query Plans with EXPLAIN and Preventing Cost & Fan-Out Traps
 
-When a dashboard query suddenly takes 18 minutes instead of 800 milliseconds—or silently reports `$4.2M` in revenue when actual Stripe cash is `$1.8M`—guessing at random fixes wastes hours and cluster dollars. **`EXPLAIN`** (which prints the optimizer's *estimated* operator tree) and **`EXPLAIN ANALYZE`** (which executes the query and reports *actual* row counts, wall-clock timings, and disk spills per operator) give you X-ray vision into the database engine.
+When a dashboard query suddenly takes 18 minutes instead of 800 milliseconds—or reports `$4.2M` revenue when Stripe cash is `$1.8M`—guessing wastes hours and cluster dollars.
+
+**`EXPLAIN`** prints the optimizer's *estimated* operator tree. **`EXPLAIN ANALYZE`** executes the query and reports *actual* row counts, wall-clock timings, and disk spills per operator, giving you X-ray vision into the engine.
 
 At the same time, two silent architectural traps account for the majority of analytical SQL performance and correctness outages:
+
 1. **Performance traps:** Nested-loop joins on missing stats, non-sargable `WHERE` filters disabling zone-map pruning, and **join key skew** (`NULL` or `-1` guest IDs spilling 90% of data onto one worker).
 2. **Correctness traps (Fan-Out & Chasm Traps):** Joining two independent `1:N` child tables (`orders -> order_items` AND `orders -> payments`) in the same query multiplies rows (`M * N`), silently double- or triple-counting revenue!
 
@@ -40,6 +43,7 @@ HASH_JOIN (orders.cust_id = c.cust_id) ◀── 3. Watch for M:N fan-out!
 ```
 
 When auditing an `EXPLAIN ANALYZE` output, scan bottom-up for these **4 classic red flags**:
+
 1. **Huge Estimated vs. Actual Row Mismatch (`est=10, actual=50,000,000`):** Stale table statistics (`ANALYZE table`) tricked the planner into putting the 50M-row table on the **Build** side of a Hash Join (causing Out-Of-Memory/disk spill) or picking a `NESTED_LOOP_JOIN`!
 2. **Row Count Explodes Across a Join:** Input tables had `100k` and `200k` rows, yet `HASH_JOIN` outputs `1.4M` rows—you just hit an accidental **fan-out / chasm trap**.
 3. **`SEQ_SCAN` Reading 100% of Files/Partitions:** A non-sargable filter (`DATE_TRUNC('day', ts) = ...`) disabled partition pruning and Parquet/Iceberg min/max zone maps.
@@ -117,6 +121,7 @@ ORDER BY event_ts;
 **Example 3: Edge case — resolving skewed join keys and chasm traps in `orders_basic`**
 
 Consider two massive edge cases you will hit in distributed SQL interviews and production pipelines:
+
 1. **Resolving a Chasm Trap in `orders_basic`:** In `orders_basic`, Order `101` (`$250`) has `2` rows in `order_items` (`2*100 + 1*50 = 250`) and `2` rows in `payments` (`200 + 50 = 250`). A naive `orders JOIN order_items JOIN payments` produces `2 * 2 = 4` rows—doubling `payments.paid_amount` to `$500` and quadrupling `orders.amount` to `$1,000`! Always pre-aggregate `items_by_order` and `payments_by_order` in separate CTEs before joining back to `orders`.
 2. **Resolving Skewed `NULL` / Sentinel Join Keys:** If `fact_clicks` has `2B` rows and `500M` have `user_id IS NULL` (or `-1` guest ID), a distributed `HASH_JOIN` hashes all `500M` rows onto **one** worker node, spilling 80GB to disk! For `INNER JOIN`, filter `WHERE user_id IS NOT NULL` before joining (since `NULL` never matches anyway!). For `LEFT JOIN` with a hot sentinel like `-1`, split the `-1` rows into a separate `UNION ALL` branch (no join needed!) or **salt** hot keys across `0..K-1` buckets!
 

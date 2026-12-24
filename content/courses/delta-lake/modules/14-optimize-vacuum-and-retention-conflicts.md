@@ -10,14 +10,16 @@ linkedChallengeIds: [delta-ch-6]
 
 ## Balancing Compaction, Zombie Storage & Safe File Reclamation
 
-Delta Lake's ACID isolation and Time Travel guarantees rely on a strict rule: **`DELETE`, `UPDATE`, `MERGE`, and `OPTIMIZE` never physically erase existing Parquet files** from S3, ADLS, or GCS. Every update or compaction only appends `remove` tombstones in `_delta_log/` while leaving old Parquet objects intact on cloud storage.
+Delta Lake's ACID isolation and Time Travel guarantees enforce one strict rule: **`DELETE`, `UPDATE`, `MERGE`, and `OPTIMIZE` never physically erase Parquet files** from S3, ADLS, or GCS. They only append `remove` tombstones in `_delta_log/`, leaving old objects on cloud storage.
+
+> **Key Idea:** Without coordinated maintenance, tables either bloat 20x with dead zombie files or crash active queries when someone runs `VACUUM RETAIN 0 HOURS`.
 
 ### The Two Failure Modes of Uncoordinated Table Maintenance
-Without regular maintenance, two opposite failures happen in production:
-1. **Unmaintained tables (`OPTIMIZE` / `VACUUM` skipped):** An hourly `MERGE` table bloats from 2 TB of active data to 40 TB of zombie unreferenced files—multiplying S3 storage bills 20x—while query latency crawls across thousands of tiny 500 KB files.
-2. **Aggressive `VACUUM` (`RETAIN 0 HOURS`):** An engineer disables Delta's safety lock and wipes old files immediately after `OPTIMIZE`, instantly crashing in-flight BI queries with `FileNotFoundException`, breaking `SHALLOW CLONE`s, and destroying Time Travel and `RESTORE` safety nets.
 
-Mastering how `OPTIMIZE` and `VACUUM` work—and how `deletedFileRetentionDuration` interacts with `logRetentionDuration`, concurrent readers, clones, and Change Data Feed—keeps lakehouses fast, cheap, and crash-free.
+- **Unmaintained tables (`OPTIMIZE` / `VACUUM` skipped):** An hourly `MERGE` table bloats from 2 TB active to 40 TB of zombie files—multiplying S3 bills 20x—while queries crawl over thousands of 500 KB files.
+- **Aggressive `VACUUM` (`RETAIN 0 HOURS`):** Disabling the safety lock wipes old files immediately after `OPTIMIZE`, crashing in-flight queries with `FileNotFoundException`, breaking `SHALLOW CLONE`s, and destroying `RESTORE`.
+
+Balancing `OPTIMIZE`, `VACUUM`, `deletedFileRetentionDuration`, and `logRetentionDuration` keeps lakehouses fast, cheap, and crash-free.
 
 ```diagram title="Delta File Lifecycle: Active -> Tombstoned -> Vacuumed"
 v1: [part-01.parquet] (Active in head snapshot)
@@ -31,13 +33,15 @@ VACUUM: [part-01.parquet] physically deleted from S3!
 
 ## How `OPTIMIZE` Compacts Without Disrupting Readers or Streams
 
-`OPTIMIZE t` scans active files below `delta.targetFileSize` (default auto-tuned ~128 MB–1 GB), coalesces small files into right-sized Parquet files (optionally clustering via `ZORDER BY` or `CLUSTER BY`), and commits one transaction containing `remove` actions for the old small files and `add` actions for the new large files—all flagged **`dataChange: false`**.
+`OPTIMIZE t` scans files below `delta.targetFileSize` (auto-tuned ~128 MB–1 GB), coalesces them into right-sized Parquet files (optionally clustering via `ZORDER BY` or `CLUSTER BY`), and commits `remove`/`add` actions flagged **`dataChange: false`**.
+
 - **Zero reader downtime:** Queries that started reading `v10` before `OPTIMIZE` committed `v11` continue reading the old small files until they finish.
 - **Streaming safety:** Structured Streaming consumers ignore `dataChange: false` commits so they never reprocess compacted records.
 
 ## How `VACUUM` Finds and Deletes Expired Files (`FULL` vs `LITE`)
 
-Unlike `DELETE` or `OPTIMIZE`, **`VACUUM` deletes physical objects from cloud storage** (including old Parquet files, expired `_change_data/` files, unreferenced Deletion Vector `.bin` files, and orphan Parquet files left by crashed Spark jobs!).
+Unlike `DELETE` or `OPTIMIZE`, **`VACUUM` deletes physical objects from cloud storage** (old Parquet files, expired `_change_data/` files, unreferenced Deletion Vector `.bin` files, and orphan files from crashed Spark jobs):
+
 - **Standard (`FULL`) `VACUUM`:** Lists the table directory on S3/ADLS/GCS, compares physical files against files still active in `_delta_log` **plus** files removed more recently than `delta.deletedFileRetentionDuration` (default `168 hours` = 7 days), and deletes anything older and unreferenced. Note: `VACUUM` also removes **uncommitted orphan files** from failed jobs older than the retention window!
 - **`VACUUM ... LITE` (Metadata-Driven):** On huge multi-million-file tables where full S3 directory listing is slow, `VACUUM LITE` inspects `_delta_log` `remove` tombstones directly (fast, zero full-bucket scan, though it won't clean orphan files from crashed jobs).
 - **`VACUUM` Audit Commits:** Delta writes `VACUUM START` and `VACUUM END` entries into `_delta_log` `commitInfo` so `DESCRIBE HISTORY` records exactly when files were purged and how many were deleted.
@@ -51,8 +55,7 @@ Unlike `DELETE` or `OPTIMIZE`, **`VACUUM` deletes physical objects from cloud st
 | **`spark.databricks.delta.retentionDurationCheck.enabled`** | `'true'` | Accidental `VACUUM t RETAIN 0 HOURS` wiping active readers | Only disable for isolated non-prod scratch tables with 0 concurrent readers |
 | **`VACUUM t DRY RUN`** | Preview only | Unexpected mass deletion before committing | Always run first when modifying retention configs |
 
-**Why must `logRetentionDuration >= deletedFileRetentionDuration`?**
-Suppose `logRetentionDuration` is `7 days` and `deletedFileRetentionDuration` is `30 days`. On day 8, Delta's checkpoint cleanup deletes the old `_delta_log` commits from day 1. You can no longer Time Travel to day 1 anyway, yet the removed Parquet files from day 1 sit on S3 wasting money until day 30! Always keep `logRetentionDuration >= deletedFileRetentionDuration`.
+> **Watch Out:** Keep `logRetentionDuration >= deletedFileRetentionDuration`. If `logRetentionDuration` is `7 days` and `deletedFileRetentionDuration` is `30 days`, day-1 commit logs vanish on day 8—blocking Time Travel anyway while dead day-1 Parquet files keep billing S3 until day 30.
 
 ## Worked Examples
 
@@ -101,6 +104,7 @@ ORDER BY f.file_path;
 | `part-04.parquet` | `140.0` | `NULL` | `NULL` | `NULL` | `ACTIVE_IN_HEAD (NEVER DELETE)` |
 
 **Step-by-step trace:**
+
 1. `DATE_DIFF('hour', f.removed_at, c.run_at)` measures elapsed hours since each file's `remove` tombstone timestamp (`deletionTimestamp` in `_delta_log`), **not** since when the file was originally written (`added_version`)!
 2. `part-01.parquet` was removed `254` hours ago (`>= 168`), so `VACUUM` physically deletes it from S3, reclaiming `128.0 MB`. Note that Time Travel to `v1` now fails if queried, while `v2..v5` remain intact.
 3. `part-02.parquet` (`60` hours since removal) and `part-03.parquet` (`16` hours since removal) are both `< 168` hours—so `VACUUM` leaves them untouched (`RETAIN_FOR_TIME_TRAVEL`).
@@ -140,6 +144,7 @@ VACUUM gold.orders RETAIN 168 HOURS;
 | **Regulated Audit / ML Training Freeze** | Weekly | `30 days` (or `DEEP CLONE` milestone snapshots) | `90 days` |
 
 **Decision Rules of Thumb:**
+
 - Always run **`OPTIMIZE` before `VACUUM`**—`OPTIMIZE` generates the `remove` tombstones for small files, and `VACUUM` cleans them up once retention passes.
 - Remember `VACUUM` checks **removal age** (`now - deletionTimestamp`), **not** file creation age—a file written 2 years ago and removed today stays protected for the next 7 days!
 - On tables with millions of files where `S3 LIST` during `VACUUM` takes hours, use **`VACUUM ... LITE`** regularly and run full `VACUUM` monthly to sweep any crashed-job orphans.

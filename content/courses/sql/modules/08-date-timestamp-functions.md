@@ -10,9 +10,13 @@ linkedChallengeIds: [sql-ch-12, sql-ch-13, sql-ch-37]
 
 ## Time-Series Calendars, Time Zones, and Boundary Pitfalls
 
-Almost every analytical question in data engineering revolves around time: daily active users (DAU), month-over-month revenue growth, customer tenure in days, 7-day rolling retention, or session timeout gaps. Yet raw timestamps arrive in inconsistent formats (`'15-03-2025'`, ISO-8601 strings, epoch seconds), span multiple time zones, and carry subtle calendar edge cases like February 29 leap days and unequal month lengths (28, 30, or 31 days).
+Almost every analytical question revolves around time: daily active users (DAU), month-over-month revenue growth, customer tenure in days, 7-day rolling retention, or session timeout gaps.
 
-Using the wrong date function—for instance, grouping multi-year data by `EXTRACT(MONTH FROM order_date)` or checking session gaps with `EXTRACT(MINUTE FROM ts2 - ts1)`—produces charts that silently merge January 2024 with January 2025 or misclassify 24-hour gaps as 5-minute gaps. This reference chapter documents the **10 essential date and timestamp functions** (`CURRENT_DATE`, `CURRENT_TIMESTAMP`, `INTERVAL`, `DATE_TRUNC`, `DATE_DIFF`, `DATE_ADD`, `EXTRACT`, `TO_DATE`/`STRPTIME`, `STRFTIME`/`TO_CHAR`), including exact `NULL` handling, boundary semantics, and dialect translations.
+Yet raw timestamps arrive in inconsistent formats (`'15-03-2025'`, ISO-8601 strings, epoch seconds), span multiple time zones, and carry calendar edge cases like February 29 leap days and unequal month lengths (28, 30, or 31 days).
+
+> **Watch Out:** Grouping multi-year data by `EXTRACT(MONTH FROM order_date)` silently merges January 2024 with January 2025, and checking session gaps with `EXTRACT(MINUTE FROM ts2 - ts1)` misclassifies 24-hour gaps as 5-minute gaps.
+
+This reference chapter documents **10 essential date and timestamp functions** (`CURRENT_DATE`, `CURRENT_TIMESTAMP`, `INTERVAL`, `DATE_TRUNC`, `DATE_DIFF`, `DATE_ADD`, `EXTRACT`, `TO_DATE`/`STRPTIME`, `STRFTIME`/`TO_CHAR`), including exact `NULL` handling, boundary semantics, and dialect translations.
 
 ## Current Clock, `INTERVAL` Literals, and `DATE_ADD`
 
@@ -23,7 +27,9 @@ Using the wrong date function—for instance, grouping multi-year data by `EXTRA
 | `INTERVAL` | `INTERVAL n UNIT` (e.g., `INTERVAL 7 DAYS`, `INTERVAL '1 month'`) | Subtracting two timestamps produces an `INTERVAL`; adding `INTERVAL 1 MONTH` to `2025-01-31` clamps to `2025-02-28` (no error) | Shifting cohort windows, trial expirations, and session timeout thresholds |
 | `DATE_ADD` | `DATE_ADD(dt, INTERVAL n UNIT)` | Returns `TIMESTAMP` (cast to `DATE` if needed); `NULL` `dt` → `NULL`; negative `n` shifts backward | Computing `onboarding_end`, billing cycles, and rolling lookback bounds |
 
-Note on `DATE + INTEGER` vs `INTERVAL`: In Postgres and DuckDB, `DATE '2025-01-01' + 7` adds 7 days cleanly, **but** adding an integer to a `TIMESTAMP` fails—and in BigQuery/Snowflake, `DATE_ADD` is preferred. Writing `DATE_ADD(dt, INTERVAL 7 DAYS)` (or `dt + INTERVAL 7 DAYS`) makes unit intent unmistakable.
+> **Key Idea:** In Postgres and DuckDB, `DATE '2025-01-01' + 7` adds 7 days, **but** adding an integer to a `TIMESTAMP` fails—and BigQuery/Snowflake prefer `DATE_ADD`.
+
+Always write `DATE_ADD(dt, INTERVAL 7 DAYS)` (or `dt + INTERVAL 7 DAYS`) so unit intent stays unmistakable across dialects.
 
 ## Bucketing vs. Extracting (`DATE_TRUNC` vs. `EXTRACT`)
 
@@ -50,7 +56,9 @@ Input: 2025-02-18 14:35:00
 
 ## Sargable Date Filtering in Production Queries
 
-Never wrap an indexed or partitioned date column in `DATE_TRUNC` or `STRFTIME` inside `WHERE` (for example, `WHERE STRFTIME(order_date, '%Y-%m') = '2024-02'`). Doing so forces the engine to evaluate the function on every single row of a billion-row table instead of skipping whole partitions. Instead, always write half-open range bounds on the raw column:
+Never wrap an indexed or partitioned date column in `DATE_TRUNC` or `STRFTIME` inside `WHERE` (e.g., `WHERE STRFTIME(order_date, '%Y-%m') = '2024-02'`). That forces the engine to evaluate the function on every row instead of skipping partitions.
+
+Always write half-open range bounds on the raw column:
 `WHERE order_date >= DATE '2024-02-01' AND order_date < DATE '2024-03-01'`.
 
 ## Worked Examples

@@ -16,7 +16,9 @@ Every SQL query starts visually with the word `SELECT`, followed by `FROM`, `WHE
 
 ### Virtual Table Handoffs and Clause Visibility
 
-The database evaluates clauses in a strict **logical query execution order**, where each phase consumes a virtual table from the previous phase and emits a new virtual table to the next phase. Understanding this 8-step pipeline immediately clears up SQL's most confusing rules: why `WHERE` cannot see `SELECT` column aliases or window functions, why `HAVING` can filter aggregates while `WHERE` cannot, why `RANK() OVER (ORDER BY SUM(amount) DESC)` works in a `GROUP BY` query, and where `QUALIFY` executes.
+The database evaluates clauses in a strict **logical query execution order**. Each phase consumes a virtual table from the previous phase and emits a new one to the next.
+
+This 8-step pipeline explains SQL's trickiest rules: why `WHERE` cannot see `SELECT` aliases or windows, why `HAVING` filters aggregates, why `RANK() OVER (ORDER BY SUM(amount) DESC)` works, and where `QUALIFY` runs.
 
 Once you internalize logical execution order, syntax errors around aliases, aggregates, and window functions stop being guesswork and become completely predictable.
 
@@ -36,6 +38,7 @@ Look at the exact sequence in which SQL logically evaluates a query (note that S
 ```
 
 Trace how the **grain** of the intermediate table changes at every boundary:
+
 - **Steps 1–2 (`FROM`/`JOIN` -> `WHERE`):** Operates on individual rows. `WHERE` runs *after* `FROM`/`JOIN`—which is why filtering a `LEFT JOIN`'s right table in `WHERE` (`WHERE o.status = 'completed'`) drops `NULL`-padded unmatched left rows and silently turns a `LEFT JOIN` into an `INNER JOIN`!
 - **Steps 3–4 (`GROUP BY` -> `HAVING`):** Collapses rows into groups and filters whole groups.
 - **Steps 5–6 (`WINDOW` -> `QUALIFY`):** Evaluates `OVER (...)` functions *only on the rows/groups that survived `WHERE` and `HAVING`*! That means if `WHERE` drops cancelled orders, window functions never see cancelled orders.
@@ -59,7 +62,9 @@ For maximum portability across PostgreSQL, SQL Server, Snowflake, BigQuery, and 
 
 A crucial distinction: **logical execution order defines *what* the query means (correctness), not *how* the engine physically runs it!**
 
-For example, even though `WHERE` is logically Step 2 (*after* `FROM`/`JOIN` Step 1), the physical query optimizer routinely **pushes `WHERE` filters below inner joins** (`Filter Pushdown`) so it reads 10,000 rows from disk instead of joining 100 million rows first. Because pushdown is semantics-preserving, you get the exact same output faster. **Warning:** Never assume `WHERE` or `CASE` executes in a fixed physical order to avoid divide-by-zero or bad casts—if the optimizer evaluates `SELECT 10 / x` or `CAST(str AS INT)` before applying a `WHERE x > 0` filter, your query can still crash! Always guard inside expressions with `NULLIF(x, 0)` and `TRY_CAST(...)`.
+Although `WHERE` is logically Step 2 (after `FROM`/`JOIN`), the physical optimizer routinely **pushes `WHERE` filters below inner joins** (`Filter Pushdown`). Reading 10,000 rows from disk beats joining 100 million rows first while returning identical results.
+
+> **Watch Out:** Never assume `WHERE` or `CASE` runs in a fixed physical order to avoid divide-by-zero or bad casts. If the optimizer evaluates `10 / x` or `CAST(str AS INT)` before `WHERE x > 0`, the query can crash—always guard expressions with `NULLIF(x, 0)` and `TRY_CAST(...)`.
 
 ## Worked Examples
 
@@ -135,6 +140,7 @@ ORDER BY spend_rank ASC, customer_id ASC;
 **Example 3: Edge case — `DISTINCT` + `ORDER BY` interaction & optimizer pushdown hazard**
 
 Two subtle Step 7 -> Step 8 traps catch engineers regularly:
+
 1. **`SELECT DISTINCT` + `ORDER BY`:** Because `DISTINCT` deduplicates at Step 7 *before* `ORDER BY` at Step 8, you **cannot** `ORDER BY` a column that is missing from `SELECT DISTINCT` (e.g., `SELECT DISTINCT customer_id FROM orders ORDER BY order_date` fails because each `customer_id` has multiple `order_date`s!).
 2. **Physical Pushdown Hazard:** Even though `WHERE` logically runs before `SELECT`, an optimizer may evaluate a `SELECT` expression like `100.0 / qty` or `CAST(raw_code AS INT)` while scanning rows, crashing on `qty = 0` even when `WHERE qty > 0` is present—always protect expressions directly with `NULLIF(qty, 0)` or `TRY_CAST(...)`.
 

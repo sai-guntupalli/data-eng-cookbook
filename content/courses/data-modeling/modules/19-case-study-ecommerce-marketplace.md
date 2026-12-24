@@ -11,6 +11,7 @@ linkedChallengeIds: [dm-grain-fanout-fix, dm-conformed-drill-across]
 ## Navigating Multi-Grain Checkout, Two-Sided Actors, and Fee History in E-Commerce
 
 On the surface, e-commerce and two-sided marketplaces (such as Amazon, Etsy, or Airbnb) sound simple: *"buyers purchase items from sellers."* The moment you model real production operations, however, five complex requirements collide simultaneously:
+
 1. **Multi-Grain Transactions:** An order has a header (`shipping_usd`, `order_discount_usd`), multiple line items (`sku`, `qty`, `unit_price`), **multiple split shipments** (`1` order → `2` boxes via UPS and FedEx), and **partial refunds**.
 2. **Two-Sided Actors:** Every transaction involves both a **buyer** and a **seller**, and the same user account often acts as a buyer on Monday and a seller on Friday.
 3. **Price & Fee History:** Catalog list prices and seller commission take-rates change over time—yet historical Gross Merchandise Value (GMV) and marketplace revenue must stay frozen at checkout time.
@@ -45,6 +46,7 @@ Separate Grain Facts (Combined ONLY via Conformed Drill-Across):
 ## Role-Playing Users (`buyer_sk`, `seller_sk`) & Historical Commission Freeze
 
 Instead of maintaining separate `dim_buyer` and `dim_seller` tables that drift out of sync when a user does both, maintain **one conformed `dim_user_scd2`** containing shared identity attributes (`country`, `kyc_tier`, `seller_fee_tier`) with `[valid_from, valid_to)`.
+
 - `fct_order_lines` holds **both** `buyer_sk` and `seller_sk` resolved **As-Of `order_ts`** against `dim_user_scd2`.
 - Even with `seller_sk` tracking historical commission tiers, always snapshot the exact **`take_rate_fee_usd`** and checkout **`unit_price_local`** directly onto `fct_order_lines` at transaction time—because flash promotions and negotiated overrides frequently differ from the seller's standard tier!
 
@@ -60,11 +62,14 @@ Because `line_gross_usd` is pre-converted at the atomic row grain, Finance can r
 
 ## Conformed Drill-Across for Marketplace P&L
 
-To answer *"What is Net GMV and Shipping Margin per customer?"*, you cannot join `fct_order_lines` directly to `fct_shipments` or `fct_refunds` on `order_id` (an order with 2 lines and 2 boxes triggers a `2 × 2` Chasm Trap!). Instead, aggregate `fct_order_lines`, `fct_shipments`, and `fct_refunds` independently to `order_id` in separate CTEs, then join them onto `fct_order_headers` (`1` row per `order_id`).
+To compute *"Net GMV and Shipping Margin per customer"*, never join `fct_order_lines` directly to `fct_shipments` or `fct_refunds` on `order_id`—two lines and two boxes trigger a `2 × 2` Chasm Trap!
+
+Instead, aggregate each table independently to `order_id` in separate CTEs, then join them onto `fct_order_headers` (`1` row per `order_id`).
 
 ## Worked Examples
 
 Inspect `orders_fanout`, which models a realistic mini-marketplace slice across four tables:
+
 - `fact_order_headers`: `O-100` (`C-1`, `$15` shipping, `$10` discount), `O-101` (`C-2`, `$20` shipping, `$0` discount), `O-102` (`C-1`, `$12` shipping, `$5` discount).
 - `fact_order_lines`: `O-100` (`2×$50 + 1×$80 = $180`), `O-101` (`1×$50 + 3×$30 = $140`), `O-102` (`1×$80 = $80`).
 - `fact_shipments`: `O-100` split across **2 boxes** (`UPS $9 + FEDEX $8 = $17`), `O-101` (`$14`), `O-102` (`$11`).

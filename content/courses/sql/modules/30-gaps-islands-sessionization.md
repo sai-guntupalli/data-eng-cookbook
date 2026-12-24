@@ -12,7 +12,9 @@ linkedChallengeIds: [sql-ch-09, sql-ch-10, sql-ch-14, sql-ch-16, sql-ch-24]
 
 ### From Isolated Events to Contiguous Runs
 
-Raw telemetry tables store individual timestamped events—user clicks, daily logins, IoT heartbeats, or subscription billing periods. Product and finance teams, however, rarely think in isolated rows; they ask about **contiguous runs**: *"What is each user's longest consecutive daily login streak?"*, *"Group clickstream events into 30-minute inactivity sessions"*, *"Merge overlapping subscription contracts into continuous coverage windows"*, or *"Find peak concurrent active sessions."*
+Raw telemetry tables store individual timestamped events—user clicks, daily logins, IoT heartbeats, or subscription billing periods.
+
+Product and finance teams rarely think in isolated rows; they ask about **contiguous runs**: *"What is each user's longest login streak?"*, *"Group clicks into 30-minute sessions"*, *"Merge overlapping contracts"*, or *"Find peak concurrent active sessions."*
 
 These problems belong to the classic **Gaps & Islands** family: contiguous blocks of activity are **islands**, and breaks between them are **gaps**.
 
@@ -40,6 +42,7 @@ dedup_date    ROW_NUMBER()   date - rn     Island Group
 ## Technique 2: Arbitrary-Gap Islands (`LAG` Flag + Running `SUM`)
 
 For clickstream sessions (30-minute timeout), stock-price up-streaks, or sensor downtime, gaps are irregular rather than fixed `+1` steps. Solve these in **three clean CTE steps**:
+
 1. **`LAG` comparison:** Attach `prev_ts = LAG(event_ts) OVER (PARTITION BY user_id ORDER BY event_ts, event_id)`.
 2. **Binary boundary flag (`is_new`):** Emit `1` whenever a new island begins (`WHEN prev_ts IS NULL OR (event_ts - prev_ts) > INTERVAL 30 MINUTES THEN 1 ELSE 0 END`), else `0`.
 3. **Cumulative `SUM`:** Compute `session_num = SUM(is_new) OVER (PARTITION BY user_id ORDER BY event_ts, event_id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)`. Every `1` increments the running counter to start a new session ID, while every `0` keeps the current session ID unchanged!
@@ -47,6 +50,7 @@ For clickstream sessions (30-minute timeout), stock-price up-streaks, or sensor 
 ## Technique 3: Overlapping Intervals & Sweep-Line Concurrency
 
 Two harder interview variations require upgrading `LAG`:
+
 - **Merging overlapping `[start, end]` intervals:** If Interval 1 is `[Jan 1, Jan 31]`, Interval 2 is `[Jan 5, Jan 10]`, and Interval 3 is `[Jan 15, Jan 20]`, checking `start <= LAG(end)` **fails** on Interval 3 because `LAG(end)` is `Jan 10` (`Jan 15 <= Jan 10` is `FALSE`), falsely splitting `[Jan 1, Jan 31]`! Instead, compare `start_date` against the **running maximum end date seen so far**: `MAX(end_date) OVER (PARTITION BY user_id ORDER BY start_date, end_date ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)`. If `start_date > running_max_end` (or `NULL`), start a new merged island (`is_new = 1`).
 - **Peak concurrent sessions (Sweep Line):** Emit `(start_ts, +1)` and `(end_ts, -1)` via `UNION ALL`, then take `SUM(delta) OVER (ORDER BY ts, delta)` (ordering `-1` before `+1` at exact ties if intervals are half-open `[start, end)`!). The `MAX` of that running sum gives peak concurrency in `O(N log N)`.
 
@@ -167,6 +171,7 @@ ORDER BY user_id, session_num;
 **Example 3: Edge case — merging enclosed overlapping intervals (`MAX(end_date)` vs. `LAG(end_date)`)**
 
 Suppose a user has three subscription windows: `[Jan 1, Jan 31]`, `[Jan 5, Jan 10]`, and `[Jan 15, Jan 20]`. Notice that `[Jan 1, Jan 31]` completely encloses *both* smaller intervals!
+
 - Checking `start_date <= LAG(end_date)` fails on `[Jan 15, Jan 20]`: `LAG(end_date)` is `Jan 10`, and `Jan 15 <= Jan 10` is `FALSE`, falsely splitting `[Jan 1, Jan 31]` into two intervals!
 - Instead, compute `prev_max_end = MAX(end_date) OVER (PARTITION BY user_id ORDER BY start_date, end_date ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)`. On `[Jan 15, Jan 20]`, `prev_max_end` is still `Jan 31` (`Jan 15 <= Jan 31` is `TRUE`), keeping all three merged into one continuous `[Jan 1, Jan 31]` island!
 

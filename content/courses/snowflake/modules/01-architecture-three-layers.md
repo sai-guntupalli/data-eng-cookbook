@@ -9,11 +9,13 @@ tags: [Architecture, Cloud Services, Virtual Warehouse, Storage]
 
 ## Decoupling Storage, Compute, and Cloud Services in Snowflake
 
-In traditional on-premises or first-generation cloud databases, each server owns a slice of local disk wired directly to its CPU and RAM. That coupling creates an expensive operational trap: when Monday morning executive dashboards spike CPU demand, you cannot add compute without resizing the entire cluster and physically reshuffling terabytes of table data across nodes. Worse, if an overnight ETL transformation saturates disk I/O on that cluster, every analyst waiting on a morning report stalls behind lock contention and resource exhaustion.
+In traditional on-premises or first-generation cloud databases, each server owns local disk wired directly to its CPU and RAM. That coupling creates an expensive operational trap.
 
-Snowflake eliminates this bottleneck with a **three-layer shared-data architecture** built from scratch for cloud infrastructure. It strictly separates **durable cloud object storage** (where your data rests), **ephemeral Virtual Warehouses** (stateless compute clusters that execute SQL), and a central **Cloud Services layer** (the multi-AZ control plane that compiles plans, manages metadata, and coordinates ACID transactions).
+When Monday morning executive dashboards spike CPU demand, you cannot add compute without resizing the cluster and reshuffling terabytes of data across nodes. Worse, an overnight ETL transformation saturating disk I/O stalls every analyst report behind lock contention and resource exhaustion.
 
-End-to-end, this separation means ten independent teams—ingestion, transformation, BI, and data science—can query the exact same petabyte-scale table simultaneously using isolated compute clusters, with zero data copying, zero read/write locks, and independent per-second billing for compute versus terabyte-month pass-through billing for storage.
+Snowflake eliminates this bottleneck with a **three-layer shared-data architecture** built for cloud infrastructure. It strictly separates **durable cloud object storage**, **ephemeral Virtual Warehouses** (stateless compute clusters), and a central **Cloud Services layer** (the multi-AZ control plane for plans, metadata, and ACID transactions).
+
+End-to-end, ten independent teams—ingestion, transformation, BI, and data science—query the exact same petabyte-scale table simultaneously on isolated compute clusters. They incur zero data copying, zero read/write locks, per-second compute billing, and terabyte-month pass-through storage billing.
 
 ## The Three Architectural Layers and Data Flow
 
@@ -47,17 +49,40 @@ When you submit a SQL query to Snowflake, it travels top-to-bottom through three
 
 ## Storage & Virtual Warehouse Execution Mechanics
 
-At the bottom layer, Snowflake never stores data in mutable row-oriented pages that get updated in place. Instead, every `INSERT`, `UPDATE`, `DELETE`, or `MERGE` writes **new immutable micro-partitions** (50–500 MB of uncompressed data, compressed down to roughly 16 MB in columnar format) to cloud object storage and marks old partitions as historical. Because storage files are immutable and addressable by versioned metadata pointers, readers and writers never block one another: an analyst querying `FACT_ORDERS` at 09:00:00 sees a consistent snapshot of micro-partition pointers even while an ingestion pipeline commits new partitions at 09:00:01.
+### Database Storage Layer
 
-Above storage sits the compute layer: **Virtual Warehouses**. A Virtual Warehouse is an independent cluster of compute nodes (from 1 node on `XSMALL` up to 512 nodes on `6XLARGE`) with zero shared state between warehouses. When a warehouse executes a query, its worker nodes fetch only the required columns from the pruned micro-partitions over HTTPS into RAM and cache those column chunks on **local NVMe SSDs**. Subsequent queries on that same running warehouse read hot columns from local SSD at microsecond latency instead of re-fetching from S3/GCS/Azure Blob. Crucially, because Virtual Warehouses are ephemeral cloud VMs, **suspending a warehouse releases the VMs and wipes the local SSD cache completely**.
+At the bottom layer, Snowflake never updates mutable row-oriented pages in place. Every `INSERT`, `UPDATE`, `DELETE`, or `MERGE` writes **new immutable micro-partitions** (50–500 MB uncompressed, ~16 MB compressed columnar) to cloud object storage and marks old partitions historical.
+
+Because storage files are immutable and tracked by versioned metadata pointers, readers and writers never block one another. An analyst querying `FACT_ORDERS` at 09:00:00 sees a consistent snapshot even while an ingestion pipeline commits new partitions at 09:00:01.
+
+### Virtual Warehouse Compute Layer
+
+Above storage sits the compute layer: **Virtual Warehouses**. Each warehouse is an independent cluster (1 node on `XSMALL` up to 512 nodes on `6XLARGE`) with zero shared state between warehouses.
+
+Worker nodes fetch only required columns from pruned micro-partitions over HTTPS into RAM and cache them on **local NVMe SSDs**. Subsequent queries on that running warehouse read hot columns from SSD at microsecond latency instead of re-fetching from S3/GCS/Azure Blob.
+
+> **Watch Out:** Virtual Warehouses are ephemeral cloud VMs—**suspending a warehouse releases the VMs and wipes the local SSD cache completely**.
 
 ## Cloud Services Control Plane & The 10% Credit Billing Rule
 
-The **Cloud Services layer** is always on, distributed across multiple availability zones, and shared transparently across accounts in a region. It maintains the global metadata catalog—recording min/max zone-map statistics for every column in every micro-partition—so it can prune 99% of a table during compilation before a Virtual Warehouse reads a single byte. It also serves **metadata-only queries** (`COUNT(*)`, `MIN(col)`, `MAX(col)` on uncompressed tables without `WHERE` predicates on non-clustered columns, `SHOW TABLES`, `DESCRIBE`) and exact-match **24-hour Result Cache** hits directly without even waking a suspended Virtual Warehouse.
+The **Cloud Services layer** is always on, multi-AZ, and shared transparently across accounts in a region. Its global metadata catalog stores min/max zone-map statistics for every column in every micro-partition, pruning 99% of a table during compilation before any Virtual Warehouse reads a byte.
 
-Because Cloud Services runs continuously, Snowflake uses a specific metering rule to prevent heavy metadata chatter from going unbilled: **Cloud Services usage is free up to 10% of your account's daily Virtual Warehouse compute credits**. The adjustment is calculated **per account, per UTC day**—not per individual warehouse and not per hour. If your entire account burns 100 Virtual Warehouse compute credits across all warehouses on Tuesday, up to 10 Cloud Services credits on Tuesday are zeroed out as an adjustment; if you burn 14 Cloud Services credits, only the excess 4 credits appear on your invoice.
+It also serves **metadata-only queries** directly without waking a suspended Virtual Warehouse:
+
+- `COUNT(*)`, `MIN(col)`, `MAX(col)` on uncompressed tables without `WHERE` predicates on non-clustered columns
+- `SHOW TABLES`, `DESCRIBE`, and catalog lookups
+- Exact-match **24-hour Result Cache** hits
+
+### The 10% Daily Allowance Rule
+
+Because Cloud Services runs continuously, **usage is free up to 10% of your account's daily Virtual Warehouse compute credits**. The adjustment runs **per account, per UTC day**—not per individual warehouse and not per hour.
+
+If your account burns 100 Virtual Warehouse credits on Tuesday, up to 10 Cloud Services credits are zeroed out as an adjustment. If you burn 14 Cloud Services credits, only the excess 4 credits appear on your invoice.
+
+### Common Culprits Behind 10% Overages
 
 Why do accounts unexpectedly breach the 10% threshold? Common culprits include:
+
 - Orchestrators or BI tools firing thousands of `SHOW TABLES`, `SELECT CURRENT_TIMESTAMP()`, or `INFORMATION_SCHEMA` metadata calls per hour while warehouses sit suspended.
 - High-frequency, sub-second point queries or single-row `INSERT ... VALUES` loops running on an `XSMALL` warehouse (tiny compute denominator, large SQL compilation/commit numerator).
 - Uncached queries with massive SQL text (hundreds of `UNION ALL` branches or deeply nested views) that spend more CPU compiling in Cloud Services than scanning in the warehouse.

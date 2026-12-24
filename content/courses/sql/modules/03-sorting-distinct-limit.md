@@ -10,9 +10,11 @@ linkedChallengeIds: [sql-ch-31]
 
 ## Deterministic Ordering, Deduplication, and Pagination over Unordered Sets
 
-In the relational model, a table is a **multiset (bag) of unordered rows**. Unless you explicitly specify an `ORDER BY` clause, the database makes zero guarantees about which row comes back first—parallel worker threads, buffer-pool caching, or background table compaction can return rows in a completely different order between two consecutive runs of the exact same query.
+In the relational model, a table is a **multiset (bag) of unordered rows**. Without an explicit `ORDER BY`, the database makes zero guarantees about row order—parallel threads, buffer-pool caching, or background compaction can reorder consecutive runs of the same query.
 
-To turn raw query results into reliable top-N leaderboards, clean deduplicated lookup lists, or deterministic API pages, you combine three final-shaping clauses: `DISTINCT`, `ORDER BY` (with `NULLS FIRST` / `NULLS LAST`), and `LIMIT` / `OFFSET`. Understanding how these three clauses interact—especially how `NULL`s sort across dialects, why tie-breakers prevent flaky tests, and why large `OFFSET` values destroy query performance—is essential for building reliable analytics and backend data services.
+> **Key Idea:** Combine `DISTINCT`, `ORDER BY` (with `NULLS FIRST` / `NULLS LAST`), and `LIMIT` / `OFFSET` to turn raw results into reliable top-N leaderboards, deduplicated lookup lists, and deterministic API pages.
+
+To avoid flaky tests and slow endpoints, pay attention to three details: how `NULL`s sort across dialects, why tie-breakers enforce determinism, and why large `OFFSET` values degrade performance.
 
 ## Final Shaping Order: `DISTINCT` → `ORDER BY` → `LIMIT / OFFSET`
 
@@ -36,7 +38,9 @@ Notice one major convenience of `ORDER BY`: because it runs **after** `SELECT`, 
 
 `SELECT DISTINCT col1, col2` evaluates deduplication across the **entire projected tuple `(col1, col2)`**, not just `col1`. Writing parentheses like `SELECT DISTINCT(col1), col2` is misleading—SQL ignores the parentheses around `col1` and still deduplicates `(col1, col2)` pairs!
 
-For deduplication, SQL treats two `NULL` values as **equal**: if three rows have `(customer_id=1, note=NULL)`, `SELECT DISTINCT customer_id, note` collapses them into one single `(1, NULL)` row. (Note: DuckDB and Postgres also offer a non-ANSI extension `SELECT DISTINCT ON (key) ... ORDER BY key, ts DESC` to keep one full row per key, which we will compare with standard window patterns in later modules.)
+For deduplication, SQL treats two `NULL` values as **equal**. If three rows have `(customer_id=1, note=NULL)`, `SELECT DISTINCT customer_id, note` collapses them into one `(1, NULL)` row.
+
+- **Non-ANSI extension:** DuckDB and Postgres also offer `SELECT DISTINCT ON (key) ... ORDER BY key, ts DESC` to keep one full row per key (compared with standard window patterns in later modules).
 
 | Clause | Purpose | Key Mechanics & Dialect Quirks |
 |---|---|---|
@@ -48,14 +52,22 @@ For deduplication, SQL treats two `NULL` values as **equal**: if three rows have
 ## Why `NULL` Placement and Tie-Breakers Matter
 
 Imagine sorting `customers` by `referrer_id ASC LIMIT 3` without `NULLS LAST` or a unique tie-breaker:
+
 1. **Cross-engine drift:** In Postgres and DuckDB, `ASC` defaults to `NULLS LAST` (`1, 1, 2, NULL, NULL`), whereas in SQLite, MySQL, and SQL Server, `ASC` defaults to `NULLS FIRST` (`NULL, NULL, 1, 1, 2`). Always write `NULLS FIRST` or `NULLS LAST` explicitly whenever sorting a nullable column.
 2. **Non-deterministic ties:** Bob (`customer_id = 2`) and Carol (`customer_id = 3`) both have `referrer_id = 1`. Without a tie-breaker (`ORDER BY referrer_id ASC NULLS LAST, customer_id ASC`), `LIMIT 2` could return Bob today and Carol tomorrow after a table rewrite.
 
 ## Pagination Costs: Why `OFFSET` Degrades at Scale vs. Keyset Cursors
 
-`LIMIT 10 OFFSET 1000000` does **not** jump straight to row 1,000,001. The engine must read, sort, and materialize all `1,000,010` rows, discard the first `1,000,000` rows, and return `10`. On page 50,000 of an API or incremental export, `OFFSET` does `O(N)` wasted work on every page—and if a new row is inserted while a user paginates, `OFFSET` shifts rows and causes duplicate or skipped records!
+`LIMIT 10 OFFSET 1000000` does **not** jump straight to row 1,000,001. The engine must read, sort, and materialize all `1,000,010` rows, discard the first `1,000,000`, and return `10`.
 
-In production data exports and APIs, replace deep `OFFSET` with **keyset (cursor) pagination**: remember the last seen unique sort key (`last_order_id = 102`) and fetch the next page with `WHERE order_id > 102 ORDER BY order_id ASC LIMIT 2`, which runs in `O(log N)` using an index and never duplicates rows on live inserts.
+- **Linear waste:** On page 50,000 of an export, `OFFSET` does `O(N)` wasted work per page.
+- **Drift on live writes:** If a new row is inserted mid-pagination, `OFFSET` shifts rows and causes duplicate or skipped records.
+
+### Keyset (Cursor) Pagination
+
+In production exports and APIs, replace deep `OFFSET` with **keyset (cursor) pagination**. Track the last seen unique sort key (`last_order_id = 102`) and fetch the next page with `WHERE order_id > 102 ORDER BY order_id ASC LIMIT 2`.
+
+This runs in `O(log N)` using an index and never duplicates rows on live inserts.
 
 ## Worked Examples
 

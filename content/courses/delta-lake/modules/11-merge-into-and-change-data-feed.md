@@ -10,12 +10,15 @@ linkedChallengeIds: [delta-ch-3, delta-ch-4]
 
 ## Incremental Lakehouse Upserts & Change Data Propagation
 
-Two primitives form the backbone of incremental Silver-to-Gold lakehouse pipelines: **`MERGE INTO`** (atomically applying inserts, updates, and deletes in one ACID transaction) and **Change Data Feed (CDF)** (emitting a clean row-level stream of changes from a Delta table so downstream consumers process only the 0.1% of rows that changed rather than re-scanning terabytes).
+Two primitives power incremental Silver-to-Gold lakehouse pipelines: **`MERGE INTO`** applies atomic inserts, updates, and deletes in one ACID commit, and **Change Data Feed (CDF)** streams row-level deltas to downstream consumers.
+
+> **Key Idea:** Rather than re-scanning terabytes daily, downstream jobs consume only the 0.1% of rows that actually changed.
 
 ### Eliminating Full-Table Rewrites & Snapshot Diffs
-Without `MERGE INTO`, incremental CDC ingestion forces brittle full-partition overwrites or duplicate records. Without CDF, downstream Gold tables must compute expensive full-table diffs against yesterday's snapshot just to discover which 5,000 customers upgraded their subscription tier.
 
-Together, `MERGE INTO` and CDF power low-latency incremental pipelines—but subtle traps around duplicate source keys, `NULL` join comparisons, `update_preimage` double-counting, and Deletion Vector interaction trip up even experienced engineers.
+Without `MERGE INTO`, CDC ingestion relies on brittle partition overwrites or duplicate rows. Without CDF, Gold tables must diff full snapshots against yesterday just to catch 5,000 subscription upgrades.
+
+Together, both features unlock low-latency incremental pipelines—provided you avoid duplicate source keys, `NULL` join traps, `update_preimage` double-counting, and Deletion Vector surprises.
 
 ```diagram title="MERGE INTO Execution + Change Data Feed (CDF) Propagation"
 [Staging CDC] ─▶ MERGE INTO silver.customers (Two-Pass Join + Write)
@@ -31,10 +34,12 @@ Together, `MERGE INTO` and CDF power low-latency incremental pipelines—but sub
 ## How `MERGE INTO` Executes Under the Hood (Two-Pass Join)
 
 Unlike a simple `INSERT`, `MERGE INTO` typically executes in two physical stages in Spark/Delta:
+
 1. **Stage 1 (File Pruning + Inner/Left Join Scan):** Using the `ON` predicate (especially if you include a partition or clustering key filter like `t.dt >= '2025-03-01'`), Delta prunes target files via `_delta_log` stats and runs an inner join between `source` and `target` solely to identify **which target Parquet files** contain at least one matching row. Unmatched target files are left 100% untouched!
 2. **Stage 2 (Row-Level Rewrite or Deletion Vector + Insert):** For the small subset of touched target files, Delta runs a full outer join (`WHEN MATCHED` / `WHEN NOT MATCHED` / `WHEN NOT MATCHED BY SOURCE`), emitting updated/inserted rows into new Parquet files and either rewriting old files (CoW) or attaching 4 KB Deletion Vectors (MoR).
 
 **Critical Cardinality & NULL Rules:**
+
 - **Multiple Source Matches Error:** If **two or more** source rows match the **same** target row and trigger `UPDATE` or `DELETE` actions, Delta cannot decide which source value wins and throws `UnsupportedOperationException: Cannot perform Merge as multiple source rows matched and attempted to modify the same target row`. Always deduplicate `source` by business key first!
 - **`NULL` Join Keys:** Standard `ON t.id = s.id` treats `NULL = NULL` as `UNKNOWN` (not matched), so rows with `NULL` keys get inserted repeatedly on every `MERGE` run! Use null-safe equality (`t.id <=> s.id`) or filter out `NULL` keys upstream.
 - **`WHEN NOT MATCHED BY SOURCE`:** Allows mirroring full snapshots by deleting or flagging target rows that disappeared from a daily full-extract `source` (`WHEN NOT MATCHED BY SOURCE THEN DELETE`).
@@ -42,6 +47,7 @@ Unlike a simple `INSERT`, `MERGE INTO` typically executes in two physical stages
 ## Change Data Feed (`_change_type`) Storage & Metadata Columns
 
 When `'delta.enableChangeDataFeed' = 'true'` is enabled on a table, Delta tracks row-level deltas without always duplicating data:
+
 - **Pure `INSERT` or Whole-Partition `DELETE`:** Delta writes **zero** extra `_change_data/` files! `table_changes()` reads directly from the newly added or removed Parquet files and tags every row `insert` or `delete`.
 - **`UPDATE`, `MERGE`, or Partial `DELETE`:** Delta writes compact CDC Parquet files inside a hidden `_change_data/` folder alongside the table, recording both before-and-after images—plus three metadata columns on every CDF query:
   - `_change_type` (`STRING`): `'insert'`, `'update_preimage'`, `'update_postimage'`, or `'delete'`
@@ -97,6 +103,7 @@ ORDER BY customer_id;
 | `C-4` | `PRO` | `99.0` | `false` | `2025-03-05 12:00:00` |
 
 **Step-by-step trace:**
+
 1. The `FULL OUTER JOIN` models all three `MERGE` branches simultaneously:
    - `C-1` exists only in `target_customers` (`s.customer_id IS NULL`) → preserved unchanged (`FREE`, `$0`, `is_deleted = false`).
    - `C-2` matches in both tables with `s.op = 'UPSERT'` → `COALESCE(s.*, t.*)` picks staging's `ENTERPRISE`, `$499.0`, and `2025-03-05 10:00:00`.
@@ -146,6 +153,7 @@ ORDER BY customer_id;
 | `C-4` | `UPSERT` | `PRO` | `99.0` | `2` |
 
 **Step-by-step trace:**
+
 1. `delta_cdf_events` contains **4 rows** at `_commit_version = 2`: `C-2` emitted both `update_preimage` (`PRO`, `$99`) and `update_postimage` (`ENTERPRISE`, `$499`); `C-3` emitted `delete`; `C-4` emitted `insert`.
 2. `WHERE _change_type <> 'update_preimage'` strips out `C-2`'s old `PRO` state so `C-2` is not processed twice.
 3. `ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY _commit_version DESC, ...)` collapses multi-version CDF batches (e.g., if `C-2` was inserted at `v2` and updated at `v5`) down to the single latest state (`rn = 1`) before running the downstream Gold `MERGE`.
@@ -190,6 +198,7 @@ FROM table_changes('silver.customers', 2, 2);
 | **Change Data Feed (`table_changes`)** | Incremental Silver → Gold syncs, audit streams, downstream Kafka sinks | Only records changes *after* enabled; `VACUUM` deletes underlying `_change_data/` files! |
 
 **Decision Rules of Thumb:**
+
 - Always **deduplicate `source`** before `MERGE INTO`, and always **prune `target`** in the `ON` condition using partition or clustering columns whenever source timestamps are bounded.
 - Enable **`delta.enableChangeDataFeed = true`** on Silver tables feeding multiple Gold aggregates—reading CDF scales with **changed rows** rather than total table size.
 - Remember that `VACUUM` cleans `_change_data/` files alongside expired Parquet files; never query `table_changes()` older than `deletedFileRetentionDuration`.

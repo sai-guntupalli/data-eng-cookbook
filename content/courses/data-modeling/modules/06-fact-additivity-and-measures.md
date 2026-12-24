@@ -16,7 +16,9 @@ Suppose a retail warehouse holds `100` units of `SKU-A` on May 1, `85` on May 2,
 
 ### Three Mathematical Classes of Fact Measures
 
-Not every number in a fact table obeys addition the same way. Every numeric fact measure belongs to one of three mathematical classes: **additive**, **semi-additive**, or **non-additive**. Confusing them is one of the fastest ways to publish broken executive KPIs—inflating inventory balances, distorting gross margins by averaging unweighted percentages, or summing distinct customer counts across days.
+Not every number in a fact table obeys addition the same way. Every numeric fact measure belongs to one of three mathematical classes: **additive**, **semi-additive**, or **non-additive**.
+
+Confusing them publishes broken executive KPIs—inflating inventory balances, distorting gross margins by averaging unweighted percentages, or summing distinct customer counts across days.
 
 Understanding the mathematical proof behind additivity gives you an exact rulebook for which columns belong on a fact table, how to store ratios and currencies safely, and which aggregations your semantic layer must forbid.
 
@@ -50,13 +52,17 @@ Non-Additive  | NO!           | NO!          | SUM(num) / SUM(denom)
 
 ## Multi-Currency & FX Conversion Proof
 
-Multi-currency transactions combine all three pitfalls if modeled carelessly. Suppose Order 1 is `€100` when `EUR→USD = 1.10` (`$110`), and Order 2 is `€100` when `EUR→USD = 1.20` (`$120`). Because `fx_rate` is non-additive, computing `SUM(local_eur) * AVG(fx_rate) = 200 * 1.15 = $230` works *only* because both orders had equal `€100` value; if Order 2 were `€1,000`, `AVG(fx_rate)` would yield `€1,100 * 1.15 = $1,265` instead of the true `$110 + $1,200 = $1,310`!
+Multi-currency transactions combine all three pitfalls if modeled carelessly. Suppose Order 1 is `€100` when `EUR→USD = 1.10` (`$110`), and Order 2 is `€100` when `EUR→USD = 1.20` (`$120`).
+
+> **Watch Out:** Because `fx_rate` is non-additive, `SUM(local_eur) * AVG(fx_rate) = 200 * 1.15 = $230` works *only* because both orders had equal `€100` value; if Order 2 were `€1,000`, `AVG(fx_rate)` yields `€1,100 * 1.15 = $1,265` instead of the true `$110 + $1,200 = $1,310`!
 
 **Solution:** Always materialize **both** `local_amount_cents`, `fx_rate_to_usd`, and the pre-converted additive `usd_amount_cents` (`local * transaction_fx`) directly on the fact row at ingestion time.
 
 ## Designing Semantic Guardrails
 
-In cloud warehouses and BI tools, mark every semi-additive column explicitly (`eop_*` or `balance_*`) and configure semantic-layer metrics so end users cannot accidentally drag `qty_on_hand` into a default `SUM` pill across date ranges. For balances over a month or quarter, decide explicitly with Finance whether the business metric means **Period-End Balance** (`latest snapshot in range`) or **Average Daily Balance** (`SUM(daily_balance) / COUNT(DISTINCT snapshot_date)`).
+In cloud warehouses and BI tools, mark every semi-additive column explicitly (`eop_*` or `balance_*`) and configure semantic-layer metrics so end users cannot accidentally drag `qty_on_hand` into a default `SUM` pill across date ranges.
+
+For balances over a month or quarter, decide explicitly with Finance whether the metric means **Period-End Balance** (`latest snapshot in range`) or **Average Daily Balance** (`SUM(daily_balance) / COUNT(DISTINCT snapshot_date)`).
 
 ## Worked Examples
 

@@ -13,7 +13,9 @@ For decades, sharing live data with external partners, vendors, or enterprise cu
 
 ### Zero-Copy Direct Shares Between Snowflake Accounts
 
-Snowflake **Secure Data Sharing** replaces file-shipping ETL entirely. As a data provider, you create a lightweight metadata **Share** pointing to live tables, Dynamic Tables, or **Secure Views** in your account. A consumer Snowflake account mounts that Share as a read-only database in seconds with **zero data movement and zero storage duplication**—querying your live micro-partitions directly using **their own** Virtual Warehouse credits.
+Snowflake **Secure Data Sharing** replaces file-shipping ETL entirely. As a provider, you create a lightweight metadata **Share** pointing to live tables, Dynamic Tables, or **Secure Views**.
+
+A consumer Snowflake account mounts that Share as a read-only database in seconds with **zero data movement and zero storage duplication**. Consumers query your live micro-partitions using **their own** Virtual Warehouse credits.
 
 ### Reader Accounts, Cross-Cloud Listings, and Clean Rooms
 
@@ -42,13 +44,15 @@ When consumers do *not* have Snowflake, live in a different cloud/region, or req
 ## Why Shares Enforce `SECURE` Views & `REFERENCE_USAGE`
 
 Snowflake enforces strict compile-time security gates on Share objects:
+
 1. **Standard Views Are Forbidden:** Attempting `GRANT SELECT ON VIEW my_standard_view TO SHARE my_share` fails immediately. Because Standard Views allow optimizer pushdown and Query Profile inspection, an external consumer could probe hidden rows via divide-by-zero tricks or inspect base-table partition counts. Only **`SECURE VIEW`**, **`SECURE UDF`**, base **Tables**, **Dynamic Tables**, and **Iceberg Tables** can be added to a Share.
 2. **Cross-Database `REFERENCE_USAGE`:** If your Secure View lives in `SHARE_DB.PUBLIC` and selects from `CORE_DB.GOLD.FACT_ORDERS`, adding the Secure View to a Share requires granting `GRANT REFERENCE_USAGE ON DATABASE CORE_DB TO SHARE my_share;` *first*—explicitly authorizing cross-database sharing without exposing `CORE_DB` directly to the consumer.
 3. **Reader Account Billing Trap:** A **Reader Account** (`CREATE MANAGED ACCOUNT ... TYPE = READER`) is a lightweight Snowflake account owned and funded by **you (the Provider)**. Consumers log into your Reader Account to run queries, and **every Virtual Warehouse credit they burn hits your invoice**. Never hand out Reader credentials without a `RESOURCE_MONITOR`, `STATEMENT_TIMEOUT_IN_SECONDS`, and `XSMALL`/`SMALL` auto-suspending warehouse!
 
 ## Snowflake Data Clean Rooms (Zero-PII Collaboration)
 
-Sometimes neither company can share raw customer records at all—for example, a retail brand and an ad publisher wanting to measure campaign overlap on hashed emails without either side ever reading the other's customer list. **Snowflake Data Clean Rooms** run as locked-down Native Apps / templates where:
+Sometimes neither company can share raw customer records—for example, a retail brand and an ad publisher measuring campaign overlap on hashed emails without exposing customer lists. **Snowflake Data Clean Rooms** run as locked-down Native Apps / templates where:
+
 - Both parties link datasets without copying raw PII outside their accounts.
 - Queries are restricted to **approved parameterized templates** (no `SELECT *`!).
 - Output enforces **minimum aggregation thresholds** (e.g., `HAVING COUNT(DISTINCT user_id) >= 50`) and optional **differential privacy noise**, ensuring no single individual can ever be isolated from small cohorts.
@@ -119,6 +123,7 @@ ORDER BY region;
 **Example 3: Edge case — Reader Account billing and `IMPORTED PRIVILEGES` on consumer side**
 
 Two critical edge cases arise in production sharing:
+
 1. **Reader Account Guardrail:** When you run `CREATE MANAGED ACCOUNT client_a TYPE = READER ...`, always log into the Reader Account immediately and create a `RESOURCE_MONITOR` (`ON 90 PERCENT DO SUSPEND`, `ON 100 PERCENT DO SUSPEND_IMMEDIATE`) plus `STATEMENT_TIMEOUT_IN_SECONDS = 300` on their `XSMALL` warehouse—otherwise a client running an unindexed `SELECT *` loop drains *your* Snowflake contract credits.
 2. **Consumer Permissions (`IMPORTED PRIVILEGES`):** When a consumer mounts `CREATE DATABASE acme_shared FROM SHARE ...`, standard `GRANT SELECT ON ALL TABLES` fails on shared databases! Consumer admins must run `GRANT IMPORTED PRIVILEGES ON DATABASE acme_shared TO ROLE ROLE_ANALYST;` to expose the shared objects internally.
 

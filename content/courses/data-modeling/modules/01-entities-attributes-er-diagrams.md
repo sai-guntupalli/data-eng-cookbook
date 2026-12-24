@@ -11,15 +11,23 @@ tags: [ER Diagrams, Entities, Attributes, Cardinality, Crow's Foot]
 
 ### Entities, Attributes, and Cardinality Rules
 
-Before writing a single `CREATE TABLE` statement, every engineering team needs a shared, unambiguous map of what the business tracks and how those pieces connect. **Entity-Relationship (ER) modeling** is that blueprint. At its simplest, ER modeling translates messy spoken requirements—*"customers place orders that contain one or more products, and each order can ship in multiple boxes"*—into precise nouns (entities), properties (attributes), and connection rules (relationships and cardinality).
+Before writing a single `CREATE TABLE` statement, every engineering team needs a shared, unambiguous map of what the business tracks and how those pieces connect. **Entity-Relationship (ER) modeling** is that blueprint.
+
+At its simplest, ER modeling translates messy spoken requirements—*"customers place orders that contain one or more products, and each order can ship in multiple boxes"*—into precise nouns (entities), properties (attributes), and connection rules (relationships and cardinality).
 
 ### Cost of Misread Cardinality in Production
 
-In production data engineering, misreading a single relationship boundary causes some of the hardest bugs to unwind. Imagine an engineer who hears *"an order gets shipped to a customer"* and assumes a `1:1` link between `Order` and `Shipment`, placing `tracking_number` and `shipping_cost` directly on the `orders` table. Six months later, fulfillment splits heavy orders across two warehouses: the application database either overwrites the first tracking number or clones the order row, doubling reported revenue on executive dashboards.
+In production data engineering, misreading a single relationship boundary causes some of the hardest bugs to unwind. Imagine an engineer who hears *"an order gets shipped to a customer"* and assumes a `1:1` link between `Order` and `Shipment`, placing `tracking_number` and `shipping_cost` directly on the `orders` table.
+
+> **Watch Out:** Six months later, fulfillment splits heavy orders across two warehouses: the application database either overwrites the first tracking number or clones the order row, doubling reported revenue on executive dashboards.
 
 ### Role in the End-to-End Schema Lifecycle
 
-End-to-end, ER modeling sits at the very start of the schema lifecycle. You sketch an ER diagram during product discovery to stress-test edge cases with stakeholders, convert it into normalized operational tables (or dimensional star schemas), and use those verified cardinality rules to write automated uniqueness and foreign-key tests in your pipelines.
+End-to-end, ER modeling sits at the very start of the schema lifecycle:
+
+- **Discovery:** Sketch an ER diagram with stakeholders to stress-test edge cases before coding.
+- **Schema Translation:** Convert it into normalized operational tables or dimensional star schemas.
+- **Pipeline Testing:** Use those verified cardinality rules to write automated uniqueness and foreign-key tests.
 
 ## Strong Entities, Weak Entities, and Subtypes
 
@@ -69,9 +77,14 @@ Every end of a relationship carries two cardinality constraints in **Crow's Foot
 
 ## Resolving Many-to-Many (M:N) Relationships
 
-Relational tables are two-dimensional grids: a single row in `orders` can hold only one scalar `sku` column value. Whenever business analysis uncovers an `M:N` relationship—one order contains multiple products, and one product appears on multiple orders—you **always** resolve it by introducing an **associative (junction) entity** in the middle, transforming `Order >o──o< Product` into `Order ||──|< OrderItem >|──o| Product`.
+Relational tables are two-dimensional grids: a single row in `orders` can hold only one scalar `sku` column value.
 
-Crucially, an associative entity is not just a pair of foreign keys `(order_id, sku)`. It is the *only* structurally correct home for **relationship-level attributes**—facts that belong neither to the order header alone nor to the catalog product alone. `qty` describes how many units of *that* product appeared on *that* order, and `unit_price_usd` records the exact price paid at checkout before future catalog price changes overwrite `products.list_price_usd`.
+Whenever business analysis uncovers an `M:N` relationship—one order contains multiple products, and one product appears on multiple orders—you **always** resolve it by introducing an **associative (junction) entity** in the middle, transforming `Order >o──o< Product` into `Order ||──|< OrderItem >|──o| Product`.
+
+Crucially, an associative entity is not just a pair of foreign keys `(order_id, sku)`. It is the *only* structurally correct home for **relationship-level attributes**—facts that belong neither to the order header alone nor to the catalog product alone.
+
+- **`qty`:** Describes how many units of *that* product appeared on *that* order.
+- **`unit_price_usd`:** Records the exact price paid at checkout before future catalog price changes overwrite `products.list_price_usd`.
 
 ## Worked Examples
 

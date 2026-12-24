@@ -34,7 +34,7 @@ export function CodeBlock({
     return (
       <pre
         data-testid="output-block"
-        className="rounded-xl border px-3.5 py-2.5 my-2.5 font-mono text-xs overflow-x-auto leading-relaxed"
+        className="rounded-lg border px-3.5 py-2.5 my-3 font-mono text-xs overflow-x-auto leading-relaxed"
         style={{
           backgroundColor: 'var(--bg-code)',
           borderColor: 'var(--border-subtle)',
@@ -103,35 +103,35 @@ export function CodeBlock({
   const badgeText =
     label ??
     (mode === 'runnable' && runtime
-      ? `Runnable · ${runtime.toUpperCase()}`
+      ? `Runnable ${runtime.toUpperCase()}`
       : mode === 'reference'
-        ? `Reference Example · ${language.toUpperCase()}`
+        ? `Reference ${language.toUpperCase()}`
         : language.toUpperCase());
 
   return (
     <div
-      className="rounded-xl overflow-hidden border my-3"
+      className="rounded-lg overflow-hidden border my-4"
       style={{
         backgroundColor: 'var(--bg-card)',
         borderColor: 'var(--border-subtle)',
       }}
     >
       <div
-        className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 border-b text-xs"
+        className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b text-xs"
         style={{
-          backgroundColor: 'var(--bg-card)',
+          backgroundColor: 'var(--bg-subtle)',
           borderColor: 'var(--border-subtle)',
         }}
       >
         <span
-          className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-medium"
+          className="inline-flex items-center px-2 py-0.5 rounded-md font-medium"
           style={{
             backgroundColor:
               mode === 'runnable'
                 ? 'var(--accent-success-tint)'
                 : mode === 'reference'
                   ? 'var(--accent-warning-tint)'
-                  : 'var(--bg-subtle)',
+                  : 'var(--bg-card)',
             color:
               mode === 'runnable'
                 ? 'var(--accent-success)'
@@ -143,33 +143,31 @@ export function CodeBlock({
           {badgeText}
         </span>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           {mode === 'runnable' && dsEntry && setupCode && (
             <button
               type="button"
               onClick={() => setShowSetup((s) => !s)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium cursor-pointer transition"
+              className="wb-btn-secondary h-7 px-2.5 inline-flex items-center gap-1 text-xs font-medium cursor-pointer"
               style={{
-                backgroundColor: showSetup ? 'var(--accent-primary-tint)' : 'var(--bg-subtle)',
                 color: showSetup ? 'var(--accent-primary)' : 'var(--text-secondary)',
               }}
             >
               <Database size={12} />
-              <span>{showSetup ? 'Hide Setup' : 'View Setup'}</span>
+              <span>{showSetup ? 'Hide setup' : 'View setup'}</span>
             </button>
           )}
 
           <button
             type="button"
             onClick={() => void handleCopy()}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium cursor-pointer transition"
+            className="wb-btn-secondary h-7 px-2.5 inline-flex items-center gap-1 text-xs font-medium cursor-pointer"
             style={{
-              backgroundColor: 'var(--bg-subtle)',
               color: copied ? 'var(--accent-success)' : 'var(--text-secondary)',
             }}
           >
             {copied ? <Check size={12} /> : <Copy size={12} />}
-            <span>{copied ? 'Copied!' : 'Copy'}</span>
+            <span>{copied ? 'Copied' : 'Copy'}</span>
           </button>
 
           {mode === 'runnable' && runtime && (
@@ -178,21 +176,17 @@ export function CodeBlock({
                 type="button"
                 disabled={running}
                 onClick={() => void handleRun()}
-                className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-medium cursor-pointer transition g-pill-shadow disabled:opacity-60"
-                style={{
-                  backgroundColor: 'var(--accent-primary)',
-                  color: '#ffffff',
-                }}
+                className="wb-btn-primary h-7 px-2.5 inline-flex items-center gap-1 text-xs font-medium cursor-pointer disabled:opacity-60"
               >
                 <Play size={12} />
-                <span>{running ? 'Running...' : 'Run Example'}</span>
+                <span>{running ? 'Running...' : 'Run example'}</span>
               </button>
               {running && (
                 <button
                   type="button"
                   onClick={handleStop}
                   aria-label="Stop example execution"
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium cursor-pointer transition"
+                  className="h-7 px-2.5 rounded-md inline-flex items-center gap-1 text-xs font-medium cursor-pointer"
                   style={{
                     backgroundColor: 'var(--accent-error-tint)',
                     color: 'var(--accent-error)',
@@ -209,7 +203,7 @@ export function CodeBlock({
 
       {showSetup && dsEntry && setupCode && (
         <div
-          className="border-b p-3.5 space-y-2 text-xs"
+          className="border-b p-3 space-y-2 text-xs"
           data-testid="dataset-setup-panel"
           style={{
             backgroundColor: 'var(--bg-card)',
@@ -218,25 +212,25 @@ export function CodeBlock({
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-medium" style={{ color: 'var(--text-secondary)' }}>
-              Preloaded fixture (<code className="font-mono">{dataset}</code>): {dsEntry.description}
+              Fixture (<code className="font-mono">{dataset}</code>): {dsEntry.description}
             </span>
             <button
               type="button"
               onClick={() => void handleCopySetup()}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium cursor-pointer"
+              className="wb-btn-secondary h-6 px-2 inline-flex items-center gap-1 text-xs font-medium cursor-pointer"
               style={{
-                backgroundColor: 'var(--bg-subtle)',
                 color: copiedSetup ? 'var(--accent-success)' : 'var(--text-secondary)',
               }}
             >
               {copiedSetup ? <Check size={11} /> : <Copy size={11} />}
-              <span>{copiedSetup ? 'Copied Setup' : 'Copy Setup'}</span>
+              <span>{copiedSetup ? 'Copied' : 'Copy setup'}</span>
             </button>
           </div>
           <pre
-            className="p-3 rounded-lg font-mono text-xs overflow-x-auto m-0 leading-relaxed"
+            className="p-3 rounded-md font-mono text-xs overflow-x-auto m-0 leading-relaxed border"
             style={{
               backgroundColor: 'var(--bg-code)',
+              borderColor: 'var(--border-subtle)',
               color: 'var(--text-primary)',
             }}
           >
@@ -246,7 +240,7 @@ export function CodeBlock({
       )}
 
       <pre
-        className="p-3.5 text-xs font-mono overflow-x-auto m-0 leading-relaxed"
+        className="p-4 text-[13px] font-mono overflow-x-auto m-0 leading-relaxed"
         style={{
           backgroundColor: 'var(--bg-code)',
           color: 'var(--text-primary)',
@@ -268,16 +262,16 @@ export function CodeBlock({
               className="font-semibold"
               style={{ color: result.ok ? 'var(--accent-success)' : 'var(--accent-error)' }}
             >
-              {result.ok ? 'Output' : 'Execution Error'}
+              {result.ok ? 'Output' : 'Execution error'}
             </span>
-            <span className="font-mono" style={{ color: 'var(--text-muted)' }}>
+            <span className="font-mono tabular-nums" style={{ color: 'var(--text-muted)' }}>
               {result.durationMs} ms
             </span>
           </div>
 
           {result.error && (
             <pre
-              className="p-2.5 rounded-lg font-mono text-xs overflow-x-auto whitespace-pre-wrap m-0"
+              className="p-2.5 rounded-md font-mono text-xs overflow-x-auto whitespace-pre-wrap m-0"
               style={{
                 backgroundColor: 'var(--accent-error-tint)',
                 color: 'var(--accent-error)',
@@ -289,7 +283,7 @@ export function CodeBlock({
 
           {result.stdout && (
             <pre
-              className="p-2.5 rounded-lg font-mono text-xs overflow-x-auto whitespace-pre-wrap m-0"
+              className="p-2.5 rounded-md font-mono text-xs overflow-x-auto whitespace-pre-wrap m-0"
               style={{
                 backgroundColor: 'var(--bg-code)',
                 color: 'var(--text-primary)',

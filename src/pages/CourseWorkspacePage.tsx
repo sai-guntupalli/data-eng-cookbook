@@ -51,20 +51,19 @@ export function CourseWorkspacePage() {
   if (error) {
     return (
       <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-10">
-        <div className="g-surface rounded-2xl p-8 text-center space-y-3">
+        <div className="wb-panel p-8 text-center space-y-3">
           <h1 className="text-lg font-bold" style={{ color: 'var(--text-primary)' }}>
-            Course Not Found
+            Course not found
           </h1>
-          <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+          <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
             {error}
           </p>
           <Link
             to="/"
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-medium no-underline g-pill-shadow"
-            style={{ backgroundColor: 'var(--accent-primary)', color: '#ffffff' }}
+            className="wb-btn-primary h-9 px-4 inline-flex items-center gap-1.5 text-sm font-medium no-underline"
           >
             <ArrowLeft size={14} />
-            <span>Back to All Tracks</span>
+            <span>Back to tracks</span>
           </Link>
         </div>
       </main>
@@ -73,62 +72,70 @@ export function CourseWorkspacePage() {
 
   if (!course) {
     return (
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8">
-        <div className="g-surface rounded-2xl p-8 text-center text-xs" style={{ color: 'var(--text-secondary)' }}>
-          Loading course workspace...
+      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-8">
+        <div
+          className="wb-panel p-8 text-center text-sm"
+          style={{ color: 'var(--text-secondary)' }}
+        >
+          Loading track...
         </div>
       </main>
     );
   }
 
+  const maxWidthClass = activeTab === 'lab' ? 'max-w-[1680px]' : 'max-w-[1440px]';
+
   return (
     <div className="flex-1 flex flex-col">
-      {/* Workspace Sub-Header */}
+      {/* Clean Hairline Workspace Sub-Header with Google Material Underline Tabs */}
       <div
-        className="border-b px-4 sm:px-6 py-3"
+        className="border-b px-4 sm:px-6 pt-3"
         style={{
           backgroundColor: 'var(--bg-card)',
           borderColor: 'var(--border-subtle)',
         }}
       >
-        <div className={`${activeTab === 'lab' ? 'max-w-[1680px]' : 'max-w-7xl'} mx-auto space-y-3`}>
+        <div className={`${maxWidthClass} mx-auto space-y-2.5`}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <Link
                 to="/"
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full no-underline font-medium"
-                style={{
-                  backgroundColor: 'var(--bg-subtle)',
-                  color: 'var(--text-secondary)',
-                }}
+                className="wb-btn-ghost h-7 px-2 inline-flex items-center gap-1 no-underline font-medium"
               >
                 <ArrowLeft size={13} />
-                <span>All Tracks</span>
+                <span>Tracks</span>
               </Link>
+              <span style={{ color: 'var(--border-strong)' }} aria-hidden="true">
+                /
+              </span>
               <span
-                className="px-2.5 py-0.5 rounded-full font-mono font-semibold"
-                style={{
-                  backgroundColor: 'var(--accent-primary-tint)',
-                  color: 'var(--accent-primary)',
-                }}
+                className="font-mono text-xs tabular-nums"
+                style={{ color: 'var(--text-muted)' }}
               >
-                Track {String(course.meta.order).padStart(2, '0')} · {course.meta.category}
+                Track {String(course.meta.order).padStart(2, '0')}
               </span>
               <span className="font-semibold text-sm" style={{ color: 'var(--text-primary)' }}>
                 {course.meta.title}
               </span>
             </div>
 
-            <div className="flex items-center gap-2.5 flex-wrap">
+            <div className="flex items-center gap-3">
+              <span
+                className="hidden sm:inline text-xs"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                {course.meta.engineLabel}
+              </span>
+
               {courseManifest.length > 1 && (
                 <select
                   aria-label="Switch technology course"
                   value={course.meta.slug}
                   onChange={(e) => navigate(`/course/${e.target.value}/${activeTab}`)}
-                  className="px-3 py-1 rounded-full border text-xs font-medium cursor-pointer"
+                  className="h-8 px-2.5 rounded-md border text-xs font-medium cursor-pointer"
                   style={{
-                    backgroundColor: 'var(--bg-subtle)',
-                    borderColor: 'var(--border-subtle)',
+                    backgroundColor: 'var(--bg-canvas)',
+                    borderColor: 'var(--border-strong)',
                     color: 'var(--text-primary)',
                   }}
                 >
@@ -139,66 +146,39 @@ export function CourseWorkspacePage() {
                   ))}
                 </select>
               )}
-
-              <div
-                className="inline-flex items-center gap-2 text-xs px-3 py-1 rounded-full font-medium"
-                style={{
-                  backgroundColor: 'var(--bg-subtle)',
-                  color: 'var(--text-secondary)',
-                }}
-              >
-                <span
-                  className="w-2 h-2 rounded-full"
-                  style={{ backgroundColor: course.meta.accentColor }}
-                />
-                <span>{course.meta.engineLabel}</span>
-              </div>
             </div>
           </div>
 
-          {/* Clean 3-Tab Segmented Control */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div
-              className="inline-flex items-center p-1 rounded-2xl border overflow-x-auto whitespace-nowrap gap-1"
-              style={{
-                backgroundColor: 'var(--bg-subtle)',
-                borderColor: 'var(--border-subtle)',
-              }}
-            >
-              {(
-                [
-                  { key: 'learn', label: '1. Learn (A–Z Guide)', icon: BookOpen },
-                  { key: 'lab', label: `2. Practice Lab (${course.challenges.length})`, icon: Code2 },
-                  { key: 'drills', label: `3. Interview Q&A (${course.drills.length})`, icon: HelpCircle },
-                ] as const
-              ).map(({ key, label, icon: Icon }) => {
-                const active = activeTab === key;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => navigateTab(key)}
-                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-medium cursor-pointer transition ${
-                      active ? 'g-seg-active' : ''
-                    }`}
-                    style={{
-                      color: active ? 'var(--accent-primary)' : 'var(--text-secondary)',
-                    }}
-                  >
-                    <Icon size={13} />
-                    <span>{label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          <nav aria-label="Course sections" className="flex items-center gap-5 overflow-x-auto">
+            {(
+              [
+                { key: 'learn', label: 'Learn', icon: BookOpen },
+                { key: 'lab', label: `Practice (${course.challenges.length})`, icon: Code2 },
+                { key: 'drills', label: `Interview (${course.drills.length})`, icon: HelpCircle },
+              ] as const
+            ).map(({ key, label, icon: Icon }) => {
+              const active = activeTab === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => navigateTab(key)}
+                  className={`wb-tab pb-2.5 pt-1 inline-flex items-center gap-1.5 text-sm font-medium whitespace-nowrap cursor-pointer tabular-nums ${
+                    active ? 'wb-tab-active' : ''
+                  }`}
+                  aria-current={active ? 'page' : undefined}
+                >
+                  <Icon size={15} />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </nav>
         </div>
       </div>
 
       {/* Active Tab Content */}
-      <main
-        className={`flex-1 ${activeTab === 'lab' ? 'max-w-[1680px]' : 'max-w-7xl'} w-full mx-auto px-4 sm:px-6 py-6`}
-      >
+      <main className={`flex-1 ${maxWidthClass} w-full mx-auto px-4 sm:px-6 py-6`}>
         {activeTab === 'learn' && (
           <CoreConceptsTab
             course={course}

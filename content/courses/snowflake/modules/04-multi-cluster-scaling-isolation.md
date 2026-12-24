@@ -9,7 +9,9 @@ tags: [Multi-Cluster, Scaling Policy, Concurrency, Workload Isolation]
 
 ## Solving Concurrency Queues with Multi-Cluster Warehouses and Isolation
 
-Picture 9:00 AM on Monday: forty business analysts open Tableau and Looker at the same minute, each dashboard firing six parallel SQL widgets. A single Virtual Warehouse cluster—even an `XLARGE`—can only run a bounded number of concurrent queries before its CPU and memory slots saturate. Once slots fill up, every additional query sits idle in a **queue**, turning 2-second dashboard charts into 45-second timeouts.
+Picture 9:00 AM on Monday: forty analysts open Tableau and Looker at once, each firing six parallel SQL widgets. Even an `XLARGE` cluster runs only a bounded number of concurrent queries before CPU and memory saturate.
+
+Once slots fill, additional queries wait in a **queue**, turning 2-second charts into 45-second timeouts.
 
 ### Multi-Cluster Scale-Out for Concurrency Queues
 
@@ -36,6 +38,7 @@ Every individual query executes strictly on **one** cluster inside a Multi-Clust
 ```
 
 Two mode patterns control cluster count:
+
 - **Auto-Scale Mode (`MIN_CLUSTER_COUNT < MAX_CLUSTER_COUNT`, e.g., `1` to `5`):** Starts with `MIN_CLUSTER_COUNT` (typically `1`), scales out automatically as queueing builds, and scales back down as load subsides.
 - **Maximized Mode (`MIN_CLUSTER_COUNT = MAX_CLUSTER_COUNT`, e.g., `4` and `4`):** Locks all 4 clusters running whenever the warehouse is resumed. Only use Maximized mode for predictable, sustained high-concurrency bursts (like an all-hands event) because all `N` clusters bill whenever active.
 
@@ -47,7 +50,10 @@ Two mode patterns control cluster count:
 | `SCALING_POLICY = 'ECONOMY'` | Optional | Conservatively delays adding a cluster until Snowflake estimates the queued backlog will keep the new cluster busy for **at least 6 minutes**; shuts down an extra cluster after **5–6 consecutive 1-minute checks** showing remaining clusters can absorb the load |
 | `MAX_CONCURRENCY_LEVEL` | `8` | Target concurrent statements per cluster before queueing begins; lower to `2–4` for heavy transforms so queries don't starve each other for RAM, or raise to `12–16` for tiny BI lookups |
 
+### Standard vs. Economy Policy Behavior
+
 How **Standard vs. Economy** scale-in and scale-out behave in practice:
+
 - **`STANDARD` policy** prioritizes **zero wait time**: it adds a cluster almost immediately upon queueing and waits **2 to 3 consecutive 1-minute checks** with low load before shutting down an extra cluster (preventing thrashing and preserving SSD cache briefly).
 - **`ECONOMY` policy** prioritizes **credit savings**: it tolerates brief queues and only spins up another cluster if estimated queued work will keep that cluster busy for **~6 minutes**, shutting down an extra cluster after **5 to 6 consecutive 1-minute checks** when remaining clusters can absorb the load—trading slight queue latency for lower compute spend on spiky internal jobs.
 
@@ -55,7 +61,9 @@ How **Standard vs. Economy** scale-in and scale-out behave in practice:
 
 What if 95% of your BI queries run smoothly on a `SMALL` warehouse in 1–2 seconds, but 5% of ad-hoc queries scan an unpruned 500 GB table and take 4 minutes? Resizing the whole warehouse to `LARGE` permanently doubles or quadruples cost for every lightweight query.
 
-**Query Acceleration Service (QAS)** (`ENABLE_QUERY_ACCELERATION = TRUE`, `QUERY_ACCELERATION_MAX_SCALE_FACTOR = 8`) solves this cleanly. When Cloud Services detects an eligible large scan/filter/aggregation query that would benefit from extra parallelism, Snowflake temporarily leases **serverless compute workers** to offload the heavy scan portion, then releases them the instant that query finishes—charging serverless QAS credits only for those outlier seconds.
+**Query Acceleration Service (QAS)** (`ENABLE_QUERY_ACCELERATION = TRUE`, `QUERY_ACCELERATION_MAX_SCALE_FACTOR = 8`) solves this cleanly.
+
+When Cloud Services detects an eligible large scan/filter/aggregation query, Snowflake temporarily leases **serverless compute workers** to offload the heavy scan. Workers release immediately after execution, charging QAS credits only for those outlier seconds.
 
 ## Workload Isolation Blueprint
 

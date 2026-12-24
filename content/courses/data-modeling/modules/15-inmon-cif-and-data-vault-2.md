@@ -14,7 +14,9 @@ linkedChallengeIds: [dm-data-vault-pit-assembly]
 
 Kimball's dimensional Star Schema is the gold standard for BI consumption—yet two other enterprise paradigms remain vital in senior data architecture: **Bill Inmon's Corporate Information Factory (CIF)** and **Dan Linstedt's Data Vault 2.0**.
 
-Inmon's CIF places a centralized, enterprise-wide **3NF Enterprise Data Warehouse (EDW)** at the core as the single source of integrated truth, feeding downstream dimensional data marts. **Data Vault 2.0** goes a step further for high-scale, regulated, multi-source enterprises: it decomposes every business concept into **insert-only Hubs, Links, and Satellites** keyed by deterministic cryptographic hashes (`MD5` / `SHA256`).
+Inmon's CIF places a centralized, enterprise-wide **3NF Enterprise Data Warehouse (EDW)** at the core as the single source of integrated truth, feeding downstream dimensional data marts.
+
+**Data Vault 2.0** goes further for high-scale, regulated, multi-source enterprises: it decomposes every business concept into **insert-only Hubs, Links, and Satellites** keyed by deterministic cryptographic hashes (`MD5` / `SHA256`).
 
 ### Matching Architecture Complexity to Organizational Scale
 
@@ -47,13 +49,16 @@ Data Vault 2.0 separates **structural identity**, **relationships**, and **descr
 
 ## Why Deterministic Hash Keys Unlock Zero-Lock Parallelism
 
-In traditional 3NF or integer-key Kimball warehouses, loading `link_customer_order` requires waiting for `hub_customer` and `hub_order` to finish inserting so you can look up their newly assigned `AUTO_INCREMENT` integers. In Data Vault 2.0, `hk_customer = MD5('C-1')`, `hk_order = MD5('O-10')`, and `hk_link = MD5('C-1|O-10')` are computed **statelessly in memory**—allowing `hub_customer`, `hub_order`, `link_customer_order`, and all Satellites to load **simultaneously in parallel**!
+In traditional 3NF or integer-key Kimball warehouses, loading `link_customer_order` requires waiting for `hub_customer` and `hub_order` to finish inserting so you can look up their newly assigned `AUTO_INCREMENT` integers.
+
+> **Key Idea:** In Data Vault 2.0, `hk_customer = MD5('C-1')`, `hk_order = MD5('O-10')`, and `hk_link = MD5('C-1|O-10')` are computed **statelessly in memory**—allowing `hub_customer`, `hub_order`, `link_customer_order`, and all Satellites to load **simultaneously in parallel**!
 
 *(Best practice: standardize case/trimming on natural keys before hashing, e.g. `MD5(UPPER(TRIM(customer_id)))`, and include a collision-safe delimiter on composite Link keys.)*
 
 ## Business Vault (PIT & Bridge) → Gold Information Marts
 
 Raw Vault tables are deliberately normalized for **write speed and auditability**, not BI reads—querying a Hub joined to 5 insert-only Satellites requires 5 correlated `MAX(load_ts)` subqueries! Therefore, Data Vault 2.0 introduces two middle-layer accelerators in the **Business Vault**:
+
 - **Point-in-Time (PIT) Table:** Pre-aligns `(hk_entity, as_of_ts, sat1_load_ts, sat2_load_ts, ...)` on a regular snapshot spine so Gold views perform fast equality joins instead of `MAX(load_ts) <= target_ts` scans.
 - **Bridge Table (DV):** Pre-joins multi-hop Hub → Link → Hub chains (`hub_customer → link_cust_order → hub_order → link_order_line`) into a flat key table for fast Gold Star Schema projection.
 

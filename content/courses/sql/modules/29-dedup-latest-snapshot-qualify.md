@@ -12,7 +12,9 @@ linkedChallengeIds: [sql-ch-25, sql-ch-26]
 
 ### Append-Only Ingestion and CDC Event Trails
 
-In textbook relational databases, every entity has a single clean row updated in place. In real-world data engineering, however, raw ingestion layers (**Bronze / Staging**) are immutable append-only event logs. Kafka and Kinesis guarantee **at-least-once delivery** (so network retries emit duplicate events), webhook receivers re-fire identical payloads, and Debezium/DMS Change Data Capture (CDC) streams emit a sequential trail of `'c'` (create), `'u'` (update), and `'d'` (delete) rows for every primary key.
+In textbook relational databases, every entity has a single clean row updated in place. In real data engineering, raw ingestion layers (**Bronze / Staging**) are immutable append-only event logs.
+
+Kafka and Kinesis guarantee **at-least-once delivery**, so retries emit duplicates. Webhooks re-fire payloads, and Debezium/DMS CDC streams emit sequential `'c'`, `'u'`, and `'d'` rows per primary key.
 
 Turning that messy raw stream into a trustworthy **Silver / Current-State Snapshot** table is one of the highest-frequency tasks in production ETL and data engineering interviews.
 
@@ -22,11 +24,13 @@ Two silent bugs ruin deduplication pipelines daily: omitting a **deterministic t
 
 ## Deterministic Deduplication & Tie-Breaker Discipline
 
-A deduplication query picks exactly `1` winner per natural primary key (`PARTITION BY key`). What happens when two events for the same user share the **exact same timestamp** (which happens constantly during bulk database updates inside a single OLTP transaction, or when two events land in the same millisecond)?
+A deduplication query picks exactly `1` winner per natural primary key (`PARTITION BY key`). What happens when two events share the **exact same timestamp** (common during bulk OLTP updates or same-millisecond ingestion)?
+
 - If you write `ORDER BY updated_at DESC` alone, the database breaks ties by arbitrary physical file order—meaning a table compaction or worker re-shuffle changes which row wins (**non-idempotent**)!
 - **Golden rule:** Always append a strictly monotonic secondary tie-breaker column: `ORDER BY ts_ms DESC, lsn DESC` (log sequence number), `ORDER BY updated_at DESC, event_id DESC`, or `ingested_at DESC, file_row_number DESC`.
 
 Also watch out for `NULL`s inside `PARTITION BY` or `ORDER BY`:
+
 - `PARTITION BY` treats all `NULL` keys as **one single group**—if 500,000 anonymous events have `user_id IS NULL`, deduplicating by `user_id` collapses all 500,000 rows down to 1 row! Always filter or guard `NULL` keys first.
 - Add `NULLS LAST` when sorting descending on nullable timestamps (`ORDER BY updated_at DESC NULLS LAST, id DESC`) in Postgres/DuckDB so corrupt `NULL` timestamps never beat valid recent records!
 
@@ -45,8 +49,9 @@ Raw CDC Log (op IN 'c','u','d'; ts_ms; lsn)
               WHERE op <> 'd'
 ```
 
-Trace why filtering `'d'` *before* `ROW_NUMBER()` creates **zombie records**:
-Suppose Account `2` was created at `t=1000` (`op='c'`) and deleted at `t=2000` (`op='d'`). If you put `WHERE op <> 'd'` in Step 1, you delete the `t=2000` tombstone from the input—leaving `('c', t=1000)` as the newest remaining row for Account `2`, resurrecting a deleted customer in production! Deduplicating **all** operations first lets `t=2000 ('d')` win `ROW_NUMBER = 1`, and then the outer `WHERE op <> 'd'` cleanly drops Account `2` from the live table.
+Trace why filtering `'d'` *before* `ROW_NUMBER()` creates **zombie records**: suppose Account `2` was created at `t=1000` (`op='c'`) and deleted at `t=2000` (`op='d'`). Putting `WHERE op <> 'd'` in Step 1 drops the `t=2000` tombstone, leaving `('c', t=1000)` to resurrect a deleted customer!
+
+Instead, deduplicate **all** operations first so `t=2000 ('d')` wins `ROW_NUMBER = 1`. Then apply the outer `WHERE op <> 'd'` to drop Account `2` cleanly from the live table.
 
 ## `QUALIFY` vs. CTE vs. `ARG_MAX` (`O(N log N)` vs. `O(N)`)
 

@@ -10,15 +10,28 @@ linkedChallengeIds: [sd-ch-1]
 
 ## Translating Business Constraints into Defensible Data Architectures
 
-In a 45-minute Data Engineering system design interview—or a production platform kickoff—the fastest way to fail is jumping straight into tool logos like Kafka, Flink, Iceberg, or Snowflake before you know what problem you are solving. Two pipelines that both ingest "user orders" can require completely opposite architectures: a 6:00 AM daily finance close over 20 GB of immutable CSVs needs a simple scheduled SQL DAG, whereas a checkout fraud blocker scoring 50,000 events per second in under 100 milliseconds requires an always-on stateful streaming topology backed by an in-memory key-value store.
+Jumping straight into tool logos—Kafka, Flink, Iceberg, or Snowflake—before clarifying the problem is the fastest way to fail a 45-minute Data Engineering system design interview or production kickoff.
+
+> **Key Idea:** Two pipelines that both ingest "user orders" can require opposite architectures: a 6:00 AM finance close over 20 GB of immutable CSVs needs scheduled SQL, while checkout fraud scoring at 50,000 events/sec under 100 ms needs stateful streaming plus an in-memory key-value store.
 
 ### Functional Outputs vs. Non-Functional Platform Constraints
 
-Think of requirements scoping like structural engineering before pouring concrete. You would never choose suspension cables or wooden beams without first measuring bridge span, peak rush-hour load, soil stability, and earthquake codes. In data engineering, **functional requirements** define *what* transformations, joins, and outputs the platform must produce, while **non-functional requirements**—volume, velocity, freshness SLA, late-arrival bounds, mutability, correctness guarantees, and privacy compliance—dictate *how* storage, ingestion, and compute must behave. Spending the first 4 to 5 minutes systematically locking down these numbers gives every box on your diagram an objective, defensible justification.
+Think of requirements scoping like structural engineering before pouring concrete. You would never pick suspension cables or wooden beams without measuring span, peak load, soil stability, and earthquake codes.
+
+- **Functional requirements** define *what* transformations, joins, and outputs the platform must produce.
+- **Non-functional requirements**—volume, velocity, freshness SLA, late-arrival bounds, mutability, correctness, and compliance—dictate *how* storage, ingestion, and compute must behave.
+
+Spending the first 4 to 5 minutes locking down these numbers gives every box on your diagram an objective, defensible justification.
 
 ### Pacing the 45-Minute System Design Arc
 
-A disciplined 45-minute interview follows a predictable pacing arc: spend minutes `0–5` clarifying functional and non-functional requirements, minutes `5–10` on back-of-the-envelope capacity sizing, minutes `10–25` on the core end-to-end architecture (ingestion, storage, compute, serving), minutes `25–38` on deep dives (skew, late data, backfills, schema evolution, quality gates), and minutes `38–45` on observability, disaster recovery, and FinOps cost drivers.
+A disciplined 45-minute interview follows a predictable pacing arc:
+
+- **Minutes 0–5:** Clarify functional and non-functional requirements.
+- **Minutes 5–10:** Run back-of-the-envelope capacity sizing.
+- **Minutes 10–25:** Draw the end-to-end architecture (ingestion, storage, compute, serving).
+- **Minutes 25–38:** Deep-dive into skew, late data, backfills, schema evolution, and quality gates.
+- **Minutes 38–45:** Cover observability, disaster recovery, and FinOps cost drivers.
 
 ```diagram title="Requirements to Architecture Decision Flow"
 [Functional: Who & What] ──▶ Outputs, Joins, Consumers (BI / ML / API)
@@ -34,7 +47,9 @@ A disciplined 45-minute interview follows a predictable pacing arc: spend minute
 
 ## Functional vs. Non-Functional Scoping Framework
 
-Start by separating **functional requirements** (business capabilities) from **non-functional requirements** (engineering constraints). Functional requirements answer: *Who consumes the output, what questions do they ask, what entities must be joined, and how long must history remain queryable?* Always identify every consumer persona upfront because a BI dashboard tolerates 15-minute delays and columnar batch scans, while a fraud API or recommendation engine demands `< 100 ms` point lookups.
+Start by separating **functional requirements** (business capabilities) from **non-functional requirements** (engineering constraints). Functional requirements answer four questions: *Who consumes the output, what questions do they ask, what entities must be joined, and how long must history remain queryable?*
+
+Always identify every consumer persona upfront. A BI dashboard tolerates 15-minute delays and columnar batch scans, while a fraud API or recommendation engine demands `< 100 ms` point lookups.
 
 Non-functional requirements quantify the physics of the pipeline across five axes:
 
@@ -48,17 +63,39 @@ Non-functional requirements quantify the physics of the pipeline across five axe
 
 ## Translating Freshness, Correctness, and Latency SLAs
 
-"We need it in real time" is the most common ambiguous phrase in both stakeholder meetings and interviews. In practice, stakeholders use "real time" to mean three completely different SLAs: **sub-second operational action** (blocking fraudulent payments or throttling API abuse), **intra-hour situational awareness** (ops dashboards refreshing every 5 minutes), and **same-day / next-morning reliability** (finance reports ready by 7:00 AM).
+"We need it in real time" is the most common ambiguous phrase in stakeholder meetings and interviews. In practice, stakeholders use it for three completely different SLAs:
 
-Always probe *what human or automated decision changes* when data arrives faster. If a marketing analyst only opens a dashboard at 9:00 AM, paying for a 24/7 Flink cluster to achieve 2-second latency wastes 70–80% of compute spend for zero business value. Conversely, if a fraud model must reject stolen cards before payment settlement, even a 5-minute Spark micro-batch is a complete failure because checkout timeouts sit around 200–500 milliseconds.
+- **Sub-second operational action:** Blocking fraudulent payments or throttling API abuse.
+- **Intra-hour situational awareness:** Ops dashboards refreshing every 5 minutes.
+- **Same-day / next-morning reliability:** Finance reports ready by 7:00 AM.
 
-Correctness requirements create an equally sharp split. For high-volume telemetry like pageviews or ad impressions, dropping 0.01% of malformed browser beacons to a Dead Letter Queue or letting a late mobile event land in tomorrow's rollup is acceptable. For SaaS usage metering, financial ledgers, or order fulfillment, **zero silent drops and zero double-counting** are non-negotiable—forcing you into idempotency keys, transactional outboxes, and reconciliation gates.
+Always probe *what human or automated decision changes* when data arrives faster:
+
+- **Over-provisioning cost:** Paying for a 24/7 Flink cluster for a 9:00 AM marketing dashboard wastes 70–80% of compute spend for zero business value.
+- **Under-provisioning failure:** Because checkout timeouts sit around 200–500 ms, a 5-minute Spark micro-batch completely fails to reject stolen cards before settlement.
+
+Correctness requirements create an equally sharp split:
+
+- **High-volume telemetry:** For pageviews or ad impressions, dropping 0.01% of malformed browser beacons to a Dead Letter Queue or landing late mobile events in tomorrow's rollup is acceptable.
+- **Financial accuracy:** For SaaS usage metering, financial ledgers, or order fulfillment, **zero silent drops and zero double-counting** require idempotency keys, transactional outboxes, and reconciliation gates.
 
 ## Handling Mutability, Late Data, and Schema Contracts Early
 
-The fourth and fifth scoping questions prevent structural redesigns halfway through an interview. First, ask whether source records are **immutable events** (clicks, sensor ticks, payment authorizations) or **mutable database entities** (orders moving through `created -> paid -> shipped -> refunded`, or user profiles deleted under GDPR). Append-only streams land cleanly in partitioned Parquet/Iceberg files without primary-key lookups. Mutable OLTP tables require Log-Based CDC (to capture hard `DELETE`s without hammering the production database) plus an ACID table format (Iceberg or Delta Lake) supporting `MERGE` ordered by transaction Log Sequence Number (`lsn`).
+The fourth and fifth scoping questions prevent structural redesigns halfway through an interview.
 
-Second, ask about **out-of-order and late-arriving data** and **schema governance**. Mobile clients lose connectivity in subways and upload yesterday's events 24 hours later; third-party SaaS webhooks retry out of order. Knowing the maximum lateness tail (`allowed_lateness`) tells you whether a streaming watermark alone is sufficient or whether you must pair a fast streaming window with an asynchronous `48h` Silver/Gold `MERGE` sweep. Similarly, clarifying whether upstream services enforce Protobuf/Avro contracts via a Schema Registry or emit arbitrary JSON tells you whether you need strict ingress rejection (with DLQ) or schema-on-read parsing into Bronze.
+### Mutability & Ordering
+
+Ask whether source records are immutable or mutable:
+
+- **Immutable events:** Clicks, sensor ticks, and payment authorizations land cleanly in partitioned Parquet/Iceberg files without primary-key lookups.
+- **Mutable database entities:** Orders (`created -> paid -> shipped -> refunded`) or GDPR-deleted profiles require Log-Based CDC (to capture hard `DELETE`s without hammering production) plus an ACID table format (Iceberg or Delta Lake) supporting `MERGE` ordered by Log Sequence Number (`lsn`).
+
+### Late-Arriving Data & Schema Contracts
+
+Mobile clients lose connectivity in subways and upload yesterday's events 24 hours later; third-party SaaS webhooks retry out of order.
+
+- **Late-data tail (`allowed_lateness`):** Determines whether a streaming watermark alone works or must pair with an asynchronous `48h` Silver/Gold `MERGE` sweep.
+- **Schema governance:** Clarify whether upstream services enforce Protobuf/Avro contracts via a Schema Registry (strict ingress rejection with DLQ) or emit arbitrary JSON (schema-on-read parsing into Bronze).
 
 ## Worked Examples
 

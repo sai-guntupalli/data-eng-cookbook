@@ -10,15 +10,26 @@ linkedChallengeIds: [sql-ch-17]
 
 ## Reconstructing Normalized Entities and Preventing Join Fan-Out
 
-Normalized relational databases split business entities across separate tables to avoid redundant storage and update anomalies: `customers` holds profile attributes, `orders` holds order headers, `order_items` holds line items, and `payments` holds tender splits. To reconstruct a complete business view, an `INNER JOIN` combines rows from two tables whenever a join predicate (typically `foreign_key = primary_key`) evaluates to `TRUE`—dropping unmatched rows on either side (and dropping `NULL` keys because `NULL = NULL` is `UNKNOWN`).
+Normalized databases split business entities across tables to prevent redundant storage and update anomalies: `customers` holds profiles, `orders` holds headers, `order_items` holds line items, and `payments` holds tender splits.
 
-The single most dangerous and common bug in multi-table joins is **unintended grain explosion (fan-out / chasm trap)**. Suppose Order `101` (`amount = $250`) has `2` line items and `2` split payments (`$200` card + `$50` gift card). Joining `orders → order_items → payments` directly duplicates Order `101` into `2 × 2 = 4` rows, silently turning `SUM(orders.amount)` into **`$1,000`** (`4 × $250`) without raising any SQL error or warning! Mastering join cardinality and pre-aggregating before joining prevents billion-dollar reporting bugs.
+> **Key Idea:** An `INNER JOIN` combines rows whenever a join predicate (typically `foreign_key = primary_key`) evaluates to `TRUE`—dropping unmatched rows on either side and dropping `NULL` keys because `NULL = NULL` is `UNKNOWN`.
+
+### The Chasm Trap (Silent Fan-Out)
+
+The single most dangerous bug in multi-table joins is **unintended grain explosion (fan-out / chasm trap)**:
+
+- **Example:** Order `101` (`amount = $250`) has `2` line items and `2` split payments (`$200` card + `$50` gift card).
+- **Bug:** Joining `orders → order_items → payments` directly duplicates Order `101` into `2 × 2 = 4` rows.
+- **Silent impact:** `SUM(orders.amount)` becomes **`$1,000`** (`4 × $250`) with zero SQL errors!
+
+Mastering join cardinality and pre-aggregating before joining prevents billion-dollar reporting bugs.
 
 ## How `INNER JOIN` Evaluates Rows (and Physical Join Strategies)
 
 Logically, `A INNER JOIN B ON A.k = B.k` inspects pairs `(row_a, row_b)` and emits one combined row whenever `A.k = B.k` evaluates to **`TRUE`**. Rows with no match—or rows where the join key is `NULL`—are excluded.
 
 Physically, modern SQL engines choose among three execution strategies depending on table size, indexes, and join predicates:
+
 - **Hash Join (most common in analytics):** Builds an in-memory hash table on the smaller ("build") table's join keys (`customers`), then streams the larger ("probe") table (`orders`) through it in `O(N + M)` time.
 - **Sort-Merge Join:** Sorts (or reads pre-sorted) both tables by the join key and merges them with two pointers in a single pass—great for huge tables that exceed hash-table RAM.
 - **Nested Loop Join:** Loops over every row of A against B (`O(N × M)`), used only for tiny tables, indexed point lookups, or non-equi conditions (`<`, `BETWEEN`).
@@ -43,7 +54,9 @@ orders (1)    ──< payments (M)    ──▶ Joining BOTH raw children = N x 
 
 ## Multi-Table Join Graphs: Star vs. Snowflake vs. Chasm
 
-In a clean **star schema** join graph, a central fact table (`orders`) joins outward (`N:1`) to multiple dimension tables (`customers`, `stores`, `calendar`). Because every dimension lookup is `N:1`, you can safely chain ten dimension joins without changing fact grain—*as long as every dimension key is unique*. The moment two `1:N` branches diverge from the same parent (`order_items` and `payments` both hanging off `orders`), you have a **chasm trap** and must collapse each branch independently to the parent grain before joining.
+In a clean **star schema**, a central fact table (`orders`) joins outward (`N:1`) to multiple dimension tables (`customers`, `stores`, `calendar`). You can safely chain ten dimension joins without changing fact grain—*provided every dimension key is unique*.
+
+> **Watch Out:** The moment two `1:N` branches diverge from the same parent (`order_items` and `payments` off `orders`), you have a **chasm trap**. Collapse each branch independently to the parent grain before joining.
 
 ## Worked Examples
 
@@ -90,7 +103,9 @@ Look at Order `101` in `orders_basic`:
 - `order_items`: 2 rows (`SKU-A: 2×100 = 200.0`, `SKU-B: 1×50 = 50.0`)
 - `payments`: 2 rows (`card: 200.0`, `gift_card: 50.0`)
 
-Joining all three raw tables directly would explode Order `101` into `2 × 2 = 4` rows, inflating `SUM(o.amount)` to `1000.0`, `SUM(items)` to `500.0`, and `SUM(paid)` to `500.0`! Watch how pre-aggregating each child table to `1 row per order_id` eliminates the chasm trap completely:
+Joining all three raw tables directly explodes Order `101` into `2 × 2 = 4` rows—inflating `SUM(o.amount)` to `1000.0`, `SUM(items)` to `500.0`, and `SUM(paid)` to `500.0`!
+
+Pre-aggregating each child table to `1 row per order_id` eliminates the chasm trap completely:
 
 ```sql runnable="sql" dataset="orders_basic"
 WITH items_by_order AS (
@@ -132,7 +147,10 @@ Expected output:
 
 **Example 3: Edge case — why `SUM(DISTINCT o.amount)` is NOT a safe chasm-trap fix**
 
-When engineers notice an inflated `SUM(o.amount)` after a bad join, they are sometimes tempted to patch it with `SUM(DISTINCT o.amount)` or `SELECT DISTINCT`. Never do this! Suppose Order `108` (`$100.00`) and Order `109` (`$100.00`) are two completely separate orders from different customers that happen to have the same dollar total. `SUM(DISTINCT o.amount)` deduplicates identical numbers, collapsing `$100 + $100` into **`$100`** and silently undercounting real revenue! Always fix the **grain** by pre-aggregating sibling child tables to the join key first.
+When engineers notice an inflated `SUM(o.amount)` after a bad join, they are sometimes tempted to patch it with `SUM(DISTINCT o.amount)` or `SELECT DISTINCT`. Never do this!
+
+- **Why it breaks:** Suppose Order `108` (`$100.00`) and Order `109` (`$100.00`) are two separate orders with the same total. `SUM(DISTINCT o.amount)` collapses `$100 + $100` into **`$100`**, silently undercounting real revenue!
+- **Real fix:** Always fix the **grain** by pre-aggregating sibling child tables to the join key first.
 
 ## Common Mistakes (Wrong vs. Right)
 

@@ -10,9 +10,18 @@ linkedChallengeIds: [sql-ch-18, sql-ch-33]
 
 ## Strict Column Typing, Integer Division, and Unknown NULLs
 
-Every column in a relational table carries a strict **data type**—such as `INT`, `BIGINT`, `DOUBLE`, `DECIMAL`, `VARCHAR`, `BOOLEAN`, `DATE`, or `TIMESTAMP`. That type determines how values are encoded in storage, how much memory they consume, how they sort (`'10' < '2'` alphabetically as `VARCHAR`, whereas `2 < 10` numerically as `INT`), and which math or date operations are legal. Equally fundamental is **`NULL`**, SQL's marker for a **missing or unknown** value. `NULL` is emphatically *not* zero (`0`), `false`, or an empty string (`''`)—it means *"we do not know what value belongs here."*
+Every column in a relational table carries a strict **data type**—such as `INT`, `BIGINT`, `DOUBLE`, `DECIMAL`, `VARCHAR`, `BOOLEAN`, `DATE`, or `TIMESTAMP`.
 
-Two of the costliest silent bugs in production data engineering stem directly from types and `NULL`s. First, **integer division** silently truncates `5 / 2` to `2` in PostgreSQL, SQL Server, and SQLite, turning conversion rates like `45 / 100` into `0` on executive KPI dashboards. Second, **three-valued logic** causes filters like `WHERE status <> 'cancelled'` to silently drop every row where `status` is `NULL`, erasing valid uncategorized records from downstream reports without raising a single error.
+The type controls storage encoding, memory usage, legal math or date operations, and sort order (`'10' < '2'` as `VARCHAR`, whereas `2 < 10` as `INT`).
+
+> **Key Idea:** **`NULL`** is SQL's marker for a **missing or unknown** value—never zero (`0`), `false`, or an empty string (`''`). It means *"we do not know what value belongs here."*
+
+### Two Costly Silent Bugs
+
+Two production failures stem directly from types and `NULL`s:
+
+- **Integer division:** Silently truncates `5 / 2` to `2` in PostgreSQL, SQL Server, and SQLite, turning conversion rates like `45 / 100` into `0` on executive KPI dashboards.
+- **Three-valued logic:** Causes filters like `WHERE status <> 'cancelled'` to silently drop every row where `status` is `NULL`, erasing valid uncategorized records without raising an error.
 
 ## Core SQL Data Types and Storage Precision
 
@@ -35,7 +44,9 @@ When reading raw JSON, CSVs, or staging tables where every field arrives as `VAR
 - **`expr::TYPE`**: Concise shorthand supported by DuckDB, PostgreSQL, and Snowflake (`'2025-01-15'::DATE`).
 - **`TRY_CAST(expr AS TYPE)`**: Safe conversion supported by DuckDB, Snowflake, BigQuery (`SAFE_CAST`), and Spark. If `'abc'` cannot parse as an `INT`, `CAST` aborts the entire query; `TRY_CAST` returns `NULL` for that bad cell so the pipeline survives and you can quarantine malformed rows (`WHERE TRY_CAST(raw_amt AS DECIMAL(10,2)) IS NULL`).
 
-Also watch out for **implicit type coercion**: comparing a `VARCHAR` column (`user_id = '123'`) against an integer (`user_id = 123`) may force the engine to cast every row's column to `INT` at runtime, disabling indexes or crashing on a single non-numeric string `'N/A'`. Always match literal types to column types!
+> **Watch Out:** Comparing a `VARCHAR` column (`user_id = '123'`) against an integer (`user_id = 123`) triggers **implicit type coercion**.
+
+The engine may cast every row's column to `INT` at runtime—disabling indexes or crashing on a single non-numeric string `'N/A'`. Always match literal types to column types!
 
 ## Three-Valued Logic (`TRUE` / `FALSE` / `UNKNOWN`)
 
@@ -66,6 +77,7 @@ Because `WHERE` keeps **only `TRUE`** rows, both `FALSE` and `UNKNOWN` rows are 
 ## Engine Differences in Integer Division and Empty Strings
 
 Two famous dialect differences trip up engineers migrating queries:
+
 1. **Integer division:** In PostgreSQL, SQL Server, and SQLite, `5 / 2` returns `2` (integer truncation). In DuckDB and Snowflake, `5 / 2` returns `2.5` (floating-point/decimal promotion), while `5 // 2` in DuckDB does integer floor division. To write **portable** SQL that never truncates anywhere, always cast or multiply by `1.0` (`CAST(5 AS DOUBLE) / 2` or `5 * 1.0 / 2`).
 2. **Empty string `''` vs. `NULL`:** In ANSI SQL, DuckDB, PostgreSQL, Snowflake, and BigQuery, `''` (empty string) and `NULL` are distinct (`'' IS NULL` is `FALSE`). In **Oracle**, `''` is treated identically to `NULL`. Know your engine if migrating from Oracle.
 

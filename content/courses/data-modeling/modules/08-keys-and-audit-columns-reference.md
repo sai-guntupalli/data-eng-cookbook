@@ -56,6 +56,7 @@ Warehouse:   _ingested_at (loaded) ◀────┴── _batch_id (pipeline 
 ## Collision-Safe Hashing Mechanics (`MD5` / `SHA256`)
 
 Naive string concatenation before hashing breaks in two subtle ways:
+
 1. **NULL Poisoning:** In standard SQL (PostgreSQL, DuckDB, Snowflake), `'A' || NULL || 'B'` evaluates to **`NULL`**! A single optional nullable column turns the entire `hash_diff` into `NULL`, breaking change detection (`NULL = NULL` is `UNKNOWN`).
 2. **Boundary Collisions:** Concatenating `('AB', 'C')` and `('A', 'BC')` without a delimiter both yield `'ABC'` and produce identical hashes. Even with `'|'`, an input containing a literal pipe (`'A|B', 'C'` vs `'A', 'B|C'`) collides unless escaped or trimmed.
 
@@ -64,6 +65,7 @@ Naive string concatenation before hashing breaks in two subtle ways:
 ## Standard Naming Conventions Checklist
 
 Consistent column naming prevents downstream confusion before analysts even read documentation:
+
 - **Table prefixes:** `stg_` (staging), `int_` (intermediate), `dim_` (dimension), `fct_` (fact), `brg_` (bridge), `pit_` (point-in-time).
 - **Key suffixes:** `_sk` (warehouse surrogate key), `_id` (upstream natural/degenerate key), `_key` (integer date/time key like `20250501`).
 - **Measure & time suffixes:** Always include units (`_usd`, `_cents`, `_sec`, `_ms`, `_pct`) and timezone clarity (`_at` / `_ts` for UTC timestamps, `_date` for calendar dates).

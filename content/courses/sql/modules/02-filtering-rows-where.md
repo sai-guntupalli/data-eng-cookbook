@@ -10,13 +10,23 @@ linkedChallengeIds: [sql-ch-31, sql-ch-32]
 
 ## Row-Level Gatekeeping with WHERE: Accuracy and Partition Pruning
 
-Production data warehouse tables routinely hold hundreds of millions or billions of rows, yet almost every analytical query needs only a targeted slice: completed orders, transactions inside a single fiscal quarter, or active enterprise accounts. The `WHERE` clause acts as SQL's row-level gatekeeper. It inspects each row produced by `FROM` and keeps only the rows that satisfy your logical predicates, discarding everything else before sorting, grouping, or downstream calculations begin.
+Production warehouse tables routinely hold hundreds of millions of rows, yet analytical queries usually need only a targeted slice—completed orders, a single fiscal quarter, or active enterprise accounts.
 
-Filtering early and accurately is both a **correctness** requirement and a **cost** lever. On the correctness side, mixing `AND` and `OR` without parentheses or misusing `BETWEEN` on timestamps silently leaks cancelled orders into revenue dashboards or drops the last day of a monthly report. In a real incident at an e-commerce team, a missing pair of parentheses around two `OR` status checks caused every `'refunded'` order from prior years to bypass a date filter, inflating gross merchandise value by 18% until finance caught the mismatch. On the cost side, clean `WHERE` predicates allow columnar storage engines (Parquet, Snowflake micro-partitions, BigQuery partitions) to skip scanning 95%+ of irrelevant data blocks.
+> **Key Idea:** The `WHERE` clause acts as SQL's row-level gatekeeper. It inspects each row from `FROM` and discards non-matching rows before sorting, grouping, or downstream calculations begin.
+
+### Why Accurate Early Filtering Matters
+
+Filtering early and accurately is both a **correctness** requirement and a **cost** lever:
+
+- **Correctness risk:** Mixing `AND` and `OR` without parentheses or misusing `BETWEEN` on timestamps silently leaks cancelled orders into revenue dashboards or drops the last day of a monthly report.
+- **Real incident:** At an e-commerce team, missing parentheses around two `OR` status checks let `'refunded'` orders from prior years bypass a date filter, inflating gross merchandise value by 18% until finance caught the mismatch.
+- **Cost savings:** Clean `WHERE` predicates allow columnar storage engines (Parquet, Snowflake micro-partitions, BigQuery partitions) to skip scanning 95%+ of irrelevant data blocks.
 
 ## How `WHERE` Evaluates Rows (Predicate Filtering & Partition Pruning)
 
-Conceptually, `WHERE` runs immediately after `FROM` and **before** `SELECT` projections are finalized. That execution order explains a crucial SQL rule: **you cannot reference a column alias created in `SELECT` inside `WHERE`** (in standard ANSI SQL, `WHERE line_total > 100` fails if `line_total` was defined in `SELECT`—you must repeat `qty * unit_price > 100`).
+Conceptually, `WHERE` runs immediately after `FROM` and **before** `SELECT` projections are finalized.
+
+> **Watch Out:** Because of that execution order, **you cannot reference a column alias created in `SELECT` inside `WHERE`**. In standard ANSI SQL, `WHERE line_total > 100` fails if `line_total` was defined in `SELECT`—repeat `qty * unit_price > 100` instead.
 
 For every row, the `WHERE` predicate evaluates to one of three truth values: `TRUE`, `FALSE`, or `UNKNOWN` (when `NULL` is involved). `WHERE` keeps **strictly `TRUE` rows** and drops both `FALSE` and `UNKNOWN`.
 
@@ -50,11 +60,11 @@ With parens:     A AND (B OR C)  ──▶  explicitly checks B or C first,
 
 ## `BETWEEN` Traps on Timestamps and String Sorting
 
-`col BETWEEN a AND b` is syntactic sugar for `col >= a AND col <= b`. For `DATE` columns (which store only year-month-day), `DATE '2024-01-01' AND DATE '2024-01-31'` works cleanly. However, for `TIMESTAMP` columns (which store hours, minutes, seconds, and microseconds), writing `ts BETWEEN '2024-01-01' AND '2024-01-31'` promotes `'2024-01-31'` to `'2024-01-31 00:00:00'`. Every event from `00:00:01` through `23:59:59` on January 31 is silently dropped!
+`col BETWEEN a AND b` is syntactic sugar for `col >= a AND col <= b`. For `DATE` columns (year-month-day only), `DATE '2024-01-01' AND DATE '2024-01-31'` works cleanly.
 
-The universal production fix is **half-open interval bounds**:
-`ts >= TIMESTAMP '2024-01-01 00:00:00' AND ts < TIMESTAMP '2024-02-01 00:00:00'`.
-Half-open intervals (`>= start AND < next_boundary`) capture every microsecond of January 31 without worrying about leap seconds or `.999999` precision differences.
+For `TIMESTAMP` columns (hours, minutes, seconds, microseconds), `'2024-01-31'` promotes to `'2024-01-31 00:00:00'`. Every event from `00:00:01` through `23:59:59` on January 31 is silently dropped!
+
+> **Key Idea:** Use **half-open interval bounds** (`ts >= TIMESTAMP '2024-01-01 00:00:00' AND ts < TIMESTAMP '2024-02-01 00:00:00'`). Half-open intervals (`>= start AND < next_boundary`) capture every microsecond of January 31 without worrying about leap seconds or `.999999` precision differences.
 
 ## Pattern Matching with `LIKE`, `ILIKE`, and Escape Characters
 
@@ -62,7 +72,10 @@ In `LIKE`, two characters act as wildcards:
 - `%` matches zero, one, or many characters (`'A%'` matches `'A'`, `'Alice'`, `'Acme Corp'`).
 - `_` matches **exactly one** arbitrary character (`'SKU-_ '` matches `'SKU-A'` and `'SKU_A'`, not `'SKU-AB'`).
 
-Because `_` is a wildcard, searching for a literal underscore—such as table names starting with `raw_`—with `LIKE 'raw_%'` will also match `'raw1'` and `'raw-'`. Use an explicit `ESCAPE` character (`LIKE 'raw\_%' ESCAPE '\'`) whenever your pattern contains a literal `_` or `%`. Also note that **leading wildcards** (`LIKE '%acme'`) prevent standard B-Tree indexes from seeking, forcing a full scan, whereas prefix patterns (`LIKE 'acme%'`) can use index range scans.
+Because `_` is a wildcard, searching for literal underscores (like table names starting with `raw_`) with `LIKE 'raw_%'` also matches `'raw1'` and `'raw-'`.
+
+- **Escape literal wildcards:** Use an explicit `ESCAPE` character (`LIKE 'raw\_%' ESCAPE '\'`) whenever your pattern contains a literal `_` or `%`.
+- **Avoid leading wildcards:** Leading wildcards (`LIKE '%acme'`) block standard B-Tree index seeks and force a full scan, whereas prefix patterns (`LIKE 'acme%'`) use index range scans.
 
 ## Worked Examples
 

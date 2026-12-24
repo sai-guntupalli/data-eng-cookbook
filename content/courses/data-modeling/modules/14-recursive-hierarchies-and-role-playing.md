@@ -12,7 +12,9 @@ linkedChallengeIds: [dm-role-playing-date-sla]
 
 ### Ragged Hierarchies vs. Multi-Role Foreign Keys
 
-Real organizations rarely fit into tidy, uniform trees. A sales territory hierarchy might be three levels deep in the US (`US West → Americas → Global`) yet only two levels deep in Europe (`EMEA → Global`), creating a **ragged (variable-depth) hierarchy** where leaf nodes sit at different depths. Meanwhile, a single order row touches multiple calendar moments—`order_date`, `ship_date`, `delivery_date`—or multiple user roles (`buyer_id`, `seller_id`).
+Real organizations rarely fit into tidy, uniform trees. A sales territory might be three levels deep in the US (`US West → Americas → Global`) yet only two deep in Europe (`EMEA → Global`), creating a **ragged (variable-depth) hierarchy** where leaves sit at different depths.
+
+Meanwhile, a single order row touches multiple calendar moments—`order_date`, `ship_date`, `delivery_date`—or multiple user roles (`buyer_id`, `seller_id`).
 
 Trying to force ragged trees into fixed columns (`level_1, level_2, level_3`) breaks whenever a team splits into four levels or leaves sit at uneven depths. Conversely, copying `dim_date` physically into `dim_order_date`, `dim_ship_date`, and `dim_delivery_date` forces you to maintain identical holiday and fiscal calendars across three redundant tables.
 
@@ -22,7 +24,9 @@ Data modelers solve variable-depth trees cleanly using **Recursive CTEs** materi
 
 ## Modeling Ragged Hierarchies: Adjacency List vs. Closure Table
 
-In operational OLTP databases, trees are stored as an **Adjacency List**: each row carries a `parent_id` pointing to its immediate parent (`T-WEST.parent_territory_id = 'T-AMER'`). While trivial to update when a territory moves, querying *"Total revenue anywhere under Americas"* requires traversing unknown depths via recursion—which BI tools (Looker, Tableau, Power BI) cannot generate dynamically.
+In operational OLTP databases, trees are stored as an **Adjacency List**: each row carries a `parent_id` pointing to its immediate parent (`T-WEST.parent_territory_id = 'T-AMER'`).
+
+Updates are trivial when a territory moves, but querying *"Total revenue anywhere under Americas"* requires recursion—which BI tools (Looker, Tableau, Power BI) cannot generate dynamically.
 
 A **Closure Table** (a specialized hierarchy bridge table) pre-computes **every ancestor-descendant path**—including self-links at `depth = 0`—once during ETL:
 
@@ -36,7 +40,8 @@ dim_territory (Adjacency List)     bridge_territory_closure
                                    T-GLOBAL | T-WEST     | 2
 ```
 
-Notice why `depth = 0` (`ancestor = descendant`) is essential: if a VP or rep is assigned directly to `T-AMER` rather than a child leaf, `T-AMER → T-AMER` ensures their own sales still roll up into `Americas` and `Global`! Notice also a subtle trap: if a user filters `WHERE ancestor_id IN ('T-GLOBAL', 'T-AMER')` and sums revenue *without* grouping by `ancestor_id`, descendants under both ancestors double-count—always `GROUP BY ancestor_id` (one rollup level at a time) or filter to a single chosen `ancestor_id`!
+- **Why `depth = 0` matters:** If a VP or rep is assigned directly to `T-AMER` rather than a child leaf, `T-AMER → T-AMER` ensures their own sales still roll up into `Americas` and `Global`!
+- **Double-counting trap:** Filtering `WHERE ancestor_id IN ('T-GLOBAL', 'T-AMER')` and summing revenue *without* grouping by `ancestor_id` double-counts shared descendants—always `GROUP BY ancestor_id` (one rollup level at a time) or filter to one `ancestor_id`!
 
 ## Comparing Four Hierarchy Representations
 
@@ -50,6 +55,7 @@ Notice why `depth = 0` (`ancestor = descendant`) is essential: if a VP or rep is
 ## Role-Playing Dimensions Mechanics
 
 A **Role-Playing Dimension** is a single physical dimension table referenced multiple times by the same fact table—where each foreign key represents a distinct business *role*:
+
 - **Multi-date lifecycles:** `fct_order_fulfillment` holds `order_date_key`, `ship_date_key`, and `delivery_date_key`, all pointing to **one physical `dim_date`**.
 - **Two-sided marketplaces:** `fct_marketplace_orders` holds `buyer_sk` and `seller_sk`, both pointing to **one physical `dim_user`**.
 - **Geospatial / Logistics:** `fct_trips` holds `pickup_h3_key` and `dropoff_h3_key`, both pointing to **one physical `dim_h3_hex`**.

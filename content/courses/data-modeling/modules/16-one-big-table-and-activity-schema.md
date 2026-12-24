@@ -39,6 +39,7 @@ Activity Schema:   stream(activity_id, ts, entity_id, activity,
 ## One Big Table (OBT): Read Economics vs. Write Amplification
 
 Why is OBT so fast at read time—and so expensive when dimensions mutate?
+
 - **Read Win:** Eliminating dimension joins removes network hash-table broadcasts and join CPU entirely, letting BI dashboards and ML training pipelines stream a single wide columnar scan. Moreover, dictionary and RLE compression keep repeated `customer_tier` and `product_category` strings tiny on disk.
 - **Write-Amplification Trap:** Suppose `dim_product` reclassifies `'USB-C Hub'` from `'Accessories'` to `'Connectivity'`, or `dim_customer` updates `account_owner` for 5,000 accounts. In a Star Schema, you update **1 small dimension row** (`dim_product` — 10k rows total). In a Type 1 OBT table spanning 5 billion historical order lines across 5 years, propagating that rename forces **rewriting terabytes of historical partitions**!
 - **Multi-Grain Danger:** Flattening `fct_order_headers` (`shipping_usd`) onto `fct_order_lines` inside an OBT repeats header measures on every line item. Unless you explicitly allocate `shipping_usd` pro-rata (or assign it solely to `line_num = 1`), `SUM(shipping_usd)` silently explodes!
@@ -46,6 +47,7 @@ Why is OBT so fast at read time—and so expensive when dimensions mutate?
 ## Activity Schema Architecture & Temporal Self-Joins
 
 Proposed by Ahmed Elsamadisi (Narrator), **Activity Schema** eliminates hundreds of bespoke staging/fact joins for behavioral analytics by standardizing *all* events around a single core entity (`customer` or `account`) into one unified stream table:
+
 - **Fixed 10-column schema:** `(activity_id, ts, customer, activity, anonymous_customer_id, feature_1, feature_2, feature_3, revenue_impact, link)`.
 - **How queries work:** Instead of joining `fct_signups` to `fct_upgrades` to `fct_invoices`, every metric uses **temporal self-joins** over the same stream—such as **`first_before`**, **`first_after`**, or **`aggregate_in_between`** (`COUNT` page views occurring *between* `'signed_up'` and `'upgraded'`).
 - **Limits:** Activity Schema excels at growth funnels, attribution, and ML feature generation over a single entity timeline, yet struggles with multi-entity star analytics (inventory balances, complex `M:N` product-warehouse rollups, or strict GAAP general-ledger accounting).

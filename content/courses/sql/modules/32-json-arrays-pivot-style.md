@@ -17,6 +17,7 @@ At the same time, messy SQL with 6 levels of nested subqueries, `SELECT *`, 12 `
 ## Querying JSON & Nested Arrays Safely
 
 Working with semi-structured columns requires respecting **type extraction** and **empty-array survival**:
+
 - **JSON text vs. typed extraction:** `JSON_EXTRACT(payload, '$.plan')` (or `->` in Postgres/DuckDB) returns a **JSON value** (often still wrapped in quotes like `'"pro"'`!), whereas `JSON_EXTRACT_STRING(payload, '$.plan')` (or `->>`) returns a clean unquoted `VARCHAR`—and turns JSON `null` into SQL `NULL` rather than the 4-character string `'null'`! For numbers and booleans, extract and `CAST(... AS INT)` (or `TRY_CAST` on dirty logs).
 - **Array exploding (`UNNEST`) outer-join trap:** Writing `SELECT id, UNNEST(tags) FROM docs` behaves like an **`INNER JOIN`**—any row whose `tags` array is empty `[]` or `NULL` **silently disappears** from the output! Whenever parent rows with empty arrays must be preserved, use **`LEFT JOIN UNNEST(arr) AS t(val) ON TRUE`** (in DuckDB/Postgres) or `OUTER FLATTEN` / `LEFT JOIN UNNEST` (Snowflake/BigQuery).
 
@@ -41,6 +42,7 @@ Notice why **`CROSS JOIN LATERAL (VALUES ...)`** (or native `UNPIVOT`) beats sta
 ## Maintainable Production SQL Style Checklist
 
 Great data teams treat SQL like production software:
+
 1. **Linear CTEs over nested subqueries:** Name every CTE after its **grain or stage** (`raw_events`, `deduped_orders`, `daily_kpis`).
 2. **Explicit column lists:** Never leave `SELECT *` in final production models (schema drift upstream breaks downstream dashboards silently).
 3. **One expression per line, uppercase keywords, consistent commas:** Makes `git diff` clean during PR reviews (`+1` line per added metric).

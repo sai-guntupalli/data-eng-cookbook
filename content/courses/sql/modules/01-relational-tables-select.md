@@ -12,21 +12,36 @@ linkedChallengeIds: [sql-ch-31]
 
 ### Tables, Rows, Columns, and Schemas
 
-A relational database organizes information into **tables**—two-dimensional grids where every **row** (also called a tuple or record) represents one concrete entity or event, such as a single customer or a single order, and every **column** (attribute) holds one strictly typed piece of data, such as `customer_id`, `tier`, or `signup_date`. A **schema** is both the logical namespace that groups related tables together (for example, `raw.orders` versus `analytics.orders`) and the strict structural contract defining each table's column names, data types, and order.
+A relational database organizes information into **tables**—two-dimensional grids where every **row** (tuple or record) represents one concrete entity or event, such as a single customer or order.
+
+Every **column** (attribute) holds one strictly typed piece of data, such as `customer_id`, `tier`, or `signup_date`.
+
+> **Key Idea:** A **schema** is both the logical namespace grouping related tables (e.g., `raw.orders` vs. `analytics.orders`) and the strict structural contract defining column names, data types, and order.
 
 ### Projection with SELECT ... FROM
 
-Think of a relational table like a disciplined spreadsheet tab with two ironclad rules: every cell in a column must share the same data type, and rows have no inherent physical order. In production data engineering pipelines, almost every SQL transformation begins with a `SELECT ... FROM` projection. Before you ever filter, aggregate, or join tables, you use `SELECT ... FROM` to read only the columns your downstream model requires, rename cryptic upstream fields into clean business terms, and derive row-level calculations such as `qty * unit_price`.
+Think of a relational table like a disciplined spreadsheet tab with two ironclad rules:
+
+- **Uniform column types:** Every cell in a column must share the same data type.
+- **No intrinsic row order:** Rows have no inherent physical order until you sort them.
+
+In production data engineering pipelines, almost every SQL transformation begins with a `SELECT ... FROM` projection. Before filtering, aggregating, or joining, you use it to select required columns, rename cryptic upstream fields into clean business terms, and derive row-level calculations like `qty * unit_price`.
 
 ### Columnar Scan Cost and Schema Drift
 
-Getting projection right at the very start of a pipeline prevents real operational failures. In modern columnar warehouses (Snowflake, BigQuery, DuckDB, Redshift), reading unnecessary columns forces the engine to scan extra disk blocks and network bytes. Even worse, pulling every column blindly with `SELECT *` ties your pipeline to upstream schema drift: the moment an upstream service adds or reorders a column, downstream views or `INSERT` jobs can silently misalign or fail at 2:00 AM.
+Getting projection right at the start of a pipeline prevents real operational failures:
+
+- **Columnar scan cost:** In modern columnar warehouses (Snowflake, BigQuery, DuckDB, Redshift), reading unnecessary columns forces the engine to scan extra disk blocks and network bytes.
+- **Schema drift risk:** Pulling every column blindly with `SELECT *` ties your pipeline to upstream schema drift. When an upstream service adds or reorders a column, downstream views or `INSERT` jobs can silently misalign or fail at 2:00 AM.
 
 ## Relational Structure: Schemas, Tables, Rows, and Columns
 
 When a SQL engine parses `SELECT ... FROM schema.table`, it resolves the table location inside a three-part hierarchy: **database (catalog) → schema → table**. Inside a single database, schemas isolate raw ingestion tables (`staging.customers`) from curated analytical models (`mart.customers`) so two teams can safely maintain tables with the same name without colliding.
 
-Every table enforces a **grain**—what a single row represents. In `orders_basic`, the `customers` table has a grain of *one row per customer*, while `order_items` has a grain of *one row per line item inside an order*. Knowing the grain before writing a single line of `SELECT` prevents you from treating a line-item table as an order-header table.
+Every table enforces a **grain**—what a single row represents. Knowing the grain before writing a single line of `SELECT` prevents you from treating a line-item table as an order-header table.
+
+- **`customers` grain:** One row per customer in `orders_basic`.
+- **`order_items` grain:** One row per line item inside an order.
 
 | Concept | Plain-English Meaning | Pipeline Example | Key Property |
 |---|---|---|---|
@@ -54,7 +69,9 @@ Although we write `SELECT` before `FROM`, the SQL engine conceptually reads `FRO
 [Output: Virtual Result Set (same 5 rows, projected columns only)]
 ```
 
-When you write `expr AS alias`, the `AS` keyword is optional in ANSI SQL—meaning `SELECT customer_id customer_name` is syntactically valid SQL! That quirk is a famous trap: if you forget a comma between two column names, SQL silently treats the second column name as an alias for the first column instead of raising a syntax error.
+> **Watch Out:** When you write `expr AS alias`, the `AS` keyword is optional in ANSI SQL—meaning `SELECT customer_id customer_name` is syntactically valid SQL!
+
+That quirk is a famous trap. If you forget a comma between two column names, SQL silently treats the second column name as an alias for the first instead of raising a syntax error.
 
 | Syntax Form | Behavior | Notes & Edge Cases |
 |---|---|---|
@@ -66,13 +83,23 @@ When you write `expr AS alias`, the `AS` keyword is optional in ANSI SQL—meani
 
 ## Identifier Quoting, Case Sensitivity, and Column Pruning
 
-Unquoted SQL identifiers (`customer_id`, `Customer_ID`) are **case-insensitive** in nearly all SQL engines: Postgres folds unquoted names to lowercase (`customer_id`), Snowflake folds them to uppercase (`CUSTOMER_ID`), and DuckDB preserves display case while matching case-insensitively. Wrapping an identifier in double quotes (`"First Name"`) forces exact case-sensitive matching and requires double quotes every single time anyone queries that column downstream.
+Unquoted SQL identifiers (`customer_id`, `Customer_ID`) are **case-insensitive** in nearly all SQL engines:
 
-On columnar engines, explicit projection also unlocks **column pruning**. If an `orders` table has 120 columns totaling 500 GB on disk, `SELECT order_id, amount FROM orders` reads only the 2 compressed column chunks for `order_id` and `amount` (perhaps 8 GB), skipping the remaining 118 columns entirely.
+- **Postgres:** Folds unquoted names to lowercase (`customer_id`).
+- **Snowflake:** Folds unquoted names to uppercase (`CUSTOMER_ID`).
+- **DuckDB:** Preserves display case while matching case-insensitively.
+
+Wrapping an identifier in double quotes (`"First Name"`) forces exact case-sensitive matching. Every downstream query must then repeat those double quotes.
+
+### Column Pruning
+
+On columnar engines, explicit projection unlocks **column pruning**. If an `orders` table has 120 columns totaling 500 GB on disk, `SELECT order_id, amount FROM orders` reads only the 2 compressed column chunks (perhaps 8 GB) and skips the remaining 118 columns entirely.
 
 ## Constant Literals and Table-Free `SELECT`
 
-In ANSI SQL (Postgres, DuckDB, BigQuery, Snowflake, MySQL), `SELECT` can evaluate constant literals (`'orders_pipeline'`), arithmetic (`42 * 2`), or metadata calls without a `FROM` clause, returning a single-row result set. Older engines like Oracle traditionally required a dummy one-row table (`FROM DUAL`), though modern versions also relax this. Table-free `SELECT` is indispensable for quick arithmetic checks, testing date formatting functions, and generating single-row audit markers.
+In ANSI SQL (Postgres, DuckDB, BigQuery, Snowflake, MySQL), `SELECT` can evaluate constant literals (`'orders_pipeline'`), arithmetic (`42 * 2`), or metadata calls without a `FROM` clause, returning a single-row result set.
+
+Older engines like Oracle traditionally required a dummy one-row table (`FROM DUAL`), though modern versions also relax this. Table-free `SELECT` is indispensable for quick arithmetic checks, testing date formatting functions, and generating single-row audit markers.
 
 ## Worked Examples
 

@@ -10,11 +10,17 @@ linkedChallengeIds: [sd-ch-1]
 
 ## Anchoring Capacity Reviews with Sizing Formulas and Hardware Latencies
 
-In system design interviews and production capacity reviews, guessing hardware counts, partition counts, or latency budgets out of thin air signals guesswork rather than engineering rigor. Having **core sizing formulas** and **empirical hardware/cloud latency numbers** memorized lets you prove in under two minutes whether a streaming pipeline needs 2 Kafka partitions or 200, whether a 7-day Flink join fits in memory or needs NVMe-backed RocksDB, and why reading 40,000 small S3 files stalls dashboards for over a minute before scanning a single column.
+Guessing hardware counts, partition counts, or latency budgets in interviews and capacity reviews signals guesswork rather than engineering rigor. Memorized sizing formulas and empirical latency numbers give every architecture box quantitative proof in under two minutes.
 
-This reference chapter consolidates **16 essential sizing formulas and latency/cost anchors** spanning ingress bandwidth, Kafka and Kinesis partitioning, columnar Parquet compression and file layout, stateful stream memory, cloud warehouse concurrency, hardware/network RTTs, and FinOps unit rates. Paired with Lesson `3.2`'s 18 architecture and reliability patterns, it forms a complete **34-item architectural toolkit**.
+> **Key Idea:** Core formulas instantly answer whether a stream needs 2 Kafka partitions or 200, whether a 7-day Flink join needs NVMe-backed RocksDB instead of heap, and why 40,000 tiny S3 files stall dashboards for over a minute before scanning a single column.
 
-Every capacity calculation links four sequential stages: **input traffic rate** -> **streaming buffer/shard sizing** -> **columnar storage layout** -> **compute state & hardware latency**.
+This reference chapter consolidates **16 essential sizing formulas and latency/cost anchors** across:
+
+- **Ingress & buffers:** Bandwidth, Kafka partitioning, and Kinesis shard limits.
+- **Storage & state:** Columnar Parquet compression, file layout, and stateful stream memory.
+- **Compute & FinOps:** Warehouse concurrency, hardware/network RTTs, and unit rates.
+
+Paired with Lesson `3.2`'s 18 architecture and reliability patterns, it forms a complete **34-item architectural toolkit**. Every capacity calculation links four sequential stages: **input traffic rate** -> **streaming buffer/shard sizing** -> **columnar storage layout** -> **compute state & hardware latency**.
 
 ```diagram title="Capacity Math Chain Across Pipeline Layers"
 [1. Ingress Rate]  ──▶ [2. Kafka Partitions / Kinesis Shards]

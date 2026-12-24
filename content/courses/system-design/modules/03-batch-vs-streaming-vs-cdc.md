@@ -9,9 +9,14 @@ tags: [Ingestion, CDC, Debezium, Kafka, Batch API]
 
 ## Matching Ingestion Patterns to Source Mutability and Freshness
 
-Every analytical platform ingests data from three fundamentally different source shapes: **external files and REST APIs** (Stripe payouts, Salesforce objects, partner SFTP drops), **high-velocity immutable event streams** (mobile clickstreams, IoT telemetry, payment gateway logs), and **mutable operational databases** (Postgres, MySQL, or SQL Server tables handling live `INSERT`, `UPDATE`, and `DELETE` transactions).
+Every analytical platform ingests data from three fundamentally different source shapes: **external files and REST APIs**, **high-velocity immutable event streams**, and **mutable operational databases**.
 
-Choosing the wrong ingestion pattern causes either silent data corruption or production outages. Polling a production Postgres `orders` table every 5 minutes with `SELECT * FROM orders WHERE updated_at > last_ts` silently misses hard `DELETE`s, skips rows committed out of timestamp order, and competes with customer checkout traffic for CPU and buffer cache. Conversely, standing up Kafka and Debezium just to pull a once-a-day 50 MB SaaS billing report introduces unnecessary brokers, connectors, and operational toil.
+> **Key Idea:** Match ingestion mechanics to source physics—**Batch APIs** for Stripe/Salesforce/SFTP drops, **Event Streaming** for mobile/IoT/gateway logs, and **Log-Based CDC** for live Postgres/MySQL/SQL Server `INSERT`, `UPDATE`, and `DELETE` transactions.
+
+Choosing the wrong pattern causes silent data corruption or production outages:
+
+- **Under-engineering mutable OLTP:** Polling Postgres `orders` every 5 minutes with `SELECT * FROM orders WHERE updated_at > last_ts` misses hard `DELETE`s, skips out-of-order commits, and contends with checkout CPU and buffer cache.
+- **Over-engineering small batch drops:** Standing up Kafka and Debezium for a daily 50 MB SaaS billing report adds unnecessary brokers, connectors, and toil.
 
 Select your ingestion mechanism by inspecting **source mutability**, **load isolation**, **delete visibility**, and **freshness requirements**:
 
@@ -23,25 +28,36 @@ Select your ingestion mechanism by inspecting **source mutability**, **load isol
 
 ## Batch API and File Ingestion Mechanics
 
-External SaaS platforms (Stripe, HubSpot, Zendesk) and B2B partners expose data via paginated HTTP REST/GraphQL endpoints or object-store drops (S3/SFTP) rather than internal database logs. A robust batch API extractor maintains a durable **high-watermark cursor** (or pagination token) in a state store, fetches pages sequentially or in bounded parallel windows, applies **exponential backoff with jitter** on `HTTP 429` (rate limit) and `5xx` responses, and writes raw JSON/CSV pages directly into **immutable Bronze storage** partitioned by `ingest_date`.
+External SaaS platforms (Stripe, HubSpot, Zendesk) and B2B partners expose paginated REST/GraphQL endpoints or object-store drops (S3/SFTP) rather than internal database logs. A robust batch extractor follows four steps:
 
-The critical correctness rule for batch APIs is **commit-after-write ordering**: advance the persisted pagination cursor *only after* the Bronze file write and checksum verification succeed. If a worker crashes mid-pagination and the cursor already moved forward, those records vanish permanently unless you trigger a manual date-range backfill.
+- **Durable cursor:** Persist a **high-watermark cursor** (or pagination token) in a state store.
+- **Bounded pagination:** Fetch pages sequentially or in bounded parallel windows.
+- **Resilient retries:** Apply **exponential backoff with jitter** on `HTTP 429` (rate limit) and `5xx` responses.
+- **Immutable landing:** Write raw JSON/CSV pages into **Bronze storage** partitioned by `ingest_date`.
+
+> **Watch Out:** Always enforce **commit-after-write ordering**—advance the persisted pagination cursor *only after* the Bronze file write and checksum verification succeed. If a worker crashes after advancing the cursor, those records vanish until you run a manual backfill.
 
 ## Event Streaming Ingestion Mechanics
 
-Applications, browsers, and IoT gateways generate **immutable facts** (`UserClickedButton`, `SensorReadingRecorded`) that do not exist in any OLTP database before ingestion. Producers push these payloads to an HTTP/gRPC edge collector (or directly via a Kafka producer SDK) which validates the schema against a **Schema Registry**, routes malformed poison pills to a **Dead Letter Queue (DLQ)**, and appends valid records to partitioned Kafka or Kinesis topics.
+Applications, browsers, and IoT gateways emit **immutable facts** (`UserClickedButton`, `SensorReadingRecorded`) not yet stored in any OLTP database.
 
-Kafka guarantees **strict ordering only within a single partition**, determined by the partition key (e.g., `user_id` or `device_id`). Setting `acks=all` with `min.insync.replicas=2` (`RF=3`) ensures no acknowledged event is lost if a broker crashes, while producer batching (`linger.ms`, `batch.size`) amortizes network round trips.
+Producers send payloads to an HTTP/gRPC collector (or Kafka SDK), which validates schemas via a **Schema Registry**, routes poison pills to a **Dead Letter Queue (DLQ)**, and appends valid records to Kafka or Kinesis.
+
+Kafka guarantees **strict ordering only within a single partition**, determined by the partition key (e.g., `user_id` or `device_id`). Setting `acks=all` with `min.insync.replicas=2` (`RF=3`) prevents data loss on broker crashes, while producer batching (`linger.ms`, `batch.size`) amortizes network round trips.
 
 ## Query-Based CDC vs. Log-Based CDC Internals
 
-When syncing mutable OLTP tables (`orders`, `inventory`, `users`), teams often start with **Query-Based CDC** (`SELECT ... WHERE updated_at >= :last_cursor`) because it requires only read SQL credentials. However, query-based CDC has four structural flaws:
+When syncing mutable OLTP tables (`orders`, `inventory`, `users`), teams often start with **Query-Based CDC** (`SELECT ... WHERE updated_at >= :last_cursor`) because it only needs read SQL credentials. However, query-based CDC has four structural flaws:
+
 1. **Invisible Hard Deletes:** A `DELETE FROM orders WHERE id = 42` removes the row completely; no `SELECT` query can detect a row that no longer exists.
 2. **Missed Intermediate State Transitions:** If an order moves `created -> paid -> refunded` between two 5-minute polls, polling sees only `refunded` and loses conversion funnel timing.
 3. **Long-Running Transaction Gaps:** If transaction `T1` starts at `10:00:00` (`updated_at = 10:00:00`) and commits at `10:00:25`, a poll running at `10:00:10` advances the watermark to `10:00:10` and permanently misses `T1`!
 4. **OLTP Load Spikes:** Repeated range scans on `updated_at` pollute the primary database's buffer pool and contend with live checkout queries.
 
-**Log-Based CDC** (e.g., Debezium reading Postgres Write-Ahead Log (`WAL`) via logical replication slots, or MySQL `binlog`) eliminates all four flaws. Because the database already writes every committed change sequentially to its transaction log for crash recovery, Debezium reads the WAL stream sequentially with near-zero query overhead, captures explicit before/after images plus delete tombstones (`op = 'c' | 'u' | 'd'`), preserves exact commit order via the **Log Sequence Number (`lsn`)**, and never misses in-flight transactions.
+**Log-Based CDC** (e.g., Debezium reading Postgres Write-Ahead Log (`WAL`) via logical replication slots, or MySQL `binlog`) eliminates all four flaws. Because the database already writes every committed change sequentially to its transaction log for crash recovery, Debezium reads with near-zero query overhead.
+
+- **Deletes and images:** Captures explicit before/after images plus delete tombstones (`op = 'c' | 'u' | 'd'`).
+- **Exact ordering:** Preserves commit order via the **Log Sequence Number (`lsn`)** and never misses in-flight transactions.
 
 | Pattern | How Changes Are Captured | Hard Deletes Captured? | Source DB Impact | Ordering Guarantee | Best Fit |
 |---|---|---|---|---|---|

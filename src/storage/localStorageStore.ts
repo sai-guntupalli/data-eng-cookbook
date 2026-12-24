@@ -1,13 +1,32 @@
 import { z } from 'zod';
-import type { ProgressStore, UserProgress } from './types';
+import type { BookmarkItem, ProgressStore, RecentItem, UserProgress } from './types';
 
 export const PROGRESS_STORAGE_KEY = 'de-cookbook:progress:v1';
+export const MAX_RECENT_ITEMS = 12;
+
+const BookmarkItemSchema = z.object({
+  kind: z.enum(['lesson', 'challenge']),
+  courseSlug: z.string().min(1),
+  itemId: z.string().min(1),
+  title: z.string().min(1),
+  savedAt: z.string(),
+});
+
+const RecentItemSchema = z.object({
+  kind: z.enum(['lesson', 'challenge']),
+  courseSlug: z.string().min(1),
+  itemId: z.string().min(1),
+  title: z.string().min(1),
+  visitedAt: z.string(),
+});
 
 const UserProgressSchema = z.object({
   version: z.literal(1),
   reviewedLessons: z.record(z.string(), z.array(z.string())).default({}),
   solvedChallenges: z.record(z.string(), z.array(z.string())).default({}),
   masteredDrills: z.record(z.string(), z.array(z.string())).default({}),
+  bookmarks: z.array(BookmarkItemSchema).default([]),
+  recentItems: z.array(RecentItemSchema).default([]),
   updatedAt: z.string().default(() => new Date().toISOString()),
 });
 
@@ -17,6 +36,8 @@ function createEmptyProgress(): UserProgress {
     reviewedLessons: {},
     solvedChallenges: {},
     masteredDrills: {},
+    bookmarks: [],
+    recentItems: [],
     updatedAt: new Date().toISOString(),
   };
 }
@@ -38,6 +59,13 @@ function toggleItem(
     ...bucket,
     [courseSlug]: Array.from(nextSet),
   };
+}
+
+function sameEntry(
+  a: { kind: string; courseSlug: string; itemId: string },
+  b: { kind: string; courseSlug: string; itemId: string },
+): boolean {
+  return a.kind === b.kind && a.courseSlug === b.courseSlug && a.itemId === b.itemId;
 }
 
 export class LocalStorageProgressStore implements ProgressStore {
@@ -103,6 +131,31 @@ export class LocalStorageProgressStore implements ProgressStore {
     return this.writeRaw({
       ...current,
       masteredDrills: toggleItem(current.masteredDrills, courseSlug, drillId, mastered),
+    });
+  }
+
+  async toggleBookmark(item: Omit<BookmarkItem, 'savedAt'>): Promise<UserProgress> {
+    const current = this.readRaw();
+    const exists = current.bookmarks.some((b) => sameEntry(b, item));
+    const bookmarks = exists
+      ? current.bookmarks.filter((b) => !sameEntry(b, item))
+      : [{ ...item, savedAt: new Date().toISOString() }, ...current.bookmarks];
+    return this.writeRaw({
+      ...current,
+      bookmarks,
+    });
+  }
+
+  async recordRecentVisit(item: Omit<RecentItem, 'visitedAt'>): Promise<UserProgress> {
+    const current = this.readRaw();
+    const filtered = current.recentItems.filter((r) => !sameEntry(r, item));
+    const recentItems: RecentItem[] = [
+      { ...item, visitedAt: new Date().toISOString() },
+      ...filtered,
+    ].slice(0, MAX_RECENT_ITEMS);
+    return this.writeRaw({
+      ...current,
+      recentItems,
     });
   }
 

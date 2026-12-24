@@ -10,9 +10,15 @@ linkedChallengeIds: [sql-ch-29, sql-ch-33]
 
 ## Branching Logic and Single-Scan Conditional Aggregation with CASE WHEN
 
-`CASE WHEN` is SQL's built-in `if / else if / else` decision expression. Rather than pulling raw data out into Python or Spark just to classify rows, `CASE WHEN` lets you bucket numeric metrics into business tiers (`'small'`, `'medium'`, `'large'`), normalize inconsistent upstream status strings into canonical enums, and apply custom tie-breaking logic directly inside `SELECT`, `WHERE`, or `ORDER BY`.
+`CASE WHEN` is SQL's built-in `if / else if / else` decision expression. It lets you push branching logic directly into `SELECT`, `WHERE`, or `ORDER BY` instead of pulling raw data into Python or Spark.
 
-Even more powerfully, placing `CASE WHEN` *inside* aggregate functions like `SUM()` or `COUNT()` creates **conditional aggregation**—the standard SQL technique for pivoting long event or order tables into wide reporting columns (`completed_rev`, `cancelled_rev`, `pending_rev`) in a **single table scan**. Nearly every production analytics model relies on `CASE WHEN` for classification, data cleaning, and wide KPI tables.
+- **Row bucketing:** Classify numeric metrics into business tiers (`'small'`, `'medium'`, `'large'`).
+- **Enum cleanup:** Normalize inconsistent upstream status strings into canonical values.
+- **Custom ordering:** Apply business tie-breaking logic directly inside `ORDER BY`.
+
+> **Key Idea:** Placing `CASE WHEN` *inside* aggregate functions like `SUM()` or `COUNT()` creates **conditional aggregation**—pivoting long event or order tables into wide reporting columns (`completed_rev`, `cancelled_rev`, `pending_rev`) in a **single table scan**.
+
+Nearly every production analytics model relies on `CASE WHEN` for classification, data cleaning, and wide KPI tables.
 
 ## Two Forms of `CASE`: Searched vs. Simple
 
@@ -37,15 +43,17 @@ Row enters CASE
 ```
 
 Three important mechanics govern `CASE`:
+
 1. **Branch ordering matters:** If you write `WHEN amount >= 150 THEN 'medium'` *above* `WHEN amount >= 300 THEN 'large'`, an order of `400.0` matches `>= 150` first, returns `'medium'`, and never reaches `'large'`! Always order overlapping thresholds from most specific/highest to broadest, or write non-overlapping bounds (`amount >= 150 AND amount < 300`).
 2. **Default `ELSE` is `NULL`:** If no `WHEN` branch returns `TRUE` (including when a branch evaluates to `UNKNOWN`) and you omit `ELSE`, `CASE` returns `NULL`.
 3. **Return-type unification:** All `THEN` and `ELSE` outputs in a single `CASE` expression must share a compatible data type (for example, all `VARCHAR`, or all `DOUBLE`). Mixing `'large'` (`VARCHAR`) and `0` (`INT`) in the same `CASE` fails with a type mismatch error.
 
 ## Conditional Aggregation: `SUM(CASE ...)` vs. `COUNT(CASE ...)`
 
-When you wrap `CASE WHEN` inside an aggregate function, SQL evaluates the `CASE` on every row first and then aggregates the resulting values:
-- **`SUM(CASE WHEN cond THEN amount ELSE 0.0 END)`**: Emits `amount` for matching rows and `0.0` for non-matching rows. Using `ELSE 0.0` ensures a group with zero matches returns `0.0` rather than `NULL`.
-- **`COUNT(CASE WHEN cond THEN 1 END)`**: Remember that `COUNT(expr)` counts **every non-`NULL` value—including `0`!** Therefore, inside `COUNT(CASE ...)`, you **must omit `ELSE` (or write `ELSE NULL`)** so non-matching rows produce `NULL` and are skipped. Putting `ELSE 0` inside `COUNT(CASE ...)` causes every row in the table to be counted!
+When you wrap `CASE WHEN` inside an aggregate function, SQL evaluates the `CASE` on every row first and then aggregates the results:
+
+- **`SUM(CASE WHEN cond THEN amount ELSE 0.0 END)`:** Emits `amount` for matches and `0.0` for non-matches so zero-match groups return `0.0` instead of `NULL`.
+- **`COUNT(CASE WHEN cond THEN 1 END)`:** `COUNT(expr)` counts **every non-`NULL` value—including `0`!** Omit `ELSE` (or write `ELSE NULL`) so non-matches are skipped. Writing `ELSE 0` inside `COUNT(CASE ...)` counts every row in the table!
 
 ## Using `CASE` in `ORDER BY` for Custom Sort Priority
 

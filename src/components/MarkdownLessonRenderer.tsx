@@ -4,15 +4,22 @@ import type { LessonSegment } from '../content/markdown';
 import { CodeBlock } from './CodeBlock';
 import { DiagramBlock } from './DiagramBlock';
 
-interface MarkdownLessonRendererProps {
-  segments: LessonSegment[];
-  datasets: DatasetMap;
-}
-
-interface SectionHeading {
+export interface SectionHeading {
   id: string;
   label: string;
 }
+
+interface MarkdownLessonRendererProps {
+  segments: LessonSegment[];
+  datasets: DatasetMap;
+  hideInlineTocOnXl?: boolean;
+}
+
+const WRONG_SVG =
+  '<span class="lesson-status-badge lesson-status-wrong" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span>';
+
+const RIGHT_SVG =
+  '<span class="lesson-status-badge lesson-status-right" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>';
 
 function cleanHeadingLabel(raw: string): string {
   return raw
@@ -31,25 +38,11 @@ function slugifyHeading(label: string): string {
   );
 }
 
-function enhanceLessonHtml(rawHtml: string, sectionIds: string[]): string {
-  let headingCursor = 0;
-  let enhanced = rawHtml.replace(/<h2([^>]*)>/g, (full, attrs: string) => {
-    const id = sectionIds[headingCursor];
-    headingCursor += 1;
-    if (!id || /\bid=/.test(attrs)) return full;
-    return `<h2 id="${id}"${attrs}>`;
-  });
-
-  enhanced = enhanced.replace(
-    /<table>([\s\S]*?)<\/table>/g,
-    '<div class="lesson-table-wrap"><table>$1</table></div>',
-  );
-  enhanced = enhanced.replace(/<li>(\s*(?:<p>)?\s*❌)/g, '<li class="lesson-wrong-item">$1');
-  enhanced = enhanced.replace(/<li>(\s*(?:<p>)?\s*✅)/g, '<li class="lesson-right-item">$1');
-  return enhanced;
-}
-
-export function MarkdownLessonRenderer({ segments, datasets }: MarkdownLessonRendererProps) {
+// eslint-disable-next-line react-refresh/only-export-components
+export function extractLessonHeadings(segments: LessonSegment[]): {
+  allHeadings: SectionHeading[];
+  segmentHeadingIds: Map<number, string[]>;
+} {
   const allHeadings: SectionHeading[] = [];
   const segmentHeadingIds = new Map<number, string[]>();
   let headingIdx = 0;
@@ -68,6 +61,50 @@ export function MarkdownLessonRenderer({ segments, datasets }: MarkdownLessonRen
     segmentHeadingIds.set(segIdx, idsForSegment);
   });
 
+  return { allHeadings, segmentHeadingIds };
+}
+
+function enhanceLessonHtml(rawHtml: string, sectionIds: string[]): string {
+  let headingCursor = 0;
+  let enhanced = rawHtml.replace(/<h2([^>]*)>/g, (full, attrs: string) => {
+    const id = sectionIds[headingCursor];
+    headingCursor += 1;
+    if (!id || /\bid=/.test(attrs)) return full;
+    return `<h2 id="${id}"${attrs}>`;
+  });
+
+  enhanced = enhanced.replace(
+    /<table>([\s\S]*?)<\/table>/g,
+    '<div class="lesson-table-wrap"><table>$1</table></div>',
+  );
+
+  enhanced = enhanced.replace(
+    /<li>\s*(?:<p>)?\s*❌\s*([\s\S]*?)(?:<\/p>)?\s*<\/li>/g,
+    (_m, inner: string) =>
+      `<li class="lesson-wrong-item">${WRONG_SVG}<div class="lesson-status-body">${inner.trim()}</div></li>`,
+  );
+
+  enhanced = enhanced.replace(
+    /<li>\s*(?:<p>)?\s*✅\s*([\s\S]*?)(?:<\/p>)?\s*<\/li>/g,
+    (_m, inner: string) =>
+      `<li class="lesson-right-item">${RIGHT_SVG}<div class="lesson-status-body">${inner.trim()}</div></li>`,
+  );
+
+  enhanced = enhanced.replace(
+    /<blockquote>(\s*<p>\s*<strong>(?:Watch Out|Pitfall|Gotcha|Caution):<\/strong>)/gi,
+    '<blockquote class="callout-warn">$1',
+  );
+
+  return enhanced;
+}
+
+export function MarkdownLessonRenderer({
+  segments,
+  datasets,
+  hideInlineTocOnXl = false,
+}: MarkdownLessonRendererProps) {
+  const { allHeadings, segmentHeadingIds } = extractLessonHeadings(segments);
+
   const handleJump = (id: string) => {
     const target = document.getElementById(id);
     if (target && typeof target.scrollIntoView === 'function') {
@@ -81,15 +118,15 @@ export function MarkdownLessonRenderer({ segments, datasets }: MarkdownLessonRen
         <nav
           data-testid="lesson-toc"
           aria-label="On this page"
-          className="mb-4 rounded-xl border p-3"
+          className={`mb-5 rounded-lg border p-3.5 ${hideInlineTocOnXl ? 'xl:hidden' : ''}`}
           style={{
-            backgroundColor: 'var(--bg-subtle)',
+            backgroundColor: 'var(--bg-canvas)',
             borderColor: 'var(--border-subtle)',
           }}
         >
           <div
-            className="text-[11px] font-semibold uppercase tracking-wider mb-2"
-            style={{ color: 'var(--text-muted)' }}
+            className="text-xs font-semibold mb-2"
+            style={{ color: 'var(--text-primary)' }}
           >
             On this page
           </div>
@@ -99,7 +136,7 @@ export function MarkdownLessonRenderer({ segments, datasets }: MarkdownLessonRen
                 key={heading.id}
                 type="button"
                 onClick={() => handleJump(heading.id)}
-                className="text-xs px-2.5 py-1 rounded-full border cursor-pointer transition hover:opacity-90 text-left"
+                className="text-xs px-2.5 py-1 rounded-md border cursor-pointer transition-colors hover:bg-[var(--bg-hover)] text-left"
                 style={{
                   backgroundColor: 'var(--bg-card)',
                   borderColor: 'var(--border-subtle)',

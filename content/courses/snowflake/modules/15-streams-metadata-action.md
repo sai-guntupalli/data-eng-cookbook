@@ -10,11 +10,15 @@ linkedChallengeIds: [sf-ch-3]
 
 ## Transactional Change Data Capture with Snowflake Streams
 
-Without Change Data Capture (CDC), an hourly pipeline must either scan an entire 5 TB source table repeatedly or rely on fragile watermark filters like `WHERE updated_at > last_run`. Timestamp watermarks silently break whenever an upstream application hard-deletes a row (no row exists to carry a new `updated_at`), backfills late-arriving records, or modifies a row without bumping its timestamp.
+Without Change Data Capture (CDC), hourly pipelines must scan an entire 5 TB source table repeatedly or rely on fragile `WHERE updated_at > last_run` watermarks.
+
+> **Watch Out:** Timestamp watermarks silently break on hard deletes (no row carries a new `updated_at`), late-arriving backfills, or updates that omit bumping the timestamp.
 
 ### Streams as Transactional Offset Bookmarks
 
-A Snowflake **Stream** solves incremental CDC without copying any source data into a separate staging queue. Instead, a Stream acts like a **transactional offset bookmark** pinned to a specific Time Travel version of a table, directory table, dynamic table, or view. When you query the Stream, Snowflake computes the exact net delta (`INSERT`, `UPDATE`, `DELETE`) between the Stream's current offset and the source object's current transactional state—preserving hard deletes, updates, and multi-statement changes cleanly.
+A Snowflake **Stream** solves incremental CDC without copying source data into a separate staging queue. It acts as a **transactional offset bookmark** pinned to a Time Travel version of a table, directory table, dynamic table, or view.
+
+When queried, Snowflake computes the exact net delta (`INSERT`, `UPDATE`, `DELETE`) between the Stream's current offset and the source object's current transactional state. Hard deletes, updates, and multi-statement changes are preserved cleanly.
 
 ### Tracking Mutations via `METADATA$ACTION` and Offset Advancement
 
@@ -51,13 +55,21 @@ Every Stream automatically projects all columns of its source table plus three h
   - `UPDATE` -> **two rows** sharing the exact change version: the before-image as `('DELETE', TRUE)` and the after-image as `('INSERT', TRUE)`!
 - **`METADATA$ROW_ID`:** A unique, immutable 40-character internal row identifier that stays constant across the `DELETE`/`INSERT` pair of an update, letting you correlate or trace individual row versions.
 
-**Stream Offset Compression:** Because a Stream reports the *net* change between `Offset T1` and `NOW`, if a row is inserted at `08:00` and deleted at `08:15` before the Stream is ever consumed, those two actions cancel out in a native Snowflake Stream (the row does not appear at all at `08:30`—unless `SHOW_INITIAL_ROWS = TRUE` was only used on initial read). By contrast, if rows arrive across multiple batches or are replayed into a CDC log table like our `cdc_orders_stream` fixture, deduplicating per primary key before `MERGE` is mandatory so `MERGE` never fails with `Duplicate row detected during DML action`.
+**Stream Offset Compression:** A Stream reports the *net* change between `Offset T1` and `NOW`.
+
+- If a row is inserted at `08:00` and deleted at `08:15` before consumption, both actions cancel out in a native Stream (the row disappears by `08:30`, unless `SHOW_INITIAL_ROWS = TRUE` was used on initial read).
+- When rows arrive across multiple batches or are replayed into a CDC log table like `cdc_orders_stream`, deduplicating per primary key before `MERGE` prevents `Duplicate row detected during DML action`.
 
 ## Offset Advancement & The 14-Day Staleness Trap
 
 Two operational invariants govern every Stream in production:
-1. **DML Commit Advances the Offset; `SELECT` Does Not:** Running `SELECT * FROM my_stream` or `SELECT SYSTEM$STREAM_HAS_DATA('my_stream')` is strictly read-only—the offset remains pinned at `T1`. The offset advances to `T2` **only when a DML transaction (`INSERT`, `UPDATE`, `DELETE`, `MERGE`, `CREATE TABLE ... AS SELECT`, `COPY INTO`) reads the Stream and commits**. If that DML fails or rolls back, the offset stays safely at `T1` for automatic retry!
-2. **Staleness Beyond Retention (`MAX_DATA_EXTENSION_TIME_IN_DAYS`):** A Stream relies on Time Travel micro-partitions on the source table to compute deltas from `T1`. Snowflake automatically extends retention on the source table up to `MAX_DATA_EXTENSION_TIME_IN_DAYS` (default **14 days**). If a Stream remains unconsumed beyond the larger of `DATA_RETENTION_TIME_IN_DAYS` and `MAX_DATA_EXTENSION_TIME_IN_DAYS`, Snowflake marks the Stream **stale** (`STALE = TRUE` in `SHOW STREAMS`) and querying it throws an error—requiring you to recreate the Stream and perform a manual backfill!
+
+1. **DML Commit Advances the Offset; `SELECT` Does Not:** Running `SELECT * FROM my_stream` or `SELECT SYSTEM$STREAM_HAS_DATA('my_stream')` is strictly read-only—the offset stays pinned at `T1`.
+   - The offset advances to `T2` **only when a DML transaction** (`INSERT`, `UPDATE`, `DELETE`, `MERGE`, `CREATE TABLE ... AS SELECT`, `COPY INTO`) reads the Stream and commits.
+   - If that DML fails or rolls back, the offset stays safely at `T1` for automatic retry.
+2. **Staleness Beyond Retention (`MAX_DATA_EXTENSION_TIME_IN_DAYS`):** A Stream relies on Time Travel micro-partitions on the source table to compute deltas from `T1`.
+   - Snowflake automatically extends source retention up to `MAX_DATA_EXTENSION_TIME_IN_DAYS` (default **14 days**).
+   - If unconsumed beyond the larger of `DATA_RETENTION_TIME_IN_DAYS` and `MAX_DATA_EXTENSION_TIME_IN_DAYS`, Snowflake marks the Stream **stale** (`STALE = TRUE` in `SHOW STREAMS`). Querying it throws an error, requiring Stream recreation and a manual backfill.
 
 ## Worked Examples
 

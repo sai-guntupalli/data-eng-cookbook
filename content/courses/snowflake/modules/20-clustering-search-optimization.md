@@ -9,9 +9,15 @@ tags: [Clustering Keys, Automatic Clustering, Search Optimization, Pruning]
 
 ## Restoring Pruning at Scale: Clustering Keys vs. Search Optimization
 
-By default, Snowflake organizes micro-partitions in **natural ingestion order**—the sequence in which rows were inserted. That works remarkably well when dashboards filter by `ingest_date` or `created_at` on append-only logs. Yet on multi-terabyte tables, natural clustering quickly breaks down: late-arriving data smears old dates across new partitions, `MERGE` jobs scramble row order, or analysts routinely query by `customer_id`, `tenant_id`, or `order_uuid`—columns completely uncorrelated with ingestion time. Soon a `WHERE tenant_id = 'ACME'` query scans `95%` of micro-partitions across 10 TB.
+By default, Snowflake organizes micro-partitions in **natural ingestion order**. That works well when dashboards filter by `ingest_date` or `created_at` on append-only logs.
 
-Snowflake offers two specialized, serverless physical acceleration features to restore pruning on multi-terabyte tables: **Clustering Keys (Automatic Clustering)** and the **Search Optimization Service (SOS)**. Although both dramatically cut `PARTITIONS_SCANNED`, they solve fundamentally different query patterns—and choosing the wrong one (or picking a bad clustering key) can burn thousands of serverless credits with almost zero speedup.
+> **Watch Out:** On multi-terabyte tables, natural clustering degrades fast when late-arriving rows smear old dates, `MERGE` scrambles order, or queries filter by `customer_id`, `tenant_id`, or `order_uuid`—scanning `95%` of partitions across 10 TB.
+
+### Restoring Pruning with Serverless Acceleration
+
+Snowflake offers two serverless physical acceleration features for multi-terabyte tables: **Clustering Keys (Automatic Clustering)** and the **Search Optimization Service (SOS)**.
+
+Both dramatically cut `PARTITIONS_SCANNED`, yet target fundamentally different query patterns. Picking the wrong one—or a poor clustering key—can burn thousands of serverless credits with minimal speedup.
 
 ```diagram title="Clustering Keys vs Search Optimization Service (SOS)"
 [Multi-TB Table with Poor Partition Pruning]
@@ -37,7 +43,8 @@ Defining `CLUSTER BY (expr1, expr2)` tells Snowflake's **Automatic Clustering** 
 
 When analysts run needle-in-a-haystack queries—like `WHERE order_uuid = 'a8f1-...'` or `WHERE payload:trace_id = 't-99'`—across billions of distinct values, **Clustering Keys fail** (too many distinct keys) and **SOS shines**.
 
-Instead of physically moving or re-sorting table rows, **Search Optimization** builds hidden, persistent **search access path** data structures (akin to compact bloom/bitmap indexes per micro-partition) maintained asynchronously by a serverless service:
+Instead of physically moving or re-sorting table rows, **Search Optimization** builds hidden, persistent **search access path** data structures (compact bloom/bitmap indexes per micro-partition) maintained asynchronously by a serverless service:
+
 - **Supported Predicates (Enterprise Edition+):**
   - **Equality & `IN` (`ON EQUALITY(col1, col2)`):** High-cardinality integers, strings, dates, and `VARIANT` paths (`payload:trace_id`).
   - **Substring & Regex (`ON SUBSTRING(col)`):** Accelerates leading-wildcard searches like `WHERE email LIKE '%@acme.io'` or `RLIKE`.
@@ -124,7 +131,11 @@ ORDER BY event_ts;
 
 **Example 3: Edge case — when NOT to add Clustering or SOS**
 
-Suppose `DIM_CUSTOMERS` is `150` GB (`~9,000` compressed micro-partitions—or `< 1,000` partitions on a `30 GB` table). An `XSMALL` or `SMALL` warehouse scans `30 GB` in a couple of seconds for ~`0.001` credits. Turning on Automatic Clustering or SOS on tables under **~1 TB** (or tables with very low query frequency) almost always spends **more** in background serverless maintenance and retention storage than it saves in query compute! Likewise, if a table is *already* naturally clustered along `ingest_date` (`average_depth < 3`), adding `CLUSTER BY (ingest_date)` adds cost with zero benefit.
+Suppose `DIM_CUSTOMERS` is `150` GB (`~9,000` compressed micro-partitions—or `< 1,000` partitions on a `30 GB` table). An `XSMALL` or `SMALL` warehouse scans `30 GB` in seconds for ~`0.001` credits.
+
+> **Watch Out:** Turning on Automatic Clustering or SOS on tables under **~1 TB** (or with low query frequency) almost always spends **more** in background serverless maintenance and retention storage than it saves in query compute.
+
+Likewise, if a table is *already* naturally clustered along `ingest_date` (`average_depth < 3`), adding `CLUSTER BY (ingest_date)` adds cost with zero benefit.
 
 ## Common Mistakes (Wrong vs. Right)
 

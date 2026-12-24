@@ -10,9 +10,11 @@ linkedChallengeIds: [sql-ch-18, sql-ch-36]
 
 ## Preserving Unmatched Cohorts and Dense Scaffolds with Outer and Cross Joins
 
-An `INNER JOIN` strictly drops any row that has no match on the opposite side. In real data engineering, dropping unmatched rows is often disastrous: if you want a customer retention report showing *every* customer (including new signups with `0` orders), an `INNER JOIN` erases your zero-order cohort completely. Likewise, reconciling an upstream billing ledger against a warehouse payments table requires seeing records missing on *either* side.
+An `INNER JOIN` strictly drops rows with no match on the opposite side. For retention reports (keeping zero-order signups) or billing reconciliations (seeing records missing on *either* side), dropping unmatched rows erases critical signal.
 
-**Outer joins** (`LEFT JOIN`, `RIGHT JOIN`, `FULL OUTER JOIN`) solve this by preserving unmatched rows and padding missing opposite-side columns with `NULL`, while **`CROSS JOIN`** emits the full Cartesian product (`M × N`) to build dense reporting scaffolds (such as every `calendar_date × sku` combination). Yet outer joins introduce one of the most notorious SQL pitfalls: putting a right-table filter in `WHERE` instead of `ON` after a `LEFT JOIN`, which silently converts the `LEFT JOIN` back into an `INNER JOIN`!
+> **Key Idea:** **Outer joins** (`LEFT`, `RIGHT`, `FULL OUTER`) preserve unmatched rows and pad missing opposite-side columns with `NULL`, while **`CROSS JOIN`** emits the full `M × N` Cartesian product for dense reporting scaffolds (like `calendar_date × sku`).
+
+> **Watch Out:** Putting a right-table filter in `WHERE` instead of `ON` after a `LEFT JOIN` silently converts it back into an `INNER JOIN`!
 
 ## Outer Joins and `CROSS JOIN` Mechanics
 
@@ -40,18 +42,26 @@ Why does `LEFT JOIN orders o ON o.customer_id = c.customer_id WHERE o.status = '
 ```
 
 Look closely at what happens to Dave (`customer_id = 4`, who only placed a `'pending'` order `107`) and Eve (`customer_id = 5`, zero orders):
+
 - **Filter in `ON` (`AND o.status = 'completed'`):** `orders` is filtered *before* matching. Neither Dave nor Eve has a `'completed'` order, so `LEFT JOIN` emits `(4, 'Dave', NULL...)` and `(5, 'Eve', NULL...)`. Both customers survive!
 - **Filter in `WHERE` (`WHERE o.status = 'completed'`):** First `LEFT JOIN` matches Dave to his `'pending'` order `107` and pads Eve with `NULL`. Then `WHERE o.status = 'completed'` runs: Dave's `'pending' = 'completed'` is `FALSE` (**dropped**), and Eve's `NULL = 'completed'` is `UNKNOWN` (**dropped**)! Even the classic workaround `WHERE o.status = 'completed' OR o.status IS NULL` **still drops Dave** because his `o.status` is `'pending'`, not `NULL`!
 
 ## Anti-Joins (`LEFT JOIN ... WHERE right.pk IS NULL`)
 
-To find rows in Table A that have **no match** in Table B (such as customers with zero orders), `LEFT JOIN` followed by `WHERE right.primary_key IS NULL` is a classic **anti-join**. Always test a column in the right table that is guaranteed **`NOT NULL`** when a match exists (like `o.order_id`), never a nullable attribute column like `o.notes`—otherwise a matched row with `notes = NULL` would falsely appear unmatched!
+To find rows in Table A with **no match** in Table B (such as customers with zero orders), use `LEFT JOIN` followed by `WHERE right.primary_key IS NULL`.
+
+> **Watch Out:** Always test a column guaranteed **`NOT NULL`** when matched (like `o.order_id`)—never a nullable field like `o.notes`, or matched rows with `notes = NULL` will falsely appear unmatched!
 
 ## `FULL OUTER JOIN` Key Merging and `CROSS JOIN` Scaffolds
 
-When reconciling Table A vs. Table B with `FULL OUTER JOIN`, unmatched rows on the left have `b.id = NULL` and unmatched rows on the right have `a.id = NULL`. Always project the unified key using **`COALESCE(a.id, b.id)`** and tag mismatch sources using `CASE WHEN a.id IS NULL THEN 'only_in_b' WHEN b.id IS NULL THEN 'only_in_a' ELSE 'matched' END`.
+When reconciling Table A vs. Table B with `FULL OUTER JOIN`, unmatched rows pad the missing side's `id` with `NULL`.
 
-Similarly, when a dashboard needs zero-filled rows for inactive days or categories (where sparse fact tables omit rows with 0 sales), build a dense skeleton with `CROSS JOIN` (e.g., `dates CROSS JOIN tiers`), then `LEFT JOIN` your fact table onto that skeleton.
+- **Merge keys:** Always project `COALESCE(a.id, b.id)` as the unified entity key.
+- **Tag source:** Use `CASE WHEN a.id IS NULL THEN 'only_in_b' WHEN b.id IS NULL THEN 'only_in_a' ELSE 'matched' END` to classify mismatches.
+
+### Dense Reporting Scaffolds
+
+When a dashboard needs zero-filled rows for inactive days or categories (sparse facts omit zero-sales rows), build a dense skeleton with `CROSS JOIN` (e.g., `dates CROSS JOIN tiers`), then `LEFT JOIN` your fact table onto that skeleton.
 
 ## Worked Examples
 

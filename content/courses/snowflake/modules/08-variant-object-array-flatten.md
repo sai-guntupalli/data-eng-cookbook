@@ -12,7 +12,9 @@ linkedChallengeIds: [sf-ch-1, sf-ch-2, sf-ch-7]
 
 Modern data pipelines rarely receive flat, fixed-schema CSVs. Payment gateways, product telemetry SDKs, and webhook APIs emit deeply nested JSON documents containing optional attributes, evolving keys, and variable-length line-item arrays. Forcing every nested field into rigid relational columns before landing raw data breaks pipelines whenever an upstream service adds a new property.
 
-Snowflake solves this natively with **`VARIANT`**, **`OBJECT`**, and **`ARRAY`** data types paired with **`LATERAL FLATTEN`**. Rather than treating JSON as an opaque text blob that requires full-string parsing on every query, Snowflake automatically decomposes uniform keys inside `VARIANT` columns into hidden **columnar sub-columns** with min/max zone maps—delivering schema-on-read agility alongside relational scan and pruning performance.
+Snowflake solves this natively with **`VARIANT`**, **`OBJECT`**, and **`ARRAY`** types paired with **`LATERAL FLATTEN`**.
+
+Rather than storing JSON as an opaque text blob requiring full-string parsing, Snowflake decomposes uniform `VARIANT` keys into hidden **columnar sub-columns** with min/max zone maps—delivering schema-on-read agility with relational pruning speed.
 
 ## `VARIANT` Storage Internals & Sub-Columnarization
 
@@ -38,7 +40,10 @@ A `VARIANT` column can store any semi-structured format (JSON, Avro, ORC, Parque
 | `IS_NULL_VALUE(v)` | Returns `TRUE` for JSON `null`, `FALSE` for SQL `NULL` (missing key) | `IS_NULL_VALUE(payload:tier)` |
 | `OBJECT` / `ARRAY` | Semi-structured key-value map (`{...}`) / ordered list (`[...]`); also supports **Structured `OBJECT(...)` / `ARRAY(...)`** on Iceberg & strict schemas | `payload:tags` (`ARRAY`) |
 
+### The JSON `null` vs. SQL `NULL` Trap
+
 Watch out for the **JSON `null` vs. SQL `NULL` trap**:
+
 - If a JSON document contains `{"tier": null}`, then `payload:tier` is **not** SQL `NULL`—it is a `VARIANT` holding the JSON token `null` (`payload:tier IS NULL` evaluates to `FALSE`!).
 - If a JSON document omits `"tier"` completely, then `payload:tier` evaluates to **SQL `NULL`** (`payload:tier IS NULL` evaluates to `TRUE`).
 - Casting with `::STRING` (or `::INT`, `AS_VARCHAR(v)`) normalizes **both** JSON `null` and missing keys to standard SQL `NULL`, making `NVL(...)` and `COALESCE(...)` safe and predictable.
@@ -58,6 +63,7 @@ LATERAL FLATTEN(
 ```
 
 Every `FLATTEN` call outputs **six fixed metadata columns**:
+
 1. `SEQ`: Unique sequence ID representing the parent input record.
 2. `KEY`: For `OBJECT`s, the string key name; `NULL` for `ARRAY`s.
 3. `PATH`: Full dot/bracket path from the root (`[0].sku`, `customer.tier`).
@@ -65,7 +71,7 @@ Every `FLATTEN` call outputs **six fixed metadata columns**:
 5. `VALUE`: The extracted child element as a `VARIANT` (what you access via `f.value:sku::STRING`).
 6. `THIS`: The entire array/object currently being flattened.
 
-The single most dangerous parameter default is **`OUTER => FALSE`**: whenever a parent row has an empty array `[]`, a SQL `NULL`, or a JSON `null` in `INPUT`, `OUTER => FALSE` silently drops the entire parent order from the result set! Always pass **`OUTER => TRUE`** when parent rows must be retained (exact equivalent of a `LEFT JOIN`).
+> **Watch Out:** The default **`OUTER => FALSE`** silently drops parent rows whose `INPUT` is `[]`, SQL `NULL`, or JSON `null`! Always pass **`OUTER => TRUE`** when parent rows must be retained (exact equivalent of a `LEFT JOIN`).
 
 ## Worked Examples
 

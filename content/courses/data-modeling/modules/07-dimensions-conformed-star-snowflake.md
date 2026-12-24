@@ -23,6 +23,7 @@ Getting either wrong fractures analytics. Unconformed dimensions leave Sales and
 ## Anatomy of a Well-Designed Dimension Table
 
 Unlike narrow, tall fact tables (millions to billions of numeric rows), dimension tables are **wide and relatively shallow** (thousands to millions of descriptive rows):
+
 - **Surrogate Primary Key (`_sk`):** A warehouse-owned integer or deterministic hash key linking the fact table to a specific dimension version.
 - **Natural / Business Key (`_id`, `sku`):** Kept alongside the surrogate key so analysts can inspect or reconcile records against source systems.
 - **Rich Descriptive Attributes:** Human-readable text (`product_name`, `category`, `brand`, `tier_label`) spelled out clearly—avoid cryptic internal codes like `'T3'` without a label column.
@@ -56,6 +57,7 @@ In modern columnar warehouses (Snowflake, BigQuery, DuckDB, Redshift), dictionar
 ## Conformed Dimensions: Exact vs. Subset Conformance
 
 A dimension is **conformed** when two or more fact tables join to the *exact same* shared dimension table (or a strictly compatible rolled-up subset):
+
 - **Identical Conformance:** Both `fct_order_lines` and `fct_refunds` join to the single canonical `dim_customer` and `dim_product` tables. `'ENT'` means `'Enterprise'` everywhere.
 - **Subset / Roll-up Conformance:** `fct_daily_sales` joins to `dim_date` (day grain), while `fct_monthly_targets` joins to `dim_month` (month grain). Because `dim_month`'s attributes (`month_start`, `fiscal_quarter`, `year`) are an exact rollup of `dim_date`'s columns with identical names and values, the two facts can still drill across cleanly at the month level!
 
@@ -64,6 +66,7 @@ A dimension is **conformed** when two or more fact tables join to the *exact sam
 How do you safely report *gross sales* (`fact_order_lines`) alongside *refunds* (`fact_refunds`) by order or customer? You **never** join two fact tables directly on a shared key (`fact_order_lines JOIN fact_refunds ON order_id`): if `O-100` has 2 line items and 2 refunds, the direct join creates a `2 × 2 = 4`-row Cartesian product!
 
 Instead, execute a **Conformed Drill-Across**:
+
 1. Aggregate **each fact table independently** in its own CTE (or subquery) to the exact shared conformed dimension grain (`order_id` or `customer_sk`).
 2. `FULL OUTER JOIN` (or `LEFT JOIN` from a conformed spine like `fact_order_headers` / `dim_customer`) the already-aggregated CTEs on that conformed key.
 3. Combine metrics using `COALESCE(..., 0)` so orders with sales but zero refunds keep their gross total cleanly.
@@ -71,15 +74,19 @@ Instead, execute a **Conformed Drill-Across**:
 ## Worked Examples
 
 Inspect `orders_fanout`, which contains multi-grain e-commerce fact tables sharing conformed `order_id` and `customer_id` keys:
+
 - `fact_order_headers`: `O-100` (`C-1`, `$15` shipping), `O-101` (`C-2`, `$20`), `O-102` (`C-1`, `$12`).
 - `fact_order_lines`: `O-100` has `2` lines (`2×$50 + 1×$80 = $180`), `O-101` has `2` lines (`1×$50 + 3×$30 = $140`), `O-102` has `1` line (`$80`).
 - `fact_refunds`: `O-100` has `1` refund (`R-1`, `$50.0`); `O-101` and `O-102` have zero refunds.
 
 **Example 1: Why Direct Fact-to-Fact Joins Cause Silent Fan-Out**
 
-Suppose `O-100` receives a second partial refund `R-2` (`$30`). If an analyst writes:
-`SELECT h.order_id, SUM(l.qty * l.unit_price_usd), SUM(r.refund_usd) FROM fact_order_lines l JOIN fact_refunds r ON l.order_id = r.order_id`
-Every line of `O-100` pairs with every refund (`2 lines × 2 refunds = 4 rows`). `SUM(l.qty * l.unit_price_usd)` inflates from `$180` to `$360`, and `SUM(r.refund_usd)` inflates from `$80` to `$160`! Worse, because `O-101` and `O-102` have *zero* rows in `fact_refunds`, an `INNER JOIN` drops `$220` of valid orders completely.
+Suppose `O-100` receives a second partial refund `R-2` (`$30`), and an analyst writes:
+`SELECT h.order_id, SUM(l.qty * l.unit_price_usd), SUM(r.refund_usd) FROM fact_order_lines l JOIN fact_refunds r ON l.order_id = r.order_id`.
+
+Every line of `O-100` pairs with every refund (`2 lines × 2 refunds = 4 rows`). `SUM(l.qty * l.unit_price_usd)` inflates from `$180` to `$360`, and `SUM(r.refund_usd)` inflates from `$80` to `$160`!
+
+> **Watch Out:** Worse, because `O-101` and `O-102` have *zero* rows in `fact_refunds`, an `INNER JOIN` drops `$220` of valid orders completely.
 
 **Example 2: Safe Conformed Drill-Across (`fact_order_lines` + `fact_refunds`)**
 

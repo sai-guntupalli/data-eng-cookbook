@@ -9,11 +9,13 @@ tags: [Caching, Result Cache, SSD Cache, Metadata Cache, Benchmarking]
 
 ## Snowflake's Three-Tier Caching Architecture
 
-Every Snowflake engineer hits this puzzling scenario sooner or later: a heavy 10-billion-row aggregation takes `38` seconds on its first run, finishes in `85` milliseconds when you rerun it two minutes later, and then—after you proudly resize the warehouse from `SMALL` to `LARGE` to test scaling—suddenly takes `45` seconds and looks *slower*!
+Every Snowflake engineer hits this puzzling scenario: a 10-billion-row aggregation takes `38` seconds on run one, finishes in `85` ms two minutes later, and then—after resizing from `SMALL` to `LARGE`—suddenly takes `45` seconds and looks *slower*.
 
-That confusion happens because Snowflake accelerates reads using **three completely separate cache tiers** spread across the **Cloud Services layer** and **Virtual Warehouse compute nodes**. Two of those tiers cost **zero Virtual Warehouse credits** (they don't even wake a suspended warehouse!), while the third tier lives on ephemeral NVMe SSD drives attached to your warehouse instances—which means suspending or resizing a warehouse wipes it clean.
+> **Key Idea:** Snowflake accelerates reads using **three separate cache tiers** across **Cloud Services** and **Virtual Warehouse compute nodes**—two cost **zero warehouse credits**, while the third lives on ephemeral NVMe SSDs wiped by suspend or resize.
 
-Mastering exactly how each cache works—its lifetime, sharing scope across users, invalidation triggers, and benchmark controls—eliminates phantom test results and lets you tune `AUTO_SUSPEND` and BI queries for maximum speed at minimal credit cost.
+### Scope, Lifetime, and Cost Controls
+
+Understanding each cache's lifetime, cross-user sharing scope, invalidation triggers, and benchmark controls eliminates phantom test results. It also lets you tune `AUTO_SUSPEND` and BI queries for peak speed at minimal credit cost.
 
 ```diagram title="Snowflake Three-Tier Caching Hierarchy"
 [SQL Submitted to Cloud Services]
@@ -25,14 +27,17 @@ Mastering exactly how each cache works—its lifetime, sharing scope across user
 
 ## Tier 1: Metadata Cache (Cloud Services, Zero Compute)
 
-Because Cloud Services maintains header statistics (`ROW_COUNT`, `MIN`, `MAX`, `NULL_COUNT`, `NDV`) for every micro-partition across every table, Snowflake can answer pure metadata queries directly from Cloud Services memory without ever touching S3/Blob or waking a suspended Virtual Warehouse:
+Cloud Services maintains header statistics (`ROW_COUNT`, `MIN`, `MAX`, `NULL_COUNT`, `NDV`) for every micro-partition across every table. Pure metadata queries are answered directly from Cloud Services memory without touching S3/Blob or waking a suspended Virtual Warehouse:
+
 - **What hits Metadata Cache:** `SELECT COUNT(*) FROM orders;` (with no `WHERE` clause), `SELECT MIN(event_date), MAX(event_date) FROM events;`, `SHOW TABLES`, `DESCRIBE TABLE`, and `SYSTEM$CLUSTERING_INFORMATION`.
 - **Cost & Freshness:** **Always 100% up to date** (updated atomically on every committed DML transaction) and consumes **0 Virtual Warehouse credits** (billed only if total daily Cloud Services usage exceeds 10% of daily compute credits).
 - **What misses Metadata Cache:** Adding *any* `WHERE` clause (even `WHERE status = 'PAID'`), computing `COUNT(DISTINCT user_id)` or `SUM(revenue)`, or querying a table with an active Row Access Policy forces a Virtual Warehouse scan.
 
 ## Tier 2: Query Result Cache (24 Hours, Cloud Services, Zero Compute)
 
-Every time a query completes, Cloud Services persists its final result set for **24 hours** (and resets the 24-hour clock up to a maximum of **31 days** if the same query hits again). When a user—*even a different user!*—submits an identical query, Cloud Services streams the cached result straight back in milliseconds without waking a Virtual Warehouse.
+Every time a query completes, Cloud Services persists its final result set for **24 hours**, resetting the clock up to **31 days** on repeat hits.
+
+When any user—*even a different user*—submits an identical query, Cloud Services streams the cached result back in milliseconds without waking a Virtual Warehouse.
 
 **Strict Conditions for a Result Cache Hit (All Must Hold):**
 1. **Exact SQL Text Match:** The query string (including whitespace, comments, column order, and `LIMIT`) must match byte-for-byte.
@@ -43,7 +48,8 @@ Every time a query completes, Cloud Services persists its final result set for *
 
 ## Tier 3: Local SSD (Warehouse Data) Cache (Ephemeral NVMe)
 
-When a query misses both Metadata and Result Caches, the Virtual Warehouse nodes fetch required compressed column chunks from remote object storage (`S3`/`GCS`/`Azure`) and simultaneously cache those decompressed/columnar blocks on the compute nodes' **local NVMe SSDs**:
+When a query misses both Metadata and Result Caches, Virtual Warehouse nodes fetch compressed column chunks from remote object storage (`S3`/`GCS`/`Azure`) and cache those blocks on **local NVMe SSDs**:
+
 - **How it helps:** If Analyst A runs `WHERE event_date = '2026-03-02' GROUP BY region` and Analyst B immediately runs a *different* SQL query (`WHERE event_date = '2026-03-02' AND user_id = 'U-10'`) on the **same active warehouse**, Analyst B misses the Result Cache (different SQL), **but hits the Local SSD Cache**—skipping remote S3 network latency!
 - **Why resizing or aggressive `AUTO_SUSPEND` wipes it:** Local SSDs are physically attached to the running EC2/VM compute nodes. When a warehouse **suspends** (`AUTO_SUSPEND`) or **resizes** (`SMALL` -> `LARGE`), Snowflake releases the old VMs and provisions fresh VMs with **empty local SSDs**.
 

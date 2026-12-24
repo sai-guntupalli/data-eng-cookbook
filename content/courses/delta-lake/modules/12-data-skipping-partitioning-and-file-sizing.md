@@ -10,12 +10,16 @@ linkedChallengeIds: [delta-ch-1]
 
 ## Avoiding Unnecessary S3 Scans via Multi-Layer Pruning
 
-In a cloud Lakehouse, query speed depends almost entirely on **how many bytes you avoid reading**, not how fast your executors crunch numbers. Reading 1,000 unnecessary 128 MB Parquet files wastes S3 bandwidth, HTTP `GET` latency, decompression CPU, and executor RAM—turning a 2-second BI query into a 4-minute cluster stall.
+In a cloud Lakehouse, query speed depends more on **bytes avoided** than raw executor speed. Reading 1,000 extra 128 MB Parquet files wastes S3 bandwidth, HTTP `GET` latency, CPU, and RAM—turning a 2-second query into a 4-minute stall.
+
+> **Key Idea:** Combining coarse **Partition Pruning** with per-file **Data Skipping** statistics inside `_delta_log` cuts scan volume by 90–99% without opening skipped Parquet files.
 
 ### Partition Pruning vs. File-Level Data Skipping Stats
-Delta Lake eliminates unnecessary file reads using two complementary pruning layers: **Partition Pruning** (filtering coarse directory-level `partitionValues` in `_delta_log`) and **Data Skipping** (evaluating per-file `minValues`, `maxValues`, and `nullCount` statistics stored directly inside `_delta_log` `add` actions—without opening a single Parquet file!).
 
-Yet teams routinely sabotage both mechanisms: over-partitioning by `user_id` or `hour` explodes a table into millions of 1 MB files, while dumping unsorted data or putting wide JSON columns in positions 1–32 silently disables Data Skipping. Mastering how Partition Pruning, Data Skipping stats, and target file sizing interact lets you cut query scan volume by 90–99% cleanly.
+- **Partition Pruning:** Filters directory-level `partitionValues` stored in `_delta_log`.
+- **Data Skipping:** Evaluates per-file `minValues`, `maxValues`, and `nullCount` inside `_delta_log` `add` actions—zero Parquet footer reads required.
+
+> **Watch Out:** Over-partitioning by `user_id` or `hour` explodes tables into millions of 1 MB files, while unsorted data or wide JSON columns in positions 1–32 silently disable Data Skipping.
 
 ```diagram title="Two-Layer Delta File Pruning Inside _delta_log"
 Query: WHERE event_date = '2025-03-06' AND tenant_id = 750
@@ -33,6 +37,7 @@ Query: WHERE event_date = '2025-03-06' AND tenant_id = 750
 ## How Data Skipping Works Under the Hood
 
 Every time Delta writes a Parquet file, the writer tracks column minimums, maximums, and null counts in memory and embeds them into the `add.stats` JSON field inside `_delta_log`:
+
 - **Zero Parquet Reads for Pruned Files:** Because `minValues`, `maxValues`, and `nullCount` live inside `_delta_log` (and its Parquet checkpoints), Delta's query planner prunes non-matching files during planning—paying **zero** S3 Footer `GET` requests for skipped files.
 - **The 32-Column Limit (`delta.dataSkippingNumIndexedCols`):** By default, Delta only collects stats for the **first 32 leaf columns** in table schema order (`struct` subfields each count toward the 32!). Any filter column sitting at position 33+ gets **no** `_delta_log` file-level skipping unless you raise `dataSkippingNumIndexedCols` or set `delta.dataSkippingStatsColumns`.
 - **String Truncation (`dataSkippingStringPrefixLength` = 32):** To prevent huge `_delta_log` checkpoints, Delta truncates string `minValues`/`maxValues` to 32 characters (with the last character incremented on `maxValues` to keep bounds conservative).
@@ -40,6 +45,7 @@ Every time Delta writes a Parquet file, the writer tracks column minimums, maxim
 ## Why Over-Partitioning Destroys Performance
 
 Hive-style `PARTITIONED BY (col)` physically segregates rows into separate folders (`dt=2025-03-01/country=US/...`), preventing data from two partitions from ever sharing a single Parquet file. That creates a severe mathematical trap:
+
 - Suppose a 500 GB/year table is partitioned by `(event_date, country, event_type)` with `365 × 50 × 20 = 365,000` partition combinations. Average data per partition is `500 GB / 365,000 ≈ 1.4 MB`!
 - Even after `OPTIMIZE`, Delta cannot merge files across different partition directories—leaving you stuck with hundreds of thousands of 1.4 MB files, slow `_delta_log` checkpoints, and huge S3 request overhead.
 
@@ -103,15 +109,17 @@ ORDER BY skip_pct DESC, layout_strategy;
 | `UNSORTED` | `4` | `4` | `0.0` |
 
 **Step-by-step trace:**
+
 1. **`UNSORTED` (`0.0%` skipped):** Every file (`u1..u4`) was written from unclustered streams, so every file's `[min_date, max_date]` spans `03-01..10` and `[min_tenant, max_tenant]` spans `1..1000`. All `4` files (`512 MB`) overlap the predicate and must be scanned.
 2. **`DATE_PARTITIONED` (`50.0%` skipped):** Date partitioning cleanly prunes `p1` and `p2` (`max_date = 2025-03-05 < 2025-03-06`). However, inside the `2025-03-06..10` slice, both `p3` and `p4` span `tenant_id` `1..1000`, so **both** (`256 MB`) must be read.
 3. **`ZORDER_MULTI` & `LIQUID_CLUSTERED` (`75.0%` skipped):** Co-locating rows along both `event_date` and `tenant_id` creates disjoint bounding boxes: only `z4` / `l4` (`03-06..10`, `tenant 501..1000`) overlaps both predicates, scanning `1` file (`128 MB`) and skipping `75%` of I/O purely via `_delta_log` stats!
 
 **Example 2: Edge Case — How Wrapping Filter Columns Breaks Data Skipping**
 
-Suppose the table is perfectly clustered (`l1..l4`, `75%` skipping), but an analyst writes:
+Even on a perfectly clustered table (`l1..l4`, `75%` skipping), wrapping predicates defeats pruning—for example:
 `WHERE CAST(event_date AS VARCHAR) LIKE '2025-03-06%'` or `WHERE tenant_id + 0 = 750`.
-Because `_delta_log` only stores raw `DATE` and `INT` `[min, max]` bounds, the planner cannot invert arbitrary string casts or arithmetic expressions (`col + 0`). Data Skipping silently degrades from `75.0%` to **`0.0%`**, scanning all `4` files! Always keep filter columns bare on one side of comparison operators (`event_date = DATE '2025-03-06'`).
+
+Because `_delta_log` stores raw `DATE` and `INT` `[min, max]` bounds, the planner cannot invert casts or arithmetic. Skipping silently drops from `75.0%` to **`0.0%`**, so keep filter columns bare (`event_date = DATE '2025-03-06'`).
 
 ## Common Mistakes (Wrong vs. Right)
 
@@ -134,6 +142,7 @@ Because `_delta_log` only stores raw `DATE` and `INT` `[min, max]` bounds, the p
 | **Liquid Clustering (`CLUSTER BY`)** | No (flat table root) | Yes (incremental `OPTIMIZE`) | Nearly all new tables (multi-column pruning + skew resistance) | Requires Delta Lake 3.1+ / modern reader/writer support |
 
 **Decision Rules of Thumb:**
+
 - Start new tables **without `PARTITIONED BY`**—use **`CLUSTER BY (col1, col2)`** (Liquid Clustering) plus Data Skipping.
 - Only add `PARTITIONED BY` when partitions exceed **1–10 GB each** AND you need physical directory boundaries (e.g., `country` for data residency or fast `DELETE WHERE dt < ...` metadata-only purges).
 - Audit `delta.dataSkippingStatsColumns` on any table with >32 leaf columns so Data Skipping tracks your `WHERE` predicates instead of wide JSON strings.

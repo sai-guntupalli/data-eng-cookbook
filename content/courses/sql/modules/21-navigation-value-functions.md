@@ -12,7 +12,9 @@ linkedChallengeIds: [sql-ch-05, sql-ch-12, sql-ch-15]
 
 ### Sequential Timeline Questions in Analytics
 
-Event streams, financial ledgers, and HR history tables are inherently sequential: every row sits in a timeline alongside what happened right before it and right after it. Analysts and data engineers constantly ask sequential questions like *"How much did this employee's salary grow since their previous review?"*, *"What was the gap in minutes since the user's prior click?"*, or *"Turn point-in-time change logs into `[valid_from, valid_to)` SCD Type 2 intervals."*
+Event streams, financial ledgers, and HR history tables are inherently sequential: every row sits beside what happened right before and after it.
+
+Analysts constantly ask sequential questions: *"How much did salary grow since the previous review?"*, *"What was the gap since the prior click?"*, or *"Turn change logs into `[valid_from, valid_to)` SCD Type 2 intervals."*
 
 ### Single-Scan Navigation and Boundary Pitfalls
 
@@ -37,6 +39,7 @@ Partition (sorted by event_ts, event_id):
 ```
 
 Notice two subtle points:
+
 1. **`LAG` and `LEAD` ignore window frame clauses** (`ROWS`/`RANGE`)—they always step strictly by physical row `offset` within the partition, never crossing into an adjacent partition.
 2. **Optional `IGNORE NULLS` (engine-specific):** In Snowflake, BigQuery, DuckDB, and Oracle, `LAG(col IGNORE NULLS)` or `LAST_VALUE(col IGNORE NULLS)` forward-fills missing sensor readings by skipping `NULL`s. PostgreSQL does not yet support `IGNORE NULLS` natively (requiring a `MAX(grp)` gap-fill pattern instead).
 
@@ -47,6 +50,7 @@ Unlike `LAG` and `LEAD`, **`FIRST_VALUE`, `LAST_VALUE`, and `NTH_VALUE` obey the
 `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`
 
 Look what happens on Row 2 (`09:10`) when evaluating `LAST_VALUE(page) OVER (PARTITION BY user_id ORDER BY event_ts)` with that default frame:
+
 - The frame ends at **`CURRENT ROW`** (`09:10`), so the engine never sees Row 3 (`09:50`) or Row 6 (`14:00`)!
 - Consequently, `LAST_VALUE` just echoes the **current row's own `page`** (or the last tied peer at that exact timestamp)—completely defeating your goal!
 
@@ -57,6 +61,7 @@ To get the true final value of the partition on every row, you must either:
 ## Computing Adjacent Deltas and SCD Type 2 Validity Windows
 
 Two production patterns dominate real pipelines:
+
 - **Row-to-row deltas (`LAG`):** Subtract `col - LAG(col)` to measure revenue growth, latency gaps, or salary raises. Remember that on Row 1, `LAG` returns `NULL`, so `col - NULL` becomes `NULL` unless you supply a default (`LAG(col, 1, 0)`) or wrap in `COALESCE`.
 - **Closing SCD Type 2 intervals (`LEAD`):** Given point-in-time snapshots (`effective_date`), `LEAD(effective_date) OVER (PARTITION BY entity_id ORDER BY effective_date)` produces the exact `valid_to` exclusive boundary—returning `NULL` (or `DATE '9999-12-31'` via the 3rd argument) for the currently active record!
 

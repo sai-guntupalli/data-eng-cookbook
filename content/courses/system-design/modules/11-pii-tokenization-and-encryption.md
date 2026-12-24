@@ -10,9 +10,11 @@ linkedChallengeIds: [sd-ch-5]
 
 ## Isolating Sensitive PII Upstream While Preserving Analytical Joins
 
-Product analysts need to count unique customers, join clickstreams to checkout orders, and compute 12-month cohort retention—yet almost none of those queries actually require seeing a customer's real email address, phone number, SSN, or street address. Leaving raw **Personally Identifiable Information (PII)** scattered across Bronze Parquet files, Silver tables, and Gold dashboards massively expands your breach blast radius and turns every SOC2, HIPAA, or GDPR audit into a painful exercise.
+Product analysts need unique customer counts, clickstream-to-order joins, and 12-month cohort retention—yet almost none require real emails, phone numbers, SSNs, or street addresses.
 
-Establishing clear **encryption boundaries**, **ingress salted pseudonymization**, and **reversible tokenization vaults** lets you keep full analytical joinability across every table while confining raw sensitive fields inside a single, tightly audited perimeter.
+> **Key Idea:** Leaving raw **Personally Identifiable Information (PII)** scattered across Bronze, Silver, and Gold tables expands breach blast radius and complicates every SOC2, HIPAA, and GDPR audit.
+
+Combining **encryption boundaries**, **ingress salted pseudonymization**, and **reversible tokenization vaults** preserves full analytical joinability while confining raw sensitive fields inside one tightly audited perimeter.
 
 Push the **PII security boundary** as far upstream as possible—ideally at the ingress collector or CDC transform layer—so raw sensitive attributes never touch the main analytical lakehouse:
 
@@ -33,17 +35,24 @@ Security engineers layer four complementary controls, each serving a distinct an
 | **Salted Hash / HMAC (Pseudonymization)** | **No** (one-way cryptographic hash) | **Yes** (same normalized input + salt = same token) | **Yes** (no raw PII stored anywhere in lake) | Behavioral analytics, funnels, cohort retention |
 | **Token Vault (Isolated Lookup DB)** | Yes (strict vault RPC/RBAC only) | **Yes** (opaque UUID/HMAC token) | **Yes** (lake holds only opaque tokens) | Reverse-ETL email syncs, customer support, GDPR wipe |
 
-**Crucial distinction:** Basic S3 SSE-KMS encryption protects against stolen hard drives, *not* against an overly permissive IAM role or a misconfigured BI query scanning raw emails in Bronze. Only **ingress tokenization / pseudonymization** removes raw PII from analytical storage altogether.
+> **Watch Out:** Basic S3 SSE-KMS protects against stolen hard drives, *not* against over-permissive IAM roles or BI queries scanning raw emails. Only **ingress tokenization / pseudonymization** removes raw PII from analytical storage altogether.
 
 ## Why Normalization and Secret KMS Salts Are Mandatory
 
 Two subtle cryptographic flaws break naive PII hashing in production:
+
 1. **Unnormalized Inputs Break Joins:** If web checkout sends `"Ava@Example.com "` and mobile clickstream sends `"ava@example.com"`, hashing raw strings produces two completely different tokens, silently corrupting `JOIN`s and double-counting unique users! Always normalize (`strip().lower()`, E.164 phone formatting) *before* hashing.
 2. **Unsalted Hashes Are Trivially Reversed:** Low-entropy identifiers like 10-digit US phone numbers (`10^10` values), 9-digit SSNs (`10^9`), or common emails can be brute-forced in minutes on a single consumer GPU using rainbow tables. Always compute **`HMAC-SHA256(secret_key, normalized_value)`** (or salted SHA-256) using a **secret salt stored strictly in KMS / Secrets Manager**, accessible only to the ingress tokenizer service—never checked into Git or shared with BI analysts.
 
 ## Column Masking, Row-Level Security & Key Rotation
 
-For fields that must remain queryable in a restricted warehouse schema (or inside the PII Vault itself), combine **RBAC** with **Dynamic Data Masking** and **Row-Access Policies** (`WHERE region = CURRENT_ROLE_REGION()`). That way, `pii_support_admin` resolves full emails during an authorized support ticket, `marketing_analyst` sees domain patterns (`a***@acme.io`) for deliverability debugging, and `bi_viewer` sees `***REDACTED***`. When rotating HMAC salts annually or after suspected leakage, tag tokens with a key-version prefix (`tok_v2_...`) and run a controlled re-tokenization migration if cross-year continuity is required.
+For fields that must remain queryable in a restricted warehouse schema or inside the PII Vault, layer **RBAC** with **Dynamic Data Masking** and **Row-Access Policies** (`WHERE region = CURRENT_ROLE_REGION()`):
+
+- **`pii_support_admin`:** Resolves full emails during authorized support tickets.
+- **`marketing_analyst`:** Sees domain patterns (`a***@acme.io`) for deliverability debugging.
+- **`bi_viewer`:** Sees `***REDACTED***`.
+
+When rotating HMAC salts annually or after suspected leakage, tag tokens with a key-version prefix (`tok_v2_...`). Run a controlled re-tokenization migration if cross-year join continuity is required.
 
 ## Worked Examples
 

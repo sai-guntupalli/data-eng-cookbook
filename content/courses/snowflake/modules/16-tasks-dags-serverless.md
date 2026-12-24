@@ -9,9 +9,15 @@ tags: [Tasks, Task DAG, Serverless Tasks, Orchestration, Streams]
 
 ## Native DAG Orchestration with Snowflake Tasks and Serverless Compute
 
-Once a Stream captures incremental changes on a Bronze table, you still need an execution engine to wake up on a schedule, check whether new rows actually arrived, run your `MERGE` or Stored Procedure, and trigger downstream Gold aggregations in strict topological order. Relying on external cron servers or heavy orchestrators just to fire 10-second Snowflake SQL scripts adds operational sprawl and idle polling overhead.
+Once a Stream captures incremental changes on a Bronze table, you still need an execution engine to wake on schedule, check for new rows, run your `MERGE` or Stored Procedure, and trigger downstream Gold aggregations in topological order.
 
-Snowflake **Tasks** provide native, inside-the-database orchestration for SQL statements, multi-statement blocks, and Stored Procedures. You can chain Tasks into multi-branch **Directed Acyclic Graphs (DAGs)** using `AFTER`, guard them with zero-cost metadata conditions (`WHEN SYSTEM$STREAM_HAS_DATA(...)`), and run them on **Serverless compute** so Snowflake automatically right-sizes and bills per-second without waking an entire Virtual Warehouse for a 6-second incremental merge.
+> **Watch Out:** Relying on external cron servers or heavy orchestrators just to fire 10-second Snowflake SQL scripts adds operational sprawl and idle polling overhead.
+
+### Native Orchestration with Serverless Compute
+
+Snowflake **Tasks** provide native, inside-the-database orchestration for SQL statements, multi-statement blocks, and Stored Procedures. Chain Tasks into multi-branch **Directed Acyclic Graphs (DAGs)** using `AFTER`, and guard them with zero-cost metadata checks (`WHEN SYSTEM$STREAM_HAS_DATA(...)`).
+
+Run Tasks on **Serverless compute** so Snowflake automatically right-sizes and bills per-second without waking an entire Virtual Warehouse for a 6-second incremental merge.
 
 Understanding the billing difference between User-Managed and Serverless Tasks—and the exact lifecycle traps around DAG resumption and failure handling—keeps continuous pipelines both fast and inexpensive.
 
@@ -36,7 +42,9 @@ Every Task runs in one of two compute modes:
 
 ## Cloud Services Pre-Check (`WHEN SYSTEM$STREAM_HAS_DATA`)
 
-Adding `WHEN SYSTEM$STREAM_HAS_DATA('my_stream')` (or combining multiple streams with `OR` / `AND`) tells Snowflake's Cloud Services layer to inspect the Stream's partition offsets *before* scheduling or billing any compute. If the expression evaluates to `FALSE`, the Task run is recorded as **`SKIPPED`** in `TASK_HISTORY` and consumes **zero warehouse or serverless compute credits**—letting you safely poll every `1 MINUTE` or `5 MINUTE` without paying for idle runs.
+Adding `WHEN SYSTEM$STREAM_HAS_DATA('my_stream')` (or combining multiple streams with `OR` / `AND`) instructs Cloud Services to inspect Stream partition offsets *before* scheduling or billing any compute.
+
+If the expression evaluates to `FALSE`, the Task run logs as **`SKIPPED`** in `TASK_HISTORY` and consumes **zero warehouse or serverless compute credits**—letting you safely poll every `1 MINUTE` or `5 MINUTE` without paying for idle runs.
 
 Note an important subtlety: if you chain `Task B AFTER Task A`, and `Task A` is skipped because its Stream is empty, `Task B` does **not** run. If `Task A` fails, child tasks do not run unless a **Finalizer Task** (`FINALIZE = root_task`) is attached.
 
@@ -133,6 +141,7 @@ ORDER BY failed_runs DESC, root_task_name;
 **Example 3: Edge case — Serverless Tasks vs. 60-second Virtual Warehouse minimum**
 
 Compare running a short `10`-second incremental `MERGE` every `5` minutes (`288` runs/day) across both modes:
+
 - **Dedicated `XSMALL` User-Managed Warehouse (`AUTO_SUSPEND = 60`):** Each wake-up bills at least `60` seconds (`288 * 60s = 17,280s = 4.8` warehouse-hours/day = `4.8` credits/day), even though actual SQL execution took only `2,880` seconds (`0.8` hours)!
 - **Serverless Task:** Bills only the `10` seconds of actual compute (`2,880s = 0.8` hours * serverless rate), cutting daily credit burn by ~**75–80%** while automatically scaling up if a surprise backfill doubles batch size.
 

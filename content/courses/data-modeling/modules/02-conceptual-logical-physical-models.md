@@ -11,7 +11,10 @@ tags: [Conceptual Model, Logical Model, Physical Model, DDL, Partitioning]
 
 ### Why Jumping Straight to DDL Fails
 
-When teams skip straight from a Slack thread to writing `CREATE TABLE` DDL, two things happen at once: product managers tune out while engineers argue over `VARCHAR(64)` vs. `TEXT`, and critical business rules—such as whether an order can be split across multiple currencies or partially refunded—never get asked until the pipeline is already in production.
+When teams skip straight from a Slack thread to writing `CREATE TABLE` DDL, two things happen at once.
+
+- **Lost stakeholder focus:** Product managers tune out while engineers argue over `VARCHAR(64)` vs. `TEXT`.
+- **Unasked business rules:** Critical questions—such as whether an order can be split across multiple currencies or partially refunded—stay hidden until production.
 
 ### Conceptual, Logical, and Physical Separation
 
@@ -19,7 +22,10 @@ Strong data teams prevent that chaos by separating design into three progressive
 
 ### Stakeholder Alignment and Engine Portability
 
-In practice, this separation pays off twice. First, it keeps stakeholder reviews focused on domain semantics instead of storage syntax. Second, it isolates engine-specific decisions (Snowflake micro-partitions, BigQuery clustering, PostgreSQL B-tree indexes, or Iceberg sort orders) inside the Physical layer—so migrating engines or adding a streaming replica never forces you to renegotiate core business definitions.
+In practice, this separation pays off twice:
+
+- **Focused stakeholder reviews:** Keeps discussions centered on domain semantics instead of storage syntax.
+- **Isolated engine decisions:** Keeps Snowflake micro-partitions, BigQuery clustering, PostgreSQL B-tree indexes, or Iceberg sort orders inside the Physical layer—so migrating engines or adding a streaming replica never forces renegotiating core business definitions.
 
 ## The Three-Layer Progression Lifecycle
 
@@ -50,6 +56,7 @@ Each modeling layer answers a narrower question and locks down a specific class 
 | **What Stays Out** | Column names, data types, surrogate keys, indexes | Physical types (`INT8` vs `BIGINT`), partitions, file formats | High-level business narrative and ungrounded abstractions |
 
 Notice how each layer resolves a specific class of ambiguity:
+
 - **Conceptual** resolves vocabulary disputes (*"Does 'User' mean both buyer and seller, or are they separate?"*).
 - **Logical** resolves grain, key, and dependency disputes (*"Where does `shipping_usd` live, how are `M:N` items resolved, and is `tier` tracked historically?"*).
 - **Physical** resolves cost, latency, and correctness-of-representation disputes (*"Do we store money in `BIGINT` cents or `DECIMAL(18,2)`? Which column is our partition key to prune 95% of bytes scanned?"*).
@@ -68,7 +75,9 @@ A logical attribute such as `order_total: Currency` or `order_date: Date` appear
 
 ## Physical Optimization Without Polluting Logical Meaning
 
-Physical optimizations—partitioning by `order_date`, clustering by `(tenant_id, order_date)`, denormalizing a pre-computed `line_gross_usd`, or sorting Parquet row groups—must never distort the logical contract. If a cloud warehouse table is physically partitioned by `DATE_TRUNC('month', order_date)` to avoid millions of tiny daily files, the logical column `order_date` remains a `DATE`, and analysts still filter with `order_date >= DATE '2025-05-01'`.
+Physical optimizations—partitioning by `order_date`, clustering by `(tenant_id, order_date)`, denormalizing a pre-computed `line_gross_usd`, or sorting Parquet row groups—must never distort the logical contract.
+
+For example, if a cloud warehouse table is physically partitioned by `DATE_TRUNC('month', order_date)` to avoid millions of tiny daily files, the logical column `order_date` remains a `DATE`, and analysts still filter with `order_date >= DATE '2025-05-01'`.
 
 ## Worked Examples
 

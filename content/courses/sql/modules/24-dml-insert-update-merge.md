@@ -45,6 +45,7 @@ Mastering `MERGE` semantics—especially source deduplication, tombstone delete 
 ```
 
 Notice the strict **cardinality rule** of ANSI `MERGE`:
+
 - Multiple `source` rows may **never** match the same `target` row! If two source rows match one target row (for instance, two `'u'` updates for `account_id = 1` in the same hourly CDC batch), ANSI SQL cannot know which update wins—so Snowflake, DuckDB, PostgreSQL 15+, and Delta Lake abort with a `Cardinality violation / MERGE matched multiple source rows` error!
 - Therefore, your `USING (...)` subquery should **always deduplicate** the incoming batch down to `1` row per target primary key (`QUALIFY ROW_NUMBER() OVER (PARTITION BY pk ORDER BY ts DESC, lsn DESC) = 1`) before `MERGE` runs.
 
@@ -144,7 +145,9 @@ ORDER BY account_id;
 
 **Example 3: Edge case — why duplicate source keys break `MERGE` (and how to guard `USING`)**
 
-If `cdc_batch` contains *two* rows for `account_id = 1` (e.g., an `'u'` at 10:00 and another `'u'` at 10:05), `MERGE` cannot decide which one wins and throws a **non-deterministic / duplicate match error** in Snowflake, DuckDB, Spark Delta, and Postgres! Always deduplicate your staging `USING` subquery with `QUALIFY ROW_NUMBER() OVER (PARTITION BY id ORDER BY ts DESC, lsn DESC) = 1` before merging.
+If `cdc_batch` contains *two* rows for `account_id = 1` (e.g., an `'u'` at 10:00 and another `'u'` at 10:05), `MERGE` cannot decide which wins. Snowflake, DuckDB, Spark Delta, and Postgres throw a **non-deterministic / duplicate match error**.
+
+Always deduplicate your staging `USING` subquery with `QUALIFY ROW_NUMBER() OVER (PARTITION BY id ORDER BY ts DESC, lsn DESC) = 1` before merging.
 
 *(Bonus edge case: In `MERGE`, also beware `NULL` join keys! Because `tgt.id = src.id` evaluates to `UNKNOWN` when `id IS NULL`, two `NULL`-keyed rows never match—putting them straight into `WHEN NOT MATCHED` and creating duplicate `NULL`-key rows on every retry unless filtered or joined with `IS NOT DISTINCT FROM`!)*
 

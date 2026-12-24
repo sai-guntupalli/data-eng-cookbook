@@ -15,7 +15,9 @@ Every table in a relational database or cloud warehouse starts with a blueprint.
 
 ### OLTP Enforcement vs. OLAP Advisory Constraints
 
-In transactional databases (**OLTP**, such as PostgreSQL and MySQL), constraints act as a strict bouncer at the door: if an application tries to insert a negative order amount, a duplicate user ID, or an orphan order for a deleted customer, the database rejects the write immediately before bad data ever enters storage. In distributed analytical warehouses (**OLAP**, such as Snowflake and BigQuery), however, `PRIMARY KEY` and `FOREIGN KEY` constraints are usually **informational (`NOT ENFORCED`)**—the warehouse trusts your ingestion pipeline instead of paying expensive cross-node lock/lookup overhead on billion-row bulk loads!
+In transactional databases (**OLTP**, such as PostgreSQL and MySQL), constraints act as a strict bouncer. Negative amounts, duplicate user IDs, or orphan orders for deleted customers are rejected immediately before bad data hits storage.
+
+In analytical warehouses (**OLAP**, such as Snowflake and BigQuery), `PRIMARY KEY` and `FOREIGN KEY` constraints are usually **informational (`NOT ENFORCED`)**. The warehouse trusts your pipeline instead of paying cross-node lock/lookup overhead on billion-row bulk loads!
 
 Understanding both what DDL commands do physically and where constraints are enforced versus purely advisory prevents silent duplicate-key explosions and schema-migration outages.
 
@@ -57,6 +59,7 @@ INSERT INTO acct_users (id=10, email='a@b.com', plan_id=99, seats=-2)
 Why don't Snowflake, BigQuery, or Redshift enforce `PRIMARY KEY` or `FOREIGN KEY` during `COPY INTO`? Checking global uniqueness across 10 billion rows distributed over 500 storage micro-partitions on every batch load would require massive distributed index lookups and serializing concurrent writers.
 
 Instead, analytical warehouses support declaring constraints as **informational (`NOT ENFORCED` / `RELY`)**:
+
 - The warehouse allows `INSERT` / `COPY` to load duplicates without blocking.
 - The **query optimizer** can still use `RELY` / `PK` metadata to eliminate redundant joins (**join elimination**) or push down `DISTINCT` optimizations!
 - Meanwhile, **pipeline tests** (such as dbt `unique`, `not_null`, `accepted_values`, and `relationships` tests) verify data quality after each transformation run.

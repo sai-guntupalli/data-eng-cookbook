@@ -12,6 +12,7 @@ tags: [Snowpipe, Snowpipe Streaming, Kafka, Serverless Ingestion]
 Scheduled `COPY INTO` jobs leave you stuck in an awkward tradeoff: poll an S3 bucket every 5 minutes and burn a 60-second Virtual Warehouse minimum charge even when zero files arrived, or run hourly batches and force analysts to wait 60 minutes for fresh data.
 
 Snowflake eliminates polling with two **serverless continuous ingestion** architectures:
+
 1. **Classic Snowpipe (`AUTO_INGEST`):** Listens to cloud object-store notifications (AWS SQS/SNS, Azure Event Grid, or GCP Pub/Sub) and executes a stored `COPY INTO` statement on Snowflake-managed serverless compute within ~1–2 minutes of a file landing.
 2. **Snowpipe Streaming:** Bypasses staged files completely, letting applications and the Snowflake Kafka Connector push rows directly over persistent gRPC/HTTP channels into Snowflake micro-partitions in **1–5 seconds**.
 
@@ -19,7 +20,9 @@ Choosing the wrong option—specifically feeding thousands of tiny 10 KB files p
 
 ## Classic Snowpipe (`AUTO_INGEST`) Internals & Pricing
 
-A Pipe is a schema-level object wrapping a single `COPY INTO` statement. When `AUTO_INGEST = TRUE` is set on an external stage pipe, Snowflake provisions an internal cloud notification endpoint (such as an Amazon SQS queue ARN, visible via `SHOW PIPES` in the `notification_channel` column). You configure your S3 bucket, GCS bucket, or Azure Storage container to emit `ObjectCreated` events to that endpoint.
+A Pipe is a schema-level object wrapping a single `COPY INTO` statement. With `AUTO_INGEST = TRUE` on an external stage pipe, Snowflake provisions a cloud notification endpoint (such as an Amazon SQS queue ARN in `SHOW PIPES`'s `notification_channel` column).
+
+Configure your S3, GCS, or Azure Storage container to emit `ObjectCreated` events to that endpoint.
 
 ```diagram title="Classic Snowpipe vs Snowpipe Streaming Architecture"
 [File Path]   App ─▶ S3 Put (100-250 MB) ─▶ SQS/EventGrid ─▶ Snowpipe
@@ -40,6 +43,7 @@ Understanding **Snowpipe pricing** is critical:
 If an upstream microservice dumps 20,000 tiny 20 KB JSON files per hour into S3, classic Snowpipe pays `20 * 0.06 = 1.20` credits/hour *just in file-tracking overhead* before parsing a single megabyte—and commits thousands of tiny, unprunable micro-partitions that slow down every downstream `SELECT`.
 
 For operational recovery, two commands are indispensable:
+
 - `SELECT SYSTEM$PIPE_STATUS('ANALYTICS_DB.RAW.ORDERS_PIPE');` returns real-time JSON showing `executionState` (`RUNNING` vs `PAUSED`), `pendingFileCount`, and `lastIngestedTimestamp`.
 - `ALTER PIPE ANALYTICS_DB.RAW.ORDERS_PIPE REFRESH;` scans the stage prefix for files modified in the **last 7 days** that aren't in the pipe's 14-day load history (useful after repairing a broken SQS notification policy).
 
@@ -47,7 +51,10 @@ For operational recovery, two commands are indispensable:
 
 **Snowpipe Streaming** flips the ingestion model from *files* to *rows*. Using the Snowflake Ingest SDK (Java) or the **Snowflake Connector for Kafka** (with Snowpipe Streaming enabled), producers open named **channels** directly against a target Snowflake table and call `insertRows()` with an **offset token** (for example, `partition-3:offset-984120`).
 
+### Why Streaming Cuts Latency and Cost
+
 How does Snowpipe Streaming deliver **1–5 second latency**, **exactly-once** semantics, and **lower cost** simultaneously?
+
 1. **Zero intermediate object-store files:** Rows stream straight from Kafka/Java memory into Snowflake buffers over TLS—saving S3 PUT/LIST costs and removing the `0.06 credits / 1,000 files` surcharge completely.
 2. **Automatic micro-partition consolidation:** Snowflake buffers incoming channel rows briefly (1–5s) and flushes **consolidated columnar micro-partitions** across channels sharing the table, avoiding tiny-file fragmentation.
 3. **Channel offset tokens:** Snowflake stores the latest committed `offset_token` atomically with the micro-partition commit. If a Kafka worker crashes and replays messages, the producer checks `getLatestCommittedOffsetToken()` on the channel and skips already-committed offsets cleanly.
@@ -134,7 +141,10 @@ If an S3 bucket notification policy was accidentally overwritten for 6 hours, fi
 ```sql reference="Snowflake Recovery SQL"
 ALTER PIPE ANALYTICS_DB.RAW.ORDERS_PIPE REFRESH;
 ```
-forces Snowpipe to list the stage and enqueue any unloaded files modified within the **last 7 days**, while still honoring the pipe's **14-day** deduplication log so already-loaded files are skipped cleanly. Note that `REFRESH` only looks back 7 days—if an outage lasted 2 weeks, you must run a manual `COPY INTO` for older prefixes.
+
+This forces Snowpipe to list the stage and enqueue unloaded files modified within the **last 7 days**, while still honoring the **14-day** deduplication log.
+
+> **Watch Out:** `REFRESH` looks back only 7 days—if an outage lasted 2 weeks, run a manual `COPY INTO` for older prefixes.
 
 ## Common Mistakes (Wrong vs. Right)
 

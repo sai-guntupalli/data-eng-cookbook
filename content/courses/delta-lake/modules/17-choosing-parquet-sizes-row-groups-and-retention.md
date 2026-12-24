@@ -9,9 +9,11 @@ tags: [Parquet Tuning, Row Group Size, Retention Policies, Cost Optimization, Be
 
 ## Production Sizing Playbook for Parquet, Row Groups & Retention
 
-Every Parquet + Delta Lake tuning choice sits at the intersection of four competing forces: **data-skipping precision**, **S3 API & `_delta_log` metadata overhead**, **writer executor memory**, and **cloud storage spend**. Choosing arbitrary numbers—like setting `1 GB` Row Groups on a `128 MB` file, or setting `30-day VACUUM` retention on an hourly-rewritten staging table—either triggers OutOfMemory crashes or multiplies monthly AWS bills unnecessarily.
+Every Parquet and Delta tuning knob balances four competing forces: **data-skipping precision**, **S3 API & `_delta_log` metadata overhead**, **executor memory**, and **cloud storage spend**.
 
-Synthesizing everything from Parquet's binary layout up through Delta's transaction log, this final reference playbook gives you concrete, battle-tested production numbers for **Delta target file sizes**, **Parquet Row Group and Page sizes**, **compression codecs**, and **tiered Bronze/Silver/Gold retention policies**, complete with S3 request cost math.
+> **Key Idea:** Mismatched defaults—like `1 GB` Row Groups inside a `128 MB` file or `30-day VACUUM` on hourly staging tables—trigger OOM crashes or multiply monthly cloud bills.
+
+This playbook consolidates battle-tested production numbers for **Delta target file sizes**, **Parquet Row Group and Page sizes**, **compression codecs**, and **tiered Bronze/Silver/Gold retention policies**, backed by S3 request cost math.
 
 ```diagram title="Production Sizing Hierarchy (Delta Lake + Apache Parquet)"
 [Delta Table File: 128 MB - 512 MB (up to 1 GB on >10 TB tables)]
@@ -23,6 +25,7 @@ Synthesizing everything from Parquet's binary layout up through Delta's transact
 ## Aligning Delta File Size, Row Groups, and Pages
 
 Notice how the three physical tiers nest inside one another:
+
 1. **Delta Target File Size (`delta.targetFileSize`, 128 MB – 512 MB):** Controls how many files `_delta_log` tracks, how many S3 Footer `GET`s a scan pays, and how many parallel Spark/Trino tasks read the table. On smaller tables (<100 GB), `64–128 MB` ensures enough files to keep a 32-core cluster busy; on massive >10 TB tables, `512 MB–1 GB` prevents `_delta_log` from swelling past millions of file entries.
 2. **Parquet Row Group Size (`parquet.block.size`, 128 MB):** Must be **less than or equal to** `delta.targetFileSize`. Why? A writer buffers one Row Group in executor RAM before transposing columns and flushing. Setting `parquet.block.size = 1 GB` inside a `128 MB` file wastes heap memory buffering rows and still only produces one `128 MB` Row Group; conversely, setting `128 MB` Row Groups inside a `256–512 MB` file yields `2–4` crisp Row Groups per file with compact Footers and high dictionary/ZSTD ratios.
 3. **Parquet Page Size (`parquet.page.size`, 1 MB):** Balances ~1 MB v2 Page Index skipping against per-page header overhead and ZSTD window efficiency.
@@ -42,6 +45,7 @@ Notice how the three physical tiers nest inside one another:
 ## Tiered Retention Strategy (Medallion Architecture)
 
 Applying one retention policy across every table wastes money on staging tables while risking compliance gaps on Gold tables:
+
 - **Bronze (Raw Append-Only):** `'delta.appendOnly' = 'true'`, `VACUUM` 7–14 days (minimal churn since appends rarely emit `remove` tombstones except `OPTIMIZE`), `logRetention` 30–90 days for lineage.
 - **Staging / Ephemeral Scratch:** Rewritten hourly via `CREATE OR REPLACE` or `INSERT OVERWRITE` with zero downstream Time Travel/clones → set `deletedFileRetentionDuration = 'interval 24 hours'` and `logRetentionDuration = 'interval 7 days'` to cut zombie S3 storage 7x!
 - **Silver (CDC `MERGE` + CDF):** `168 hours` (7 days) `VACUUM` + `30 days` log + Deletion Vectors + weekly/daily `OPTIMIZE`.
@@ -86,6 +90,7 @@ ORDER BY total_files DESC;
 *(Note: `est_s3_get_cost_per_full_scan_usd` above uses `total_files * 0.004`, modeling ~10 range `GET` requests per file at `$0.0004` per 1,000 S3 `GET`s—and even at 1 `GET` per file, `1,800,000` files costs `125x` more in S3 API calls and latency than `14,400` files!)*
 
 **Step-by-step trace:**
+
 1. A `3.6 TB` (`3,686,400 MB`) table divides cleanly into `28,800` ideal `128 MB` Row Groups (`3,686,400 / 128`).
 2. With `256 MB` files (`Liquid Clustered`), each Parquet file holds **2 Row Groups** (`28,800 / 2 = 14,400` files), keeping Footer size small while allowing `28,800` parallel scan splits across a large cluster.
 3. With `2.0 MB` over-partitioned files, `total_files` explodes to `1,800,000`—multiplying S3 `GET` API overhead **`125x`** (`$7,200` vs `$57.60` in the modeled scan cost) and drowning query planners in HTTP handshakes.
@@ -109,6 +114,7 @@ FROM delta_table_properties;
 | `interval 30 days` | `interval 7 days` | `128 MB` |
 
 **Step-by-step trace:**
+
 1. Conditional `MAX(CASE WHEN ...)` pivots key-value rows from `delta_table_properties` into a single compliance audit row.
 2. `log_retention` (`30 days`) `>=` `vacuum_retention` (`7 days`), guaranteeing that `_delta_log` commits never vanish before the underlying Parquet files are vacuumed.
 3. `target_file_mb = '128 MB'` matches a single 128 MB Row Group cleanly.
@@ -157,6 +163,7 @@ TBLPROPERTIES (
 | **> 10 TB** | `512 MB – 1 GB` | `128 MB` (4–8 RGs/file) | `CLUSTER BY` (or coarse date partition + `ZORDER`) + `Deletion Vectors` + V2 Checkpoints |
 
 **Decision Rules of Thumb:**
+
 - Keep **`128 MB` Row Groups**, **`1 MB` Pages**, and **`ZSTD` (Level 1–3)** as your baseline Parquet constants across 95% of tables.
 - Always enforce **`logRetentionDuration >= deletedFileRetentionDuration`** (`30d` log / `7d` vacuum is the universal starting point).
 - Audit high-churn tables monthly: `S3 total bucket size / DESCRIBE DETAIL sizeInBytes > 3x` signals overdue `VACUUM` or overly long `deletedFileRetentionDuration`.

@@ -70,7 +70,6 @@ export function ChallengeBrowser({
   const handleSelectCategory = (nextCat: string) => {
     setCategory(nextCat);
     if (nextCat !== 'All') {
-      // Automatically order category problems Easy -> Medium -> Hard
       setSortKey('difficulty');
       setSortDir('asc');
     } else if (sortKey === 'difficulty') {
@@ -138,7 +137,6 @@ export function ChallengeBrowser({
         case 'category':
           cmp = a.pattern.localeCompare(b.pattern);
           if (cmp === 0) {
-            // Inside each category, order Easy -> Hard automatically
             cmp = difficultyRank(a.difficulty) - difficultyRank(b.difficulty);
           }
           break;
@@ -154,7 +152,6 @@ export function ChallengeBrowser({
     });
   }, [challenges, difficulty, style, category, status, query, solvedIds, sortKey, sortDir, numberById]);
 
-  // When a category is active, step Prev/Next/Next Unsolved through that category's sorted (Easy -> Hard) list
   const navigationPool = useMemo(() => {
     if (category === 'All') return challenges;
     return challenges
@@ -214,25 +211,20 @@ export function ChallengeBrowser({
   return (
     <>
       {/* Slim Single-Line Challenge Switcher Bar */}
-      <div className="g-surface rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2 min-w-0">
+      <div className="wb-panel px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
           <button
             type="button"
             onClick={() => setModalOpen(true)}
             aria-label="Open problem list"
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold border cursor-pointer transition"
-            style={{
-              backgroundColor: 'var(--bg-card)',
-              borderColor: 'var(--border-strong)',
-              color: 'var(--text-primary)',
-            }}
+            className="wb-btn-secondary h-8 px-3 inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer"
           >
             <List size={14} style={{ color: 'var(--accent-primary)' }} />
-            <span>Browse Problems ({challenges.length})</span>
+            <span>Browse problems ({challenges.length})</span>
           </button>
 
           <span
-            className="px-2.5 py-1 rounded-full text-xs font-mono font-semibold"
+            className="px-2.5 py-1 rounded-md text-xs font-mono font-semibold tabular-nums"
             style={{
               backgroundColor: 'var(--accent-success-tint)',
               color: 'var(--accent-success)',
@@ -246,7 +238,7 @@ export function ChallengeBrowser({
               type="button"
               onClick={() => handleSelectCategory('All')}
               title="Clear category focus"
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium cursor-pointer border"
+              className="h-7 px-2.5 rounded-md inline-flex items-center gap-1 text-xs font-medium cursor-pointer border"
               style={{
                 backgroundColor: 'var(--accent-primary-tint)',
                 borderColor: 'var(--accent-primary)',
@@ -264,9 +256,9 @@ export function ChallengeBrowser({
             <span
               className="text-xs font-medium truncate max-w-[340px]"
               style={{ color: 'var(--text-secondary)' }}
-              title={`#${activeNumber} · ${activeChallenge.title}`}
+              title={`#${activeNumber} ${activeChallenge.title}`}
             >
-              #{activeNumber} · {activeChallenge.title}
+              #{activeNumber} {activeChallenge.title}
             </span>
           )}
         </div>
@@ -277,12 +269,7 @@ export function ChallengeBrowser({
             disabled={!prevChallenge}
             onClick={() => prevChallenge && onSelect(prevChallenge.id)}
             aria-label="Previous challenge"
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium border cursor-pointer disabled:opacity-40"
-            style={{
-              backgroundColor: 'var(--bg-subtle)',
-              borderColor: 'var(--border-subtle)',
-              color: 'var(--text-secondary)',
-            }}
+            className="wb-btn-secondary h-8 px-2.5 inline-flex items-center gap-1 text-xs font-medium cursor-pointer disabled:opacity-40"
           >
             <ChevronLeft size={13} />
             <span className="hidden sm:inline">Prev</span>
@@ -293,12 +280,7 @@ export function ChallengeBrowser({
             disabled={!nextChallenge}
             onClick={() => nextChallenge && onSelect(nextChallenge.id)}
             aria-label="Next challenge"
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium border cursor-pointer disabled:opacity-40"
-            style={{
-              backgroundColor: 'var(--bg-subtle)',
-              borderColor: 'var(--border-subtle)',
-              color: 'var(--text-secondary)',
-            }}
+            className="wb-btn-secondary h-8 px-2.5 inline-flex items-center gap-1 text-xs font-medium cursor-pointer disabled:opacity-40"
           >
             <span className="hidden sm:inline">Next</span>
             <ChevronRight size={13} />
@@ -308,13 +290,14 @@ export function ChallengeBrowser({
             <button
               type="button"
               onClick={() => onSelect(nextUnsolved.id)}
-              className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-medium cursor-pointer"
+              className="h-8 px-3 rounded-md inline-flex items-center gap-1 text-xs font-medium cursor-pointer border"
               style={{
                 backgroundColor: 'var(--accent-primary-tint)',
+                borderColor: 'transparent',
                 color: 'var(--accent-primary)',
               }}
             >
-              <span>Next Unsolved</span>
+              <span>Next unsolved</span>
               <ArrowRight size={12} />
             </button>
           )}
@@ -324,8 +307,8 @@ export function ChallengeBrowser({
       {/* Fullscreen Centered Problem Picker Modal */}
       {modalOpen && (
         <div
-          className="fixed inset-0 z-50 p-3 sm:p-6 lg:p-8 flex items-center justify-center backdrop-blur-xs"
-          style={{ backgroundColor: 'rgba(15, 23, 42, 0.55)' }}
+          className="fixed inset-0 z-50 p-3 sm:p-6 lg:p-8 flex items-center justify-center"
+          style={{ backgroundColor: 'var(--bg-backdrop)', backdropFilter: 'blur(3px)' }}
           onClick={() => setModalOpen(false)}
         >
           <div
@@ -334,13 +317,8 @@ export function ChallengeBrowser({
             aria-label="Problem list"
             data-testid="problem-list-modal"
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-6xl h-[88vh] g-elevated rounded-2xl border flex flex-col overflow-hidden"
-            style={{
-              backgroundColor: 'var(--bg-card)',
-              borderColor: 'var(--border-strong)',
-            }}
+            className="wb-modal w-full max-w-6xl h-[88vh] flex flex-col overflow-hidden"
           >
-            {/* Modal Header */}
             <div
               className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 border-b"
               style={{ borderColor: 'var(--border-subtle)' }}
@@ -351,7 +329,7 @@ export function ChallengeBrowser({
                   Problem Bank ({filteredAndSorted.length} of {challenges.length})
                 </h2>
                 <span
-                  className="px-2.5 py-0.5 rounded-full text-xs font-mono font-semibold"
+                  className="px-2.5 py-0.5 rounded-md text-xs font-mono font-semibold tabular-nums"
                   style={{
                     backgroundColor: 'var(--accent-success-tint)',
                     color: 'var(--accent-success)',
@@ -366,41 +344,30 @@ export function ChallengeBrowser({
                   type="button"
                   onClick={handlePickRandomUnsolved}
                   disabled={filteredAndSorted.length === 0}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium cursor-pointer g-pill-shadow disabled:opacity-50"
-                  style={{
-                    backgroundColor: 'var(--accent-primary)',
-                    color: '#ffffff',
-                  }}
+                  className="wb-btn-primary h-8 px-3 inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer disabled:opacity-50"
                 >
                   <Shuffle size={13} />
-                  <span>Random Unsolved</span>
+                  <span>Random unsolved</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
                   aria-label="Close problem list"
-                  className="p-2 rounded-full border cursor-pointer"
-                  style={{
-                    backgroundColor: 'var(--bg-subtle)',
-                    borderColor: 'var(--border-subtle)',
-                    color: 'var(--text-secondary)',
-                  }}
+                  className="wb-btn-ghost p-1.5 cursor-pointer"
                 >
                   <X size={16} />
                 </button>
               </div>
             </div>
 
-            {/* Category Pills + Search & Filters */}
             <div
               className="px-6 py-4 border-b space-y-3"
               style={{
-                backgroundColor: 'var(--bg-subtle)',
+                backgroundColor: 'var(--bg-canvas)',
                 borderColor: 'var(--border-subtle)',
               }}
             >
-              {/* 1-Click Flat Category Chips */}
               <div
                 className="flex flex-wrap items-center gap-1.5"
                 role="group"
@@ -409,7 +376,7 @@ export function ChallengeBrowser({
                 <button
                   type="button"
                   onClick={() => handleSelectCategory('All')}
-                  className="px-3 py-1 rounded-full text-xs font-medium border cursor-pointer transition"
+                  className="h-7 px-2.5 rounded-md text-xs font-medium border cursor-pointer transition-colors"
                   style={{
                     backgroundColor:
                       category === 'All' ? 'var(--accent-primary-tint)' : 'var(--bg-card)',
@@ -418,7 +385,7 @@ export function ChallengeBrowser({
                     color: category === 'All' ? 'var(--accent-primary)' : 'var(--text-secondary)',
                   }}
                 >
-                  All Categories ({challenges.length})
+                  All categories ({challenges.length})
                 </button>
                 {categoryCounts.map(([cat, count]) => {
                   const active = category === cat;
@@ -427,14 +394,10 @@ export function ChallengeBrowser({
                       key={cat}
                       type="button"
                       onClick={() => handleSelectCategory(cat)}
-                      className="px-3 py-1 rounded-full text-xs font-medium border cursor-pointer transition"
+                      className="h-7 px-2.5 rounded-md text-xs font-medium border cursor-pointer transition-colors"
                       style={{
-                        backgroundColor: active
-                          ? 'var(--accent-primary-tint)'
-                          : 'var(--bg-card)',
-                        borderColor: active
-                          ? 'var(--accent-primary)'
-                          : 'var(--border-subtle)',
+                        backgroundColor: active ? 'var(--accent-primary-tint)' : 'var(--bg-card)',
+                        borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
                         color: active ? 'var(--accent-primary)' : 'var(--text-secondary)',
                       }}
                     >
@@ -444,13 +407,12 @@ export function ChallengeBrowser({
                 })}
               </div>
 
-              {/* Search + Level Pills + Status Pills + Style Select */}
-              <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
                 <div
-                  className="flex-1 min-w-[220px] flex items-center gap-2 px-3.5 py-1.5 rounded-full border text-xs"
+                  className="flex-1 min-w-[220px] h-8 flex items-center gap-2 px-3 rounded-md border text-xs"
                   style={{
                     backgroundColor: 'var(--bg-card)',
-                    borderColor: 'var(--border-subtle)',
+                    borderColor: 'var(--border-strong)',
                   }}
                 >
                   <Search size={14} style={{ color: 'var(--text-muted)' }} />
@@ -461,7 +423,7 @@ export function ChallengeBrowser({
                     placeholder="Search problem title or category..."
                     aria-label="Filter challenges"
                     autoFocus
-                    className="w-full bg-transparent text-xs sm:text-sm focus:outline-none"
+                    className="w-full bg-transparent text-xs focus:outline-none"
                     style={{ color: 'var(--text-primary)' }}
                   />
                 </div>
@@ -473,7 +435,7 @@ export function ChallengeBrowser({
                 >
                   {(
                     [
-                      { value: 'All', label: 'All Levels' },
+                      { value: 'All', label: 'All levels' },
                       { value: 'Easy', label: 'Easy' },
                       { value: 'Medium', label: 'Medium' },
                       { value: 'Hard', label: 'Hard' },
@@ -485,14 +447,10 @@ export function ChallengeBrowser({
                         key={opt.value}
                         type="button"
                         onClick={() => setDifficulty(opt.value)}
-                        className="px-3 py-1.5 rounded-full text-xs font-medium border cursor-pointer transition"
+                        className="h-8 px-2.5 rounded-md text-xs font-medium border cursor-pointer transition-colors"
                         style={{
-                          backgroundColor: active
-                            ? 'var(--accent-primary-tint)'
-                            : 'var(--bg-card)',
-                          borderColor: active
-                            ? 'var(--accent-primary)'
-                            : 'var(--border-subtle)',
+                          backgroundColor: active ? 'var(--accent-primary-tint)' : 'var(--bg-card)',
+                          borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
                           color: active ? 'var(--accent-primary)' : 'var(--text-secondary)',
                         }}
                       >
@@ -514,14 +472,10 @@ export function ChallengeBrowser({
                         key={st}
                         type="button"
                         onClick={() => setStatus(st)}
-                        className="px-3 py-1.5 rounded-full text-xs font-medium border cursor-pointer transition"
+                        className="h-8 px-2.5 rounded-md text-xs font-medium border cursor-pointer transition-colors"
                         style={{
-                          backgroundColor: active
-                            ? 'var(--accent-primary-tint)'
-                            : 'var(--bg-card)',
-                          borderColor: active
-                            ? 'var(--accent-primary)'
-                            : 'var(--border-subtle)',
+                          backgroundColor: active ? 'var(--accent-primary-tint)' : 'var(--bg-card)',
+                          borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
                           color: active ? 'var(--accent-primary)' : 'var(--text-secondary)',
                         }}
                       >
@@ -535,10 +489,10 @@ export function ChallengeBrowser({
                   aria-label="Filter by category"
                   value={category}
                   onChange={(e) => handleSelectCategory(e.target.value)}
-                  className="px-3 py-1.5 rounded-full border text-xs cursor-pointer"
+                  className="h-8 px-2.5 rounded-md border text-xs cursor-pointer"
                   style={{
                     backgroundColor: 'var(--bg-card)',
-                    borderColor: 'var(--border-subtle)',
+                    borderColor: 'var(--border-strong)',
                     color: 'var(--text-primary)',
                   }}
                 >
@@ -554,28 +508,24 @@ export function ChallengeBrowser({
                   aria-label="Filter by style"
                   value={style}
                   onChange={(e) => setStyle(e.target.value as typeof style)}
-                  className="px-3 py-1.5 rounded-full border text-xs cursor-pointer"
+                  className="h-8 px-2.5 rounded-md border text-xs cursor-pointer"
                   style={{
                     backgroundColor: 'var(--bg-card)',
-                    borderColor: 'var(--border-subtle)',
+                    borderColor: 'var(--border-strong)',
                     color: 'var(--text-primary)',
                   }}
                 >
                   <option value="All">Style: All</option>
-                  <option value="leetcode">Interview Coding</option>
-                  <option value="scenario">DE Scenario</option>
+                  <option value="leetcode">Interview coding</option>
+                  <option value="scenario">DE scenario</option>
                 </select>
 
                 {hasActiveFilters && (
                   <button
                     type="button"
                     onClick={resetFilters}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer border"
-                    style={{
-                      backgroundColor: 'var(--bg-card)',
-                      borderColor: 'var(--border-subtle)',
-                      color: 'var(--accent-primary)',
-                    }}
+                    className="wb-btn-secondary h-8 px-2.5 inline-flex items-center gap-1 text-xs font-medium cursor-pointer"
+                    style={{ color: 'var(--accent-primary)' }}
                   >
                     <RotateCcw size={12} />
                     <span>Reset</span>
@@ -584,85 +534,87 @@ export function ChallengeBrowser({
               </div>
             </div>
 
-            {/* Spacious Sortable Full-Width Problem Table */}
             <div className="flex-1 overflow-y-auto">
-              <table className="w-full border-collapse text-xs sm:text-sm">
+              <table className="w-full border-collapse text-xs sm:text-sm tabular-nums">
                 <thead className="sticky top-0 z-10">
                   <tr
-                    className="border-b text-left text-xs uppercase tracking-wide"
+                    className="border-b text-left text-xs"
                     style={{
                       backgroundColor: 'var(--bg-subtle)',
-                      borderColor: 'var(--border-subtle)',
+                      borderColor: 'var(--border-strong)',
                       color: 'var(--text-secondary)',
                     }}
                   >
-                    <th className="px-5 py-3 font-semibold w-16" aria-sort={getAriaSort('status')}>
+                    <th className="px-5 py-2.5 font-semibold w-16" aria-sort={getAriaSort('status')}>
                       <button
                         type="button"
                         onClick={() => handleSortHeader('status')}
-                        className="inline-flex items-center gap-1 font-semibold uppercase tracking-wide cursor-pointer hover:opacity-80"
+                        className="inline-flex items-center gap-1 font-semibold cursor-pointer"
                       >
                         <span>Status</span>
                         {renderSortIcon('status')}
                       </button>
                     </th>
-                    <th className="px-3 py-3 font-semibold w-14" aria-sort={getAriaSort('index')}>
+                    <th className="px-3 py-2.5 font-semibold w-14" aria-sort={getAriaSort('index')}>
                       <button
                         type="button"
                         onClick={() => handleSortHeader('index')}
-                        className="inline-flex items-center gap-1 font-semibold uppercase tracking-wide cursor-pointer hover:opacity-80"
+                        className="inline-flex items-center gap-1 font-semibold cursor-pointer"
                       >
                         <span>#</span>
                         {renderSortIcon('index')}
                       </button>
                     </th>
-                    <th className="px-4 py-3 font-semibold" aria-sort={getAriaSort('title')}>
+                    <th className="px-4 py-2.5 font-semibold" aria-sort={getAriaSort('title')}>
                       <button
                         type="button"
                         onClick={() => handleSortHeader('title')}
-                        className="inline-flex items-center gap-1 font-semibold uppercase tracking-wide cursor-pointer hover:opacity-80"
+                        className="inline-flex items-center gap-1 font-semibold cursor-pointer"
                       >
                         <span>Problem</span>
                         {renderSortIcon('title')}
                       </button>
                     </th>
                     <th
-                      className="px-4 py-3 font-semibold hidden md:table-cell"
+                      className="px-4 py-2.5 font-semibold hidden md:table-cell"
                       aria-sort={getAriaSort('category')}
                     >
                       <button
                         type="button"
                         onClick={() => handleSortHeader('category')}
-                        className="inline-flex items-center gap-1 font-semibold uppercase tracking-wide cursor-pointer hover:opacity-80"
+                        className="inline-flex items-center gap-1 font-semibold cursor-pointer"
                       >
                         <span>Category</span>
                         {renderSortIcon('category')}
                       </button>
                     </th>
                     <th
-                      className="px-4 py-3 font-semibold hidden sm:table-cell"
+                      className="px-4 py-2.5 font-semibold hidden sm:table-cell"
                       aria-sort={getAriaSort('style')}
                     >
                       <button
                         type="button"
                         onClick={() => handleSortHeader('style')}
-                        className="inline-flex items-center gap-1 font-semibold uppercase tracking-wide cursor-pointer hover:opacity-80"
+                        className="inline-flex items-center gap-1 font-semibold cursor-pointer"
                       >
                         <span>Style</span>
                         {renderSortIcon('style')}
                       </button>
                     </th>
-                    <th className="px-4 py-3 font-semibold" aria-sort={getAriaSort('difficulty')}>
+                    <th
+                      className="px-4 py-2.5 font-semibold"
+                      aria-sort={getAriaSort('difficulty')}
+                    >
                       <button
                         type="button"
                         onClick={() => handleSortHeader('difficulty')}
-                        className="inline-flex items-center gap-1 font-semibold uppercase tracking-wide cursor-pointer hover:opacity-80"
+                        className="inline-flex items-center gap-1 font-semibold cursor-pointer"
                       >
                         <span>Level</span>
                         {renderSortIcon('difficulty')}
                       </button>
                     </th>
-                    <th className="px-5 py-3 font-semibold text-right w-24">Action</th>
+                    <th className="px-5 py-2.5 font-semibold text-right w-24">Action</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -670,7 +622,7 @@ export function ChallengeBrowser({
                     <tr>
                       <td
                         colSpan={7}
-                        className="px-6 py-12 text-center text-xs"
+                        className="px-6 py-12 text-center text-sm"
                         style={{ color: 'var(--text-muted)' }}
                       >
                         No challenges match your current filters.
@@ -688,7 +640,7 @@ export function ChallengeBrowser({
                             onSelect(ch.id);
                             setModalOpen(false);
                           }}
-                          className="border-b last:border-b-0 cursor-pointer transition hover:opacity-90"
+                          className="border-b last:border-b-0 cursor-pointer transition-colors hover:bg-[var(--bg-hover)]"
                           style={{
                             backgroundColor: active
                               ? 'var(--accent-primary-tint)'
@@ -696,23 +648,28 @@ export function ChallengeBrowser({
                             borderColor: 'var(--border-subtle)',
                           }}
                         >
-                          <td className="px-5 py-3.5">
+                          <td className="px-5 py-3">
                             {solved ? (
                               <CheckCircle2
                                 size={16}
                                 style={{ color: 'var(--accent-success)' }}
+                                aria-label="Solved"
                               />
                             ) : (
-                              <Circle size={16} style={{ color: 'var(--text-muted)' }} />
+                              <Circle
+                                size={16}
+                                style={{ color: 'var(--text-muted)' }}
+                                aria-label="Unsolved"
+                              />
                             )}
                           </td>
                           <td
-                            className="px-3 py-3.5 font-mono text-xs"
+                            className="px-3 py-3 font-mono text-xs"
                             style={{ color: 'var(--text-muted)' }}
                           >
                             {num}
                           </td>
-                          <td className="px-4 py-3.5">
+                          <td className="px-4 py-3">
                             <button
                               type="button"
                               onClick={(e) => {
@@ -720,36 +677,26 @@ export function ChallengeBrowser({
                                 onSelect(ch.id);
                                 setModalOpen(false);
                               }}
-                              className="text-left font-semibold cursor-pointer hover:underline"
+                              className="text-left font-medium cursor-pointer hover:underline"
                               style={{
-                                color: active
-                                  ? 'var(--accent-primary)'
-                                  : 'var(--text-primary)',
+                                color: active ? 'var(--accent-primary)' : 'var(--text-primary)',
                               }}
                             >
                               {ch.title}
                             </button>
                           </td>
-                          <td className="px-4 py-3.5 hidden md:table-cell">
-                            <span
-                              className="px-2.5 py-0.5 rounded-full text-xs"
-                              style={{
-                                backgroundColor: 'var(--bg-subtle)',
-                                color: 'var(--text-secondary)',
-                              }}
-                            >
-                              {ch.pattern}
-                            </span>
+                          <td className="px-4 py-3 hidden md:table-cell text-xs" style={{ color: 'var(--text-secondary)' }}>
+                            {ch.pattern}
                           </td>
                           <td
-                            className="px-4 py-3.5 hidden sm:table-cell text-xs"
+                            className="px-4 py-3 hidden sm:table-cell text-xs"
                             style={{ color: 'var(--text-muted)' }}
                           >
-                            {ch.style === 'leetcode' ? 'Interview Coding' : 'DE Scenario'}
+                            {ch.style === 'leetcode' ? 'Interview coding' : 'DE scenario'}
                           </td>
-                          <td className="px-4 py-3.5 whitespace-nowrap">
+                          <td className="px-4 py-3 whitespace-nowrap">
                             <span
-                              className="px-2.5 py-0.5 rounded-full text-xs font-semibold"
+                              className="px-2 py-0.5 rounded-md text-xs font-medium"
                               style={{
                                 backgroundColor:
                                   ch.difficulty === 'Easy'
@@ -768,9 +715,9 @@ export function ChallengeBrowser({
                               {formatDifficultyLabel(ch.difficulty)}
                             </span>
                           </td>
-                          <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                          <td className="px-5 py-3 text-right whitespace-nowrap">
                             <span
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium"
                               style={{
                                 backgroundColor: 'var(--accent-primary-tint)',
                                 color: 'var(--accent-primary)',

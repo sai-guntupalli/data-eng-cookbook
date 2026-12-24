@@ -9,7 +9,11 @@ tags: [Snowpark, Apache Iceberg, Cortex, Open Lakehouse, Python]
 
 ## Extending Snowflake with Snowpark Python, Iceberg Tables, and Cortex
 
-Modern data engineering platforms rarely run exclusively on ANSI SQL inside a closed proprietary storage format. Data scientists and ML engineers want Python DataFrames and scikit-learn/XGBoost pipelines without exporting 500 GB CSVs to laptops; platform architects want open **Apache Iceberg** Parquet tables in their own S3 or GCS buckets so Spark, Trino, DuckDB, and Ray can read the exact same files with zero Snowflake compute or vendor lock-in; and product teams want LLM classification, sentiment, and RAG search directly over governed warehouse tables without shipping sensitive PII out to third-party APIs.
+Modern data engineering platforms rarely run exclusively on ANSI SQL inside a closed proprietary storage format:
+
+- **Python & ML workloads:** Data scientists want DataFrames and scikit-learn/XGBoost pipelines without exporting 500 GB CSVs to laptops.
+- **Open lakehouse storage:** Platform architects want **Apache Iceberg** Parquet tables in S3 or GCS so Spark, Trino, DuckDB, and Ray read identical files with zero Snowflake compute or lock-in.
+- **Governed AI:** Product teams want LLM classification, sentiment, and RAG search over governed tables without shipping sensitive PII to third-party APIs.
 
 ### Unifying Snowpark Python, Iceberg Tables, and Cortex
 
@@ -31,9 +35,12 @@ Knowing how each engine actually executes—where Snowpark transpiles to SQL vs.
 
 ## Snowpark Python: Lazy SQL Transpilation vs. Python UDF Sandboxes
 
-Unlike PySpark—which runs Python workers on a Spark cluster—the **Snowpark Python DataFrame API** (`session.table(...).filter(...).group_by(...)`) is a **lazy SQL generator**. Nothing executes until you call an action like `.collect()`, `.show()`, `.count()`, or `.write.save_as_table()`, at which point Snowpark transpiles your Python method chain into pure distributed **Snowflake SQL** executed by your Virtual Warehouse!
+Unlike PySpark—which runs Python workers on a Spark cluster—the **Snowpark Python DataFrame API** (`session.table(...).filter(...).group_by(...)`) is a **lazy SQL generator**.
+
+Nothing executes until you call `.collect()`, `.show()`, `.count()`, or `.write.save_as_table()`, when Snowpark transpiles your chain into distributed **Snowflake SQL** on your Virtual Warehouse!
 
 When you need custom Python libraries (`scipy`, `scikit-learn`, regex parsers) that SQL cannot express:
+
 - **Python UDFs & Stored Procedures:** Run inside an isolated, no-network **Anaconda Python sandbox** directly on your Virtual Warehouse nodes (with **Snowpark-optimized Warehouses** available offering 16x RAM/CPU ratio for heavy ML training).
 - **Vectorized Pandas UDFs (`@udf` with `PandasDataFrame`/`PandasSeries` input):** Batch thousands of rows per Arrow-backed Pandas DataFrame call—typically **10x–50x faster** than row-by-row scalar Python UDFs due to reduced serialization overhead.
 - **External Access Integrations:** Controlled, RBAC-governed outbound network egress rules if a Snowpark procedure legitimately needs to call an approved external REST endpoint.

@@ -10,7 +10,7 @@ export function DataTable({ table, maxRows = 50 }: DataTableProps) {
 
   return (
     <div
-      className="rounded-xl overflow-hidden border"
+      className="rounded-lg overflow-hidden border"
       style={{
         backgroundColor: 'var(--bg-card)',
         borderColor: 'var(--border-subtle)',
@@ -26,13 +26,16 @@ export function DataTable({ table, maxRows = 50 }: DataTableProps) {
           }}
         >
           <span>{table.name}</span>
-          <span className="text-[11px] font-sans font-normal" style={{ color: 'var(--text-muted)' }}>
+          <span
+            className="text-xs font-sans font-normal tabular-nums"
+            style={{ color: 'var(--text-muted)' }}
+          >
             {table.rows.length} {table.rows.length === 1 ? 'row' : 'rows'}
           </span>
         </div>
       )}
       <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-xs">
+        <table className="w-full border-collapse text-xs tabular-nums">
           <thead>
             <tr style={{ backgroundColor: 'var(--bg-subtle)' }}>
               {table.columns.map((col, idx) => (
@@ -92,7 +95,7 @@ export function DataTable({ table, maxRows = 50 }: DataTableProps) {
       </div>
       {table.rows.length > maxRows && (
         <div
-          className="px-3 py-1.5 text-xs border-t"
+          className="px-3 py-1.5 text-xs border-t tabular-nums"
           style={{
             backgroundColor: 'var(--bg-subtle)',
             borderColor: 'var(--border-subtle)',

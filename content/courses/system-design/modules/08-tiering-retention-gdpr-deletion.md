@@ -10,9 +10,9 @@ linkedChallengeIds: [sd-ch-5]
 
 ## Balancing Lifecycle Storage Economics with Cross-Tier Privacy Erasure
 
-Retaining seven years of petabyte-scale data on fast NVMe or S3 Standard storage destroys cloud budgets, yet deleting historical records prematurely violates financial audit rules and ruins multi-year ML training backtests. **Hot / Warm / Cold storage tiering** resolves that conflict by automatically matching storage medium cost to query frequency as partitions age.
+Keeping seven years of petabyte-scale data on NVMe or S3 Standard destroys cloud budgets, yet deleting history breaks audit rules and ML backtests. **Hot / Warm / Cold tiering** solves this by matching storage cost to query frequency as partitions age.
 
-At the exact same time, global privacy regulations—**GDPR** (Article 17) and **CCPA**—mandate the **Right to be Forgotten**: when a user requests deletion, all personally identifiable data for that user must be purged or rendered permanently unreadable within strict statutory timelines (`30–45` days). A pipeline that deletes a user row from Hot Snowflake tables while leaving their raw email sitting inside Warm Silver Parquet files and Cold Glacier Bronze archives fails compliance audits completely.
+> **Watch Out:** Privacy laws—**GDPR** (Article 17) and **CCPA**—mandate the **Right to be Forgotten**: all user PII must be purged or made unreadable within `30–45` days. Deleting a row from Hot Snowflake while leaving raw email in Warm Silver Parquet and Cold Glacier archives fails compliance audits.
 
 Lifecycle engineering coordinates two orthogonal axes: **age-based storage transitions** (cutting cost) and **cross-tier erasure propagation** (guaranteeing privacy compliance).
 
@@ -32,19 +32,21 @@ Cloud object stores (S3, GCS, Azure Blob) and modern warehouses separate storage
 | **Warm** | `90 days – 2 years` | S3 Infrequent Access (IA) / GCS Nearline | `~$12.50/TB` (`~45%` cheaper) | Seconds–Minutes; higher per-GB retrieval fee + `30d` min bill |
 | **Cold** | `2 – 7 years` | Glacier Flexible / Deep Archive | `~$0.99 – $3.60/TB` (`~95%` cheaper) | `3–12 hours` restore job; expensive bulk restore + `90–180d` min |
 
-**Lifecycle rule design:** Automate transitions using object-prefix or Iceberg partition-age policies (`S3 Lifecycle Rules` or warehouse storage policies). Never move *frequently compacted* active partitions into Warm IA or Cold Glacier—because rewriting or deleting an IA/Glacier object before its `30–180` day minimum duration incurs early-deletion penalty charges! Tiering only applies cleanly once partitions become **read-only or rarely touched** (e.g., `> 90` days old).
+**Lifecycle rule design:** Automate transitions with object-prefix or Iceberg partition-age policies (`S3 Lifecycle Rules` or warehouse storage policies). Never move *frequently compacted* active partitions into IA or Glacier—rewriting or deleting before the `30–180` day minimum triggers penalty charges. Tier only read-only or rarely touched partitions (`> 90` days old).
 
 ## Lakehouse Deletion Physics: Copy-on-Write vs. Merge-on-Read
 
-Deleting a single user (`WHERE user_id = 'u-102'`) inside immutable Parquet files is vastly more expensive than deleting a row in Postgres B-trees. Two lakehouse delete modes trade write amplification against read latency:
+Deleting a single user (`WHERE user_id = 'u-102'`) inside immutable Parquet files is vastly more expensive than deleting a row in Postgres B-trees. Two delete modes trade write amplification against read latency:
+
 - **Copy-on-Write (CoW):** Rewrites every `256 MB` Parquet file containing at least one deleted row into a brand-new file minus that row. Deleting 1,000 scattered users across 1,000 daily partitions can rewrite **terabytes** of data!
 - **Merge-on-Read (MoR):** Writes a tiny **Positional or Equality Delete file** (`< 100 KB`) referencing the original Parquet file path and row offset. Queries merge base files with delete markers on the fly, and a weekly/monthly asynchronous compaction job folds delete markers into clean rewritten Parquet files—cutting write amplification by `10x–100x`.
 
-**Critical Iceberg/Delta gotcha:** Executing `DELETE` alone only creates a new table snapshot; the old Parquet files containing the deleted user's PII remain physically on S3 for Time Travel! You **must** run `expire_snapshots` (beyond your `7`-day safety window) and `remove_orphan_files` so S3 physically purges the underlying bytes.
+> **Watch Out:** Executing `DELETE` in Iceberg/Delta only creates a new table snapshot—old Parquet files with deleted PII remain on S3 for Time Travel! Run `expire_snapshots` (beyond your `7`-day safety window) and `remove_orphan_files` so S3 physically purges the bytes.
 
 ## GDPR / CCPA Erasure Patterns Across Immutable Archives
 
 To delete user PII reliably across Hot, Warm, and Cold without thawing petabytes of Glacier archives every week, choose one of three proven patterns:
+
 1. **Ingress PII Tokenization + Vault (Preferred):** Strip raw PII (`email`, `name`, `phone`, `IP`) at ingress into an isolated, KMS-encrypted **PII Vault** database, writing only opaque `user_token` IDs into Bronze/Silver/Gold. Deleting a user from the single PII Vault renders every historical Warm/Cold Parquet row permanently anonymous with zero archive rewrites!
 2. **Crypto-Shredding:** Encrypt each user's PII fields using a dedicated per-user Data Encryption Key (DEK) managed in a key store. On GDPR erasure, destroy that user's DEK—rendering all copies across Hot, Warm, Cold, and immutable backups mathematically unrecoverable instantly.
 3. **Batched Monthly MoR Purge + Glacier Skip:** If raw PII *must* live in Hot/Warm Iceberg tables, queue erasure requests in an `erasure_requests` table and execute **batched monthly Merge-on-Read `DELETE`s** (`WHERE user_id IN (...)`) followed by compaction and `expire_snapshots` (keeping Cold archives token-only).

@@ -11,11 +11,17 @@ tags: [OLTP, OLAP, Dimensional Modeling, Star Schema, Normalization]
 
 ### Transactional Writes vs. Analytical Scans
 
-An operational checkout service processing 5,000 orders per minute and an analytical warehouse generating quarterly category-margin reports solve fundamentally opposite engineering problems. **OLTP (Online Transaction Processing)** systems optimize for tiny, concurrent, row-level reads and writes (`INSERT`, `UPDATE`, `DELETE`) with strict ACID guarantees. **OLAP (Online Analytical Processing)** systems optimize for scanning millions or billions of historical rows at once to compute aggregations, cohorts, and trends.
+An operational checkout service processing 5,000 orders per minute and an analytical warehouse generating quarterly category-margin reports solve fundamentally opposite engineering problems.
+
+- **OLTP (Online Transaction Processing):** Optimizes for tiny, concurrent, row-level reads and writes (`INSERT`, `UPDATE`, `DELETE`) with strict ACID guarantees.
+- **OLAP (Online Analytical Processing):** Optimizes for scanning millions or billions of historical rows at once to compute aggregations, cohorts, and trends.
 
 ### Failure Modes of BI Directly on OLTP Replicas
 
-Connecting Looker, Tableau, or Power BI directly to a 15-table normalized OLTP replica creates two immediate failures. First, multi-hop normalized joins (`order_items → orders → customers → addresses → regions`) degrade analytical query latency and lock or thrash operational I/O. Second, OLTP tables overwrite attributes in place—so when a customer upgrades from `'FREE'` to `'ENT'`, every historical query against the OLTP replica silently rewrites past revenue under the wrong tier.
+Connecting Looker, Tableau, or Power BI directly to a 15-table normalized OLTP replica creates two immediate failures:
+
+- **Query & I/O degradation:** Multi-hop normalized joins (`order_items → orders → customers → addresses → regions`) degrade analytical query latency and lock or thrash operational I/O.
+- **Silent history rewrites:** OLTP tables overwrite attributes in place—so when a customer upgrades from `'FREE'` to `'ENT'`, every historical query against the OLTP replica silently rewrites past revenue under the wrong tier.
 
 ### Bridging 3NF Apps to Dimensional Warehouses
 
@@ -40,7 +46,9 @@ OLTP (3NF, Row-Oriented)             OLAP (Star Schema, Columnar)
 Goal: Mutate 1 entity safely         Goal: Scan 100M rows in < 2s
 ```
 
-In a 3NF OLTP schema, foreign keys live strictly on the direct parent entity (`oltp_order_items` knows `order_id`, *not* `customer_id`, because `order_id → customer_id` would be a 3NF transitive dependency). In OLAP, we **intentionally pre-join** `customer_id`, `order_date`, and `sku` onto the atomic fact table (`fct_order_lines`) during ETL so analytical queries join every dimension in **a single hop**—avoiding costly runtime hops through `oltp_orders`.
+In a 3NF OLTP schema, foreign keys live strictly on the direct parent entity (`oltp_order_items` knows `order_id`, *not* `customer_id`, because `order_id → customer_id` would be a 3NF transitive dependency).
+
+In OLAP, we **intentionally pre-join** `customer_id`, `order_date`, and `sku` onto the atomic fact table (`fct_order_lines`) during ETL so analytical queries join every dimension in **a single hop**—avoiding costly runtime hops through `oltp_orders`.
 
 ## Comprehensive Workload & Architecture Comparison
 
@@ -58,6 +66,7 @@ In a 3NF OLTP schema, foreign keys live strictly on the direct parent entity (`o
 ## Why OLAP Denormalization Does Not Reintroduce Update Anomalies
 
 A common confusion is thinking OLAP Star Schemas "break normalization rules carelessly." In reality, OLAP pipelines **enforce single-source updates inside ETL/ELT**, not via live ad-hoc row mutations:
+
 - Operational mutations happen safely once in the 3NF OLTP database.
 - Nightly or streaming ETL transforms read that clean 3NF state and **atomically rebuild or merge** the warehouse dimension (`dim_customer`) and fact (`fct_order_lines`) tables.
 - Because BI users have **read-only** access to the warehouse, no end user can partially update Ava's city on half her orders—eliminating update anomalies operationally while enjoying 1-hop read performance.

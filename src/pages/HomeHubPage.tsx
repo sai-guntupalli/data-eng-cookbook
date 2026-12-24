@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, BookOpen, Search, X } from 'lucide-react';
+import { ArrowRight, BookOpen, Code2, Clock, Search, X } from 'lucide-react';
 import { courseManifest, searchIndex, type CourseManifestItem } from '../content/loader';
 import { useAppContext } from '../context/AppContext';
 import { CourseIcon } from '../components/CourseIcon';
@@ -33,7 +33,7 @@ const CATEGORY_META = [
   },
 ] as const;
 
-const QUICK_CHIPS = [
+const QUICK_JUMPS = [
   'Window Functions',
   'Data Skew',
   'SCD Type 2',
@@ -49,16 +49,10 @@ export function HomeHubPage() {
   const [query, setQuery] = useState('');
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        searchInputRef.current?.focus();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  const courseNameBySlug = useMemo(
+    () => new Map(courseManifest.map((c) => [c.slug, c.shortTitle])),
+    [],
+  );
 
   const filteredCourses = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -87,6 +81,8 @@ export function HomeHubPage() {
       .slice(0, 8);
   }, [query]);
 
+  const recentItems = progress.recentItems.slice(0, 4);
+
   const renderCourseCard = (c: CourseManifestItem) => {
     const total = c.lessonCount + c.challengeCount + c.drillCount;
     const done =
@@ -99,82 +95,50 @@ export function HomeHubPage() {
       <Link
         key={c.slug}
         to={`/course/${c.slug}/learn`}
-        className="group g-card rounded-2xl p-5 flex flex-col justify-between gap-4 no-underline"
+        className="wb-card group flex flex-col justify-between p-5 no-underline"
       >
-        <div className="space-y-3.5">
+        <div className="space-y-3">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-start gap-3 min-w-0 flex-1">
-              <CourseIcon slug={c.slug} accentColor={c.accentColor} />
-              <div className="min-w-0 flex-1 space-y-1">
-                <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                  <span
-                    className="px-2 py-0.5 rounded-full font-mono font-semibold"
-                    style={{
-                      backgroundColor: 'var(--accent-primary-tint)',
-                      color: 'var(--accent-primary)',
-                    }}
-                  >
-                    Track {String(c.order).padStart(2, '0')}
-                  </span>
-                  <span className="leading-tight" style={{ color: 'var(--text-secondary)' }}>
-                    {c.category}
-                  </span>
+              <CourseIcon slug={c.slug} accentColor={c.accentColor} size="sm" />
+              <div className="min-w-0 flex-1">
+                <div
+                  className="text-xs font-mono tabular-nums"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  Track {String(c.order).padStart(2, '0')}
                 </div>
                 <h2
-                  className="text-base font-bold leading-snug break-words"
+                  className="text-base font-semibold leading-snug break-words"
                   style={{ color: 'var(--text-primary)' }}
                 >
                   {c.title}
                 </h2>
               </div>
             </div>
-            <ProgressRing percent={pct} color={c.accentColor} />
+            <ProgressRing percent={pct} color={c.accentColor} size={36} strokeWidth={3} />
           </div>
 
-          <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+          <p className="text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
             {c.summary}
           </p>
-
-          <div className="flex flex-wrap gap-1.5">
-            {c.tags.slice(0, 4).map((tag) => (
-              <span
-                key={tag}
-                className="text-xs px-2.5 py-0.5 rounded-full"
-                style={{
-                  backgroundColor: 'var(--bg-subtle)',
-                  color: 'var(--text-secondary)',
-                }}
-              >
-                {tag}
-              </span>
-            ))}
-          </div>
         </div>
 
         <div
-          className="px-3 py-2.5 rounded-xl border flex items-center justify-between gap-2 text-xs"
-          style={{
-            backgroundColor: 'var(--bg-code)',
-            borderColor: 'var(--border-subtle)',
-          }}
+          className="mt-4 pt-3 border-t flex items-center justify-between gap-2 text-xs tabular-nums"
+          style={{ borderColor: 'var(--border-subtle)' }}
         >
-          <div className="flex items-center gap-2 min-w-0">
-            <span
-              className="w-2 h-2 rounded-full shrink-0"
-              style={{ backgroundColor: c.accentColor }}
-            />
-            <span className="font-medium" style={{ color: 'var(--text-secondary)' }}>
-              {c.engineLabel}
-            </span>
-          </div>
+          <span className="truncate" style={{ color: 'var(--text-muted)' }}>
+            {c.engineLabel}
+          </span>
           <span
-            className="inline-flex items-center gap-1 font-medium shrink-0"
+            className="inline-flex items-center gap-2 font-medium shrink-0"
             style={{ color: 'var(--accent-primary)' }}
           >
             <span>
-              {c.lessonCount} Lessons · {c.challengeCount} Labs
+              {c.lessonCount} lessons, {c.challengeCount} labs
             </span>
-            <ArrowRight size={12} />
+            <ArrowRight size={13} />
           </span>
         </div>
       </Link>
@@ -185,43 +149,40 @@ export function HomeHubPage() {
 
   return (
     <main className="flex-1">
-      {/* Clean Hero + Floating Omnibox Search */}
+      {/* Clean Editorial Header */}
       <section
-        className="hero-ambient border-b px-4 sm:px-6 pt-8 pb-8"
-        style={{ borderColor: 'var(--border-subtle)' }}
+        className="border-b px-4 sm:px-6 pt-10 pb-8"
+        style={{
+          backgroundColor: 'var(--bg-card)',
+          borderColor: 'var(--border-subtle)',
+        }}
       >
-        <div className="max-w-4xl mx-auto text-center space-y-5">
-          <div
-            className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-xs font-medium"
-            style={{
-              backgroundColor: 'var(--accent-primary-tint)',
-              color: 'var(--accent-primary)',
-            }}
-          >
-            <BookOpen size={13} />
-            <span>A–Z Data Engineering Handbook · Interactive Labs · Interview Prep</span>
-          </div>
-
-          <div className="space-y-2">
+        <div className="max-w-4xl mx-auto space-y-5">
+          <div className="space-y-2 text-center">
             <h1
-              className="text-2xl sm:text-3xl font-bold tracking-tight"
+              className="text-3xl sm:text-4xl font-bold tracking-tight"
               style={{ color: 'var(--text-primary)' }}
             >
               Data Engineering Cookbook
             </h1>
             <p
-              className="text-xs sm:text-sm max-w-2xl mx-auto leading-relaxed"
+              className="text-sm sm:text-base max-w-2xl mx-auto leading-relaxed"
               style={{ color: 'var(--text-secondary)' }}
             >
-              Master every core data engineering skill from A to Z — clear step-by-step concepts,
-              runnable coding labs, and structured interview prep in one ordered learning path.
+              Learn every core data engineering technology in dependency order, practice with
+              runnable coding labs, and review structured interview Q&amp;As in one workspace.
             </p>
           </div>
 
-          {/* Floating Pill Omnibox */}
           <div className="max-w-2xl mx-auto space-y-3 relative">
-            <div className="g-omnibox rounded-full px-4 py-2.5 flex items-center gap-3">
-              <Search size={18} style={{ color: 'var(--text-secondary)' }} className="shrink-0" />
+            <div
+              className="h-11 rounded-lg border px-3.5 flex items-center gap-2.5 transition-colors"
+              style={{
+                backgroundColor: 'var(--bg-canvas)',
+                borderColor: 'var(--border-strong)',
+              }}
+            >
+              <Search size={16} style={{ color: 'var(--text-muted)' }} className="shrink-0" />
               <input
                 ref={searchInputRef}
                 type="text"
@@ -229,7 +190,7 @@ export function HomeHubPage() {
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search SQL, Python, PySpark, Snowflake, Iceberg, AWS, Terraform..."
                 aria-label="Global search"
-                className="w-full bg-transparent text-xs sm:text-sm focus:outline-none"
+                className="w-full bg-transparent text-sm focus:outline-none"
                 style={{ color: 'var(--text-primary)' }}
               />
               {query && (
@@ -237,28 +198,16 @@ export function HomeHubPage() {
                   type="button"
                   onClick={() => setQuery('')}
                   aria-label="Clear search"
-                  className="p-1 rounded-full cursor-pointer"
-                  style={{ backgroundColor: 'var(--bg-subtle)', color: 'var(--text-secondary)' }}
+                  className="wb-btn-ghost p-1 cursor-pointer"
                 >
                   <X size={14} />
                 </button>
               )}
-              <span
-                className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md border text-xs font-mono shrink-0"
-                style={{
-                  backgroundColor: 'var(--bg-subtle)',
-                  borderColor: 'var(--border-strong)',
-                  color: 'var(--text-secondary)',
-                }}
-              >
-                ⌘K
-              </span>
             </div>
 
-            {/* Instant Search Results Dropdown */}
             {liveMatches.length > 0 && (
               <div
-                className="g-elevated rounded-2xl p-2 text-left max-h-80 overflow-y-auto space-y-1"
+                className="wb-floating p-1.5 text-left max-h-80 overflow-y-auto space-y-0.5 absolute left-0 right-0 z-20"
                 data-testid="search-results"
               >
                 {liveMatches.map((entry) => {
@@ -273,22 +222,27 @@ export function HomeHubPage() {
                         setQuery('');
                         navigate(dest);
                       }}
-                      className="w-full text-left px-3.5 py-2.5 rounded-xl flex items-center justify-between gap-3 cursor-pointer transition hover:opacity-90"
-                      style={{ backgroundColor: 'var(--bg-code)' }}
+                      className="w-full text-left px-3 py-2 rounded-md flex items-center justify-between gap-3 cursor-pointer transition-colors hover:bg-[var(--bg-hover)]"
                     >
                       <div className="min-w-0">
-                        <div className="text-xs font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
+                        <div
+                          className="text-sm font-medium truncate"
+                          style={{ color: 'var(--text-primary)' }}
+                        >
                           {entry.title}
                         </div>
-                        <div className="text-xs truncate" style={{ color: 'var(--text-secondary)' }}>
-                          {entry.courseTitle} · {entry.subtitle}
+                        <div
+                          className="text-xs truncate"
+                          style={{ color: 'var(--text-secondary)' }}
+                        >
+                          {entry.courseTitle} — {entry.subtitle}
                         </div>
                       </div>
                       <span
-                        className="text-xs px-2.5 py-0.5 rounded-full shrink-0 capitalize font-medium"
+                        className="text-xs px-2 py-0.5 rounded-md shrink-0 capitalize font-medium"
                         style={{
-                          backgroundColor: 'var(--accent-primary-tint)',
-                          color: 'var(--accent-primary)',
+                          backgroundColor: 'var(--bg-subtle)',
+                          color: 'var(--text-secondary)',
                         }}
                       >
                         {entry.kind}
@@ -299,18 +253,23 @@ export function HomeHubPage() {
               </div>
             )}
 
-            {/* Quick Jump Chips */}
-            <div className="flex flex-wrap items-center justify-center gap-2 text-xs">
-              <span style={{ color: 'var(--text-secondary)' }}>Quick jump:</span>
-              {QUICK_CHIPS.map((chip) => (
+            <div className="flex flex-wrap items-center justify-center gap-1.5 text-xs">
+              <span className="mr-1" style={{ color: 'var(--text-muted)' }}>
+                Jump to:
+              </span>
+              {QUICK_JUMPS.map((topic) => (
                 <button
-                  key={chip}
+                  key={topic}
                   type="button"
-                  onClick={() => setQuery(chip)}
-                  className="px-3 py-1 rounded-full g-surface cursor-pointer transition hover:border-[var(--accent-primary)]"
-                  style={{ color: 'var(--text-secondary)' }}
+                  onClick={() => setQuery(topic)}
+                  className="px-2.5 py-1 rounded-md border cursor-pointer transition-colors hover:bg-[var(--bg-hover)]"
+                  style={{
+                    borderColor: 'var(--border-subtle)',
+                    backgroundColor: 'var(--bg-card)',
+                    color: 'var(--text-secondary)',
+                  }}
                 >
-                  {chip}
+                  {topic}
                 </button>
               ))}
             </div>
@@ -318,52 +277,89 @@ export function HomeHubPage() {
         </div>
       </section>
 
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-7 space-y-8">
-        {/* Ordered Category Filter Pills */}
-        <section className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setActiveCategory('All')}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition cursor-pointer ${
-                activeCategory === 'All' ? 'g-pill-shadow' : 'g-surface'
-              }`}
-              style={{
-                backgroundColor: activeCategory === 'All' ? 'var(--accent-primary)' : 'var(--bg-card)',
-                color: activeCategory === 'All' ? '#ffffff' : 'var(--text-secondary)',
-              }}
-            >
-              All ({courseManifest.length})
-            </button>
-            {CATEGORY_META.map((cat, idx) => {
-              const active = activeCategory === cat.name;
-              return (
-                <button
-                  key={cat.name}
-                  type="button"
-                  onClick={() => setActiveCategory(cat.name)}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition cursor-pointer ${
-                    active ? 'g-pill-shadow' : 'g-surface'
-                  }`}
-                  style={{
-                    backgroundColor: active ? 'var(--accent-primary)' : 'var(--bg-card)',
-                    color: active ? '#ffffff' : 'var(--text-secondary)',
-                  }}
-                >
-                  {idx + 1}. {cat.name}
-                </button>
-              );
-            })}
-          </div>
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-7 space-y-8">
+        {/* Resume / Continue Learning */}
+        {recentItems.length > 0 && showGroupedSections && (
+          <section className="space-y-3" aria-label="Continue learning">
+            <div className="flex items-center gap-2 text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
+              <Clock size={14} />
+              <span>Continue learning</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              {recentItems.map((item) => {
+                const dest =
+                  item.kind === 'lesson'
+                    ? `/course/${item.courseSlug}/learn/${item.itemId}`
+                    : `/course/${item.courseSlug}/lab/${item.itemId}`;
+                const track = courseNameBySlug.get(item.courseSlug) ?? item.courseSlug;
+                return (
+                  <Link
+                    key={`${item.kind}:${item.courseSlug}:${item.itemId}`}
+                    to={dest}
+                    className="wb-card px-4 py-3 flex items-center gap-3 no-underline"
+                  >
+                    <span
+                      className="w-8 h-8 rounded-md flex items-center justify-center shrink-0"
+                      style={{
+                        backgroundColor: 'var(--bg-subtle)',
+                        color: 'var(--accent-primary)',
+                      }}
+                    >
+                      {item.kind === 'lesson' ? <BookOpen size={15} /> : <Code2 size={15} />}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div
+                        className="text-sm font-medium truncate"
+                        style={{ color: 'var(--text-primary)' }}
+                      >
+                        {item.title}
+                      </div>
+                      <div className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>
+                        {track}
+                      </div>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* Ordered Stage Filter Bar */}
+        <section className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setActiveCategory('All')}
+            className={`h-8 px-3 rounded-md text-xs font-medium cursor-pointer transition-colors border tabular-nums ${
+              activeCategory === 'All' ? 'wb-btn-primary' : 'wb-btn-secondary'
+            }`}
+          >
+            All ({courseManifest.length})
+          </button>
+          {CATEGORY_META.map((cat, idx) => {
+            const active = activeCategory === cat.name;
+            return (
+              <button
+                key={cat.name}
+                type="button"
+                onClick={() => setActiveCategory(cat.name)}
+                className={`h-8 px-3 rounded-md text-xs font-medium cursor-pointer transition-colors border ${
+                  active ? 'wb-btn-primary' : 'wb-btn-secondary'
+                }`}
+              >
+                {idx + 1}. {cat.name}
+              </button>
+            );
+          })}
         </section>
 
         {/* Ordered Learning Tracks Grid */}
         {filteredCourses.length === 0 ? (
-          <div className="g-surface rounded-2xl p-10 text-center space-y-2">
+          <div className="wb-panel p-10 text-center space-y-2">
             <div className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
               {courseManifest.length === 0 ? 'No courses loaded yet' : 'No matching technologies'}
             </div>
-            <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+            <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
               Try clearing your search or selecting All categories.
             </p>
           </div>
@@ -374,26 +370,29 @@ export function HomeHubPage() {
               if (items.length === 0) return null;
               return (
                 <section key={cat.name} className="space-y-4">
-                  <div className="flex flex-wrap items-baseline justify-between gap-2 border-b pb-2.5" style={{ borderColor: 'var(--border-subtle)' }}>
-                    <div className="flex items-center gap-2.5">
+                  <div
+                    className="flex flex-wrap items-baseline justify-between gap-2 pb-2.5 border-b"
+                    style={{ borderColor: 'var(--border-subtle)' }}
+                  >
+                    <div className="flex items-baseline gap-2.5">
                       <span
-                        className="px-2.5 py-0.5 rounded-full text-xs font-mono font-semibold"
-                        style={{
-                          backgroundColor: 'var(--accent-primary-tint)',
-                          color: 'var(--accent-primary)',
-                        }}
+                        className="text-xs font-mono font-semibold tabular-nums"
+                        style={{ color: 'var(--accent-primary)' }}
                       >
                         Stage {idx + 1}
                       </span>
-                      <h2 className="text-base sm:text-lg font-bold" style={{ color: 'var(--text-primary)' }}>
+                      <h2
+                        className="text-lg font-semibold tracking-tight"
+                        style={{ color: 'var(--text-primary)' }}
+                      >
                         {cat.name}
                       </h2>
                     </div>
-                    <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                    <p className="text-xs sm:text-sm" style={{ color: 'var(--text-secondary)' }}>
                       {cat.summary}
                     </p>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                     {items.map(renderCourseCard)}
                   </div>
                 </section>
@@ -401,7 +400,7 @@ export function HomeHubPage() {
             })}
           </div>
         ) : (
-          <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {filteredCourses.map(renderCourseCard)}
           </section>
         )}

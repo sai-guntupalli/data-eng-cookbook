@@ -13,7 +13,11 @@ Standard `GRANT SELECT` is binary: either an analyst can read every row and ever
 
 ### Composable Column Masking, Row Policies, and Object Tags
 
-On **Enterprise Edition+**, Snowflake solves fine-grained security natively at query time with zero table duplication using three composable features: **Dynamic Data Masking** (column-level redaction based on caller role), **Row Access Policies** (row-level filtering via role or entitlement mapping tables), and **Object Tagging** (classifying columns once as `PII_CLASS = 'EMAIL'` so policies attach automatically across hundreds of tables).
+On **Enterprise Edition+**, Snowflake solves fine-grained security natively at query time with zero table duplication using three composable features:
+
+- **Dynamic Data Masking:** Column-level redaction based on caller role.
+- **Row Access Policies:** Row-level filtering via role or entitlement mapping tables.
+- **Object Tagging:** Classifying columns once (e.g., `PII_CLASS = 'EMAIL'`) so policies attach automatically across hundreds of tables.
 
 ### Session Role Resolution and Policy Evaluation Order
 
@@ -32,7 +36,8 @@ Getting the policy mechanics right—especially choosing `IS_ROLE_IN_SESSION()` 
 
 ## Dynamic Data Masking & Type-Preserving Rules
 
-A **Masking Policy** is a schema-level object containing a SQL `CASE` expression that runs dynamically whenever a column it protects is referenced:
+A **Masking Policy** is a schema-level object containing a SQL `CASE` expression that runs dynamically whenever a protected column is referenced:
+
 - **Zero Duplicate Storage:** The underlying micro-partitions store the real unmasked value encrypted on disk; redaction happens on the fly inside the execution plan based on who is querying.
 - **Strict Return-Type Matching:** A masking policy's `RETURNS` type **must match the exact data type** of the column it masks! You cannot return the string `'***REDACTED***'` from a masking policy attached to a `NUMBER`, `DATE`, or `TIMESTAMP` column—that fails compilation. Instead, return `NULL`, `0`, `-1`, `'1900-01-01'::DATE`, or a deterministic type-compatible hash (`SHA2(val)` for strings).
 - **Masked Columns in `WHERE` / `JOIN`:** Note that Snowflake applies the masking expression *before* evaluating user-level `WHERE`, `GROUP BY`, or `JOIN` predicates on that column—meaning an unprivileged analyst who sees `'***@acme.io'` cannot run `WHERE email = 'ava@acme.io'` to infer hidden rows!
@@ -40,6 +45,7 @@ A **Masking Policy** is a schema-level object containing a SQL `CASE` expression
 ## Row Access Policies & Entitlement Mapping Tables
 
 A **Row Access Policy** acts like an invisible, mandatory `WHERE` filter enforced on the base table before *any* user `WHERE` clause, `JOIN`, or masking policy runs—blocking side-channel error-probe attacks (like `1 / (ltv - 3200)`) identically to a Secure View:
+
 - **Inline Role Logic:** Good for 2–3 static regions (`WHEN IS_ROLE_IN_SESSION('ROLE_US') AND region = 'US' THEN TRUE`).
 - **Mapping Table Pattern (Production Standard):** For 50 tenants or 100 sales territories, hardcoding `CASE` branches inside a policy doesn't scale. Instead, store entitlements in a locked-down table `GOVERNANCE_DB.POLICIES.ENTITLEMENT_MAP (role_name, allowed_region)` and let the Row Access Policy run `EXISTS (SELECT 1 FROM entitlement_map m WHERE IS_ROLE_IN_SESSION(m.role_name) AND m.allowed_region = region)`. When a new tenant onboards, you `INSERT` one row into the mapping table—zero policy DDL changes!
 - **Note on Cache & Performance:** Queries touching tables with Row Access Policies or Masking Policies bypass Metadata Cache `COUNT(*)` optimizations (because different roles see different row counts!) and can restrict cross-role Result Cache reuse. Keep entitlement mapping tables tiny so Snowflake broadcasts them cleanly.
@@ -129,6 +135,7 @@ ORDER BY c.customer_id;
 **Example 3: Edge case — Masking Policy return-type constraint & multi-column conditional masking**
 
 Suppose you need to mask `ltv_usd` (`NUMBER(12,2)`) for non-finance users, **or** show `email` unmasked *only* when `region = 'US'` and `IS_ROLE_IN_SESSION('ROLE_US_PII')`:
+
 - For `ltv_usd`, a policy returning `'REDACTED'` fails immediately because `ltv_usd` is numeric—use `AS (val NUMBER) RETURNS NUMBER -> CASE WHEN IS_ROLE_IN_SESSION('ROLE_FINANCE') THEN val ELSE NULL END`.
 - For conditional masking based on another column (`region`), Snowflake supports **conditional columns** in Masking Policies: `AS (val STRING, region_col STRING) RETURNS STRING -> CASE WHEN IS_ROLE_IN_SESSION('ROLE_US_PII') AND region_col = 'US' THEN val ELSE '***' END`, attached via `USING (email, region)`.
 

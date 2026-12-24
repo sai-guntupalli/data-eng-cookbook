@@ -9,9 +9,17 @@ tags: [ROLLUP, CUBE, GROUPING SETS, GROUPING, Subtotals]
 
 ## Single-Pass Multi-Grain Subtotals with OLAP Grouping Extensions
 
-Executive dashboards, financial P&L statements, and BI summary cubes rarely stop at a single aggregation grain. A finance stakeholder usually wants revenue broken down by `(tier, status)`, **plus** tier-level subtotals, **plus** an overall grand total—all in one clean result table. Without multi-level aggregation operators, engineers stitch together three or four separate `GROUP BY` queries using `UNION ALL`, forcing the database to scan and re-aggregate the exact same multi-terabyte fact table multiple times.
+Executive dashboards, financial P&L statements, and BI summary cubes rarely stop at one grain. A stakeholder typically wants revenue by `(tier, status)`, **plus** tier-level subtotals, **plus** an overall grand total—all in one table.
 
-SQL's OLAP grouping extensions—`GROUPING SETS`, `ROLLUP`, and `CUBE`—compute multiple grouping levels in **a single table pass** (or hierarchical in-memory rollups from the finest aggregate). Knowing how they expand, how to avoid the exponential `2^N` `CUBE` explosion, and how to use `GROUPING(col)` to tell a subtotal `NULL` apart from a genuine `NULL` in the source data turns multi-page `UNION ALL` boilerplate into clean, fast ANSI SQL.
+Without multi-level aggregation operators, engineers stitch three or four `GROUP BY` queries together with `UNION ALL`, forcing repeated scans of the same multi-terabyte fact table.
+
+> **Key Idea:** SQL's OLAP grouping extensions—`GROUPING SETS`, `ROLLUP`, and `CUBE`—compute multiple grouping levels in **a single table pass** (or hierarchical in-memory rollups from the finest aggregate).
+
+### What You'll Master
+
+- **Expansion rules:** How `ROLLUP`, `CUBE`, and `GROUPING SETS` expand into grouping levels.
+- **Scale safety:** Avoiding the exponential `2^N` `CUBE` explosion.
+- **Subtotal detection:** Using `GROUPING(col)` to tell subtotal `NULL`s apart from genuine source `NULL`s.
 
 ## `GROUPING SETS`, `ROLLUP`, and `CUBE` Compared
 
@@ -23,7 +31,10 @@ All three constructs sit directly inside the `GROUP BY` clause. In fact, `ROLLUP
 | `ROLLUP(a, b)` | Hierarchical prefixes right-to-left: `(a, b)`, `(a)`, `()` | **`N + 1`** sets | Hierarchies (`year, quarter, month` or `country, state, city`) |
 | `CUBE(a, b)` | Power set—every possible subset: `(a, b)`, `(a)`, `(b)`, `()` | **`2^N`** sets! | Small 2–3 dimension pivot tables needing all marginal totals |
 
-Notice the empty tuple `()`: that represents the **grand total** (aggregating the entire dataset with zero grouping columns). Also note that `ROLLUP(a, b)` is **order-sensitive** (`ROLLUP(tier, status)` gives subtotals by `tier`, whereas `ROLLUP(status, tier)` gives subtotals by `status`), while `CUBE(a, b)` is symmetric.
+Notice the empty tuple `()`: that represents the **grand total** (aggregating the whole dataset with zero grouping columns).
+
+- **`ROLLUP(a, b)` is order-sensitive:** `ROLLUP(tier, status)` gives subtotals by `tier`, whereas `ROLLUP(status, tier)` gives subtotals by `status`.
+- **`CUBE(a, b)` is symmetric:** It always emits every subset regardless of column order.
 
 ```diagram title="How ROLLUP(tier, status) vs CUBE(tier, status) Expand"
 Input Rows: (tier, status, amount)
@@ -43,18 +54,26 @@ Input Rows: (tier, status, amount)
 ## Partial `ROLLUP` and Combining Regular Keys
 
 You can mix regular `GROUP BY` columns with `ROLLUP` or `GROUPING SETS`:
-`GROUP BY region, ROLLUP(year, month)`
-This keeps `region` fixed on every row (no grand total across all regions!) and produces `(region, year, month)`, `(region, year)`, and `(region)` only. That pattern is ideal for multi-tenant SaaS reporting where you want subtotals *within* each `tenant_id`, never across tenants.
+`GROUP BY region, ROLLUP(year, month)`.
+
+This keeps `region` fixed on every row (no grand total across all regions!) and emits `(region, year, month)`, `(region, year)`, and `(region)` only. That fits multi-tenant SaaS reporting where subtotals belong *within* each `tenant_id`, never across tenants.
 
 ## The `GROUPING(col)` Bitmask: Distinguishing Subtotal `NULL`s from Real `NULL`s
 
-When SQL emits a subtotal row for `(tier)` (rolling up `status`), it fills the omitted `status` column with `NULL`. That creates an ambiguity if the underlying table *also* contains rows where `manager_id` or `status` is genuinely `NULL`! If you blindly write `COALESCE(CAST(manager_id AS VARCHAR), 'ALL')`, a real employee with `manager_id IS NULL` gets mislabeled as `'ALL'`!
+When SQL emits a subtotal row for `(tier)` (rolling up `status`), it fills the omitted `status` column with `NULL`.
+
+> **Watch Out:** If the source table also contains genuine `NULL`s (e.g., `manager_id IS NULL`), writing `COALESCE(CAST(manager_id AS VARCHAR), 'ALL')` silently mislabels a real employee as `'ALL'`!
 
 The `GROUPING(col)` function solves this cleanly:
 - Returns **`1`** when `col` is `NULL` *because it was rolled up into a subtotal*.
 - Returns **`0`** when `col` is a real data value (even if that real data value happens to be `NULL`!).
 
-Some dialects (Postgres, DuckDB, Snowflake, SQL Server) also support multi-argument `GROUPING(a, b)` (or `GROUPING_ID(a, b)`), which returns an integer bitmask (`2 * GROUPING(a) + GROUPING(b)`): `0` for detail `(a,b)`, `1` for `(a)`, `2` for `(b)`, and `3` for grand total `()`.
+Some dialects (Postgres, DuckDB, Snowflake, SQL Server) also support multi-argument `GROUPING(a, b)` (or `GROUPING_ID(a, b)`), returning the integer bitmask `2 * GROUPING(a) + GROUPING(b)`:
+
+- **`0`:** Detail row `(a, b)`
+- **`1`:** Subtotal `(a)`
+- **`2`:** Subtotal `(b)`
+- **`3`:** Grand total `()`
 
 ## Worked Examples
 

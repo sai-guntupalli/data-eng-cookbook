@@ -68,7 +68,6 @@ export function ProblemBankPage() {
   const handleSelectCategory = (nextCat: string) => {
     setCategory(nextCat);
     if (nextCat !== 'All') {
-      // Automatically order selected category Easy -> Medium -> Hard
       setSortKey('difficulty');
       setSortDir('asc');
     } else if (sortKey === 'difficulty') {
@@ -131,7 +130,6 @@ export function ProblemBankPage() {
         case 'category':
           cmp = a.ch.pattern.localeCompare(b.ch.pattern);
           if (cmp === 0) {
-            // Inside each category, order Easy -> Hard automatically
             cmp = difficultyRank(a.ch.difficulty) - difficultyRank(b.ch.difficulty);
           }
           break;
@@ -193,25 +191,20 @@ export function ProblemBankPage() {
   };
 
   return (
-    <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-5">
-      {/* Header Summary Card */}
-      <div className="g-surface rounded-2xl p-5 space-y-4">
+    <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-6 space-y-5">
+      <div className="wb-panel p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <Link
                 to="/"
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full no-underline font-medium"
-                style={{
-                  backgroundColor: 'var(--bg-subtle)',
-                  color: 'var(--text-secondary)',
-                }}
+                className="wb-btn-ghost h-7 px-2 inline-flex items-center gap-1 no-underline font-medium"
               >
                 <ArrowLeft size={13} />
-                <span>All Tracks</span>
+                <span>Tracks</span>
               </Link>
               <span
-                className="px-2.5 py-0.5 rounded-full font-mono font-semibold"
+                className="px-2 py-0.5 rounded-md font-mono font-semibold tabular-nums"
                 style={{
                   backgroundColor: 'var(--accent-success-tint)',
                   color: 'var(--accent-success)',
@@ -220,38 +213,31 @@ export function ProblemBankPage() {
                 {solvedTotal} / {challengeIndex.length} solved
               </span>
             </div>
-            <h1 className="text-xl font-bold" style={{ color: 'var(--text-primary)' }}>
+            <h1 className="text-2xl font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>
               All Coding Problems ({challengeIndex.length})
             </h1>
-            <p className="text-xs sm:text-sm" style={{ color: 'var(--text-secondary)' }}>
+            <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
               Pick a track and category to work through problems from Easy to Hard.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={handlePickRandom}
-              disabled={filteredAndSorted.length === 0}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-medium cursor-pointer g-pill-shadow disabled:opacity-50"
-              style={{
-                backgroundColor: 'var(--accent-primary)',
-                color: '#ffffff',
-              }}
-            >
-              <Shuffle size={13} />
-              <span>Random Unsolved</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={handlePickRandom}
+            disabled={filteredAndSorted.length === 0}
+            className="wb-btn-primary h-9 px-4 inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer disabled:opacity-50"
+          >
+            <Shuffle size={13} />
+            <span>Random unsolved</span>
+          </button>
         </div>
 
-        {/* Filter Controls */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2 text-xs">
           <div
-            className="flex items-center gap-2 px-3 py-2 rounded-full border"
+            className="h-9 flex items-center gap-2 px-3 rounded-md border"
             style={{
-              backgroundColor: 'var(--bg-code)',
-              borderColor: 'var(--border-subtle)',
+              backgroundColor: 'var(--bg-canvas)',
+              borderColor: 'var(--border-strong)',
             }}
           >
             <Search size={13} style={{ color: 'var(--text-muted)' }} />
@@ -273,10 +259,10 @@ export function ProblemBankPage() {
               setCourseSlug(e.target.value);
               handleSelectCategory('All');
             }}
-            className="px-3 py-2 rounded-full border text-xs cursor-pointer"
+            className="h-9 px-3 rounded-md border text-xs cursor-pointer"
             style={{
-              backgroundColor: 'var(--bg-code)',
-              borderColor: 'var(--border-subtle)',
+              backgroundColor: 'var(--bg-canvas)',
+              borderColor: 'var(--border-strong)',
               color: 'var(--text-primary)',
             }}
           >
@@ -292,10 +278,10 @@ export function ProblemBankPage() {
             aria-label="Filter all by category"
             value={category}
             onChange={(e) => handleSelectCategory(e.target.value)}
-            className="px-3 py-2 rounded-full border text-xs cursor-pointer"
+            className="h-9 px-3 rounded-md border text-xs cursor-pointer"
             style={{
-              backgroundColor: 'var(--bg-code)',
-              borderColor: 'var(--border-subtle)',
+              backgroundColor: 'var(--bg-canvas)',
+              borderColor: 'var(--border-strong)',
               color: 'var(--text-primary)',
             }}
           >
@@ -311,10 +297,10 @@ export function ProblemBankPage() {
             aria-label="Filter all by difficulty"
             value={difficulty}
             onChange={(e) => setDifficulty(e.target.value as typeof difficulty)}
-            className="px-3 py-2 rounded-full border text-xs cursor-pointer"
+            className="h-9 px-3 rounded-md border text-xs cursor-pointer"
             style={{
-              backgroundColor: 'var(--bg-code)',
-              borderColor: 'var(--border-subtle)',
+              backgroundColor: 'var(--bg-canvas)',
+              borderColor: 'var(--border-strong)',
               color: 'var(--text-primary)',
             }}
           >
@@ -328,26 +314,26 @@ export function ProblemBankPage() {
             aria-label="Filter all by style"
             value={style}
             onChange={(e) => setStyle(e.target.value as typeof style)}
-            className="px-3 py-2 rounded-full border text-xs cursor-pointer"
+            className="h-9 px-3 rounded-md border text-xs cursor-pointer"
             style={{
-              backgroundColor: 'var(--bg-code)',
-              borderColor: 'var(--border-subtle)',
+              backgroundColor: 'var(--bg-canvas)',
+              borderColor: 'var(--border-strong)',
               color: 'var(--text-primary)',
             }}
           >
             <option value="All">Style: All</option>
-            <option value="leetcode">Interview Coding</option>
-            <option value="scenario">DE Scenario</option>
+            <option value="leetcode">Interview coding</option>
+            <option value="scenario">DE scenario</option>
           </select>
 
           <select
             aria-label="Filter all by status"
             value={status}
             onChange={(e) => setStatus(e.target.value as typeof status)}
-            className="px-3 py-2 rounded-full border text-xs cursor-pointer"
+            className="h-9 px-3 rounded-md border text-xs cursor-pointer"
             style={{
-              backgroundColor: 'var(--bg-code)',
-              borderColor: 'var(--border-subtle)',
+              backgroundColor: 'var(--bg-canvas)',
+              borderColor: 'var(--border-strong)',
               color: 'var(--text-primary)',
             }}
           >
@@ -357,7 +343,7 @@ export function ProblemBankPage() {
           </select>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
           <span style={{ color: 'var(--text-muted)' }}>
             Showing {filteredAndSorted.length} of {challengeIndex.length} problems
           </span>
@@ -365,12 +351,7 @@ export function ProblemBankPage() {
             <button
               type="button"
               onClick={resetFilters}
-              className="inline-flex items-center gap-1 px-3 py-1 rounded-full font-medium cursor-pointer border"
-              style={{
-                backgroundColor: 'var(--bg-card)',
-                borderColor: 'var(--border-subtle)',
-                color: 'var(--text-secondary)',
-              }}
+              className="wb-btn-secondary h-7 px-2.5 inline-flex items-center gap-1 font-medium cursor-pointer"
             >
               <RotateCcw size={12} />
               <span>Reset filters</span>
@@ -379,107 +360,106 @@ export function ProblemBankPage() {
         </div>
       </div>
 
-      {/* Global Sortable Problem Directory Table */}
-      <div className="g-elevated rounded-2xl overflow-hidden">
+      <div className="wb-panel overflow-hidden">
         <div className="overflow-x-auto">
           <table
             data-testid="global-problem-table"
-            className="w-full border-collapse text-xs sm:text-sm"
+            className="w-full border-collapse text-xs sm:text-sm tabular-nums"
           >
             <thead>
               <tr
-                className="border-b text-left text-xs uppercase tracking-wide"
+                className="border-b text-left text-xs"
                 style={{
                   backgroundColor: 'var(--bg-subtle)',
-                  borderColor: 'var(--border-subtle)',
+                  borderColor: 'var(--border-strong)',
                   color: 'var(--text-secondary)',
                 }}
               >
-                <th className="px-4 py-3 font-semibold w-16" aria-sort={getAriaSort('status')}>
+                <th className="px-4 py-2.5 font-semibold w-16" aria-sort={getAriaSort('status')}>
                   <button
                     type="button"
                     onClick={() => handleSortHeader('status')}
-                    className="inline-flex items-center gap-1 font-semibold uppercase tracking-wide cursor-pointer hover:opacity-80"
+                    className="inline-flex items-center gap-1 font-semibold cursor-pointer"
                   >
                     <span>Status</span>
                     {renderSortIcon('status')}
                   </button>
                 </th>
-                <th className="px-4 py-3 font-semibold w-14" aria-sort={getAriaSort('index')}>
+                <th className="px-4 py-2.5 font-semibold w-14" aria-sort={getAriaSort('index')}>
                   <button
                     type="button"
                     onClick={() => handleSortHeader('index')}
-                    className="inline-flex items-center gap-1 font-semibold uppercase tracking-wide cursor-pointer hover:opacity-80"
+                    className="inline-flex items-center gap-1 font-semibold cursor-pointer"
                   >
                     <span>#</span>
                     {renderSortIcon('index')}
                   </button>
                 </th>
-                <th className="px-4 py-3 font-semibold" aria-sort={getAriaSort('title')}>
+                <th className="px-4 py-2.5 font-semibold" aria-sort={getAriaSort('title')}>
                   <button
                     type="button"
                     onClick={() => handleSortHeader('title')}
-                    className="inline-flex items-center gap-1 font-semibold uppercase tracking-wide cursor-pointer hover:opacity-80"
+                    className="inline-flex items-center gap-1 font-semibold cursor-pointer"
                   >
                     <span>Problem</span>
                     {renderSortIcon('title')}
                   </button>
                 </th>
-                <th className="px-4 py-3 font-semibold" aria-sort={getAriaSort('track')}>
+                <th className="px-4 py-2.5 font-semibold" aria-sort={getAriaSort('track')}>
                   <button
                     type="button"
                     onClick={() => handleSortHeader('track')}
-                    className="inline-flex items-center gap-1 font-semibold uppercase tracking-wide cursor-pointer hover:opacity-80"
+                    className="inline-flex items-center gap-1 font-semibold cursor-pointer"
                   >
                     <span>Track</span>
                     {renderSortIcon('track')}
                   </button>
                 </th>
                 <th
-                  className="px-4 py-3 font-semibold hidden md:table-cell"
+                  className="px-4 py-2.5 font-semibold hidden md:table-cell"
                   aria-sort={getAriaSort('category')}
                 >
                   <button
                     type="button"
                     onClick={() => handleSortHeader('category')}
-                    className="inline-flex items-center gap-1 font-semibold uppercase tracking-wide cursor-pointer hover:opacity-80"
+                    className="inline-flex items-center gap-1 font-semibold cursor-pointer"
                   >
                     <span>Category</span>
                     {renderSortIcon('category')}
                   </button>
                 </th>
                 <th
-                  className="px-4 py-3 font-semibold hidden lg:table-cell"
+                  className="px-4 py-2.5 font-semibold hidden lg:table-cell"
                   aria-sort={getAriaSort('style')}
                 >
                   <button
                     type="button"
                     onClick={() => handleSortHeader('style')}
-                    className="inline-flex items-center gap-1 font-semibold uppercase tracking-wide cursor-pointer hover:opacity-80"
+                    className="inline-flex items-center gap-1 font-semibold cursor-pointer"
                   >
                     <span>Style</span>
                     {renderSortIcon('style')}
                   </button>
                 </th>
-                <th className="px-4 py-3 font-semibold" aria-sort={getAriaSort('difficulty')}>
+                <th className="px-4 py-2.5 font-semibold" aria-sort={getAriaSort('difficulty')}>
                   <button
                     type="button"
                     onClick={() => handleSortHeader('difficulty')}
-                    className="inline-flex items-center gap-1 font-semibold uppercase tracking-wide cursor-pointer hover:opacity-80"
+                    className="inline-flex items-center gap-1 font-semibold cursor-pointer"
                   >
                     <span>Level</span>
                     {renderSortIcon('difficulty')}
                   </button>
                 </th>
-                <th className="px-4 py-3 font-semibold text-right w-24">Action</th>
+                <th className="px-4 py-2.5 font-semibold text-right w-24">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
+            <tbody>
               {filteredAndSorted.length === 0 ? (
                 <tr>
                   <td
                     colSpan={8}
-                    className="px-4 py-10 text-center text-xs"
+                    className="px-4 py-10 text-center text-sm"
                     style={{ color: 'var(--text-muted)' }}
                   >
                     No problems match your filters.
@@ -492,7 +472,7 @@ export function ProblemBankPage() {
                   return (
                     <tr
                       key={`${ch.courseSlug}:${ch.id}`}
-                      className="border-b last:border-b-0 transition hover:opacity-90"
+                      className="border-b last:border-b-0 transition-colors hover:bg-[var(--bg-hover)]"
                       style={{
                         backgroundColor: 'var(--bg-card)',
                         borderColor: 'var(--border-subtle)',
@@ -522,26 +502,14 @@ export function ProblemBankPage() {
                       <td className="px-4 py-3">
                         <Link
                           to={dest}
-                          className="font-semibold no-underline hover:underline"
+                          className="font-medium no-underline hover:underline"
                           style={{ color: 'var(--text-primary)' }}
                         >
                           {ch.title}
                         </Link>
                       </td>
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        <span
-                          className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium"
-                          style={{
-                            backgroundColor: 'var(--bg-subtle)',
-                            color: 'var(--text-secondary)',
-                          }}
-                        >
-                          <span
-                            className="w-2 h-2 rounded-full"
-                            style={{ backgroundColor: ch.accentColor }}
-                          />
-                          <span>{ch.courseShortTitle}</span>
-                        </span>
+                      <td className="px-4 py-3 whitespace-nowrap text-xs" style={{ color: 'var(--text-secondary)' }}>
+                        {ch.courseShortTitle}
                       </td>
                       <td
                         className="px-4 py-3 hidden md:table-cell text-xs"
@@ -553,11 +521,11 @@ export function ProblemBankPage() {
                         className="px-4 py-3 hidden lg:table-cell text-xs"
                         style={{ color: 'var(--text-muted)' }}
                       >
-                        {ch.style === 'leetcode' ? 'Interview Coding' : 'DE Scenario'}
+                        {ch.style === 'leetcode' ? 'Interview coding' : 'DE scenario'}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         <span
-                          className="px-2.5 py-0.5 rounded-full text-xs font-semibold"
+                          className="px-2 py-0.5 rounded-md text-xs font-medium"
                           style={{
                             backgroundColor:
                               ch.difficulty === 'Easy'
@@ -579,7 +547,7 @@ export function ProblemBankPage() {
                       <td className="px-4 py-3 text-right whitespace-nowrap">
                         <Link
                           to={dest}
-                          className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-medium no-underline"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium no-underline"
                           style={{
                             backgroundColor: 'var(--accent-primary-tint)',
                             color: 'var(--accent-primary)',
