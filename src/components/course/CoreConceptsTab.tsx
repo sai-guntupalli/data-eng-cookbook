@@ -417,7 +417,7 @@ export function CoreConceptsTab({
       {!sidebarCollapsed && (
         <aside
           data-testid="learn-sidebar"
-          className="hidden lg:flex w-[280px] shrink-0 wb-panel flex-col self-start sticky top-[72px] max-h-[calc(100vh-92px)] overflow-hidden"
+          className="hidden lg:flex w-[280px] shrink-0 wb-panel flex-col self-start sticky top-[73px] max-h-[calc(100vh-93px)] overflow-hidden"
         >
           {renderCurriculumContent(false)}
         </aside>
@@ -502,12 +502,12 @@ export function CoreConceptsTab({
             )}
 
             {/* Row 4: Dedicated Action Bar */}
-            <div className="flex flex-wrap items-center gap-2 pt-1">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => setMobileDrawerOpen(true)}
                 aria-label="Open curriculum menu"
-                className="lg:hidden wb-btn-secondary h-8 px-2.5 inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer whitespace-nowrap tabular-nums"
+                className="lg:hidden wb-btn-secondary h-8 px-2 sm:px-2.5 inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer whitespace-nowrap tabular-nums shrink-0"
               >
                 <PanelLeftOpen size={13} />
                 <span>
@@ -538,7 +538,7 @@ export function CoreConceptsTab({
                     !isReviewed,
                   )
                 }
-                className="h-8 px-3 rounded-md inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer border transition-colors whitespace-nowrap"
+                className="h-8 px-2.5 sm:px-3 rounded-md inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer border transition-colors whitespace-nowrap shrink-0"
                 style={{
                   backgroundColor: isReviewed ? 'var(--accent-success-tint)' : 'var(--bg-card)',
                   borderColor: isReviewed ? 'var(--accent-success)' : 'var(--border-strong)',
@@ -561,7 +561,7 @@ export function CoreConceptsTab({
                 }
                 aria-label={bookmarked ? 'Remove lesson bookmark' : 'Bookmark lesson'}
                 title={bookmarked ? 'Saved' : 'Save for review'}
-                className="h-8 px-2.5 rounded-md inline-flex items-center gap-1.5 text-xs font-medium border cursor-pointer transition-colors whitespace-nowrap"
+                className="h-8 w-8 px-0 sm:w-auto sm:px-2.5 rounded-md inline-flex items-center justify-center gap-1.5 text-xs font-medium border cursor-pointer transition-colors whitespace-nowrap shrink-0"
                 style={{
                   color: bookmarked ? 'var(--accent-primary)' : 'var(--text-secondary)',
                   borderColor: bookmarked ? 'var(--accent-primary)' : 'var(--border-strong)',
@@ -686,7 +686,7 @@ export function CoreConceptsTab({
         <aside
           data-testid="lesson-toc-rail"
           aria-label="On this page"
-          className="hidden xl:block w-[232px] shrink-0 self-start sticky top-[72px] max-h-[calc(100vh-92px)] overflow-y-auto"
+          className="hidden xl:block w-[232px] shrink-0 self-start sticky top-[73px] max-h-[calc(100vh-93px)] overflow-y-auto"
         >
           <div
             className="text-xs font-semibold mb-2.5 px-2"

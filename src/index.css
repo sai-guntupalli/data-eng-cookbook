@@ -4,7 +4,6 @@
 
 html,
 body {
-  overflow-x: clip;
   background-color: var(--bg-canvas);
   color: var(--text-primary);
   margin: 0;
@@ -191,7 +190,7 @@ input.wb-bare-input:focus-visible {
   margin-bottom: 0.85rem;
   padding-bottom: 0.45rem;
   border-bottom: 1px solid var(--border-subtle);
-  scroll-margin-top: 5.5rem;
+  scroll-margin-top: 6.5rem;
 }
 
 .prose-lesson-group > .prose-lesson:first-child h2:first-child,
@@ -206,7 +205,14 @@ input.wb-bare-input:focus-visible {
   color: var(--text-primary);
   margin-top: 1.55rem;
   margin-bottom: 0.5rem;
-  scroll-margin-top: 5.5rem;
+  scroll-margin-top: 6.5rem;
+}
+
+@media (min-width: 768px) {
+  .prose-lesson h2,
+  .prose-lesson h3 {
+    scroll-margin-top: 5rem;
+  }
 }
 
 .prose-lesson p {

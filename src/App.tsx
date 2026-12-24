@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AppProvider } from './context/AppContext';
 import { AppHeader } from './components/AppHeader';
 import { CommandPalette } from './components/CommandPalette';
@@ -39,6 +39,14 @@ function isEditableTarget(target: EventTarget | null): boolean {
   return false;
 }
 
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+  }, [pathname]);
+  return null;
+}
+
 export function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
 
@@ -59,20 +67,23 @@ export function App() {
   return (
     <AppProvider>
       <HashRouter>
+        <ScrollToTop />
         <div className="min-h-screen flex flex-col">
           <AppHeader onOpenSearch={() => setPaletteOpen(true)} />
           <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
-          <Suspense fallback={<WorkspaceFallback />}>
-            <Routes>
-              <Route path="/" element={<HomeHubPage />} />
-              <Route path="/problems" element={<ProblemBankPage />} />
-              <Route path="/saved" element={<SavedPage />} />
-              <Route path="/course/:slug" element={<CourseWorkspacePage />} />
-              <Route path="/course/:slug/:tab" element={<CourseWorkspacePage />} />
-              <Route path="/course/:slug/:tab/:itemId" element={<CourseWorkspacePage />} />
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
-          </Suspense>
+          <div className="flex-1 flex flex-col min-w-0 overflow-x-clip">
+            <Suspense fallback={<WorkspaceFallback />}>
+              <Routes>
+                <Route path="/" element={<HomeHubPage />} />
+                <Route path="/problems" element={<ProblemBankPage />} />
+                <Route path="/saved" element={<SavedPage />} />
+                <Route path="/course/:slug" element={<CourseWorkspacePage />} />
+                <Route path="/course/:slug/:tab" element={<CourseWorkspacePage />} />
+                <Route path="/course/:slug/:tab/:itemId" element={<CourseWorkspacePage />} />
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
+            </Suspense>
+          </div>
         </div>
       </HashRouter>
     </AppProvider>

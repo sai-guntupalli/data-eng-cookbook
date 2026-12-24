@@ -109,9 +109,9 @@ export function CourseWorkspacePage() {
           borderColor: 'var(--border-subtle)',
         }}
       >
-        <div className={`${maxWidthClass} mx-auto space-y-2.5`}>
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex flex-wrap items-center gap-2 text-xs min-w-0">
+        <div className={`${maxWidthClass} mx-auto space-y-2 sm:space-y-2.5`}>
+          <div className="flex items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2 text-xs min-w-0">
               <Link
                 to="/"
                 className="wb-btn-ghost h-7 px-2 inline-flex items-center gap-1 no-underline font-medium shrink-0"
@@ -119,17 +119,21 @@ export function CourseWorkspacePage() {
                 <ArrowLeft size={13} />
                 <span>Tracks</span>
               </Link>
-              <span style={{ color: 'var(--border-strong)' }} aria-hidden="true">
+              <span
+                className="hidden sm:inline"
+                style={{ color: 'var(--border-strong)' }}
+                aria-hidden="true"
+              >
                 /
               </span>
               <span
-                className="font-mono text-xs tabular-nums shrink-0"
+                className="hidden sm:inline font-mono text-xs tabular-nums shrink-0"
                 style={{ color: 'var(--text-muted)' }}
               >
                 Track {String(course.meta.order).padStart(2, '0')}
               </span>
               <span
-                className="font-semibold text-sm truncate"
+                className="hidden sm:inline font-semibold text-sm truncate"
                 style={{ color: 'var(--text-primary)' }}
               >
                 {course.meta.title}
@@ -146,7 +150,7 @@ export function CourseWorkspacePage() {
                   aria-label="Switch technology course"
                   value={course.meta.slug}
                   onChange={(e) => navigate(`/course/${e.target.value}/${activeTab}`)}
-                  className="h-8 px-2.5 rounded-md border text-xs font-medium cursor-pointer"
+                  className="h-8 px-2.5 rounded-md border text-xs font-medium cursor-pointer max-w-[180px] sm:max-w-none"
                   style={{
                     backgroundColor: 'var(--bg-canvas)',
                     borderColor: 'var(--border-strong)',
@@ -161,6 +165,21 @@ export function CourseWorkspacePage() {
                 </select>
               )}
             </div>
+          </div>
+
+          <div className="flex sm:hidden items-baseline gap-2 min-w-0">
+            <span
+              className="font-mono text-[11px] tabular-nums shrink-0"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              Track {String(course.meta.order).padStart(2, '0')}
+            </span>
+            <span
+              className="font-semibold text-sm truncate"
+              style={{ color: 'var(--text-primary)' }}
+            >
+              {course.meta.title}
+            </span>
           </div>
 
           <nav aria-label="Course sections" className="flex items-center gap-5 overflow-x-auto no-scrollbar">

@@ -33,7 +33,7 @@ export function AppHeader({ onOpenSearch }: AppHeaderProps) {
   return (
     <>
       <header
-        className="sticky top-0 z-30 border-b backdrop-blur-md"
+        className="fixed top-0 inset-x-0 z-30 border-b backdrop-blur-md"
         style={{
           backgroundColor: 'var(--bg-header)',
           borderColor: 'var(--border-subtle)',
@@ -228,6 +228,7 @@ export function AppHeader({ onOpenSearch }: AppHeaderProps) {
           </Link>
         </nav>
       </header>
+      <div className="h-[89px] md:h-[57px] shrink-0" aria-hidden="true" />
       <BackupModal open={backupOpen} onClose={() => setBackupOpen(false)} />
     </>
   );
