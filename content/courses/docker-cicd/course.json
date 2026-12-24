@@ -1,42 +1,25 @@
 {
   "slug": "docker-cicd",
   "order": 14,
-  "title": "Docker, Git & CI/CD",
+  "title": "Docker, Containers & CI/CD",
   "shortTitle": "Docker & CI/CD",
-  "category": "Cloud, IaC & DevOps",
+  "category": "Developer Systems & DevOps",
   "engineType": "python",
   "engineLabel": "DevOps Hands-On Lab",
   "accentColor": "#2496ED",
-  "summary": "Package and ship data jobs cleanly: Git workflows, multi-stage Dockerfiles, pre-commit checks, GitHub Actions OIDC, and K8s Pods.",
+  "summary": "Package and ship data jobs cleanly: multi-stage Dockerfiles, Compose stacks, pre-commit checks, GitHub Actions OIDC, and K8s Pods.",
   "tags": [
-    "Git",
     "Docker",
     "Docker Compose",
     "CI/CD",
     "GitHub Actions",
-    "Kubernetes"
+    "Kubernetes",
+    "Code Quality"
   ],
   "modules": [
     {
-      "id": "mod-1",
-      "order": 1,
-      "title": "Git Mastery for Data Teams",
-      "lessons": [
-        {
-          "slug": "commits-branches-merge-vs-rebase",
-          "title": "Commits, Branches, Merge vs Rebase & Resolving Conflicts Cleanly",
-          "file": "1.1-commits-branches-merge-vs-rebase.md"
-        },
-        {
-          "slug": "stash-cherry-pick-reflog-recovery",
-          "title": "Stash, Cherry-Pick, Reflog Recovery & Clean Commit History",
-          "file": "1.2-stash-cherry-pick-reflog-recovery.md"
-        }
-      ]
-    },
-    {
       "id": "mod-2",
-      "order": 2,
+      "order": 1,
       "title": "Docker Fundamentals",
       "lessons": [
         {
@@ -53,7 +36,7 @@
     },
     {
       "id": "mod-4",
-      "order": 3,
+      "order": 2,
       "title": "Production Containers & Local Dev Stacks",
       "lessons": [
         {
@@ -70,7 +53,7 @@
     },
     {
       "id": "mod-5",
-      "order": 4,
+      "order": 3,
       "title": "Code Quality & Pre-Commit Automation",
       "lessons": [
         {
@@ -87,7 +70,7 @@
     },
     {
       "id": "mod-6",
-      "order": 5,
+      "order": 4,
       "title": "CI/CD Pipelines (GitHub Actions)",
       "lessons": [
         {
@@ -104,7 +87,7 @@
     },
     {
       "id": "mod-7",
-      "order": 6,
+      "order": 5,
       "title": "Packaging DE Jobs & Kubernetes Basics",
       "lessons": [
         {
@@ -121,14 +104,9 @@
     },
     {
       "id": "mod-3",
-      "order": 7,
-      "title": "Git, Docker, Compose & kubectl Reference",
+      "order": 6,
+      "title": "Docker, Compose & kubectl Reference",
       "lessons": [
-        {
-          "slug": "everyday-git-and-recovery-commands",
-          "title": "Everyday Git & Recovery Commands",
-          "file": "3.1-everyday-git-and-recovery-commands.md"
-        },
         {
           "slug": "everyday-docker-compose-kubectl-commands",
           "title": "Docker, Compose & Kubernetes Debugging Commands",

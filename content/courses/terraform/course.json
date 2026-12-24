@@ -1,9 +1,9 @@
 {
   "slug": "terraform",
-  "order": 13,
+  "order": 16,
   "title": "Terraform & IaC",
   "shortTitle": "Terraform",
-  "category": "Cloud, IaC & DevOps",
+  "category": "Cloud & Infrastructure",
   "engineType": "python",
   "engineLabel": "Terraform Plan Lab",
   "accentColor": "#7B42BC",

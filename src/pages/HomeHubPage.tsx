@@ -24,8 +24,12 @@ const CATEGORY_META = [
     summary: 'SQL transformation workflows and reliable DAG orchestration.',
   },
   {
-    name: 'Cloud, IaC & DevOps',
-    summary: 'Cloud data infrastructure, Infrastructure as Code, containers, and CI/CD.',
+    name: 'Developer Systems & DevOps',
+    summary: 'Linux shell fundamentals, Git internals, Docker containers, and CI/CD pipelines.',
+  },
+  {
+    name: 'Cloud & Infrastructure',
+    summary: 'Cloud data platforms on AWS and declarative Infrastructure as Code with Terraform.',
   },
   {
     name: 'Architecture & System Design',
@@ -423,8 +427,8 @@ export function HomeHubPage() {
               className="text-sm sm:text-base max-w-xl mx-auto leading-relaxed"
               style={{ color: 'var(--text-secondary)' }}
             >
-              Structured A–Z guides, runnable coding labs, and interview Q&amp;As across 15 core
-              technologies.
+              Structured A–Z guides, runnable coding labs, and interview Q&amp;As across{' '}
+              {courseManifest.length} core technologies.
             </p>
           </div>
 

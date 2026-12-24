@@ -1,0 +1,1095 @@
+[
+  {
+    "id": "git-ch-1",
+    "title": "Reachable vs. Dangling Unreachable Commit Auditor",
+    "difficulty": "Easy",
+    "pattern": "Commit Graph & DAG",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Audit a repository commit graph to classify every commit as reachable from active branch/tag refs or dangling (eligible for garbage collection).\n\n- Given `commits` (each dict has `sha` and `parents`: list of parent commit SHAs) and `refs` (each dict has `ref` and target `sha`), treat a commit as `REACHABLE` if it is pointed to directly by a ref or is an ancestor of any ref target.\n- Ignore any ref whose target `sha` does not exist in `commits`.\n- Return one dict per commit sorted by `sha` ascending with keys: `sha`, `status` (`\"REACHABLE\"` or `\"DANGLING\"`), and `gc_eligible` (`True` when dangling, `False` when reachable).",
+    "sampleInput": [
+      {
+        "name": "commits",
+        "columns": [
+          "sha",
+          "parents"
+        ],
+        "rows": [
+          [
+            "a1b2c3d",
+            "[]"
+          ],
+          [
+            "b2c3d4e",
+            "[\"a1b2c3d\"]"
+          ],
+          [
+            "c3d4e5f",
+            "[\"b2c3d4e\"]"
+          ],
+          [
+            "d4e5f6a",
+            "[\"b2c3d4e\"]"
+          ],
+          [
+            "e5f6a7b",
+            "[\"d4e5f6a\"]"
+          ]
+        ]
+      },
+      {
+        "name": "refs",
+        "columns": [
+          "ref",
+          "sha"
+        ],
+        "rows": [
+          [
+            "main",
+            "c3d4e5f"
+          ],
+          [
+            "feat/old",
+            "d4e5f6a"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "commit_audit",
+      "columns": [
+        "sha",
+        "status",
+        "gc_eligible"
+      ],
+      "rows": [
+        [
+          "a1b2c3d",
+          "REACHABLE",
+          false
+        ],
+        [
+          "b2c3d4e",
+          "REACHABLE",
+          false
+        ],
+        [
+          "c3d4e5f",
+          "REACHABLE",
+          false
+        ],
+        [
+          "d4e5f6a",
+          "REACHABLE",
+          false
+        ],
+        [
+          "e5f6a7b",
+          "DANGLING",
+          true
+        ]
+      ]
+    },
+    "hint": "Start a stack or queue from all valid ref target SHAs and walk parent links backward to collect the `reachable` set.",
+    "hints": [
+      "Build a lookup dict mapping `sha -> list of parents` so traversal stays O(V + E).",
+      "Track visited SHAs in a set so merge commits with shared ancestors are processed only once."
+    ],
+    "starterCode": "def audit_commit_reachability(commits: list[dict], refs: list[dict]) -> list[dict]:\n    # Classify each commit as REACHABLE or DANGLING\n    pass\n",
+    "solutionCode": "def audit_commit_reachability(commits: list[dict], refs: list[dict]) -> list[dict]:\n    parents_by_sha = {c[\"sha\"]: list(c.get(\"parents\", [])) for c in commits}\n    reachable = set()\n    stack = [r[\"sha\"] for r in refs if r[\"sha\"] in parents_by_sha]\n\n    while stack:\n        sha = stack.pop()\n        if sha in reachable:\n            continue\n        reachable.add(sha)\n        for p in parents_by_sha.get(sha, []):\n            if p in parents_by_sha and p not in reachable:\n                stack.append(p)\n\n    results = []\n    for sha in sorted(parents_by_sha):\n        results.append({\n            \"sha\": sha,\n            \"status\": \"REACHABLE\" if sha in reachable else \"DANGLING\",\n            \"gc_eligible\": sha not in reachable,\n        })\n    return results\n",
+    "solutionExplanation": "Git garbage collection (`git gc`) determines which commits to keep by walking parent pointers backward from every branch, tag, and HEAD ref. Any commit not reached by that traversal is dangling and eventually pruned once reflog entries expire.",
+    "entryFn": "audit_commit_reachability",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Detects single dangling commit after branch move",
+        "isHidden": false,
+        "argsJson": "[[{\"sha\": \"a1b2c3d\", \"parents\": []}, {\"sha\": \"b2c3d4e\", \"parents\": [\"a1b2c3d\"]}, {\"sha\": \"c3d4e5f\", \"parents\": [\"b2c3d4e\"]}, {\"sha\": \"d4e5f6a\", \"parents\": [\"b2c3d4e\"]}, {\"sha\": \"e5f6a7b\", \"parents\": [\"d4e5f6a\"]}], [{\"ref\": \"main\", \"sha\": \"c3d4e5f\"}, {\"ref\": \"feat/old\", \"sha\": \"d4e5f6a\"}]]",
+        "expected": [
+          {
+            "sha": "a1b2c3d",
+            "status": "REACHABLE",
+            "gc_eligible": false
+          },
+          {
+            "sha": "b2c3d4e",
+            "status": "REACHABLE",
+            "gc_eligible": false
+          },
+          {
+            "sha": "c3d4e5f",
+            "status": "REACHABLE",
+            "gc_eligible": false
+          },
+          {
+            "sha": "d4e5f6a",
+            "status": "REACHABLE",
+            "gc_eligible": false
+          },
+          {
+            "sha": "e5f6a7b",
+            "status": "DANGLING",
+            "gc_eligible": true
+          }
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "Handles merge commit parents and multiple orphans",
+        "isHidden": true,
+        "argsJson": "[[{\"sha\": \"c1\", \"parents\": []}, {\"sha\": \"c2\", \"parents\": [\"c1\"]}, {\"sha\": \"c3\", \"parents\": [\"c1\"]}, {\"sha\": \"c4\", \"parents\": [\"c2\", \"c3\"]}, {\"sha\": \"c5\", \"parents\": [\"c4\"]}, {\"sha\": \"c6\", \"parents\": [\"c2\"]}], [{\"ref\": \"main\", \"sha\": \"c4\"}]]",
+        "expected": [
+          {
+            "sha": "c1",
+            "status": "REACHABLE",
+            "gc_eligible": false
+          },
+          {
+            "sha": "c2",
+            "status": "REACHABLE",
+            "gc_eligible": false
+          },
+          {
+            "sha": "c3",
+            "status": "REACHABLE",
+            "gc_eligible": false
+          },
+          {
+            "sha": "c4",
+            "status": "REACHABLE",
+            "gc_eligible": false
+          },
+          {
+            "sha": "c5",
+            "status": "DANGLING",
+            "gc_eligible": true
+          },
+          {
+            "sha": "c6",
+            "status": "DANGLING",
+            "gc_eligible": true
+          }
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "Ignores broken ref target missing from commit graph",
+        "isHidden": true,
+        "argsJson": "[[{\"sha\": \"r1\", \"parents\": []}, {\"sha\": \"r2\", \"parents\": [\"r1\"]}], [{\"ref\": \"v1.0\", \"sha\": \"missing_sha\"}]]",
+        "expected": [
+          {
+            "sha": "r1",
+            "status": "DANGLING",
+            "gc_eligible": true
+          },
+          {
+            "sha": "r2",
+            "status": "DANGLING",
+            "gc_eligible": true
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "git-ch-2",
+    "title": "CODEOWNERS Last-Match Path Resolver",
+    "difficulty": "Easy",
+    "pattern": "History & Release Ops",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Resolve the effective owner for each changed repository path using GitHub-style `CODEOWNERS` **last-matching-rule-wins** semantics.\n\n- Given ordered `rules` (`{\"pattern\", \"owner\"}`) and `changed_paths` (strings), evaluate rules from first to last; the **last** rule matching a path determines its `owner` and `matched_pattern`.\n- Support these pattern rules (after stripping any leading `/` from `path`): `\"*\"` matches all paths; `\"*.ext\"` matches paths ending with `.ext`; trailing `\"/\"` anchored with leading `\"/\"` matches that root directory prefix (unanchored matches that directory segment anywhere); exact/prefix patterns match the file or nested path (anchored at root when starting with `\"/\"`, or matching a trailing path segment when unanchored).\n- If no rule matches a path, set `owner = \"UNOWNED\"` and `matched_pattern = None`. Return results sorted by `path` ascending with keys: `path`, `owner`, `matched_pattern`.",
+    "sampleInput": [
+      {
+        "name": "rules",
+        "columns": [
+          "pattern",
+          "owner"
+        ],
+        "rows": [
+          [
+            "*",
+            "@platform"
+          ],
+          [
+            "/models/",
+            "@analytics-eng"
+          ],
+          [
+            "/models/finance/",
+            "@finance-data"
+          ],
+          [
+            "*.sql",
+            "@sql-reviewers"
+          ]
+        ]
+      },
+      {
+        "name": "changed_paths",
+        "columns": [
+          "path"
+        ],
+        "rows": [
+          [
+            "README.md"
+          ],
+          [
+            "models/finance/ledger.py"
+          ],
+          [
+            "models/finance/revenue.sql"
+          ],
+          [
+            "pipelines/orders.py"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "resolved_owners",
+      "columns": [
+        "path",
+        "owner",
+        "matched_pattern"
+      ],
+      "rows": [
+        [
+          "README.md",
+          "@platform",
+          "*"
+        ],
+        [
+          "models/finance/ledger.py",
+          "@finance-data",
+          "/models/finance/"
+        ],
+        [
+          "models/finance/revenue.sql",
+          "@sql-reviewers",
+          "*.sql"
+        ],
+        [
+          "pipelines/orders.py",
+          "@platform",
+          "*"
+        ]
+      ]
+    },
+    "hint": "Iterate through `rules` in order for each path and overwrite `matched_owner` and `matched_pattern` whenever a rule matches.",
+    "hints": [
+      "Keep a helper `matches(pattern, file_path)` that handles `*`, `*.ext`, trailing `/`, and leading `/` anchoring cleanly.",
+      "Make sure an unanchored directory rule like `docs/` matches both `docs/a.md` and `app/docs/a.md`, while `/dbt/` matches only root `dbt/...`."
+    ],
+    "starterCode": "def resolve_codeowners(rules: list[dict], changed_paths: list[str]) -> list[dict]:\n    # Resolve last-matching CODEOWNERS rule per path\n    pass\n",
+    "solutionCode": "def resolve_codeowners(rules: list[dict], changed_paths: list[str]) -> list[dict]:\n    def matches(pattern: str, file_path: str) -> bool:\n        norm_path = file_path.lstrip(\"/\")\n        if pattern == \"*\":\n            return True\n        anchored = pattern.startswith(\"/\")\n        p = pattern.lstrip(\"/\")\n        if p.endswith(\"/\"):\n            if anchored:\n                return norm_path.startswith(p)\n            return norm_path.startswith(p) or f\"/{p}\" in f\"/{norm_path}\"\n        if p.startswith(\"*.\"):\n            return norm_path.endswith(p[1:])\n        if anchored:\n            return norm_path == p or norm_path.startswith(p + \"/\")\n        return norm_path == p or norm_path.endswith(\"/\" + p) or norm_path.startswith(p + \"/\")\n\n    results = []\n    for path in sorted(changed_paths):\n        matched_pattern = None\n        matched_owner = \"UNOWNED\"\n        for rule in rules:\n            if matches(rule[\"pattern\"], path):\n                matched_pattern = rule[\"pattern\"]\n                matched_owner = rule[\"owner\"]\n        results.append({\n            \"path\": path,\n            \"owner\": matched_owner,\n            \"matched_pattern\": matched_pattern,\n        })\n    return results\n",
+    "solutionExplanation": "Unlike `.gitignore` quirks people expect, `CODEOWNERS` always gives precedence to the **last** matching rule in the file\u2014so broad fallback rules like `* @platform` belong at the top, and narrow overrides like `/models/finance/ @finance-data` or `*.sql @sql-reviewers` belong below.",
+    "entryFn": "resolve_codeowners",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Last matching rule overrides earlier broader patterns",
+        "isHidden": false,
+        "argsJson": "[[{\"pattern\": \"*\", \"owner\": \"@platform\"}, {\"pattern\": \"/models/\", \"owner\": \"@analytics-eng\"}, {\"pattern\": \"/models/finance/\", \"owner\": \"@finance-data\"}, {\"pattern\": \"*.sql\", \"owner\": \"@sql-reviewers\"}], [\"README.md\", \"models/finance/ledger.py\", \"models/finance/revenue.sql\", \"pipelines/orders.py\"]]",
+        "expected": [
+          {
+            "path": "README.md",
+            "owner": "@platform",
+            "matched_pattern": "*"
+          },
+          {
+            "path": "models/finance/ledger.py",
+            "owner": "@finance-data",
+            "matched_pattern": "/models/finance/"
+          },
+          {
+            "path": "models/finance/revenue.sql",
+            "owner": "@sql-reviewers",
+            "matched_pattern": "*.sql"
+          },
+          {
+            "path": "pipelines/orders.py",
+            "owner": "@platform",
+            "matched_pattern": "*"
+          }
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "Handles unanchored folder match and UNOWNED fallback",
+        "isHidden": true,
+        "argsJson": "[[{\"pattern\": \"docs/\", \"owner\": \"@docs-team\"}, {\"pattern\": \"/infra/terraform.tfvars\", \"owner\": \"@security\"}, {\"pattern\": \"*.yml\", \"owner\": \"@yaml-lint\"}], [\"app/docs/guide.md\", \"infra/terraform.tfvars\", \"src/app.py\", \"workflows/ci.yml\"]]",
+        "expected": [
+          {
+            "path": "app/docs/guide.md",
+            "owner": "@docs-team",
+            "matched_pattern": "docs/"
+          },
+          {
+            "path": "infra/terraform.tfvars",
+            "owner": "@security",
+            "matched_pattern": "/infra/terraform.tfvars"
+          },
+          {
+            "path": "src/app.py",
+            "owner": "UNOWNED",
+            "matched_pattern": null
+          },
+          {
+            "path": "workflows/ci.yml",
+            "owner": "@yaml-lint",
+            "matched_pattern": "*.yml"
+          }
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "Distinguishes anchored root prefix from nested dir",
+        "isHidden": true,
+        "argsJson": "[[{\"pattern\": \"/dbt/\", \"owner\": \"@dbt-core\"}, {\"pattern\": \"/dbt/marts/exec/\", \"owner\": \"@exec-analytics\"}, {\"pattern\": \"schema.yml\", \"owner\": \"@governance\"}], [\"dbt/staging/stg_orders.sql\", \"dbt/marts/exec/kpi.sql\", \"dbt/marts/exec/schema.yml\", \"other/dbt/note.txt\"]]",
+        "expected": [
+          {
+            "path": "dbt/marts/exec/kpi.sql",
+            "owner": "@exec-analytics",
+            "matched_pattern": "/dbt/marts/exec/"
+          },
+          {
+            "path": "dbt/marts/exec/schema.yml",
+            "owner": "@governance",
+            "matched_pattern": "schema.yml"
+          },
+          {
+            "path": "dbt/staging/stg_orders.sql",
+            "owner": "@dbt-core",
+            "matched_pattern": "/dbt/"
+          },
+          {
+            "path": "other/dbt/note.txt",
+            "owner": "UNOWNED",
+            "matched_pattern": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "git-ch-3",
+    "title": "Merge-Base (Lowest Common Ancestor) in a Commit DAG",
+    "difficulty": "Medium",
+    "pattern": "Commit Graph & DAG",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Compute the merge base (lowest common ancestor) and shortest parent-hop distances for each pair of commit references in a Git commit DAG.\n\n- Given `commits` (`{\"sha\", \"parents\"}`) and `queries` (`{\"ref_a\", \"ref_b\"}`), find the shortest parent-edge distance from `ref_a` and `ref_b` to every commit reachable from both.\n- Select the common ancestor minimizing `distance_a + distance_b` (break ties by lexicographically smallest `sha`).\n- If either ref is missing from `commits` or the two branches have unrelated histories (no common ancestor), set `merge_base`, `distance_a`, and `distance_b` to `None`. Return results in the same order as `queries`.",
+    "sampleInput": [
+      {
+        "name": "commits",
+        "columns": [
+          "sha",
+          "parents"
+        ],
+        "rows": [
+          [
+            "A",
+            "[]"
+          ],
+          [
+            "B",
+            "[\"A\"]"
+          ],
+          [
+            "C",
+            "[\"B\"]"
+          ],
+          [
+            "D",
+            "[\"B\"]"
+          ],
+          [
+            "E",
+            "[\"D\"]"
+          ],
+          [
+            "M",
+            "[\"C\", \"E\"]"
+          ]
+        ]
+      },
+      {
+        "name": "queries",
+        "columns": [
+          "ref_a",
+          "ref_b"
+        ],
+        "rows": [
+          [
+            "C",
+            "E"
+          ],
+          [
+            "B",
+            "E"
+          ],
+          [
+            "M",
+            "E"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "merge_bases",
+      "columns": [
+        "ref_a",
+        "ref_b",
+        "merge_base",
+        "distance_a",
+        "distance_b"
+      ],
+      "rows": [
+        [
+          "C",
+          "E",
+          "B",
+          1,
+          2
+        ],
+        [
+          "B",
+          "E",
+          "B",
+          0,
+          2
+        ],
+        [
+          "M",
+          "E",
+          "E",
+          1,
+          0
+        ]
+      ]
+    },
+    "hint": "Run breadth-first search backward through `parents` starting at `ref_a`, then again from `ref_b`, recording the first (shortest) distance to each ancestor.",
+    "hints": [
+      "Use `common = set(dist_a) & set(dist_b)` to get all shared ancestors.",
+      "When choosing `min(common, key=lambda s: (dist_a[s] + dist_b[s], s))`, crisscross merges tie-break cleanly and deterministically."
+    ],
+    "starterCode": "def find_merge_base(commits: list[dict], queries: list[dict]) -> list[dict]:\n    # Compute shortest-distance merge base for each ref pair\n    pass\n",
+    "solutionCode": "def find_merge_base(commits: list[dict], queries: list[dict]) -> list[dict]:\n    parents_by_sha = {c[\"sha\"]: list(c.get(\"parents\", [])) for c in commits}\n\n    def ancestor_dists(start: str) -> dict[str, int]:\n        dists = {start: 0}\n        queue = [start]\n        while queue:\n            cur = queue.pop(0)\n            for p in parents_by_sha.get(cur, []):\n                if p in parents_by_sha and p not in dists:\n                    dists[p] = dists[cur] + 1\n                    queue.append(p)\n        return dists\n\n    results = []\n    for q in queries:\n        a, b = q[\"ref_a\"], q[\"ref_b\"]\n        if a not in parents_by_sha or b not in parents_by_sha:\n            results.append({\n                \"ref_a\": a,\n                \"ref_b\": b,\n                \"merge_base\": None,\n                \"distance_a\": None,\n                \"distance_b\": None,\n            })\n            continue\n        da = ancestor_dists(a)\n        db = ancestor_dists(b)\n        common = set(da) & set(db)\n        if not common:\n            results.append({\n                \"ref_a\": a,\n                \"ref_b\": b,\n                \"merge_base\": None,\n                \"distance_a\": None,\n                \"distance_b\": None,\n            })\n        else:\n            best = min(common, key=lambda s: (da[s] + db[s], s))\n            results.append({\n                \"ref_a\": a,\n                \"ref_b\": b,\n                \"merge_base\": best,\n                \"distance_a\": da[best],\n                \"distance_b\": db[best],\n            })\n    return results\n",
+    "solutionExplanation": "Before performing a three-way merge or computing `git diff A...B`, Git finds the merge base\u2014the closest shared ancestor of both branch tips. If `merge_base == ref_a`, the merge can fast-forward; if `merge_base is None`, the two branches share unrelated histories.",
+    "entryFn": "find_merge_base",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Handles diverged branches, fast-forward ancestor, and merge commit",
+        "isHidden": false,
+        "argsJson": "[[{\"sha\": \"A\", \"parents\": []}, {\"sha\": \"B\", \"parents\": [\"A\"]}, {\"sha\": \"C\", \"parents\": [\"B\"]}, {\"sha\": \"D\", \"parents\": [\"B\"]}, {\"sha\": \"E\", \"parents\": [\"D\"]}, {\"sha\": \"M\", \"parents\": [\"C\", \"E\"]}], [{\"ref_a\": \"C\", \"ref_b\": \"E\"}, {\"ref_a\": \"B\", \"ref_b\": \"E\"}, {\"ref_a\": \"M\", \"ref_b\": \"E\"}]]",
+        "expected": [
+          {
+            "ref_a": "C",
+            "ref_b": "E",
+            "merge_base": "B",
+            "distance_a": 1,
+            "distance_b": 2
+          },
+          {
+            "ref_a": "B",
+            "ref_b": "E",
+            "merge_base": "B",
+            "distance_a": 0,
+            "distance_b": 2
+          },
+          {
+            "ref_a": "M",
+            "ref_b": "E",
+            "merge_base": "E",
+            "distance_a": 1,
+            "distance_b": 0
+          }
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "Handles unrelated histories and identical refs",
+        "isHidden": true,
+        "argsJson": "[[{\"sha\": \"R1\", \"parents\": []}, {\"sha\": \"R2\", \"parents\": [\"R1\"]}, {\"sha\": \"X1\", \"parents\": []}, {\"sha\": \"X2\", \"parents\": [\"X1\"]}], [{\"ref_a\": \"R2\", \"ref_b\": \"X2\"}, {\"ref_a\": \"R2\", \"ref_b\": \"R2\"}]]",
+        "expected": [
+          {
+            "ref_a": "R2",
+            "ref_b": "X2",
+            "merge_base": null,
+            "distance_a": null,
+            "distance_b": null
+          },
+          {
+            "ref_a": "R2",
+            "ref_b": "R2",
+            "merge_base": "R2",
+            "distance_a": 0,
+            "distance_b": 0
+          }
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "Tie-breaks crisscross merge ancestors deterministically",
+        "isHidden": true,
+        "argsJson": "[[{\"sha\": \"A\", \"parents\": []}, {\"sha\": \"B\", \"parents\": [\"A\"]}, {\"sha\": \"C\", \"parents\": [\"A\"]}, {\"sha\": \"D\", \"parents\": [\"B\", \"C\"]}, {\"sha\": \"E\", \"parents\": [\"C\", \"B\"]}, {\"sha\": \"F\", \"parents\": [\"D\"]}], [{\"ref_a\": \"F\", \"ref_b\": \"E\"}, {\"ref_a\": \"D\", \"ref_b\": \"C\"}]]",
+        "expected": [
+          {
+            "ref_a": "F",
+            "ref_b": "E",
+            "merge_base": "B",
+            "distance_a": 2,
+            "distance_b": 1
+          },
+          {
+            "ref_a": "D",
+            "ref_b": "C",
+            "merge_base": "C",
+            "distance_a": 1,
+            "distance_b": 0
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "git-ch-4",
+    "title": "git bisect First-Bad-Commit Step Counter",
+    "difficulty": "Medium",
+    "pattern": "History & Release Ops",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Trace the sequence of midpoint checks executed by `git bisect` across a linear, monotonic commit history transitioning once from `GOOD` to `BAD`.\n\n- Given ordered `commits` (`{\"sha\", \"status\"}` where `status` is `\"GOOD\"` or `\"BAD\"`), `good_sha` (index `low`), and `bad_sha` (index `high` with `low < high`), repeatedly probe `mid = (low + high) // 2` while `high - low > 1`.\n- Record each probe as `{\"step\", \"tested_sha\", \"verdict\", \"is_first_bad\": False}` (1-based `step`, `verdict` is `\"GOOD\"` or `\"BAD\"`). Set `high = mid` if `BAD`, else `low = mid`.\n- Once `high - low == 1`, append one final conclusion row with `step = len(probes) + 1`, `tested_sha = commits[high][\"sha\"]`, `verdict = \"FIRST_BAD\"`, and `is_first_bad = True`.",
+    "sampleInput": [
+      {
+        "name": "commits",
+        "columns": [
+          "sha",
+          "status"
+        ],
+        "rows": [
+          [
+            "c0",
+            "GOOD"
+          ],
+          [
+            "c1",
+            "GOOD"
+          ],
+          [
+            "c2",
+            "GOOD"
+          ],
+          [
+            "c3",
+            "GOOD"
+          ],
+          [
+            "c4",
+            "BAD"
+          ],
+          [
+            "c5",
+            "BAD"
+          ],
+          [
+            "c6",
+            "BAD"
+          ],
+          [
+            "c7",
+            "BAD"
+          ]
+        ]
+      },
+      {
+        "name": "bounds",
+        "columns": [
+          "good_sha",
+          "bad_sha"
+        ],
+        "rows": [
+          [
+            "c0",
+            "c7"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "bisect_trace",
+      "columns": [
+        "step",
+        "tested_sha",
+        "verdict",
+        "is_first_bad"
+      ],
+      "rows": [
+        [
+          1,
+          "c3",
+          "GOOD",
+          false
+        ],
+        [
+          2,
+          "c5",
+          "BAD",
+          false
+        ],
+        [
+          3,
+          "c4",
+          "BAD",
+          false
+        ],
+        [
+          4,
+          "c4",
+          "FIRST_BAD",
+          true
+        ]
+      ]
+    },
+    "hint": "Keep integer pointers `low` and `high` into `commits`, loop while `high - low > 1`, and append the `FIRST_BAD` row after the loop exits.",
+    "hints": [
+      "Notice `good_sha` and `bad_sha` are already verified before bisect starts, so do not re-probe them during the loop.",
+      "When `commits` has only 2 entries (`good_sha` immediately before `bad_sha`), 0 midpoint probes run and only step 1 (`FIRST_BAD`) is returned."
+    ],
+    "starterCode": "def simulate_git_bisect(commits: list[dict], good_sha: str, bad_sha: str) -> list[dict]:\n    # Trace binary-search bisect steps to find the first bad commit\n    pass\n",
+    "solutionCode": "def simulate_git_bisect(commits: list[dict], good_sha: str, bad_sha: str) -> list[dict]:\n    idx_by_sha = {c[\"sha\"]: i for i, c in enumerate(commits)}\n    low = idx_by_sha[good_sha]\n    high = idx_by_sha[bad_sha]\n    trace = []\n    step = 0\n\n    while high - low > 1:\n        mid = (low + high) // 2\n        step += 1\n        status = commits[mid][\"status\"].upper()\n        trace.append({\n            \"step\": step,\n            \"tested_sha\": commits[mid][\"sha\"],\n            \"verdict\": status,\n            \"is_first_bad\": False,\n        })\n        if status == \"BAD\":\n            high = mid\n        else:\n            low = mid\n\n    trace.append({\n        \"step\": step + 1,\n        \"tested_sha\": commits[high][\"sha\"],\n        \"verdict\": \"FIRST_BAD\",\n        \"is_first_bad\": True,\n    })\n    return trace\n",
+    "solutionExplanation": "`git bisect` guarantees `O(log2 N)` probes to isolate a regression commit\u2014turning 1,000 manual checks into just 10 automated test runs.",
+    "entryFn": "simulate_git_bisect",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Isolates c4 in 8-commit history",
+        "isHidden": false,
+        "argsJson": "[[{\"sha\": \"c0\", \"status\": \"GOOD\"}, {\"sha\": \"c1\", \"status\": \"GOOD\"}, {\"sha\": \"c2\", \"status\": \"GOOD\"}, {\"sha\": \"c3\", \"status\": \"GOOD\"}, {\"sha\": \"c4\", \"status\": \"BAD\"}, {\"sha\": \"c5\", \"status\": \"BAD\"}, {\"sha\": \"c6\", \"status\": \"BAD\"}, {\"sha\": \"c7\", \"status\": \"BAD\"}], \"c0\", \"c7\"]",
+        "expected": [
+          {
+            "step": 1,
+            "tested_sha": "c3",
+            "verdict": "GOOD",
+            "is_first_bad": false
+          },
+          {
+            "step": 2,
+            "tested_sha": "c5",
+            "verdict": "BAD",
+            "is_first_bad": false
+          },
+          {
+            "step": 3,
+            "tested_sha": "c4",
+            "verdict": "BAD",
+            "is_first_bad": false
+          },
+          {
+            "step": 4,
+            "tested_sha": "c4",
+            "verdict": "FIRST_BAD",
+            "is_first_bad": true
+          }
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "Adjacent good and bad commits require zero midpoint probes",
+        "isHidden": true,
+        "argsJson": "[[{\"sha\": \"a0\", \"status\": \"GOOD\"}, {\"sha\": \"a1\", \"status\": \"BAD\"}], \"a0\", \"a1\"]",
+        "expected": [
+          {
+            "step": 1,
+            "tested_sha": "a1",
+            "verdict": "FIRST_BAD",
+            "is_first_bad": true
+          }
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "Regression immediately after good_sha",
+        "isHidden": true,
+        "argsJson": "[[{\"sha\": \"k0\", \"status\": \"GOOD\"}, {\"sha\": \"k1\", \"status\": \"BAD\"}, {\"sha\": \"k2\", \"status\": \"BAD\"}, {\"sha\": \"k3\", \"status\": \"BAD\"}, {\"sha\": \"k4\", \"status\": \"BAD\"}, {\"sha\": \"k5\", \"status\": \"BAD\"}, {\"sha\": \"k6\", \"status\": \"BAD\"}], \"k0\", \"k6\"]",
+        "expected": [
+          {
+            "step": 1,
+            "tested_sha": "k3",
+            "verdict": "BAD",
+            "is_first_bad": false
+          },
+          {
+            "step": 2,
+            "tested_sha": "k1",
+            "verdict": "BAD",
+            "is_first_bad": false
+          },
+          {
+            "step": 3,
+            "tested_sha": "k1",
+            "verdict": "FIRST_BAD",
+            "is_first_bad": true
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "git-ch-5",
+    "title": "Interactive Rebase Todo Planner (pick/squash/fixup/drop)",
+    "difficulty": "Medium",
+    "pattern": "Merging & Rebasing",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Execute an interactive rebase todo plan (`pick`, `squash`, `fixup`, `drop`) over a set of commits and return the resulting rewritten commits.\n\n- Given `commits` (`{\"sha\", \"message\", \"files\"}`) and ordered `todo` instructions (`{\"action\", \"sha\"}`), process instructions top to bottom.\n- `pick` creates a new output commit with sequential `new_sha` (`\"r1\"`, `\"r2\"`, ...), its `message`, sorted unique `files`, and `source_shas = [sha]`.\n- `squash` folds the commit into the most recent kept output commit: merge and sort unique `files`, append `sha` to `source_shas`, and join messages with `\" | \"`. `fixup` behaves identically except it keeps the previous message unchanged. `drop` omits the commit entirely.\n- If `squash` or `fixup` appears with no preceding kept commit, raise a `ValueError`.",
+    "sampleInput": [
+      {
+        "name": "commits",
+        "columns": [
+          "sha",
+          "message",
+          "files"
+        ],
+        "rows": [
+          [
+            "c1",
+            "feat: add orders extractor",
+            "[\"extract.py\"]"
+          ],
+          [
+            "c2",
+            "wip: fix lint",
+            "[\"extract.py\"]"
+          ],
+          [
+            "c3",
+            "debug: temp print",
+            "[\"tmp.py\"]"
+          ],
+          [
+            "c4",
+            "test: add empty check",
+            "[\"test_extract.py\"]"
+          ],
+          [
+            "c5",
+            "test: assert schema",
+            "[\"test_extract.py\", \"schema.json\"]"
+          ]
+        ]
+      },
+      {
+        "name": "todo",
+        "columns": [
+          "action",
+          "sha"
+        ],
+        "rows": [
+          [
+            "pick",
+            "c1"
+          ],
+          [
+            "fixup",
+            "c2"
+          ],
+          [
+            "drop",
+            "c3"
+          ],
+          [
+            "pick",
+            "c4"
+          ],
+          [
+            "squash",
+            "c5"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "rebased_commits",
+      "columns": [
+        "new_sha",
+        "message",
+        "files",
+        "source_shas"
+      ],
+      "rows": [
+        [
+          "r1",
+          "feat: add orders extractor",
+          "[\"extract.py\"]",
+          "[\"c1\", \"c2\"]"
+        ],
+        [
+          "r2",
+          "test: add empty check | test: assert schema",
+          "[\"schema.json\", \"test_extract.py\"]",
+          "[\"c4\", \"c5\"]"
+        ]
+      ]
+    },
+    "hint": "Keep a list of output commit dicts and mutate `output[-1]` when handling `squash` or `fixup`.",
+    "hints": [
+      "Always deduplicate and sort `files` using `sorted(set(...))` so output ordering is deterministic.",
+      "Note that `drop` followed by `pick` is valid\u2014only `squash`/`fixup` before any `pick` should raise `ValueError`."
+    ],
+    "starterCode": "def plan_interactive_rebase(commits: list[dict], todo: list[dict]) -> list[dict]:\n    # Apply pick/squash/fixup/drop todo instructions\n    pass\n",
+    "solutionCode": "def plan_interactive_rebase(commits: list[dict], todo: list[dict]) -> list[dict]:\n    by_sha = {c[\"sha\"]: c for c in commits}\n    output = []\n    counter = 0\n\n    for item in todo:\n        action = item[\"action\"].lower()\n        sha = item[\"sha\"]\n        c = by_sha[sha]\n\n        if action == \"drop\":\n            continue\n        elif action == \"pick\":\n            counter += 1\n            output.append({\n                \"new_sha\": f\"r{counter}\",\n                \"message\": c[\"message\"],\n                \"files\": sorted(set(c[\"files\"])),\n                \"source_shas\": [sha],\n            })\n        elif action in (\"squash\", \"fixup\"):\n            if not output:\n                raise ValueError(f\"Cannot apply {action} without a preceding kept commit: {sha}\")\n            prev = output[-1]\n            merged_files = sorted(set(prev[\"files\"]) | set(c[\"files\"]))\n            prev[\"files\"] = merged_files\n            prev[\"source_shas\"].append(sha)\n            if action == \"squash\":\n                prev[\"message\"] = f\"{prev['message']} | {c['message']}\"\n        else:\n            raise ValueError(f\"Unsupported rebase action: {action}\")\n\n    return output\n",
+    "solutionExplanation": "Interactive rebase turns messy WIP commits into clean, logical history by replaying `pick` commits, discarding `drop` commits, and folding `squash`/`fixup` edits upward into the preceding commit while minting brand-new commit SHAs.",
+    "entryFn": "plan_interactive_rebase",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Combines pick, fixup, drop, and squash",
+        "isHidden": false,
+        "argsJson": "[[{\"sha\": \"c1\", \"message\": \"feat: add orders extractor\", \"files\": [\"extract.py\"]}, {\"sha\": \"c2\", \"message\": \"wip: fix lint\", \"files\": [\"extract.py\"]}, {\"sha\": \"c3\", \"message\": \"debug: temp print\", \"files\": [\"tmp.py\"]}, {\"sha\": \"c4\", \"message\": \"test: add empty check\", \"files\": [\"test_extract.py\"]}, {\"sha\": \"c5\", \"message\": \"test: assert schema\", \"files\": [\"test_extract.py\", \"schema.json\"]}], [{\"action\": \"pick\", \"sha\": \"c1\"}, {\"action\": \"fixup\", \"sha\": \"c2\"}, {\"action\": \"drop\", \"sha\": \"c3\"}, {\"action\": \"pick\", \"sha\": \"c4\"}, {\"action\": \"squash\", \"sha\": \"c5\"}]]",
+        "expected": [
+          {
+            "new_sha": "r1",
+            "message": "feat: add orders extractor",
+            "files": [
+              "extract.py"
+            ],
+            "source_shas": [
+              "c1",
+              "c2"
+            ]
+          },
+          {
+            "new_sha": "r2",
+            "message": "test: add empty check | test: assert schema",
+            "files": [
+              "schema.json",
+              "test_extract.py"
+            ],
+            "source_shas": [
+              "c4",
+              "c5"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "Drop before pick and chained squash+fixup",
+        "isHidden": true,
+        "argsJson": "[[{\"sha\": \"a1\", \"message\": \"feat: base\", \"files\": [\"b.py\", \"a.py\"]}, {\"sha\": \"a2\", \"message\": \"docs: usage\", \"files\": [\"README.md\"]}, {\"sha\": \"a3\", \"message\": \"typo\", \"files\": [\"README.md\"]}], [{\"action\": \"drop\", \"sha\": \"a2\"}, {\"action\": \"pick\", \"sha\": \"a1\"}, {\"action\": \"squash\", \"sha\": \"a2\"}, {\"action\": \"fixup\", \"sha\": \"a3\"}]]",
+        "expected": [
+          {
+            "new_sha": "r1",
+            "message": "feat: base | docs: usage",
+            "files": [
+              "README.md",
+              "a.py",
+              "b.py"
+            ],
+            "source_shas": [
+              "a1",
+              "a2",
+              "a3"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "Dropping all commits produces empty history",
+        "isHidden": true,
+        "argsJson": "[[{\"sha\": \"z1\", \"message\": \"wip 1\", \"files\": [\"x.py\"]}, {\"sha\": \"z2\", \"message\": \"wip 2\", \"files\": [\"y.py\"]}], [{\"action\": \"drop\", \"sha\": \"z1\"}, {\"action\": \"drop\", \"sha\": \"z2\"}]]",
+        "expected": []
+      }
+    ]
+  },
+  {
+    "id": "git-ch-6",
+    "title": "Three-Way Line Merge & Conflict Hunk Detector",
+    "difficulty": "Hard",
+    "pattern": "Merging & Rebasing",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Perform a line-by-line three-way merge across equal-length `base_lines`, `ours_lines`, and `theirs_lines`, classifying each line and formatting conflicts using `zdiff3` markers.\n\n- Evaluate lines with 1-based `line_no` and assign `status` as:\n  - `\"UNCHANGED\"` when `ours == theirs == base` (resolved = `ours`).\n  - `\"BOTH_SAME\"` when `ours == theirs != base` (resolved = `ours`).\n  - `\"TAKE_THEIRS\"` when `ours == base != theirs` (resolved = `theirs`).\n  - `\"TAKE_OURS\"` when `theirs == base != ours` (resolved = `ours`).\n  - `\"CONFLICT\"` when all three differ (resolved = exact string `\"<<<<<<< ours\\n{ours}\\n||||||| base\\n{base}\\n=======\\n{theirs}\\n>>>>>>> theirs\"`).\n- Return a list of dicts ordered by `line_no` ascending with keys `line_no`, `status`, and `resolved`.",
+    "sampleInput": [
+      {
+        "name": "lines",
+        "columns": [
+          "line_no",
+          "base",
+          "ours",
+          "theirs"
+        ],
+        "rows": [
+          [
+            1,
+            "models:",
+            "models:",
+            "models:"
+          ],
+          [
+            2,
+            "  name: orders",
+            "  name: stg_orders",
+            "  name: orders"
+          ],
+          [
+            3,
+            "  owner: core",
+            "  owner: core",
+            "  owner: analytics"
+          ],
+          [
+            4,
+            "  sla: 4",
+            "  sla: 6",
+            "  sla: 2"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "merged_lines",
+      "columns": [
+        "line_no",
+        "status",
+        "resolved"
+      ],
+      "rows": [
+        [
+          1,
+          "UNCHANGED",
+          "models:"
+        ],
+        [
+          2,
+          "TAKE_OURS",
+          "  name: stg_orders"
+        ],
+        [
+          3,
+          "TAKE_THEIRS",
+          "  owner: analytics"
+        ],
+        [
+          4,
+          "CONFLICT",
+          "<<<<<<< ours\n  sla: 6\n||||||| base\n  sla: 4\n=======\n  sla: 2\n>>>>>>> theirs"
+        ]
+      ]
+    },
+    "hint": "Check `o == t` first so identical edits on both sides are classified as `BOTH_SAME` (or `UNCHANGED`) rather than falling into `CONFLICT`.",
+    "hints": [
+      "Use `enumerate(zip(base_lines, ours_lines, theirs_lines), start=1)` to iterate with 1-based line numbers.",
+      "Pay close attention to the exact `zdiff3` marker lines and single `\\n` separators with no trailing newline."
+    ],
+    "starterCode": "def three_way_line_merge(base_lines: list[str], ours_lines: list[str], theirs_lines: list[str]) -> list[dict]:\n    # Classify each line and emit zdiff3 markers on conflict\n    pass\n",
+    "solutionCode": "def three_way_line_merge(base_lines: list[str], ours_lines: list[str], theirs_lines: list[str]) -> list[dict]:\n    results = []\n    for idx, (b, o, t) in enumerate(zip(base_lines, ours_lines, theirs_lines), start=1):\n        if o == t:\n            status = \"UNCHANGED\" if o == b else \"BOTH_SAME\"\n            resolved = o\n        elif o == b:\n            status = \"TAKE_THEIRS\"\n            resolved = t\n        elif t == b:\n            status = \"TAKE_OURS\"\n            resolved = o\n        else:\n            status = \"CONFLICT\"\n            resolved = f\"<<<<<<< ours\\n{o}\\n||||||| base\\n{b}\\n=======\\n{t}\\n>>>>>>> theirs\"\n\n        results.append({\n            \"line_no\": idx,\n            \"status\": status,\n            \"resolved\": resolved,\n        })\n    return results\n",
+    "solutionExplanation": "Three-way merging compares both branch tips against their common merge base. Only lines changed differently on both sides trigger a conflict; `zdiff3` includes the base line so developers immediately see what each branch intended.",
+    "entryFn": "three_way_line_merge",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Mixes unchanged, take_ours, take_theirs, and conflict",
+        "isHidden": false,
+        "argsJson": "[[\"models:\", \"  name: orders\", \"  owner: core\", \"  sla: 4\"], [\"models:\", \"  name: stg_orders\", \"  owner: core\", \"  sla: 6\"], [\"models:\", \"  name: orders\", \"  owner: analytics\", \"  sla: 2\"]]",
+        "expected": [
+          {
+            "line_no": 1,
+            "status": "UNCHANGED",
+            "resolved": "models:"
+          },
+          {
+            "line_no": 2,
+            "status": "TAKE_OURS",
+            "resolved": "  name: stg_orders"
+          },
+          {
+            "line_no": 3,
+            "status": "TAKE_THEIRS",
+            "resolved": "  owner: analytics"
+          },
+          {
+            "line_no": 4,
+            "status": "CONFLICT",
+            "resolved": "<<<<<<< ours\n  sla: 6\n||||||| base\n  sla: 4\n=======\n  sla: 2\n>>>>>>> theirs"
+          }
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "Identical edits by both sides auto-merge cleanly as BOTH_SAME",
+        "isHidden": true,
+        "argsJson": "[[\"a\", \"b\", \"c\"], [\"a_new\", \"b_same\", \"c\"], [\"a_new\", \"b_same\", \"c_theirs\"]]",
+        "expected": [
+          {
+            "line_no": 1,
+            "status": "BOTH_SAME",
+            "resolved": "a_new"
+          },
+          {
+            "line_no": 2,
+            "status": "BOTH_SAME",
+            "resolved": "b_same"
+          },
+          {
+            "line_no": 3,
+            "status": "TAKE_THEIRS",
+            "resolved": "c_theirs"
+          }
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "Multiple consecutive conflict lines",
+        "isHidden": true,
+        "argsJson": "[[\"line1\", \"line2\"], [\"ours1\", \"ours2\"], [\"theirs1\", \"theirs2\"]]",
+        "expected": [
+          {
+            "line_no": 1,
+            "status": "CONFLICT",
+            "resolved": "<<<<<<< ours\nours1\n||||||| base\nline1\n=======\ntheirs1\n>>>>>>> theirs"
+          },
+          {
+            "line_no": 2,
+            "status": "CONFLICT",
+            "resolved": "<<<<<<< ours\nours2\n||||||| base\nline2\n=======\ntheirs2\n>>>>>>> theirs"
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -1,0 +1,142 @@
+[
+  {
+    "id": "git-drill-1",
+    "difficulty": "Foundations",
+    "topic": "Three-Tree Model & Staging Index",
+    "question": "You run `git add pipeline.py`, then edit `pipeline.py` again in your editor, and immediately run `git commit -m \"fix ETL\"`. What actually ends up inside the new commit, and how do you inspect the difference?",
+    "interviewerLooksFor": "Clear distinction between working tree, staging index (`.git/index`), and `HEAD`, plus knowing `git diff` vs `git diff --staged`.",
+    "modelAnswer": "### What Gets Committed\nOnly the **first version** (the one captured at `git add pipeline.py`) enters the new commit.\n\n- `git commit` reads exclusively from the **staging index** (`.git/index`), never directly from your working tree on disk.\n- The second edit remains safely in the working tree as an **unstaged modification** (`git status` displays `MM` before committing and ` M` afterward).\n\n### How to Inspect Each Layer\n| Command | Compares |\n|---|---|\n| `git diff` | Staging index vs. working tree (unstaged edits) |\n| `git diff --staged` | `HEAD` vs. staging index (what the next commit will record) |\n| `git diff HEAD` | `HEAD` vs. working tree (both combined) |\n\nTo include the second edit, run `git add pipeline.py` again and amend (`git commit --amend --no-edit`) or make a follow-up commit.",
+    "rubric": [
+      "State that only the first staged snapshot enters the commit because `git commit` reads from `.git/index`.",
+      "Explain that the second edit stays unstaged in the working tree.",
+      "Contrast `git diff` (index vs. working tree) with `git diff --staged` (`HEAD` vs. index)."
+    ],
+    "relatedLesson": "git-working-tree-index-object-store"
+  },
+  {
+    "id": "git-drill-2",
+    "difficulty": "Foundations",
+    "topic": "Git Object Model & Tags",
+    "question": "What are Git's four object types, how do filenames avoid blob duplication during renames, and why should production releases use annotated tags instead of lightweight tags?",
+    "interviewerLooksFor": "Understanding of blob/tree/commit/tag relationships, why filenames live in tree objects, and metadata/signing guarantees of annotated tags.",
+    "modelAnswer": "### Git's Four Object Types\n- **Blob:** Stores raw file bytes only—**no filename**.\n- **Tree:** Stores directory listings (mode, type, SHA, filename) pointing to blobs and nested sub-trees.\n- **Commit:** Stores one root tree SHA, zero or more parent commit SHAs, author/committer metadata, and message.\n- **Tag (annotated):** Stores a full object pointing to a commit (or other object) with tagger, timestamp, release message, and optional GPG/SSH signature.\n\n### Why Renames Don't Duplicate Data\nBecause filenames live in **trees**, renaming a 50 MB file without changing its bytes simply creates a new tree pointing to the exact same existing blob SHA.\n\n### Annotated vs. Lightweight Tags\n- A **lightweight tag** (`git tag v1.0.0`) is just a bare ref pointer—no tagger, date, message, or signature.\n- An **annotated tag** (`git tag -a v1.0.0 -m \"...\"`) is an immutable, auditable object recognized by `git describe` by default and safe to sign for production releases.",
+    "rubric": [
+      "Name all four object types: blob, tree, commit, and annotated tag.",
+      "Explain that filenames live in trees rather than blobs, so renames reuse blob SHAs.",
+      "Distinguish annotated tags (full objects with metadata/signing) from lightweight tags (bare ref pointers)."
+    ],
+    "relatedLesson": "git-blobs-trees-commits-tags-head"
+  },
+  {
+    "id": "git-drill-3",
+    "difficulty": "Foundations",
+    "topic": "Reset vs. Revert vs. Restore",
+    "question": "When would you choose `git restore`, `git reset`, or `git revert`? Specifically, how do `--soft`, `--mixed`, and `--hard` differ for `git reset`?",
+    "interviewerLooksFor": "Knowing which command is safe on pushed/shared branches vs. local uncommitted/committed edits, and exact behavior of the three reset modes.",
+    "modelAnswer": "### Choosing the Right Command\n- **`git restore <file>`:** Discards unstaged working-tree edits (or `--staged` to unstage) on local uncommitted files.\n- **`git reset <target>`:** Moves the branch pointer backward to rewrite **local, unpushed** commit history.\n- **`git revert <sha>`:** Creates a **new inverse commit** without rewriting history—the only safe choice for commits already pushed to a shared branch.\n\n### The Three `git reset` Modes\n| Mode | Moves `HEAD`/Branch? | Updates Index? | Updates Working Tree? |\n|---|---|---|---|\n| `--soft` | Yes | No | No (changes remain staged) |\n| `--mixed` (default) | Yes | Yes | No (changes remain unstaged) |\n| `--hard` | Yes | Yes | **Yes** (tracked edits discarded!) |\n\n> **Safety note:** Uncommitted working-tree edits wiped by `git reset --hard` never entered `.git/objects`, so even `git reflog` cannot restore them.",
+    "rubric": [
+      "Recommend `git revert` for shared/pushed branches, `git reset` for local commits, and `git restore` for uncommitted file edits.",
+      "Accurately differentiate `--soft`, `--mixed`, and `--hard` across `HEAD`, index, and working tree.",
+      "Note that uncommitted changes discarded by `--hard` are unrecoverable via reflog."
+    ],
+    "relatedLesson": "git-reset-restore-revert-stash"
+  },
+  {
+    "id": "git-drill-4",
+    "difficulty": "Foundations",
+    "topic": "Fast-Forward vs. Three-Way Merge",
+    "question": "What is the difference between a fast-forward merge and a three-way merge, and why does `git diff main..feat` often confuse developers compared to `git diff main...feat`?",
+    "interviewerLooksFor": "Clear explanation of branch pointers, merge base (LCA), two-parent merge commits, and two-dot vs. three-dot diff syntax.",
+    "modelAnswer": "### Fast-Forward vs. Three-Way Merge\n- **Fast-forward merge:** When `main` has not advanced since `feat` branched off, Git simply slides the `main` pointer forward to `feat`'s tip—no new commit is created.\n- **Three-way merge:** When both branches diverged, Git finds their **merge base** (lowest common ancestor), compares `base -> ours` and `base -> theirs`, and writes a **two-parent merge commit** combining both timelines.\n\n### Two-Dot vs. Three-Dot Diff\n- **`git diff main..feat`** compares the two **tips** directly. Any commits merged into `main` after you branched show up backward as deletions.\n- **`git diff main...feat`** compares **`merge_base(main, feat)` to `feat`**, isolating strictly the changes introduced by your branch (matching pull request diff views).",
+    "rubric": [
+      "Explain that fast-forward moves a branch pointer linearly while three-way merge uses base/ours/theirs to create a two-parent merge commit.",
+      "Contrast `main..feat` (tip-to-tip) with `main...feat` (merge-base-to-tip).",
+      "Mention `--ff-only` or `--no-ff` as explicit policy controls."
+    ],
+    "relatedLesson": "git-branches-fast-forward-3way-merge"
+  },
+  {
+    "id": "git-drill-5",
+    "difficulty": "Intermediate",
+    "topic": "Rebase Safety & Force-With-Lease",
+    "question": "Why are `ours` and `theirs` flipped during a `git rebase` conflict, and why should you always prefer `git push --force-with-lease --force-if-includes` over `git push --force`?",
+    "interviewerLooksFor": "Mental model of replaying commits onto a target branch during rebase, plus lease verification and stale auto-fetch race protection.",
+    "modelAnswer": "### Why `ours` and `theirs` Swap During Rebase\nDuring `git rebase main` on `feat/orders`, Git first detaches `HEAD` onto **`main`**, then replays each commit from `feat/orders` one by one as incoming patches.\n- Therefore **`HEAD` (`--ours`)** is **`main`** (the base being replayed onto).\n- **`--theirs`** is your **`feat/orders` commit** currently being applied.\nEnabling `git config --global merge.conflictStyle zdiff3` adds the common ancestor (`|||||||`) so intent is unmistakable regardless of labels.\n\n### `--force-with-lease` + `--force-if-includes` vs. `--force`\n- **`--force`** overwrites the remote branch blindly—silently destroying any commit a teammate pushed.\n- **`--force-with-lease`** verifies the remote ref still matches your last-fetched `origin/<branch>` before updating, aborting loudly if someone else pushed.\n- **`--force-if-includes`** (Git 2.30+) adds protection against background IDE auto-fetches by also checking whether the remote tip is integrated in your local reflog.",
+    "rubric": [
+      "Explain that rebase checks out the target branch (`main`) as `HEAD`/`ours` and replays feature commits as `theirs`.",
+      "State that `--force` can silently destroy teammate commits while `--force-with-lease` checks the expected remote tip.",
+      "Mention `--force-if-includes` as protection against background auto-fetches (or recommend `zdiff3`)."
+    ],
+    "relatedLesson": "git-cherry-pick-amend-force-with-lease"
+  },
+  {
+    "id": "git-drill-6",
+    "difficulty": "Intermediate",
+    "topic": "Recovering Lost Commits with Reflog",
+    "question": "A teammate accidentally ran `git branch -D feat/analytics` before opening a PR and thinks two days of work are permanently deleted. Walk through how you recover it and explain any limits of that recovery.",
+    "interviewerLooksFor": "Confidence using `git reflog`, creating a rescue branch from a `HEAD@{n}` SHA, and knowing reflog's local-only nature and GC expiration limits.",
+    "modelAnswer": "### Recovery Steps\n1. Run **`git reflog`** (shows every local `HEAD` movement including branch checkouts, commits, and resets).\n2. Locate the last commit SHA from `feat/analytics` (e.g., `HEAD@{4}` or `e5f6a7b`).\n3. Pin a new branch directly at that commit:\n   ```bash\n   git switch -c feat/analytics e5f6a7b\n   ```\n4. Verify commits with `git log -n 5 --stat` and push immediately to origin.\n\n### Limits to Call Out\n- **Strictly local:** Reflog lives in `.git/logs/` on the machine where the work happened—it is never pushed to GitHub.\n- **Garbage collection window:** Unreachable entries expire after ~30 days by default (90 days for reachable entries) and are then pruned by `git gc`.\n- **Uncommitted edits are excluded:** Reflog only saves *committed* snapshots (never unsaved working-tree bytes).",
+    "rubric": [
+      "Use `git reflog` to locate the orphaned commit SHA and anchor it with `git switch -c <branch> <sha>`.",
+      "Note that reflog is strictly local and never synced to the remote.",
+      "Mention GC expiration (~30 days unreachable) and that uncommitted working-tree changes cannot be recovered via reflog."
+    ],
+    "relatedLesson": "git-reflog-bisect-blame-archaeology"
+  },
+  {
+    "id": "git-drill-7",
+    "difficulty": "Intermediate",
+    "topic": "Debugging Regressions with git bisect",
+    "question": "Your nightly dbt test suite passes at tag `v3.0.0` and fails at `HEAD` 180 commits later. How do you find the exact culprit commit in under 10 test runs, and what exit code handles unbuildable intermediate commits?",
+    "interviewerLooksFor": "Binary search workflow (`git bisect`), automation via `git bisect run`, exit code `125` for skipping, and remembering `git bisect reset`.",
+    "modelAnswer": "### Automated Binary Search Workflow\n180 commits require at most `ceil(log2(180)) = 8` probes using **`git bisect`**:\n```bash\ngit bisect start HEAD v3.0.0\ngit bisect run pytest tests/test_orders.py\ngit bisect reset\n```\n\n### Key Exit Codes for `git bisect run`\n- **`0`:** Commit is **good**.\n- **`1..127` (excluding `125`):** Commit is **bad**.\n- **`125`:** Commit is **untestable / skip** (e.g., syntax error or missing dependency unrelated to the bug). Using `1` instead would misclassify an unbuildable commit as the regression!\n\nAlways finish with **`git bisect reset`** so you exit detached `HEAD` and return to your original branch before authoring the fix.",
+    "rubric": [
+      "Identify `git bisect` and note `O(log2 N)` probes (~8 runs for 180 commits).",
+      "Show automated execution with `git bisect run <cmd>`.",
+      "State exit code `125` skips untestable commits and remember `git bisect reset` afterward."
+    ],
+    "relatedLesson": "git-reflog-bisect-blame-archaeology"
+  },
+  {
+    "id": "git-drill-8",
+    "difficulty": "Deep Dive",
+    "topic": "CODEOWNERS Precedence & Stacked PRs",
+    "question": "Your team uses `CODEOWNERS` and stacked pull requests in a monorepo. Why does rule ordering inside `CODEOWNERS` break ownership when put top-down like firewall rules, and what happens to stacked branches after the bottom PR is squash-merged?",
+    "interviewerLooksFor": "Last-matching-rule-wins semantics in `CODEOWNERS`, plus rebase `--onto` / `--update-refs` recovery after squash-merging the base of a stacked PR.",
+    "modelAnswer": "### 1. `CODEOWNERS` Uses Last-Match-Wins\nIn `CODEOWNERS`, **later lines override earlier lines**—the opposite of most first-match firewall policies.\n- Putting `/models/finance/ @finance-data` *above* `* @platform` causes `@platform` to win for every finance file!\n- Always order rules from **broadest fallback at the top** (`* @platform`) to **narrowest override at the bottom** (`/models/finance/ @finance-data`).\n\n### 2. Stacked PRs After Squash-Merging the Bottom PR\nWhen PR-1 (`feat/part-1`) is **squash-merged** into `main`, `main` receives a brand-new single commit SHA with no parent link to PR-1's original commits.\n- PR-2 (`feat/part-2`, branched off `feat/part-1`) still carries PR-1's old commits and shows duplicate diffs/conflicts against `main`.\n- Fix cleanly with:\n  ```bash\n  git fetch origin\n  git rebase --onto origin/main <old-part-1-tip> feat/part-2\n  git push --force-with-lease origin feat/part-2\n  ```\n  (Or enable `git config --global rebase.updateRefs true` to keep multi-branch stacks aligned automatically when rebasing the top branch.)",
+    "rubric": [
+      "State that `CODEOWNERS` follows last-matching-rule-wins (broadest at top, narrowest at bottom).",
+      "Explain why squash-merging PR-1 orphans PR-2's base SHA and causes duplicate commits/conflicts.",
+      "Demonstrate `git rebase --onto origin/main <old-base> <branch>` (or `rebase.updateRefs`)."
+    ],
+    "relatedLesson": "git-code-review-stacked-prs-codeowners"
+  },
+  {
+    "id": "git-drill-9",
+    "difficulty": "Deep Dive",
+    "topic": "Scaling Git for Monorepos",
+    "question": "Compare `git worktree`, sparse checkout, and shallow clones for a 20 GB analytics monorepo. When should you pick each one, and how do you avoid breaking CI pipelines that compute `git merge-base`?",
+    "interviewerLooksFor": "Concrete tradeoffs across multi-task parallel checkouts, disk/working-tree reduction, clone-history truncation, and `--depth=1` breaking `merge-base`/`git describe`/secret scanners.",
+    "modelAnswer": "### Comparing the Three Scaling Tools\n| Feature | Solves | Local Benefit |\n|---|---|---|\n| **`git worktree`** | Switching branches / stashing mid-review | Multiple branches checked out simultaneously sharing one `.git` object store |\n| **Sparse checkout** (`--cone`) | Huge working trees with unrelated services | Materializes only selected subdirectories on disk |\n| **Shallow / blobless clone** (`--depth`, `--filter=blob:none`) | Slow clone network time in CI | Downloads minimal commit depth or fetches blobs lazily on demand |\n\n### Pitfall in CI Pipelines\nUsing **`--depth=1`** breaks commands requiring commit history:\n- `git merge-base`, `git diff origin/main...HEAD`, `git describe --tags`, `git blame`, and historical secret scanners fail or report wrong baselines.\n- **Better CI pattern:** Use a **blobless partial clone** (`git clone --filter=blob:none`) when you need full commit graph topology cheaply, or fetch explicit depth/tags (`fetch-depth: 0` when running diff-based linters or release tooling).",
+    "rubric": [
+      "Correctly map worktrees (parallel branch checkouts), sparse checkout (subset of files on disk), and shallow/partial clones (network/history reduction).",
+      "Explain how `--depth=1` breaks `git merge-base`, `git describe`, or three-dot PR diffs in CI.",
+      "Recommend `--filter=blob:none` (blobless clone) or full history when graph traversal is required."
+    ],
+    "relatedLesson": "git-worktrees-sparse-shallow-clones"
+  },
+  {
+    "id": "git-drill-10",
+    "difficulty": "Deep Dive",
+    "topic": "Secret Leaks & History Remediation",
+    "question": "A production AWS access key was accidentally committed and pushed to `main` yesterday. A junior engineer opens a PR deleting the key line and says the issue is resolved. Explain why this fails and lay out the exact incident remediation order.",
+    "interviewerLooksFor": "Immutability of `.git/objects` + external clones/caches, rotating credentials FIRST before rewriting history, then `git filter-repo` + force-push coordination.",
+    "modelAnswer": "### Why Deleting the Line in a New Commit Fails\nGit stores immutable snapshots. Removing the key in a follow-up commit still leaves the plaintext secret intact in yesterday's commit object—trivially recoverable via `git log -S`, clones, forks, and CI caches.\n\n### Correct Remediation Order\n1. **Rotate / revoke the AWS key FIRST:** Assume any pushed secret is already compromised within seconds by automated scanners. Never wait for history cleanup before rotating.\n2. **Rewrite repository history** using **`git filter-repo --replace-text`** (not legacy `filter-branch`), then coordinate a force-push across all branches and tags.\n3. **Invalidate downstream copies:** Ask teammates to re-clone (or reset hard), clear CI build caches, and contact GitHub/GitLab support to purge cached PR commits/refs if needed.\n4. **Prevent recurrence:** Add pre-commit secret scanning (`gitleaks` / `detect-secrets`) and server-side push protection.",
+    "rubric": [
+      "Explain that deleting a line in a new commit leaves the secret readable in older immutable commit objects.",
+      "Put **rotating/revoking the credential FIRST** before touching Git history.",
+      "Mention `git filter-repo` (over deprecated `filter-branch`), downstream clone/cache cleanup, and preventive secret scanning."
+    ],
+    "relatedLesson": "git-hooks-submodules-lfs-secrets"
+  }
+]

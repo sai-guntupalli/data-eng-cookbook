@@ -1,0 +1,14 @@
+{
+  "git_dag_fixture": {
+    "description": "Branching commit DAG with main, a feature branch, and a dangling commit after a hard reset.",
+    "setupPython": "COMMIT_GRAPH = {\n    'a1b2c3d': {'parents': [], 'msg': 'init: scaffold analytics repo'},\n    'b2c3d4e': {'parents': ['a1b2c3d'], 'msg': 'feat: add orders extractor'},\n    'c3d4e5f': {'parents': ['b2c3d4e'], 'msg': 'fix: normalize currency casing'},\n    'd4e5f6a': {'parents': ['b2c3d4e'], 'msg': 'feat: add customer dedup job'},\n    'e5f6a7b': {'parents': ['d4e5f6a'], 'msg': 'test: cover duplicate email cases'},\n    'f6a7b8c': {'parents': ['e5f6a7b'], 'msg': 'wip: experimental watermark cache'},\n}\nBRANCH_REFS = {'main': 'c3d4e5f', 'feat/customers': 'e5f6a7b'}\n"
+  },
+  "git_bisect_fixture": {
+    "description": "Linear commit sequence representing a nightly ETL build regression for binary-search debugging.",
+    "setupPython": "BISECT_COMMITS = [\n    {'idx': 0, 'sha': 'c0001', 'bad': False, 'msg': 'chore: bump python to 3.11'},\n    {'idx': 1, 'sha': 'c0002', 'bad': False, 'msg': 'feat: add region column'},\n    {'idx': 2, 'sha': 'c0003', 'bad': False, 'msg': 'docs: update runbook'},\n    {'idx': 3, 'sha': 'c0004', 'bad': False, 'msg': 'refactor: split sql loader'},\n    {'idx': 4, 'sha': 'c0005', 'bad': True, 'msg': 'perf: switch timestamp parser to naive UTC'},\n    {'idx': 5, 'sha': 'c0006', 'bad': True, 'msg': 'feat: add retry jitter'},\n    {'idx': 6, 'sha': 'c0007', 'bad': True, 'msg': 'test: add smoke test'},\n    {'idx': 7, 'sha': 'c0008', 'bad': True, 'msg': 'fix: silence warning'},\n]\n"
+  },
+  "git_three_way_fixture": {
+    "description": "Base, ours, and theirs line arrays for a dbt schema YAML three-way merge simulation.",
+    "setupPython": "BASE_LINES = ['models:', '  - name: stg_orders', '    description: Raw orders', '    owner: data-eng', '    sla_hours: 4']\nOURS_LINES = ['models:', '  - name: stg_orders', '    description: Cleaned orders', '    owner: data-eng', '    sla_hours: 4']\nTHEIRS_LINES = ['models:', '  - name: stg_orders', '    description: Raw orders', '    owner: analytics-platform', '    sla_hours: 2']\n"
+  }
+}

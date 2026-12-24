@@ -19,29 +19,12 @@
     "tab": "learn"
   },
   {
-    "id": "course:docker-cicd",
-    "kind": "course",
-    "courseSlug": "docker-cicd",
-    "courseTitle": "Docker & CI/CD",
-    "title": "Docker, Git & CI/CD",
-    "subtitle": "Cloud, IaC & DevOps — DevOps Hands-On Lab",
-    "tags": [
-      "Git",
-      "Docker",
-      "Docker Compose",
-      "CI/CD",
-      "GitHub Actions",
-      "Kubernetes"
-    ],
-    "tab": "learn"
-  },
-  {
     "id": "course:terraform",
     "kind": "course",
     "courseSlug": "terraform",
     "courseTitle": "Terraform",
     "title": "Terraform & IaC",
-    "subtitle": "Cloud, IaC & DevOps — Terraform Plan Lab",
+    "subtitle": "Cloud & Infrastructure — Terraform Plan Lab",
     "tags": [
       "Terraform",
       "IaC",
@@ -60,7 +43,7 @@
     "courseSlug": "aws",
     "courseTitle": "AWS",
     "title": "AWS for Data Engineering",
-    "subtitle": "Cloud, IaC & DevOps — AWS Hands-On Lab",
+    "subtitle": "Cloud & Infrastructure — AWS Hands-On Lab",
     "tags": [
       "AWS",
       "Amazon S3",
@@ -70,6 +53,59 @@
       "Kinesis & MSK",
       "Step Functions & MWAA",
       "Lake Formation & FinOps"
+    ],
+    "tab": "learn"
+  },
+  {
+    "id": "course:docker-cicd",
+    "kind": "course",
+    "courseSlug": "docker-cicd",
+    "courseTitle": "Docker & CI/CD",
+    "title": "Docker, Containers & CI/CD",
+    "subtitle": "Developer Systems & DevOps — DevOps Hands-On Lab",
+    "tags": [
+      "Docker",
+      "Docker Compose",
+      "CI/CD",
+      "GitHub Actions",
+      "Kubernetes",
+      "Code Quality"
+    ],
+    "tab": "learn"
+  },
+  {
+    "id": "course:git",
+    "kind": "course",
+    "courseSlug": "git",
+    "courseTitle": "Git",
+    "title": "Git & Version Control",
+    "subtitle": "Developer Systems & DevOps — Git Internals Lab",
+    "tags": [
+      "Git",
+      "Version Control",
+      "Branching",
+      "Rebasing",
+      "Reflog",
+      "Worktrees",
+      "Git LFS"
+    ],
+    "tab": "learn"
+  },
+  {
+    "id": "course:linux",
+    "kind": "course",
+    "courseSlug": "linux",
+    "courseTitle": "Linux",
+    "title": "Linux & Shell Scripting",
+    "subtitle": "Developer Systems & DevOps — Linux & Shell Lab",
+    "tags": [
+      "Linux",
+      "Bash",
+      "Shell Scripting",
+      "Permissions",
+      "systemd",
+      "Networking",
+      "Performance"
     ],
     "tab": "learn"
   },
@@ -10770,6 +10806,1377 @@
     "itemId": "af-drill-8"
   },
   {
+    "id": "lesson:linux:linux-kernel-shell-fhs-inodes",
+    "kind": "lesson",
+    "courseSlug": "linux",
+    "courseTitle": "Linux",
+    "title": "Kernel, Shell, FHS Layout & Inodes",
+    "subtitle": "Linux Architecture & Filesystem — Lesson 1",
+    "tags": [
+      "Linux",
+      "Kernel",
+      "Shell",
+      "FHS",
+      "Inodes"
+    ],
+    "tab": "learn",
+    "itemId": "linux-kernel-shell-fhs-inodes"
+  },
+  {
+    "id": "lesson:linux:linux-links-mounts-disk-space",
+    "kind": "lesson",
+    "courseSlug": "linux",
+    "courseTitle": "Linux",
+    "title": "Hard Links, Symlinks, Mounts & Disk Space",
+    "subtitle": "Linux Architecture & Filesystem — Lesson 2",
+    "tags": [
+      "Linux",
+      "Symlinks",
+      "Hard Links",
+      "Mounts",
+      "Disk Space"
+    ],
+    "tab": "learn",
+    "itemId": "linux-links-mounts-disk-space"
+  },
+  {
+    "id": "lesson:linux:linux-chmod-chown-octal-umask",
+    "kind": "lesson",
+    "courseSlug": "linux",
+    "courseTitle": "Linux",
+    "title": "chmod, chown, Octal Modes & umask",
+    "subtitle": "Users, Groups & Permissions — Lesson 1",
+    "tags": [
+      "Linux",
+      "Permissions",
+      "chmod",
+      "chown",
+      "umask"
+    ],
+    "tab": "learn",
+    "itemId": "linux-chmod-chown-octal-umask"
+  },
+  {
+    "id": "lesson:linux:linux-sudo-acls-ssh-keys",
+    "kind": "lesson",
+    "courseSlug": "linux",
+    "courseTitle": "Linux",
+    "title": "sudo, POSIX ACLs & SSH Key Hygiene",
+    "subtitle": "Users, Groups & Permissions — Lesson 2",
+    "tags": [
+      "Linux",
+      "sudo",
+      "ACLs",
+      "SSH",
+      "Security"
+    ],
+    "tab": "learn",
+    "itemId": "linux-sudo-acls-ssh-keys"
+  },
+  {
+    "id": "lesson:linux:linux-streams-redirection-pipes-xargs",
+    "kind": "lesson",
+    "courseSlug": "linux",
+    "courseTitle": "Linux",
+    "title": "Streams, Redirection, Pipes & xargs",
+    "subtitle": "Streams, Pipes & Text Processing — Lesson 1",
+    "tags": [
+      "Linux",
+      "Streams",
+      "Redirection",
+      "Pipes",
+      "xargs"
+    ],
+    "tab": "learn",
+    "itemId": "linux-streams-redirection-pipes-xargs"
+  },
+  {
+    "id": "lesson:linux:linux-grep-regex-sed-awk-logs",
+    "kind": "lesson",
+    "courseSlug": "linux",
+    "courseTitle": "Linux",
+    "title": "grep, Regex, sed & awk for Log Triage",
+    "subtitle": "Streams, Pipes & Text Processing — Lesson 2",
+    "tags": [
+      "Linux",
+      "grep",
+      "sed",
+      "awk",
+      "Regex"
+    ],
+    "tab": "learn",
+    "itemId": "linux-grep-regex-sed-awk-logs"
+  },
+  {
+    "id": "lesson:linux:linux-processes-signals-job-control",
+    "kind": "lesson",
+    "courseSlug": "linux",
+    "courseTitle": "Linux",
+    "title": "Processes, Signals & Job Control",
+    "subtitle": "Processes, Signals & systemd — Lesson 1",
+    "tags": [
+      "Linux",
+      "Processes",
+      "Signals",
+      "Zombies",
+      "Job Control"
+    ],
+    "tab": "learn",
+    "itemId": "linux-processes-signals-job-control"
+  },
+  {
+    "id": "lesson:linux:linux-systemd-journalctl-cron-timers",
+    "kind": "lesson",
+    "courseSlug": "linux",
+    "courseTitle": "Linux",
+    "title": "systemd, journalctl, cron & Timers",
+    "subtitle": "Processes, Signals & systemd — Lesson 2",
+    "tags": [
+      "Linux",
+      "systemd",
+      "journalctl",
+      "cron",
+      "Timers"
+    ],
+    "tab": "learn",
+    "itemId": "linux-systemd-journalctl-cron-timers"
+  },
+  {
+    "id": "lesson:linux:linux-load-memory-oom-vmstat",
+    "kind": "lesson",
+    "courseSlug": "linux",
+    "courseTitle": "Linux",
+    "title": "CPU Load Average, Memory, Page Cache & OOM Killer",
+    "subtitle": "Memory, I/O & Performance Debugging — Lesson 1",
+    "tags": [
+      "Linux",
+      "Performance",
+      "Memory",
+      "OOM",
+      "Observability"
+    ],
+    "tab": "learn",
+    "itemId": "linux-load-memory-oom-vmstat"
+  },
+  {
+    "id": "lesson:linux:linux-disk-io-lsof-fds-ulimit",
+    "kind": "lesson",
+    "courseSlug": "linux",
+    "courseTitle": "Linux",
+    "title": "Disk I/O, Open Files (lsof), File Descriptors & ulimit",
+    "subtitle": "Memory, I/O & Performance Debugging — Lesson 2",
+    "tags": [
+      "Linux",
+      "Disk IO",
+      "lsof",
+      "File Descriptors",
+      "ulimit"
+    ],
+    "tab": "learn",
+    "itemId": "linux-disk-io-lsof-fds-ulimit"
+  },
+  {
+    "id": "lesson:linux:linux-sockets-dns-ss-curl",
+    "kind": "lesson",
+    "courseSlug": "linux",
+    "courseTitle": "Linux",
+    "title": "Sockets, Ports, DNS, ss & HTTP Debugging with curl",
+    "subtitle": "Networking, SSH & Transfer Tools — Lesson 1",
+    "tags": [
+      "Linux",
+      "Networking",
+      "DNS",
+      "ss",
+      "curl"
+    ],
+    "tab": "learn",
+    "itemId": "linux-sockets-dns-ss-curl"
+  },
+  {
+    "id": "lesson:linux:linux-ssh-tunnels-rsync-scp",
+    "kind": "lesson",
+    "courseSlug": "linux",
+    "courseTitle": "Linux",
+    "title": "SSH Tunneling, Port Forwarding, rsync & scp Transfers",
+    "subtitle": "Networking, SSH & Transfer Tools — Lesson 2",
+    "tags": [
+      "Linux",
+      "SSH",
+      "rsync",
+      "scp",
+      "Networking"
+    ],
+    "tab": "learn",
+    "itemId": "linux-ssh-tunnels-rsync-scp"
+  },
+  {
+    "id": "lesson:linux:linux-strict-mode-quoting-arrays-traps",
+    "kind": "lesson",
+    "courseSlug": "linux",
+    "courseTitle": "Linux",
+    "title": "Bash Strict Mode, Quoting, Arrays & Signal Traps",
+    "subtitle": "Production Bash Scripting — Lesson 1",
+    "tags": [
+      "Bash",
+      "Scripting",
+      "Traps",
+      "Quoting",
+      "Safety"
+    ],
+    "tab": "learn",
+    "itemId": "linux-strict-mode-quoting-arrays-traps"
+  },
+  {
+    "id": "lesson:linux:linux-param-expansion-exit-codes-etl",
+    "kind": "lesson",
+    "courseSlug": "linux",
+    "courseTitle": "Linux",
+    "title": "Parameter Expansion, Exit Codes & Idempotent ETL Wrappers",
+    "subtitle": "Production Bash Scripting — Lesson 2",
+    "tags": [
+      "Bash",
+      "ETL",
+      "Idempotency",
+      "Exit Codes",
+      "Automation"
+    ],
+    "tab": "learn",
+    "itemId": "linux-param-expansion-exit-codes-etl"
+  },
+  {
+    "id": "lesson:linux:linux-core-linux-commands-reference",
+    "kind": "lesson",
+    "courseSlug": "linux",
+    "courseTitle": "Linux",
+    "title": "30+ Everyday Linux File, Text & System Commands",
+    "subtitle": "Essential Linux & Shell Command Reference — Lesson 1",
+    "tags": [
+      "Linux",
+      "Reference",
+      "CLI",
+      "Cheatsheet",
+      "Commands"
+    ],
+    "tab": "learn",
+    "itemId": "linux-core-linux-commands-reference"
+  },
+  {
+    "id": "lesson:linux:linux-troubleshooting-one-liners-cookbook",
+    "kind": "lesson",
+    "courseSlug": "linux",
+    "courseTitle": "Linux",
+    "title": "Production Troubleshooting & One-Liner Cookbook",
+    "subtitle": "Essential Linux & Shell Command Reference — Lesson 2",
+    "tags": [
+      "Linux",
+      "Troubleshooting",
+      "One-Liners",
+      "Incident Response",
+      "SRE"
+    ],
+    "tab": "learn",
+    "itemId": "linux-troubleshooting-one-liners-cookbook"
+  },
+  {
+    "id": "challenge:linux:linux-ch-1",
+    "kind": "challenge",
+    "courseSlug": "linux",
+    "courseTitle": "Linux",
+    "title": "POSIX Octal Permission & Symbolic Mode Converter",
+    "subtitle": "Easy, Permissions & Filesystem",
+    "tags": [
+      "Permissions & Filesystem",
+      "scenario",
+      "Easy",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "linux-ch-1"
+  },
+  {
+    "id": "challenge:linux:linux-ch-2",
+    "kind": "challenge",
+    "courseSlug": "linux",
+    "courseTitle": "Linux",
+    "title": "Structured Log Level & Top Error Aggregator",
+    "subtitle": "Easy, Text & Log Processing",
+    "tags": [
+      "Text & Log Processing",
+      "scenario",
+      "Easy",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "linux-ch-2"
+  },
+  {
+    "id": "challenge:linux:linux-ch-3",
+    "kind": "challenge",
+    "courseSlug": "linux",
+    "courseTitle": "Linux",
+    "title": "Default Creation Mode (umask) & Effective Access Checker",
+    "subtitle": "Medium, Permissions & Filesystem",
+    "tags": [
+      "Permissions & Filesystem",
+      "scenario",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "linux-ch-3"
+  },
+  {
+    "id": "challenge:linux:linux-ch-4",
+    "kind": "challenge",
+    "courseSlug": "linux",
+    "courseTitle": "Linux",
+    "title": "Symlink Chain & Loop Path Resolver",
+    "subtitle": "Medium, Text & Log Processing",
+    "tags": [
+      "Text & Log Processing",
+      "scenario",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "linux-ch-4"
+  },
+  {
+    "id": "challenge:linux:linux-ch-5",
+    "kind": "challenge",
+    "courseSlug": "linux",
+    "courseTitle": "Linux",
+    "title": "Shell Pipeline Exit-Code & pipefail Evaluator",
+    "subtitle": "Medium, Processes & Automation",
+    "tags": [
+      "Processes & Automation",
+      "scenario",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "linux-ch-5"
+  },
+  {
+    "id": "challenge:linux:linux-ch-6",
+    "kind": "challenge",
+    "courseSlug": "linux",
+    "courseTitle": "Linux",
+    "title": "Zombie & Orphan Process Tree Auditor",
+    "subtitle": "Medium, Processes & Automation",
+    "tags": [
+      "Processes & Automation",
+      "scenario",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "linux-ch-6"
+  },
+  {
+    "id": "challenge:linux:linux-ch-7",
+    "kind": "challenge",
+    "courseSlug": "linux",
+    "courseTitle": "Linux",
+    "title": "Cron Expression Next-Run Timestamp Finder",
+    "subtitle": "Hard, Processes & Automation",
+    "tags": [
+      "Processes & Automation",
+      "scenario",
+      "Hard",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "linux-ch-7"
+  },
+  {
+    "id": "challenge:linux:linux-ch-8",
+    "kind": "challenge",
+    "courseSlug": "linux",
+    "courseTitle": "Linux",
+    "title": "Incremental rsync Delta Transfer Planner",
+    "subtitle": "Hard, Permissions & Filesystem",
+    "tags": [
+      "Permissions & Filesystem",
+      "scenario",
+      "Hard",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "linux-ch-8"
+  },
+  {
+    "id": "drill:linux:linux-drill-1",
+    "kind": "drill",
+    "courseSlug": "linux",
+    "courseTitle": "Linux",
+    "title": "`df -h /var` reports 98% disk usage on a 100 GB volume, yet `du -sh /var/*` adds up to only 12 GB. What are the most likely causes, and how do you resolve it safely without rebooting the host?",
+    "subtitle": "Foundations, Inodes & Disk Space Accounting",
+    "tags": [
+      "Inodes & Disk Space Accounting",
+      "Foundations"
+    ],
+    "tab": "drills",
+    "itemId": "linux-drill-1"
+  },
+  {
+    "id": "drill:linux:linux-drill-2",
+    "kind": "drill",
+    "courseSlug": "linux",
+    "courseTitle": "Linux",
+    "title": "With `umask 0027`, what octal permissions do a newly created regular file and directory receive? Also, why can a file's owner be **denied** write access even when the file's group grants write permission (`0466`)?",
+    "subtitle": "Foundations, POSIX Permissions & umask",
+    "tags": [
+      "POSIX Permissions & umask",
+      "Foundations"
+    ],
+    "tab": "drills",
+    "itemId": "linux-drill-2"
+  },
+  {
+    "id": "drill:linux:linux-drill-3",
+    "kind": "drill",
+    "courseSlug": "linux",
+    "courseTitle": "Linux",
+    "title": "Why does `python3 etl.py 2>&1 > etl.log` behave differently from `python3 etl.py > etl.log 2>&1`, and how does `set -o pipefail` protect chained ETL commands?",
+    "subtitle": "Foundations, Streams, Redirection & pipefail",
+    "tags": [
+      "Streams, Redirection & pipefail",
+      "Foundations"
+    ],
+    "tab": "drills",
+    "itemId": "linux-drill-3"
+  },
+  {
+    "id": "drill:linux:linux-drill-4",
+    "kind": "drill",
+    "courseSlug": "linux",
+    "courseTitle": "Linux",
+    "title": "Compare hard links and symbolic links in terms of inodes, cross-filesystem support, directory linking, and deletion behavior. How do deployment scripts use symlinks for zero-downtime atomic releases?",
+    "subtitle": "Foundations, Hard Links vs. Symlinks",
+    "tags": [
+      "Hard Links vs. Symlinks",
+      "Foundations"
+    ],
+    "tab": "drills",
+    "itemId": "linux-drill-4"
+  },
+  {
+    "id": "drill:linux:linux-drill-5",
+    "kind": "drill",
+    "courseSlug": "linux",
+    "courseTitle": "Linux",
+    "title": "An ETL host shows 400 `<defunct>` (`Z`) processes in `ps`. Why does `kill -9 <zombie_pid>` fail to remove them, how do zombies differ from orphans and `D`-state processes, and how do you actually clean them up?",
+    "subtitle": "Intermediate, Processes, Zombies & Signals",
+    "tags": [
+      "Processes, Zombies & Signals",
+      "Intermediate"
+    ],
+    "tab": "drills",
+    "itemId": "linux-drill-5"
+  },
+  {
+    "id": "drill:linux:linux-drill-6",
+    "kind": "drill",
+    "courseSlug": "linux",
+    "courseTitle": "Linux",
+    "title": "You are migrating a fragile nightly `cron` job (`0 12 13 * 5 python3 backup.py --date $(date +%F)`) to a modern Linux server. Identify every bug in that crontab line and explain why a `systemd` timer is usually a better choice.",
+    "subtitle": "Intermediate, systemd Timers vs. cron",
+    "tags": [
+      "systemd Timers vs. cron",
+      "Intermediate"
+    ],
+    "tab": "drills",
+    "itemId": "linux-drill-6"
+  },
+  {
+    "id": "drill:linux:linux-drill-7",
+    "kind": "drill",
+    "courseSlug": "linux",
+    "courseTitle": "Linux",
+    "title": "`free -h` shows only 400 MB under `free` on a 32 GB ETL worker, and load average is `18.0` on a 4-vCPU host even though CPU utilization is only 15%. Are we out of memory? What should you check first?",
+    "subtitle": "Intermediate, Memory, Page Cache & OOM Killer",
+    "tags": [
+      "Memory, Page Cache & OOM Killer",
+      "Intermediate"
+    ],
+    "tab": "drills",
+    "itemId": "linux-drill-7"
+  },
+  {
+    "id": "drill:linux:linux-drill-8",
+    "kind": "drill",
+    "courseSlug": "linux",
+    "courseTitle": "Linux",
+    "title": "Why is `find /var/staging -name '*.csv' | xargs rm` unsafe in production, and how do you decide between `grep`, `sed`, `awk`, and `jq` when triaging a 10 GB mixed log archive?",
+    "subtitle": "Intermediate, Safe Batch Execution & Text Processing",
+    "tags": [
+      "Safe Batch Execution & Text Processing",
+      "Intermediate"
+    ],
+    "tab": "drills",
+    "itemId": "linux-drill-8"
+  },
+  {
+    "id": "drill:linux:linux-drill-9",
+    "kind": "drill",
+    "courseSlug": "linux",
+    "courseTitle": "Linux",
+    "title": "A high-concurrency ingestion daemon crashes intermittently with `OSError: [Errno 24] Too many open files` (`EMFILE`). Walk through how you diagnose whether the limit is per-process, systemd unit-level, or system-wide, and how you fix it permanently.",
+    "subtitle": "Deep Dive, File Descriptors, lsof & ulimit",
+    "tags": [
+      "File Descriptors, lsof & ulimit",
+      "Deep Dive"
+    ],
+    "tab": "drills",
+    "itemId": "linux-drill-9"
+  },
+  {
+    "id": "drill:linux:linux-drill-10",
+    "kind": "drill",
+    "courseSlug": "linux",
+    "courseTitle": "Linux",
+    "title": "What does `set -euo pipefail` enforce in a Bash ETL wrapper, name two real situations where `set -e` **surprisingly does NOT abort** the script, and explain how to combine `trap` with temporary directories and `flock` for crash-safe reruns.",
+    "subtitle": "Deep Dive, Production Bash Strict Mode & Traps",
+    "tags": [
+      "Production Bash Strict Mode & Traps",
+      "Deep Dive"
+    ],
+    "tab": "drills",
+    "itemId": "linux-drill-10"
+  },
+  {
+    "id": "lesson:git:git-working-tree-index-object-store",
+    "kind": "lesson",
+    "courseSlug": "git",
+    "courseTitle": "Git",
+    "title": "Working Tree, Staging Index & Object Store",
+    "subtitle": "Git Object Model & Internals — Lesson 1",
+    "tags": [
+      "Git Internals",
+      "Staging Area",
+      "Object Store",
+      "Snapshots"
+    ],
+    "tab": "learn",
+    "itemId": "git-working-tree-index-object-store"
+  },
+  {
+    "id": "lesson:git:git-blobs-trees-commits-tags-head",
+    "kind": "lesson",
+    "courseSlug": "git",
+    "courseTitle": "Git",
+    "title": "Blobs, Trees, Commits, Tags & HEAD",
+    "subtitle": "Git Object Model & Internals — Lesson 2",
+    "tags": [
+      "Git Objects",
+      "Commit DAG",
+      "Annotated Tags",
+      "HEAD Pointer"
+    ],
+    "tab": "learn",
+    "itemId": "git-blobs-trees-commits-tags-head"
+  },
+  {
+    "id": "lesson:git:git-branches-fast-forward-3way-merge",
+    "kind": "lesson",
+    "courseSlug": "git",
+    "courseTitle": "Git",
+    "title": "Branches, Fast-Forward Merges & Three-Way Merges",
+    "subtitle": "Branching & Merging Mechanics — Lesson 1",
+    "tags": [
+      "Branching",
+      "Fast-Forward Merge",
+      "Three-Way Merge",
+      "Merge Base"
+    ],
+    "tab": "learn",
+    "itemId": "git-branches-fast-forward-3way-merge"
+  },
+  {
+    "id": "lesson:git:git-merge-conflicts-rerere",
+    "kind": "lesson",
+    "courseSlug": "git",
+    "courseTitle": "Git",
+    "title": "Resolving Merge Conflicts & Reusing Resolutions with rerere",
+    "subtitle": "Branching & Merging Mechanics — Lesson 2",
+    "tags": [
+      "Merge Conflicts",
+      "diff3",
+      "zdiff3",
+      "git rerere"
+    ],
+    "tab": "learn",
+    "itemId": "git-merge-conflicts-rerere"
+  },
+  {
+    "id": "lesson:git:git-rebase-vs-merge-interactive-rebase",
+    "kind": "lesson",
+    "courseSlug": "git",
+    "courseTitle": "Git",
+    "title": "Rebase vs. Merge & Interactive Rebase Workflows",
+    "subtitle": "Rebasing & Clean Commit History — Lesson 1",
+    "tags": [
+      "Rebase",
+      "Interactive Rebase",
+      "Commit Hygiene",
+      "Autosquash"
+    ],
+    "tab": "learn",
+    "itemId": "git-rebase-vs-merge-interactive-rebase"
+  },
+  {
+    "id": "lesson:git:git-cherry-pick-amend-force-with-lease",
+    "kind": "lesson",
+    "courseSlug": "git",
+    "courseTitle": "Git",
+    "title": "Cherry-Pick, Commit Amend & Safe Force-With-Lease",
+    "subtitle": "Rebasing & Clean Commit History — Lesson 2",
+    "tags": [
+      "Cherry-Pick",
+      "Commit Amend",
+      "Force With Lease",
+      "Hotfixes"
+    ],
+    "tab": "learn",
+    "itemId": "git-cherry-pick-amend-force-with-lease"
+  },
+  {
+    "id": "lesson:git:git-reset-restore-revert-stash",
+    "kind": "lesson",
+    "courseSlug": "git",
+    "courseTitle": "Git",
+    "title": "Undo Toolkit: Reset, Restore, Revert & Stash",
+    "subtitle": "Recovery, Debugging & Inspection — Lesson 1",
+    "tags": [
+      "Git Reset",
+      "Git Restore",
+      "Git Revert",
+      "Git Stash"
+    ],
+    "tab": "learn",
+    "itemId": "git-reset-restore-revert-stash"
+  },
+  {
+    "id": "lesson:git:git-reflog-bisect-blame-archaeology",
+    "kind": "lesson",
+    "courseSlug": "git",
+    "courseTitle": "Git",
+    "title": "History Archaeology: Reflog, Bisect & Blame",
+    "subtitle": "Recovery, Debugging & Inspection — Lesson 2",
+    "tags": [
+      "Git Reflog",
+      "Git Bisect",
+      "Git Blame",
+      "Debugging"
+    ],
+    "tab": "learn",
+    "itemId": "git-reflog-bisect-blame-archaeology"
+  },
+  {
+    "id": "lesson:git:git-trunk-based-vs-gitflow-releases",
+    "kind": "lesson",
+    "courseSlug": "git",
+    "courseTitle": "Git",
+    "title": "Trunk-Based Development vs GitFlow & Release Branching",
+    "subtitle": "Team Workflows & Pull Requests — Lesson 1",
+    "tags": [
+      "branching",
+      "trunk-based",
+      "gitflow",
+      "releases"
+    ],
+    "tab": "learn",
+    "itemId": "git-trunk-based-vs-gitflow-releases"
+  },
+  {
+    "id": "lesson:git:git-code-review-stacked-prs-codeowners",
+    "kind": "lesson",
+    "courseSlug": "git",
+    "courseTitle": "Git",
+    "title": "Code Review Hygiene, Stacked PRs, CODEOWNERS & Branch Protection",
+    "subtitle": "Team Workflows & Pull Requests — Lesson 2",
+    "tags": [
+      "code-review",
+      "stacked-prs",
+      "codeowners",
+      "branch-protection"
+    ],
+    "tab": "learn",
+    "itemId": "git-code-review-stacked-prs-codeowners"
+  },
+  {
+    "id": "lesson:git:git-worktrees-sparse-shallow-clones",
+    "kind": "lesson",
+    "courseSlug": "git",
+    "courseTitle": "Git",
+    "title": "Git Worktrees, Sparse Checkout & Shallow/Partial Clones",
+    "subtitle": "Advanced Git at Scale — Lesson 1",
+    "tags": [
+      "worktrees",
+      "sparse-checkout",
+      "partial-clone",
+      "monorepo"
+    ],
+    "tab": "learn",
+    "itemId": "git-worktrees-sparse-shallow-clones"
+  },
+  {
+    "id": "lesson:git:git-hooks-submodules-lfs-secrets",
+    "kind": "lesson",
+    "courseSlug": "git",
+    "courseTitle": "Git",
+    "title": "Git Hooks, Submodules vs Subtrees, Git LFS & Secret Prevention",
+    "subtitle": "Advanced Git at Scale — Lesson 2",
+    "tags": [
+      "hooks",
+      "submodules",
+      "git-lfs",
+      "secrets"
+    ],
+    "tab": "learn",
+    "itemId": "git-hooks-submodules-lfs-secrets"
+  },
+  {
+    "id": "lesson:git:git-core-daily-git-commands",
+    "kind": "lesson",
+    "courseSlug": "git",
+    "courseTitle": "Git",
+    "title": "30+ Core Daily Git Commands Reference",
+    "subtitle": "Everyday Git Command Reference — Lesson 1",
+    "tags": [
+      "commands",
+      "reference",
+      "workflow",
+      "cli"
+    ],
+    "tab": "learn",
+    "itemId": "git-core-daily-git-commands"
+  },
+  {
+    "id": "lesson:git:git-emergency-git-recovery-playbook",
+    "kind": "lesson",
+    "courseSlug": "git",
+    "courseTitle": "Git",
+    "title": "Emergency Git Recovery Playbook",
+    "subtitle": "Everyday Git Command Reference — Lesson 2",
+    "tags": [
+      "recovery",
+      "reflog",
+      "revert",
+      "bisect"
+    ],
+    "tab": "learn",
+    "itemId": "git-emergency-git-recovery-playbook"
+  },
+  {
+    "id": "challenge:git:git-ch-1",
+    "kind": "challenge",
+    "courseSlug": "git",
+    "courseTitle": "Git",
+    "title": "Reachable vs. Dangling Unreachable Commit Auditor",
+    "subtitle": "Easy, Commit Graph & DAG",
+    "tags": [
+      "Commit Graph & DAG",
+      "scenario",
+      "Easy",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "git-ch-1"
+  },
+  {
+    "id": "challenge:git:git-ch-2",
+    "kind": "challenge",
+    "courseSlug": "git",
+    "courseTitle": "Git",
+    "title": "CODEOWNERS Last-Match Path Resolver",
+    "subtitle": "Easy, History & Release Ops",
+    "tags": [
+      "History & Release Ops",
+      "scenario",
+      "Easy",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "git-ch-2"
+  },
+  {
+    "id": "challenge:git:git-ch-3",
+    "kind": "challenge",
+    "courseSlug": "git",
+    "courseTitle": "Git",
+    "title": "Merge-Base (Lowest Common Ancestor) in a Commit DAG",
+    "subtitle": "Medium, Commit Graph & DAG",
+    "tags": [
+      "Commit Graph & DAG",
+      "leetcode",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "git-ch-3"
+  },
+  {
+    "id": "challenge:git:git-ch-4",
+    "kind": "challenge",
+    "courseSlug": "git",
+    "courseTitle": "Git",
+    "title": "git bisect First-Bad-Commit Step Counter",
+    "subtitle": "Medium, History & Release Ops",
+    "tags": [
+      "History & Release Ops",
+      "scenario",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "git-ch-4"
+  },
+  {
+    "id": "challenge:git:git-ch-5",
+    "kind": "challenge",
+    "courseSlug": "git",
+    "courseTitle": "Git",
+    "title": "Interactive Rebase Todo Planner (pick/squash/fixup/drop)",
+    "subtitle": "Medium, Merging & Rebasing",
+    "tags": [
+      "Merging & Rebasing",
+      "scenario",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "git-ch-5"
+  },
+  {
+    "id": "challenge:git:git-ch-6",
+    "kind": "challenge",
+    "courseSlug": "git",
+    "courseTitle": "Git",
+    "title": "Three-Way Line Merge & Conflict Hunk Detector",
+    "subtitle": "Hard, Merging & Rebasing",
+    "tags": [
+      "Merging & Rebasing",
+      "leetcode",
+      "Hard",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "git-ch-6"
+  },
+  {
+    "id": "drill:git:git-drill-1",
+    "kind": "drill",
+    "courseSlug": "git",
+    "courseTitle": "Git",
+    "title": "You run `git add pipeline.py`, then edit `pipeline.py` again in your editor, and immediately run `git commit -m \"fix ETL\"`. What actually ends up inside the new commit, and how do you inspect the difference?",
+    "subtitle": "Foundations, Three-Tree Model & Staging Index",
+    "tags": [
+      "Three-Tree Model & Staging Index",
+      "Foundations"
+    ],
+    "tab": "drills",
+    "itemId": "git-drill-1"
+  },
+  {
+    "id": "drill:git:git-drill-2",
+    "kind": "drill",
+    "courseSlug": "git",
+    "courseTitle": "Git",
+    "title": "What are Git's four object types, how do filenames avoid blob duplication during renames, and why should production releases use annotated tags instead of lightweight tags?",
+    "subtitle": "Foundations, Git Object Model & Tags",
+    "tags": [
+      "Git Object Model & Tags",
+      "Foundations"
+    ],
+    "tab": "drills",
+    "itemId": "git-drill-2"
+  },
+  {
+    "id": "drill:git:git-drill-3",
+    "kind": "drill",
+    "courseSlug": "git",
+    "courseTitle": "Git",
+    "title": "When would you choose `git restore`, `git reset`, or `git revert`? Specifically, how do `--soft`, `--mixed`, and `--hard` differ for `git reset`?",
+    "subtitle": "Foundations, Reset vs. Revert vs. Restore",
+    "tags": [
+      "Reset vs. Revert vs. Restore",
+      "Foundations"
+    ],
+    "tab": "drills",
+    "itemId": "git-drill-3"
+  },
+  {
+    "id": "drill:git:git-drill-4",
+    "kind": "drill",
+    "courseSlug": "git",
+    "courseTitle": "Git",
+    "title": "What is the difference between a fast-forward merge and a three-way merge, and why does `git diff main..feat` often confuse developers compared to `git diff main...feat`?",
+    "subtitle": "Foundations, Fast-Forward vs. Three-Way Merge",
+    "tags": [
+      "Fast-Forward vs. Three-Way Merge",
+      "Foundations"
+    ],
+    "tab": "drills",
+    "itemId": "git-drill-4"
+  },
+  {
+    "id": "drill:git:git-drill-5",
+    "kind": "drill",
+    "courseSlug": "git",
+    "courseTitle": "Git",
+    "title": "Why are `ours` and `theirs` flipped during a `git rebase` conflict, and why should you always prefer `git push --force-with-lease --force-if-includes` over `git push --force`?",
+    "subtitle": "Intermediate, Rebase Safety & Force-With-Lease",
+    "tags": [
+      "Rebase Safety & Force-With-Lease",
+      "Intermediate"
+    ],
+    "tab": "drills",
+    "itemId": "git-drill-5"
+  },
+  {
+    "id": "drill:git:git-drill-6",
+    "kind": "drill",
+    "courseSlug": "git",
+    "courseTitle": "Git",
+    "title": "A teammate accidentally ran `git branch -D feat/analytics` before opening a PR and thinks two days of work are permanently deleted. Walk through how you recover it and explain any limits of that recovery.",
+    "subtitle": "Intermediate, Recovering Lost Commits with Reflog",
+    "tags": [
+      "Recovering Lost Commits with Reflog",
+      "Intermediate"
+    ],
+    "tab": "drills",
+    "itemId": "git-drill-6"
+  },
+  {
+    "id": "drill:git:git-drill-7",
+    "kind": "drill",
+    "courseSlug": "git",
+    "courseTitle": "Git",
+    "title": "Your nightly dbt test suite passes at tag `v3.0.0` and fails at `HEAD` 180 commits later. How do you find the exact culprit commit in under 10 test runs, and what exit code handles unbuildable intermediate commits?",
+    "subtitle": "Intermediate, Debugging Regressions with git bisect",
+    "tags": [
+      "Debugging Regressions with git bisect",
+      "Intermediate"
+    ],
+    "tab": "drills",
+    "itemId": "git-drill-7"
+  },
+  {
+    "id": "drill:git:git-drill-8",
+    "kind": "drill",
+    "courseSlug": "git",
+    "courseTitle": "Git",
+    "title": "Your team uses `CODEOWNERS` and stacked pull requests in a monorepo. Why does rule ordering inside `CODEOWNERS` break ownership when put top-down like firewall rules, and what happens to stacked branches after the bottom PR is squash-merged?",
+    "subtitle": "Deep Dive, CODEOWNERS Precedence & Stacked PRs",
+    "tags": [
+      "CODEOWNERS Precedence & Stacked PRs",
+      "Deep Dive"
+    ],
+    "tab": "drills",
+    "itemId": "git-drill-8"
+  },
+  {
+    "id": "drill:git:git-drill-9",
+    "kind": "drill",
+    "courseSlug": "git",
+    "courseTitle": "Git",
+    "title": "Compare `git worktree`, sparse checkout, and shallow clones for a 20 GB analytics monorepo. When should you pick each one, and how do you avoid breaking CI pipelines that compute `git merge-base`?",
+    "subtitle": "Deep Dive, Scaling Git for Monorepos",
+    "tags": [
+      "Scaling Git for Monorepos",
+      "Deep Dive"
+    ],
+    "tab": "drills",
+    "itemId": "git-drill-9"
+  },
+  {
+    "id": "drill:git:git-drill-10",
+    "kind": "drill",
+    "courseSlug": "git",
+    "courseTitle": "Git",
+    "title": "A production AWS access key was accidentally committed and pushed to `main` yesterday. A junior engineer opens a PR deleting the key line and says the issue is resolved. Explain why this fails and lay out the exact incident remediation order.",
+    "subtitle": "Deep Dive, Secret Leaks & History Remediation",
+    "tags": [
+      "Secret Leaks & History Remediation",
+      "Deep Dive"
+    ],
+    "tab": "drills",
+    "itemId": "git-drill-10"
+  },
+  {
+    "id": "lesson:docker-cicd:devops-containers-vs-vms-images-layers-caching",
+    "kind": "lesson",
+    "courseSlug": "docker-cicd",
+    "courseTitle": "Docker & CI/CD",
+    "title": "Containers vs VMs, Images, Layers & Build Caching",
+    "subtitle": "Docker Fundamentals — Lesson 1",
+    "tags": [
+      "Docker",
+      "Containers",
+      "Images",
+      "Layers",
+      "Build Cache"
+    ],
+    "tab": "learn",
+    "itemId": "devops-containers-vs-vms-images-layers-caching"
+  },
+  {
+    "id": "lesson:docker-cicd:devops-writing-clean-dockerfiles",
+    "kind": "lesson",
+    "courseSlug": "docker-cicd",
+    "courseTitle": "Docker & CI/CD",
+    "title": "Writing Clean Dockerfiles (FROM, RUN, COPY, ENV, ENTRYPOINT vs CMD)",
+    "subtitle": "Docker Fundamentals — Lesson 2",
+    "tags": [
+      "Dockerfile",
+      "FROM",
+      "RUN",
+      "COPY",
+      "ENTRYPOINT",
+      "CMD"
+    ],
+    "tab": "learn",
+    "itemId": "devops-writing-clean-dockerfiles"
+  },
+  {
+    "id": "lesson:docker-cicd:devops-multi-stage-builds-non-root-security",
+    "kind": "lesson",
+    "courseSlug": "docker-cicd",
+    "courseTitle": "Docker & CI/CD",
+    "title": "Multi-Stage Builds, Non-Root Users, .dockerignore & Image Security",
+    "subtitle": "Production Containers & Local Dev Stacks — Lesson 1",
+    "tags": [
+      "Docker",
+      "Multi-Stage",
+      "Security",
+      "Non-Root",
+      "dockerignore"
+    ],
+    "tab": "learn",
+    "itemId": "devops-multi-stage-builds-non-root-security"
+  },
+  {
+    "id": "lesson:docker-cicd:devops-docker-compose-local-de-stacks",
+    "kind": "lesson",
+    "courseSlug": "docker-cicd",
+    "courseTitle": "Docker & CI/CD",
+    "title": "Docker Compose for Local Spark, Postgres, Kafka & Airflow Dev Stacks",
+    "subtitle": "Production Containers & Local Dev Stacks — Lesson 2",
+    "tags": [
+      "Docker Compose",
+      "Local Dev",
+      "Postgres",
+      "Kafka",
+      "Airflow",
+      "Healthchecks"
+    ],
+    "tab": "learn",
+    "itemId": "devops-docker-compose-local-de-stacks"
+  },
+  {
+    "id": "lesson:docker-cicd:devops-linting-typing-sqlfluff-python-sql",
+    "kind": "lesson",
+    "courseSlug": "docker-cicd",
+    "courseTitle": "Docker & CI/CD",
+    "title": "Linting, Formatting, Typing & SQLFluff for Python + SQL Repos",
+    "subtitle": "Code Quality & Pre-Commit Automation — Lesson 1",
+    "tags": [
+      "Ruff",
+      "mypy",
+      "SQLFluff",
+      "Linting",
+      "Formatting",
+      "dbt"
+    ],
+    "tab": "learn",
+    "itemId": "devops-linting-typing-sqlfluff-python-sql"
+  },
+  {
+    "id": "lesson:docker-cicd:devops-pre-commit-secrets-dependency-locking",
+    "kind": "lesson",
+    "courseSlug": "docker-cicd",
+    "courseTitle": "Docker & CI/CD",
+    "title": "Pre-Commit Hooks, Secrets Scanning & Reproducible Dependency Locking",
+    "subtitle": "Code Quality & Pre-Commit Automation — Lesson 2",
+    "tags": [
+      "Pre-Commit",
+      "Secrets Scanning",
+      "Lockfiles",
+      "uv",
+      "Poetry",
+      "Reproducibility"
+    ],
+    "tab": "learn",
+    "itemId": "devops-pre-commit-secrets-dependency-locking"
+  },
+  {
+    "id": "lesson:docker-cicd:devops-github-actions-triggers-matrix-caching-tests",
+    "kind": "lesson",
+    "courseSlug": "docker-cicd",
+    "courseTitle": "Docker & CI/CD",
+    "title": "Triggers, Matrix Builds, Caching & Running Unit/Integration Tests",
+    "subtitle": "CI/CD Pipelines (GitHub Actions) — Lesson 1",
+    "tags": [
+      "CI/CD",
+      "GitHub Actions",
+      "Matrix",
+      "Caching",
+      "Testing",
+      "Monorepo"
+    ],
+    "tab": "learn",
+    "itemId": "devops-github-actions-triggers-matrix-caching-tests"
+  },
+  {
+    "id": "lesson:docker-cicd:devops-oidc-cloud-auth-artifacts-rollbacks",
+    "kind": "lesson",
+    "courseSlug": "docker-cicd",
+    "courseTitle": "Docker & CI/CD",
+    "title": "OIDC Cloud Auth (Keyless AWS/GCP Deploy), Artifacts & Rollbacks",
+    "subtitle": "CI/CD Pipelines (GitHub Actions) — Lesson 2",
+    "tags": [
+      "OIDC",
+      "GitHub Actions",
+      "AWS",
+      "GCP",
+      "Security",
+      "Rollbacks"
+    ],
+    "tab": "learn",
+    "itemId": "devops-oidc-cloud-auth-artifacts-rollbacks"
+  },
+  {
+    "id": "lesson:docker-cicd:devops-packaging-dbt-python-airflow-containers",
+    "kind": "lesson",
+    "courseSlug": "docker-cicd",
+    "courseTitle": "Docker & CI/CD",
+    "title": "Packaging dbt, Python ETL & Airflow Tasks as Versioned Containers",
+    "subtitle": "Packaging DE Jobs & Kubernetes Basics — Lesson 1",
+    "tags": [
+      "Containers",
+      "dbt",
+      "Airflow",
+      "SemVer",
+      "Tagging",
+      "Releases"
+    ],
+    "tab": "learn",
+    "itemId": "devops-packaging-dbt-python-airflow-containers"
+  },
+  {
+    "id": "lesson:docker-cicd:devops-kubernetes-pod-basics-requests-limits-oomkilled",
+    "kind": "lesson",
+    "courseSlug": "docker-cicd",
+    "courseTitle": "Docker & CI/CD",
+    "title": "Kubernetes Pod Basics (Requests/Limits, Liveness, OOMKilled) for DE Jobs",
+    "subtitle": "Packaging DE Jobs & Kubernetes Basics — Lesson 2",
+    "tags": [
+      "Kubernetes",
+      "Pods",
+      "Requests",
+      "Limits",
+      "OOMKilled",
+      "Probes"
+    ],
+    "tab": "learn",
+    "itemId": "devops-kubernetes-pod-basics-requests-limits-oomkilled"
+  },
+  {
+    "id": "lesson:docker-cicd:devops-everyday-docker-compose-kubectl-commands",
+    "kind": "lesson",
+    "courseSlug": "docker-cicd",
+    "courseTitle": "Docker & CI/CD",
+    "title": "Docker, Compose & Kubernetes Debugging Commands",
+    "subtitle": "Docker, Compose & kubectl Reference — Lesson 2",
+    "tags": [
+      "Reference",
+      "Docker",
+      "Docker Compose",
+      "kubectl",
+      "Debugging"
+    ],
+    "tab": "learn",
+    "itemId": "devops-everyday-docker-compose-kubectl-commands"
+  },
+  {
+    "id": "challenge:docker-cicd:devops-ch-1",
+    "kind": "challenge",
+    "courseSlug": "docker-cicd",
+    "courseTitle": "Docker & CI/CD",
+    "title": "Dockerfile Layer-Cache Invalidation Analyzer",
+    "subtitle": "Easy, Containers & Builds",
+    "tags": [
+      "Containers & Builds",
+      "scenario",
+      "Easy",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "devops-ch-1"
+  },
+  {
+    "id": "challenge:docker-cicd:devops-ch-2",
+    "kind": "challenge",
+    "courseSlug": "docker-cicd",
+    "courseTitle": "Docker & CI/CD",
+    "title": "CI Affected-Target Graph Selector",
+    "subtitle": "Medium, CI/CD & Runtime",
+    "tags": [
+      "CI/CD & Runtime",
+      "scenario",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "devops-ch-2"
+  },
+  {
+    "id": "challenge:docker-cicd:devops-ch-3",
+    "kind": "challenge",
+    "courseSlug": "docker-cicd",
+    "courseTitle": "Docker & CI/CD",
+    "title": "Semantic Version & Git SHA Container Tag Resolver",
+    "subtitle": "Medium, Containers & Builds",
+    "tags": [
+      "Containers & Builds",
+      "scenario",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "devops-ch-3"
+  },
+  {
+    "id": "challenge:docker-cicd:devops-ch-4",
+    "kind": "challenge",
+    "courseSlug": "docker-cicd",
+    "courseTitle": "Docker & CI/CD",
+    "title": "Kubernetes Container Resource & OOMKilled Headroom Auditor",
+    "subtitle": "Hard, CI/CD & Runtime",
+    "tags": [
+      "CI/CD & Runtime",
+      "scenario",
+      "Hard",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "devops-ch-4"
+  },
+  {
+    "id": "drill:docker-cicd:devops-drill-1",
+    "kind": "drill",
+    "courseSlug": "docker-cicd",
+    "courseTitle": "Docker & CI/CD",
+    "title": "How do Docker containers isolate Python/Spark ETL jobs differently from Virtual Machines, and why do containers start in milliseconds instead of minutes?",
+    "subtitle": "Foundations, Containers vs VMs & Isolation",
+    "tags": [
+      "Containers vs VMs & Isolation",
+      "Foundations"
+    ],
+    "tab": "drills",
+    "itemId": "devops-drill-1"
+  },
+  {
+    "id": "drill:docker-cicd:devops-drill-2",
+    "kind": "drill",
+    "courseSlug": "docker-cicd",
+    "courseTitle": "Docker & CI/CD",
+    "title": "Why does a Dockerfile copy `requirements.txt` and run `pip install` BEFORE `COPY src/ .`, and what is the difference between `ENTRYPOINT` and `CMD` (exec form vs shell form)?",
+    "subtitle": "Foundations, Docker Layer Caching & Dockerfile Instructions",
+    "tags": [
+      "Docker Layer Caching & Dockerfile Instructions",
+      "Foundations"
+    ],
+    "tab": "drills",
+    "itemId": "devops-drill-2"
+  },
+  {
+    "id": "drill:docker-cicd:devops-drill-3",
+    "kind": "drill",
+    "courseSlug": "docker-cicd",
+    "courseTitle": "Docker & CI/CD",
+    "title": "A teammate writes `COPY . .` in a Dockerfile and then adds `RUN rm -f .env` on the next line to remove local secrets. Why is this still a security vulnerability, and how do you fix it properly?",
+    "subtitle": "Foundations, Container Security & .dockerignore",
+    "tags": [
+      "Container Security & .dockerignore",
+      "Foundations"
+    ],
+    "tab": "drills",
+    "itemId": "devops-drill-3"
+  },
+  {
+    "id": "drill:docker-cicd:devops-drill-4",
+    "kind": "drill",
+    "courseSlug": "docker-cicd",
+    "courseTitle": "Docker & CI/CD",
+    "title": "How do multi-stage Docker builds reduce both image size and CVE count for Python/PySpark/dbt data containers?",
+    "subtitle": "Intermediate, Multi-Stage Docker Builds",
+    "tags": [
+      "Multi-Stage Docker Builds",
+      "Intermediate"
+    ],
+    "tab": "drills",
+    "itemId": "devops-drill-4"
+  },
+  {
+    "id": "drill:docker-cicd:devops-drill-5",
+    "kind": "drill",
+    "courseSlug": "docker-cicd",
+    "courseTitle": "Docker & CI/CD",
+    "title": "In a local Docker Compose stack running Postgres and Airflow, why does `depends_on: [postgres]` alone still cause Airflow startup crashes, and how do you fix both connectivity and readiness?",
+    "subtitle": "Intermediate, Docker Compose Networking & Healthchecks",
+    "tags": [
+      "Docker Compose Networking & Healthchecks",
+      "Intermediate"
+    ],
+    "tab": "drills",
+    "itemId": "devops-drill-5"
+  },
+  {
+    "id": "drill:docker-cicd:devops-drill-6",
+    "kind": "drill",
+    "courseSlug": "docker-cicd",
+    "courseTitle": "Docker & CI/CD",
+    "title": "How would you design local pre-commit checks, linting, and dependency locking for a monorepo containing both Python ETL pipelines and dbt SQL models?",
+    "subtitle": "Intermediate, Code Quality & Reproducible Builds",
+    "tags": [
+      "Code Quality & Reproducible Builds",
+      "Intermediate"
+    ],
+    "tab": "drills",
+    "itemId": "devops-drill-6"
+  },
+  {
+    "id": "drill:docker-cicd:devops-drill-7",
+    "kind": "drill",
+    "courseSlug": "docker-cicd",
+    "courseTitle": "Docker & CI/CD",
+    "title": "Why is OpenID Connect (OIDC) preferred over storing `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` in GitHub Secrets, and what trust policy mistake could still let an attacker compromise production?",
+    "subtitle": "Deep Dive, GitHub Actions OIDC Cloud Authentication",
+    "tags": [
+      "GitHub Actions OIDC Cloud Authentication",
+      "Deep Dive"
+    ],
+    "tab": "drills",
+    "itemId": "devops-drill-7"
+  },
+  {
+    "id": "drill:docker-cicd:devops-drill-8",
+    "kind": "drill",
+    "courseSlug": "docker-cicd",
+    "courseTitle": "Docker & CI/CD",
+    "title": "A PySpark executor running inside a Kubernetes Pod with `spark.executor.memory=4g` and `resources.limits.memory=4096Mi` repeatedly crashes with exit code `137` (`OOMKilled`), even though Spark UI shows JVM heap usage below `3.5g`. Why does this happen, and how do CPU vs memory limits behave differently?",
+    "subtitle": "Deep Dive, Kubernetes Pods, Requests/Limits & OOMKilled",
+    "tags": [
+      "Kubernetes Pods, Requests/Limits & OOMKilled",
+      "Deep Dive"
+    ],
+    "tab": "drills",
+    "itemId": "devops-drill-8"
+  },
+  {
     "id": "lesson:aws:aws-iam-roles-trust-policies",
     "kind": "lesson",
     "courseSlug": "aws",
@@ -11850,429 +13257,6 @@
     ],
     "tab": "drills",
     "itemId": "tf-drill-10"
-  },
-  {
-    "id": "lesson:docker-cicd:devops-commits-branches-merge-vs-rebase",
-    "kind": "lesson",
-    "courseSlug": "docker-cicd",
-    "courseTitle": "Docker & CI/CD",
-    "title": "Commits, Branches, Merge vs Rebase & Resolving Conflicts Cleanly",
-    "subtitle": "Git Mastery for Data Teams — Lesson 1",
-    "tags": [
-      "Git",
-      "Branching",
-      "Merge",
-      "Rebase",
-      "Conflicts"
-    ],
-    "tab": "learn",
-    "itemId": "devops-commits-branches-merge-vs-rebase"
-  },
-  {
-    "id": "lesson:docker-cicd:devops-stash-cherry-pick-reflog-recovery",
-    "kind": "lesson",
-    "courseSlug": "docker-cicd",
-    "courseTitle": "Docker & CI/CD",
-    "title": "Stash, Cherry-Pick, Reflog Recovery & Clean Commit History",
-    "subtitle": "Git Mastery for Data Teams — Lesson 2",
-    "tags": [
-      "Git",
-      "Stash",
-      "Cherry-Pick",
-      "Reflog",
-      "Recovery"
-    ],
-    "tab": "learn",
-    "itemId": "devops-stash-cherry-pick-reflog-recovery"
-  },
-  {
-    "id": "lesson:docker-cicd:devops-containers-vs-vms-images-layers-caching",
-    "kind": "lesson",
-    "courseSlug": "docker-cicd",
-    "courseTitle": "Docker & CI/CD",
-    "title": "Containers vs VMs, Images, Layers & Build Caching",
-    "subtitle": "Docker Fundamentals — Lesson 1",
-    "tags": [
-      "Docker",
-      "Containers",
-      "Images",
-      "Layers",
-      "Build Cache"
-    ],
-    "tab": "learn",
-    "itemId": "devops-containers-vs-vms-images-layers-caching"
-  },
-  {
-    "id": "lesson:docker-cicd:devops-writing-clean-dockerfiles",
-    "kind": "lesson",
-    "courseSlug": "docker-cicd",
-    "courseTitle": "Docker & CI/CD",
-    "title": "Writing Clean Dockerfiles (FROM, RUN, COPY, ENV, ENTRYPOINT vs CMD)",
-    "subtitle": "Docker Fundamentals — Lesson 2",
-    "tags": [
-      "Dockerfile",
-      "FROM",
-      "RUN",
-      "COPY",
-      "ENTRYPOINT",
-      "CMD"
-    ],
-    "tab": "learn",
-    "itemId": "devops-writing-clean-dockerfiles"
-  },
-  {
-    "id": "lesson:docker-cicd:devops-multi-stage-builds-non-root-security",
-    "kind": "lesson",
-    "courseSlug": "docker-cicd",
-    "courseTitle": "Docker & CI/CD",
-    "title": "Multi-Stage Builds, Non-Root Users, .dockerignore & Image Security",
-    "subtitle": "Production Containers & Local Dev Stacks — Lesson 1",
-    "tags": [
-      "Docker",
-      "Multi-Stage",
-      "Security",
-      "Non-Root",
-      "dockerignore"
-    ],
-    "tab": "learn",
-    "itemId": "devops-multi-stage-builds-non-root-security"
-  },
-  {
-    "id": "lesson:docker-cicd:devops-docker-compose-local-de-stacks",
-    "kind": "lesson",
-    "courseSlug": "docker-cicd",
-    "courseTitle": "Docker & CI/CD",
-    "title": "Docker Compose for Local Spark, Postgres, Kafka & Airflow Dev Stacks",
-    "subtitle": "Production Containers & Local Dev Stacks — Lesson 2",
-    "tags": [
-      "Docker Compose",
-      "Local Dev",
-      "Postgres",
-      "Kafka",
-      "Airflow",
-      "Healthchecks"
-    ],
-    "tab": "learn",
-    "itemId": "devops-docker-compose-local-de-stacks"
-  },
-  {
-    "id": "lesson:docker-cicd:devops-linting-typing-sqlfluff-python-sql",
-    "kind": "lesson",
-    "courseSlug": "docker-cicd",
-    "courseTitle": "Docker & CI/CD",
-    "title": "Linting, Formatting, Typing & SQLFluff for Python + SQL Repos",
-    "subtitle": "Code Quality & Pre-Commit Automation — Lesson 1",
-    "tags": [
-      "Ruff",
-      "mypy",
-      "SQLFluff",
-      "Linting",
-      "Formatting",
-      "dbt"
-    ],
-    "tab": "learn",
-    "itemId": "devops-linting-typing-sqlfluff-python-sql"
-  },
-  {
-    "id": "lesson:docker-cicd:devops-pre-commit-secrets-dependency-locking",
-    "kind": "lesson",
-    "courseSlug": "docker-cicd",
-    "courseTitle": "Docker & CI/CD",
-    "title": "Pre-Commit Hooks, Secrets Scanning & Reproducible Dependency Locking",
-    "subtitle": "Code Quality & Pre-Commit Automation — Lesson 2",
-    "tags": [
-      "Pre-Commit",
-      "Secrets Scanning",
-      "Lockfiles",
-      "uv",
-      "Poetry",
-      "Reproducibility"
-    ],
-    "tab": "learn",
-    "itemId": "devops-pre-commit-secrets-dependency-locking"
-  },
-  {
-    "id": "lesson:docker-cicd:devops-github-actions-triggers-matrix-caching-tests",
-    "kind": "lesson",
-    "courseSlug": "docker-cicd",
-    "courseTitle": "Docker & CI/CD",
-    "title": "Triggers, Matrix Builds, Caching & Running Unit/Integration Tests",
-    "subtitle": "CI/CD Pipelines (GitHub Actions) — Lesson 1",
-    "tags": [
-      "CI/CD",
-      "GitHub Actions",
-      "Matrix",
-      "Caching",
-      "Testing",
-      "Monorepo"
-    ],
-    "tab": "learn",
-    "itemId": "devops-github-actions-triggers-matrix-caching-tests"
-  },
-  {
-    "id": "lesson:docker-cicd:devops-oidc-cloud-auth-artifacts-rollbacks",
-    "kind": "lesson",
-    "courseSlug": "docker-cicd",
-    "courseTitle": "Docker & CI/CD",
-    "title": "OIDC Cloud Auth (Keyless AWS/GCP Deploy), Artifacts & Rollbacks",
-    "subtitle": "CI/CD Pipelines (GitHub Actions) — Lesson 2",
-    "tags": [
-      "OIDC",
-      "GitHub Actions",
-      "AWS",
-      "GCP",
-      "Security",
-      "Rollbacks"
-    ],
-    "tab": "learn",
-    "itemId": "devops-oidc-cloud-auth-artifacts-rollbacks"
-  },
-  {
-    "id": "lesson:docker-cicd:devops-packaging-dbt-python-airflow-containers",
-    "kind": "lesson",
-    "courseSlug": "docker-cicd",
-    "courseTitle": "Docker & CI/CD",
-    "title": "Packaging dbt, Python ETL & Airflow Tasks as Versioned Containers",
-    "subtitle": "Packaging DE Jobs & Kubernetes Basics — Lesson 1",
-    "tags": [
-      "Containers",
-      "dbt",
-      "Airflow",
-      "SemVer",
-      "Tagging",
-      "Releases"
-    ],
-    "tab": "learn",
-    "itemId": "devops-packaging-dbt-python-airflow-containers"
-  },
-  {
-    "id": "lesson:docker-cicd:devops-kubernetes-pod-basics-requests-limits-oomkilled",
-    "kind": "lesson",
-    "courseSlug": "docker-cicd",
-    "courseTitle": "Docker & CI/CD",
-    "title": "Kubernetes Pod Basics (Requests/Limits, Liveness, OOMKilled) for DE Jobs",
-    "subtitle": "Packaging DE Jobs & Kubernetes Basics — Lesson 2",
-    "tags": [
-      "Kubernetes",
-      "Pods",
-      "Requests",
-      "Limits",
-      "OOMKilled",
-      "Probes"
-    ],
-    "tab": "learn",
-    "itemId": "devops-kubernetes-pod-basics-requests-limits-oomkilled"
-  },
-  {
-    "id": "lesson:docker-cicd:devops-everyday-git-and-recovery-commands",
-    "kind": "lesson",
-    "courseSlug": "docker-cicd",
-    "courseTitle": "Docker & CI/CD",
-    "title": "Everyday Git & Recovery Commands",
-    "subtitle": "Git, Docker, Compose & kubectl Reference — Lesson 1",
-    "tags": [
-      "Reference",
-      "Git",
-      "CLI",
-      "Recovery",
-      "Bisect",
-      "Rebase"
-    ],
-    "tab": "learn",
-    "itemId": "devops-everyday-git-and-recovery-commands"
-  },
-  {
-    "id": "lesson:docker-cicd:devops-everyday-docker-compose-kubectl-commands",
-    "kind": "lesson",
-    "courseSlug": "docker-cicd",
-    "courseTitle": "Docker & CI/CD",
-    "title": "Docker, Compose & Kubernetes Debugging Commands",
-    "subtitle": "Git, Docker, Compose & kubectl Reference — Lesson 2",
-    "tags": [
-      "Reference",
-      "Docker",
-      "Docker Compose",
-      "kubectl",
-      "Debugging"
-    ],
-    "tab": "learn",
-    "itemId": "devops-everyday-docker-compose-kubectl-commands"
-  },
-  {
-    "id": "challenge:docker-cicd:devops-ch-1",
-    "kind": "challenge",
-    "courseSlug": "docker-cicd",
-    "courseTitle": "Docker & CI/CD",
-    "title": "Dockerfile Layer-Cache Invalidation Analyzer",
-    "subtitle": "Easy, Containers & Builds",
-    "tags": [
-      "Containers & Builds",
-      "scenario",
-      "Easy",
-      "python"
-    ],
-    "tab": "lab",
-    "itemId": "devops-ch-1"
-  },
-  {
-    "id": "challenge:docker-cicd:devops-ch-2",
-    "kind": "challenge",
-    "courseSlug": "docker-cicd",
-    "courseTitle": "Docker & CI/CD",
-    "title": "CI Affected-Target Graph Selector",
-    "subtitle": "Medium, CI/CD & Runtime",
-    "tags": [
-      "CI/CD & Runtime",
-      "scenario",
-      "Medium",
-      "python"
-    ],
-    "tab": "lab",
-    "itemId": "devops-ch-2"
-  },
-  {
-    "id": "challenge:docker-cicd:devops-ch-3",
-    "kind": "challenge",
-    "courseSlug": "docker-cicd",
-    "courseTitle": "Docker & CI/CD",
-    "title": "Semantic Version & Git SHA Container Tag Resolver",
-    "subtitle": "Medium, Containers & Builds",
-    "tags": [
-      "Containers & Builds",
-      "scenario",
-      "Medium",
-      "python"
-    ],
-    "tab": "lab",
-    "itemId": "devops-ch-3"
-  },
-  {
-    "id": "challenge:docker-cicd:devops-ch-4",
-    "kind": "challenge",
-    "courseSlug": "docker-cicd",
-    "courseTitle": "Docker & CI/CD",
-    "title": "Kubernetes Container Resource & OOMKilled Headroom Auditor",
-    "subtitle": "Hard, CI/CD & Runtime",
-    "tags": [
-      "CI/CD & Runtime",
-      "scenario",
-      "Hard",
-      "python"
-    ],
-    "tab": "lab",
-    "itemId": "devops-ch-4"
-  },
-  {
-    "id": "drill:docker-cicd:devops-drill-1",
-    "kind": "drill",
-    "courseSlug": "docker-cicd",
-    "courseTitle": "Docker & CI/CD",
-    "title": "How do `git merge` and `git rebase` differ when updating a feature branch with the latest `main`, and when is rebasing dangerous?",
-    "subtitle": "Foundations, Git Merge vs Rebase",
-    "tags": [
-      "Git Merge vs Rebase",
-      "Foundations"
-    ],
-    "tab": "drills",
-    "itemId": "devops-drill-1"
-  },
-  {
-    "id": "drill:docker-cicd:devops-drill-2",
-    "kind": "drill",
-    "courseSlug": "docker-cicd",
-    "courseTitle": "Docker & CI/CD",
-    "title": "Why does a Dockerfile copy `requirements.txt` and run `pip install` BEFORE `COPY src/ .`, and what is the difference between `ENTRYPOINT` and `CMD` (exec form vs shell form)?",
-    "subtitle": "Foundations, Docker Layer Caching & Dockerfile Instructions",
-    "tags": [
-      "Docker Layer Caching & Dockerfile Instructions",
-      "Foundations"
-    ],
-    "tab": "drills",
-    "itemId": "devops-drill-2"
-  },
-  {
-    "id": "drill:docker-cicd:devops-drill-3",
-    "kind": "drill",
-    "courseSlug": "docker-cicd",
-    "courseTitle": "Docker & CI/CD",
-    "title": "A teammate writes `COPY . .` in a Dockerfile and then adds `RUN rm -f .env` on the next line to remove local secrets. Why is this still a security vulnerability, and how do you fix it properly?",
-    "subtitle": "Foundations, Container Security & .dockerignore",
-    "tags": [
-      "Container Security & .dockerignore",
-      "Foundations"
-    ],
-    "tab": "drills",
-    "itemId": "devops-drill-3"
-  },
-  {
-    "id": "drill:docker-cicd:devops-drill-4",
-    "kind": "drill",
-    "courseSlug": "docker-cicd",
-    "courseTitle": "Docker & CI/CD",
-    "title": "How do multi-stage Docker builds reduce both image size and CVE count for Python/PySpark/dbt data containers?",
-    "subtitle": "Intermediate, Multi-Stage Docker Builds",
-    "tags": [
-      "Multi-Stage Docker Builds",
-      "Intermediate"
-    ],
-    "tab": "drills",
-    "itemId": "devops-drill-4"
-  },
-  {
-    "id": "drill:docker-cicd:devops-drill-5",
-    "kind": "drill",
-    "courseSlug": "docker-cicd",
-    "courseTitle": "Docker & CI/CD",
-    "title": "Compare `git reset --soft`, `git reset --hard`, `git revert`, and `git reflog`. Which would you use to undo a broken commit that was already pushed to `main` vs. recovering from a mistaken local `reset --hard`?",
-    "subtitle": "Intermediate, Git Recovery & History Hygiene",
-    "tags": [
-      "Git Recovery & History Hygiene",
-      "Intermediate"
-    ],
-    "tab": "drills",
-    "itemId": "devops-drill-5"
-  },
-  {
-    "id": "drill:docker-cicd:devops-drill-6",
-    "kind": "drill",
-    "courseSlug": "docker-cicd",
-    "courseTitle": "Docker & CI/CD",
-    "title": "How would you design local pre-commit checks, linting, and dependency locking for a monorepo containing both Python ETL pipelines and dbt SQL models?",
-    "subtitle": "Intermediate, Code Quality & Reproducible Builds",
-    "tags": [
-      "Code Quality & Reproducible Builds",
-      "Intermediate"
-    ],
-    "tab": "drills",
-    "itemId": "devops-drill-6"
-  },
-  {
-    "id": "drill:docker-cicd:devops-drill-7",
-    "kind": "drill",
-    "courseSlug": "docker-cicd",
-    "courseTitle": "Docker & CI/CD",
-    "title": "Why is OpenID Connect (OIDC) preferred over storing `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` in GitHub Secrets, and what trust policy mistake could still let an attacker compromise production?",
-    "subtitle": "Deep Dive, GitHub Actions OIDC Cloud Authentication",
-    "tags": [
-      "GitHub Actions OIDC Cloud Authentication",
-      "Deep Dive"
-    ],
-    "tab": "drills",
-    "itemId": "devops-drill-7"
-  },
-  {
-    "id": "drill:docker-cicd:devops-drill-8",
-    "kind": "drill",
-    "courseSlug": "docker-cicd",
-    "courseTitle": "Docker & CI/CD",
-    "title": "A PySpark executor running inside a Kubernetes Pod with `spark.executor.memory=4g` and `resources.limits.memory=4096Mi` repeatedly crashes with exit code `137` (`OOMKilled`), even though Spark UI shows JVM heap usage below `3.5g`. Why does this happen, and how do CPU vs memory limits behave differently?",
-    "subtitle": "Deep Dive, Kubernetes Pods, Requests/Limits & OOMKilled",
-    "tags": [
-      "Kubernetes Pods, Requests/Limits & OOMKilled",
-      "Deep Dive"
-    ],
-    "tab": "drills",
-    "itemId": "devops-drill-8"
   },
   {
     "id": "lesson:system-design:sd-01-clarifying-requirements",

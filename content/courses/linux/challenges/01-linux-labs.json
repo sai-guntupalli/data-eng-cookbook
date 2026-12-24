@@ -1,0 +1,1413 @@
+[
+  {
+    "id": "linux-ch-1",
+    "title": "POSIX Octal Permission & Symbolic Mode Converter",
+    "difficulty": "Easy",
+    "pattern": "Permissions & Filesystem",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Convert POSIX octal permission modes from `entries` (`{\"path\", \"is_dir\", \"octal\"}`) into `ls -l` symbolic mode strings and security flags.\n\n- Parse `octal` as a base-8 integer supporting both 3-digit (`\"755\"`) and 4-digit (`\"4755\"`) forms.\n- Build the 10-character `symbolic` string starting with `'d'` when `is_dir` is `True` or `'-'` otherwise, followed by owner, group, and other `rwx` triplets.\n- Apply special bits when set: setuid (`0o4000`) replaces owner execute with `'s'` (if exec bit set) or `'S'`; setgid (`0o2000`) replaces group execute with `'s'` or `'S'`; sticky (`0o1000`) replaces other execute with `'t'` or `'T'`.\n- Return dicts sorted by `path` ascending with keys `path`, `symbolic`, `special_bits` (comma-joined names in order `setuid,setgid,sticky`, or `\"none\"`), and `world_writable` (boolean indicating whether other write `0o002` is set).",
+    "sampleInput": [
+      {
+        "name": "entries",
+        "columns": [
+          "path",
+          "is_dir",
+          "octal"
+        ],
+        "rows": [
+          [
+            "/usr/bin/passwd",
+            false,
+            "4755"
+          ],
+          [
+            "/tmp",
+            true,
+            "1777"
+          ],
+          [
+            "/etc/shadow",
+            false,
+            "0640"
+          ],
+          [
+            "/opt/etl",
+            true,
+            "2770"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "mode_report",
+      "columns": [
+        "path",
+        "symbolic",
+        "special_bits",
+        "world_writable"
+      ],
+      "rows": [
+        [
+          "/etc/shadow",
+          "-rw-r-----",
+          "none",
+          false
+        ],
+        [
+          "/opt/etl",
+          "drwxrws---",
+          "setgid",
+          false
+        ],
+        [
+          "/tmp",
+          "drwxrwxrwt",
+          "sticky",
+          true
+        ],
+        [
+          "/usr/bin/passwd",
+          "-rwsr-xr-x",
+          "setuid",
+          false
+        ]
+      ]
+    },
+    "hint": "Parse each octal string with `int(item['octal'], 8)` and test each bit using bitwise `&`.",
+    "hints": [
+      "Extract the owner, group, and other triplets by shifting right by 6, 3, and 0 bits and masking with `0o7`.",
+      "Lowercase `'s'`/`'t'` indicate the underlying execute bit is also set; uppercase `'S'`/`'T'` indicate the special bit is set without execute."
+    ],
+    "starterCode": "def convert_modes(entries: list) -> list:\n    # Convert octal POSIX modes into symbolic strings and special-bit metadata\n    pass\n",
+    "solutionCode": "def convert_modes(entries: list) -> list:\n    results = []\n    for item in sorted(entries, key=lambda e: e[\"path\"]):\n        mode = int(item[\"octal\"], 8)\n        prefix = \"d\" if item[\"is_dir\"] else \"-\"\n        chars = []\n        for shift in (6, 3, 0):\n            tri = (mode >> shift) & 0o7\n            chars.append(\"r\" if tri & 4 else \"-\")\n            chars.append(\"w\" if tri & 2 else \"-\")\n            chars.append(\"x\" if tri & 1 else \"-\")\n        special = []\n        if mode & 0o4000:\n            special.append(\"setuid\")\n            chars[2] = \"s\" if chars[2] == \"x\" else \"S\"\n        if mode & 0o2000:\n            special.append(\"setgid\")\n            chars[5] = \"s\" if chars[5] == \"x\" else \"S\"\n        if mode & 0o1000:\n            special.append(\"sticky\")\n            chars[8] = \"t\" if chars[8] == \"x\" else \"T\"\n        results.append({\n            \"path\": item[\"path\"],\n            \"symbolic\": prefix + \"\".join(chars),\n            \"special_bits\": \",\".join(special) if special else \"none\",\n            \"world_writable\": bool(mode & 0o002),\n        })\n    return results\n",
+    "solutionExplanation": "Parsing octal strings as base-8 integers lets bitmasks decode file type, rwx triplets, special bits (setuid 0o4000, setgid 0o2000, sticky 0o1000), and world-writable risk cleanly in one pass.",
+    "entryFn": "convert_modes",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Standard, setuid, setgid, and sticky entries",
+        "isHidden": false,
+        "argsJson": "[[{\"path\": \"/usr/bin/passwd\", \"is_dir\": false, \"octal\": \"4755\"}, {\"path\": \"/tmp\", \"is_dir\": true, \"octal\": \"1777\"}, {\"path\": \"/etc/shadow\", \"is_dir\": false, \"octal\": \"0640\"}, {\"path\": \"/opt/etl\", \"is_dir\": true, \"octal\": \"2770\"}]]",
+        "expected": [
+          {
+            "path": "/etc/shadow",
+            "symbolic": "-rw-r-----",
+            "special_bits": "none",
+            "world_writable": false
+          },
+          {
+            "path": "/opt/etl",
+            "symbolic": "drwxrws---",
+            "special_bits": "setgid",
+            "world_writable": false
+          },
+          {
+            "path": "/tmp",
+            "symbolic": "drwxrwxrwt",
+            "special_bits": "sticky",
+            "world_writable": true
+          },
+          {
+            "path": "/usr/bin/passwd",
+            "symbolic": "-rwsr-xr-x",
+            "special_bits": "setuid",
+            "world_writable": false
+          }
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "3-digit mode and uppercase S/T special bits",
+        "isHidden": true,
+        "argsJson": "[[{\"path\": \"/var/bin/a\", \"is_dir\": false, \"octal\": \"4644\"}, {\"path\": \"/var/bin/b\", \"is_dir\": true, \"octal\": \"2660\"}, {\"path\": \"/var/bin/c\", \"is_dir\": true, \"octal\": \"1666\"}, {\"path\": \"/var/bin/d\", \"is_dir\": false, \"octal\": \"755\"}]]",
+        "expected": [
+          {
+            "path": "/var/bin/a",
+            "symbolic": "-rwSr--r--",
+            "special_bits": "setuid",
+            "world_writable": false
+          },
+          {
+            "path": "/var/bin/b",
+            "symbolic": "drw-rwS---",
+            "special_bits": "setgid",
+            "world_writable": false
+          },
+          {
+            "path": "/var/bin/c",
+            "symbolic": "drw-rw-rwT",
+            "special_bits": "sticky",
+            "world_writable": true
+          },
+          {
+            "path": "/var/bin/d",
+            "symbolic": "-rwxr-xr-x",
+            "special_bits": "none",
+            "world_writable": false
+          }
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "Mode 0000 and combined special bits 7751",
+        "isHidden": true,
+        "argsJson": "[[{\"path\": \"/locked\", \"is_dir\": false, \"octal\": \"0000\"}, {\"path\": \"/combo\", \"is_dir\": true, \"octal\": \"7751\"}]]",
+        "expected": [
+          {
+            "path": "/combo",
+            "symbolic": "drwsr-s--t",
+            "special_bits": "setuid,setgid,sticky",
+            "world_writable": false
+          },
+          {
+            "path": "/locked",
+            "symbolic": "----------",
+            "special_bits": "none",
+            "world_writable": false
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "linux-ch-2",
+    "title": "Structured Log Level & Top Error Aggregator",
+    "difficulty": "Easy",
+    "pattern": "Text & Log Processing",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Aggregate error frequencies from structured whitespace-separated log `lines` containing `key=value` tokens and return the top `top_n` pairs.\n\n- Inspect only lines where `level=ERROR`; ignore `INFO`, `WARN`, `DEBUG`, and any other levels.\n- Extract `service` (defaulting to `\"unknown\"` if missing) and `code` (defaulting to `\"UNKNOWN\"` if missing).\n- Count occurrences per `(service, code)` pair, sort by `error_count` descending, then `service` ascending, then `code` ascending.\n- Return at most `top_n` dicts with keys `service`, `code`, and `error_count` (or `[]` when `top_n <= 0` or no errors exist).",
+    "sampleInput": [
+      {
+        "name": "lines",
+        "columns": [
+          "line"
+        ],
+        "rows": [
+          [
+            "2025-05-01T08:00:01Z level=INFO service=ingest msg=batch_started"
+          ],
+          [
+            "2025-05-01T08:00:02Z level=ERROR service=transform code=SCHEMA_DRIFT msg=missing_col"
+          ],
+          [
+            "2025-05-01T08:00:03Z level=ERROR service=transform code=SCHEMA_DRIFT msg=missing_col"
+          ],
+          [
+            "2025-05-01T08:00:04Z level=ERROR service=loader code=CONN_RESET msg=drop"
+          ],
+          [
+            "2025-05-01T08:00:05Z level=ERROR service=ingest code=DISK_FULL msg=spool_full"
+          ],
+          [
+            "2025-05-01T08:00:06Z level=WARN service=ingest code=RETRY msg=timeout"
+          ]
+        ]
+      },
+      {
+        "name": "top_n",
+        "columns": [
+          "top_n"
+        ],
+        "rows": [
+          [
+            2
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "top_errors",
+      "columns": [
+        "service",
+        "code",
+        "error_count"
+      ],
+      "rows": [
+        [
+          "transform",
+          "SCHEMA_DRIFT",
+          2
+        ],
+        [
+          "ingest",
+          "DISK_FULL",
+          1
+        ]
+      ]
+    },
+    "hint": "Split each line on whitespace and split tokens containing `=` once with `tok.split('=', 1)`.",
+    "hints": [
+      "Store counts in a `collections.Counter` keyed by `(service, code)`.",
+      "Pass `key=lambda x: (-x[1], x[0][0], x[0][1])` to `sorted()` for deterministic tie-breaking."
+    ],
+    "starterCode": "def summarize_logs(lines: list, top_n: int) -> list:\n    # Return top_n ERROR (service, code) counts sorted deterministically\n    pass\n",
+    "solutionCode": "from collections import Counter\n\n\ndef summarize_logs(lines: list, top_n: int) -> list:\n    if top_n <= 0:\n        return []\n    counts = Counter()\n    for line in lines:\n        kv = {}\n        for tok in line.split():\n            if \"=\" in tok:\n                k, v = tok.split(\"=\", 1)\n                kv[k] = v\n        if kv.get(\"level\") == \"ERROR\":\n            service = kv.get(\"service\", \"unknown\")\n            code = kv.get(\"code\", \"UNKNOWN\")\n            counts[(service, code)] += 1\n    ranked = sorted(counts.items(), key=lambda x: (-x[1], x[0][0], x[0][1]))\n    return [\n        {\"service\": svc, \"code\": code, \"error_count\": cnt}\n        for (svc, code), cnt in ranked[:top_n]\n    ]\n",
+    "solutionExplanation": "This mirrors the classic Unix log triage pipeline `grep level=ERROR | awk ... | sort | uniq -c | sort -nr | head -n K`, handling missing fields and deterministic tie-breaking.",
+    "entryFn": "summarize_logs",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Mixed log levels with top-2 tie-breaking",
+        "isHidden": false,
+        "argsJson": "[[\"2025-05-01T08:00:01Z level=INFO service=ingest msg=batch_started\", \"2025-05-01T08:00:02Z level=ERROR service=transform code=SCHEMA_DRIFT msg=missing_col\", \"2025-05-01T08:00:03Z level=ERROR service=transform code=SCHEMA_DRIFT msg=missing_col\", \"2025-05-01T08:00:04Z level=ERROR service=loader code=CONN_RESET msg=drop\", \"2025-05-01T08:00:05Z level=ERROR service=ingest code=DISK_FULL msg=spool_full\", \"2025-05-01T08:00:06Z level=WARN service=ingest code=RETRY msg=timeout\"], 2]",
+        "expected": [
+          {
+            "service": "transform",
+            "code": "SCHEMA_DRIFT",
+            "error_count": 2
+          },
+          {
+            "service": "ingest",
+            "code": "DISK_FULL",
+            "error_count": 1
+          }
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "Missing code defaults to UNKNOWN",
+        "isHidden": true,
+        "argsJson": "[[\"2025-05-01T09:00:01Z level=ERROR service=api msg=crash\", \"2025-05-01T09:00:02Z level=ERROR service=api code=TIMEOUT msg=slow\", \"2025-05-01T09:00:03Z level=ERROR service=api msg=crash_again\", \"2025-05-01T09:00:04Z level=ERROR service=worker code=OOM msg=killed\"], 10]",
+        "expected": [
+          {
+            "service": "api",
+            "code": "UNKNOWN",
+            "error_count": 2
+          },
+          {
+            "service": "api",
+            "code": "TIMEOUT",
+            "error_count": 1
+          },
+          {
+            "service": "worker",
+            "code": "OOM",
+            "error_count": 1
+          }
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "No ERROR lines present",
+        "isHidden": true,
+        "argsJson": "[[\"2025-05-01T10:00:01Z level=INFO service=ingest msg=ok\", \"2025-05-01T10:00:02Z level=DEBUG service=ingest msg=tick\"], 3]",
+        "expected": []
+      }
+    ]
+  },
+  {
+    "id": "linux-ch-3",
+    "title": "Default Creation Mode (umask) & Effective Access Checker",
+    "difficulty": "Medium",
+    "pattern": "Permissions & Filesystem",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Compute the default POSIX creation mode under `umask_octal` and evaluate whether each `user` in `requests` is allowed to perform `action` (`\"r\"`, `\"w\"`, or `\"x\"`).\n\n- Derive `created_mode` (4-digit zero-padded octal string) by clearing `umask_octal` bits from `0o777` for directories (`is_dir=True`) or `0o666` for regular files (`is_dir=False`).\n- If `user == \"root\"`, set `matched_class = \"root\"`; allow `r`, `w`, and directory `x` unconditionally, and allow regular-file `x` only when at least one execute bit (`0o111`) is set.\n- For non-root users, evaluate only the **first** matching class without falling through: `\"owner\"` if `user == owner`, else `\"group\"` if `group in user_groups`, else `\"other\"`.\n- Return dicts in input order with keys `path`, `created_mode`, `matched_class`, and `allowed`.",
+    "sampleInput": [
+      {
+        "name": "requests",
+        "columns": [
+          "path",
+          "is_dir",
+          "owner",
+          "group",
+          "user",
+          "user_groups",
+          "action"
+        ],
+        "rows": [
+          [
+            "/var/etl/job.sh",
+            false,
+            "etl",
+            "data",
+            "etl",
+            "[\"data\"]",
+            "x"
+          ],
+          [
+            "/var/etl/out",
+            true,
+            "etl",
+            "data",
+            "analyst",
+            "[\"data\"]",
+            "w"
+          ],
+          [
+            "/var/etl/out",
+            true,
+            "etl",
+            "data",
+            "guest",
+            "[\"other\"]",
+            "x"
+          ],
+          [
+            "/var/etl/data.csv",
+            false,
+            "etl",
+            "data",
+            "analyst",
+            "[\"data\"]",
+            "r"
+          ]
+        ]
+      },
+      {
+        "name": "umask_octal",
+        "columns": [
+          "umask_octal"
+        ],
+        "rows": [
+          [
+            "0022"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "access_report",
+      "columns": [
+        "path",
+        "created_mode",
+        "matched_class",
+        "allowed"
+      ],
+      "rows": [
+        [
+          "/var/etl/job.sh",
+          "0644",
+          "owner",
+          false
+        ],
+        [
+          "/var/etl/out",
+          "0755",
+          "group",
+          false
+        ],
+        [
+          "/var/etl/out",
+          "0755",
+          "other",
+          true
+        ],
+        [
+          "/var/etl/data.csv",
+          "0644",
+          "group",
+          true
+        ]
+      ]
+    },
+    "hint": "Use `base & (~umask & 0o777)` to compute the effective creation mode without negative Python bitmasks.",
+    "hints": [
+      "POSIX checks strictly one class: if the requesting user is the file owner, group and other permissions are never consulted even if they are more permissive.",
+      "Map `'r': 4`, `'w': 2`, `'x': 1` and shift `mode` right by `6`, `3`, or `0` depending on the matched class."
+    ],
+    "starterCode": "def check_effective_access(requests: list, umask_octal: str) -> list:\n    # Apply umask creation rules and POSIX class-precedence access checks\n    pass\n",
+    "solutionCode": "def check_effective_access(requests: list, umask_octal: str) -> list:\n    umask = int(umask_octal, 8)\n    bit_for = {\"r\": 4, \"w\": 2, \"x\": 1}\n    results = []\n    for req in requests:\n        base = 0o777 if req[\"is_dir\"] else 0o666\n        mode = base & (~umask & 0o777)\n        created_mode = f\"{mode:04o}\"\n        action = req[\"action\"]\n        if req[\"user\"] == \"root\":\n            matched_class = \"root\"\n            if action == \"x\" and not req[\"is_dir\"]:\n                allowed = bool(mode & 0o111)\n            else:\n                allowed = True\n        elif req[\"user\"] == req[\"owner\"]:\n            matched_class = \"owner\"\n            allowed = bool(((mode >> 6) & 0o7) & bit_for[action])\n        elif req[\"group\"] in req[\"user_groups\"]:\n            matched_class = \"group\"\n            allowed = bool(((mode >> 3) & 0o7) & bit_for[action])\n        else:\n            matched_class = \"other\"\n            allowed = bool((mode & 0o7) & bit_for[action])\n        results.append({\n            \"path\": req[\"path\"],\n            \"created_mode\": created_mode,\n            \"matched_class\": matched_class,\n            \"allowed\": allowed,\n        })\n    return results\n",
+    "solutionExplanation": "Because `umask` masks bits off `0o666` (files) or `0o777` (directories), newly created files never gain execute bits by default. Non-root access matches only the first applicable class (owner, then group, then other), so an owner can be denied even when group bits permit access.",
+    "entryFn": "check_effective_access",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Standard umask 0022 across owner, group, and other",
+        "isHidden": false,
+        "argsJson": "[[{\"path\": \"/var/etl/job.sh\", \"is_dir\": false, \"owner\": \"etl\", \"group\": \"data\", \"user\": \"etl\", \"user_groups\": [\"data\"], \"action\": \"x\"}, {\"path\": \"/var/etl/out\", \"is_dir\": true, \"owner\": \"etl\", \"group\": \"data\", \"user\": \"analyst\", \"user_groups\": [\"data\"], \"action\": \"w\"}, {\"path\": \"/var/etl/out\", \"is_dir\": true, \"owner\": \"etl\", \"group\": \"data\", \"user\": \"guest\", \"user_groups\": [\"other\"], \"action\": \"x\"}, {\"path\": \"/var/etl/data.csv\", \"is_dir\": false, \"owner\": \"etl\", \"group\": \"data\", \"user\": \"analyst\", \"user_groups\": [\"data\"], \"action\": \"r\"}], \"0022\"]",
+        "expected": [
+          {
+            "path": "/var/etl/job.sh",
+            "created_mode": "0644",
+            "matched_class": "owner",
+            "allowed": false
+          },
+          {
+            "path": "/var/etl/out",
+            "created_mode": "0755",
+            "matched_class": "group",
+            "allowed": false
+          },
+          {
+            "path": "/var/etl/out",
+            "created_mode": "0755",
+            "matched_class": "other",
+            "allowed": true
+          },
+          {
+            "path": "/var/etl/data.csv",
+            "created_mode": "0644",
+            "matched_class": "group",
+            "allowed": true
+          }
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "Owner denied despite group write under umask 0200 and root checks",
+        "isHidden": true,
+        "argsJson": "[[{\"path\": \"/tmp/report.csv\", \"is_dir\": false, \"owner\": \"alice\", \"group\": \"data\", \"user\": \"alice\", \"user_groups\": [\"data\"], \"action\": \"w\"}, {\"path\": \"/tmp/report.csv\", \"is_dir\": false, \"owner\": \"alice\", \"group\": \"data\", \"user\": \"bob\", \"user_groups\": [\"data\"], \"action\": \"w\"}, {\"path\": \"/tmp/report.csv\", \"is_dir\": false, \"owner\": \"alice\", \"group\": \"data\", \"user\": \"root\", \"user_groups\": [\"root\"], \"action\": \"r\"}, {\"path\": \"/tmp/report.csv\", \"is_dir\": false, \"owner\": \"alice\", \"group\": \"data\", \"user\": \"root\", \"user_groups\": [\"root\"], \"action\": \"x\"}], \"0200\"]",
+        "expected": [
+          {
+            "path": "/tmp/report.csv",
+            "created_mode": "0466",
+            "matched_class": "owner",
+            "allowed": false
+          },
+          {
+            "path": "/tmp/report.csv",
+            "created_mode": "0466",
+            "matched_class": "group",
+            "allowed": true
+          },
+          {
+            "path": "/tmp/report.csv",
+            "created_mode": "0466",
+            "matched_class": "root",
+            "allowed": true
+          },
+          {
+            "path": "/tmp/report.csv",
+            "created_mode": "0466",
+            "matched_class": "root",
+            "allowed": false
+          }
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "3-digit umask 027 on directory creation",
+        "isHidden": true,
+        "argsJson": "[[{\"path\": \"/srv/warehouse\", \"is_dir\": true, \"owner\": \"etl\", \"group\": \"data\", \"user\": \"root\", \"user_groups\": [\"root\"], \"action\": \"x\"}, {\"path\": \"/srv/warehouse\", \"is_dir\": true, \"owner\": \"etl\", \"group\": \"data\", \"user\": \"bob\", \"user_groups\": [\"data\"], \"action\": \"x\"}, {\"path\": \"/srv/warehouse\", \"is_dir\": true, \"owner\": \"etl\", \"group\": \"data\", \"user\": \"guest\", \"user_groups\": [\"guest\"], \"action\": \"r\"}], \"027\"]",
+        "expected": [
+          {
+            "path": "/srv/warehouse",
+            "created_mode": "0750",
+            "matched_class": "root",
+            "allowed": true
+          },
+          {
+            "path": "/srv/warehouse",
+            "created_mode": "0750",
+            "matched_class": "group",
+            "allowed": true
+          },
+          {
+            "path": "/srv/warehouse",
+            "created_mode": "0750",
+            "matched_class": "other",
+            "allowed": false
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "linux-ch-4",
+    "title": "Symlink Chain & Loop Path Resolver",
+    "difficulty": "Medium",
+    "pattern": "Text & Log Processing",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Resolve each POSIX path in `paths` through `symlink_map` (mapping absolute symlink paths to absolute or relative targets) with a hop cap of `max_hops`.\n\n- Walk components from left to right starting at `/` so intermediate directory symlinks are also expanded.\n- Resolve `.` as current directory and `..` as parent directory (clamping at `/`).\n- When a symlink target is relative, expand it relative to the symlink's parent directory; when absolute, restart resolution from `/`; increment `hops` on each symlink expansion.\n- If the exact `(resolved_prefix, remaining_components)` state repeats, stop with `status = \"LOOP\"` and `resolved_path = None`. If `hops` would exceed `max_hops`, stop with `status = \"TOO_MANY_LINKS\"`, `resolved_path = None`, and `hops = max_hops`. Otherwise return `status = \"OK\"` and the canonical `resolved_path`.\n- Return dicts in input order with keys `input_path`, `resolved_path`, `hops`, and `status`.",
+    "sampleInput": [
+      {
+        "name": "paths",
+        "columns": [
+          "input_path"
+        ],
+        "rows": [
+          [
+            "/app/current/run.sh"
+          ],
+          [
+            "/app/rel_link"
+          ],
+          [
+            "/etc/hosts"
+          ]
+        ]
+      },
+      {
+        "name": "symlink_map",
+        "columns": [
+          "link",
+          "target"
+        ],
+        "rows": [
+          [
+            "/app/current",
+            "/releases/v2"
+          ],
+          [
+            "/releases/v2",
+            "/opt/etl/v2"
+          ],
+          [
+            "/app/rel_link",
+            "current/run.sh"
+          ]
+        ]
+      },
+      {
+        "name": "max_hops",
+        "columns": [
+          "max_hops"
+        ],
+        "rows": [
+          [
+            5
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "resolved_paths",
+      "columns": [
+        "input_path",
+        "resolved_path",
+        "hops",
+        "status"
+      ],
+      "rows": [
+        [
+          "/app/current/run.sh",
+          "/opt/etl/v2/run.sh",
+          2,
+          "OK"
+        ],
+        [
+          "/app/rel_link",
+          "/opt/etl/v2/run.sh",
+          3,
+          "OK"
+        ],
+        [
+          "/etc/hosts",
+          "/etc/hosts",
+          0,
+          "OK"
+        ]
+      ]
+    },
+    "hint": "Keep a `pending` list of remaining path components and prepend expanded symlink target components when a match occurs.",
+    "hints": [
+      "Using `(resolved, tuple(pending))` in a `seen_states` set reliably detects direct self-loops and multi-node cycles before hitting `max_hops`.",
+      "Do not call `posixpath.normpath` blindly on paths containing `..` after symlinks \u2014 evaluate `..` strictly during the left-to-right walk so `/opt/link/..` resolves relative to the symlink target!"
+    ],
+    "starterCode": "def resolve_symlinks(paths: list, symlink_map: dict, max_hops: int) -> list:\n    # Resolve absolute/relative symlink chains, '..' segments, loops, and hop limits\n    pass\n",
+    "solutionCode": "import posixpath\n\n\ndef resolve_symlinks(paths: list, symlink_map: dict, max_hops: int) -> list:\n    results = []\n    for inp in paths:\n        norm_in = posixpath.normpath(inp)\n        if not norm_in.startswith(\"/\"):\n            norm_in = \"/\" + norm_in\n        pending = [p for p in norm_in.split(\"/\") if p]\n        resolved = \"\"\n        hops = 0\n        seen_states = set()\n        status = \"OK\"\n\n        while pending:\n            state = (resolved, tuple(pending))\n            if state in seen_states:\n                status = \"LOOP\"\n                break\n            seen_states.add(state)\n\n            part = pending.pop(0)\n            if part == \".\":\n                continue\n            if part == \"..\":\n                resolved = posixpath.dirname(resolved) if resolved else \"\"\n                if resolved == \"/\":\n                    resolved = \"\"\n                continue\n            candidate = resolved + \"/\" + part\n            if candidate in symlink_map:\n                hops += 1\n                if hops > max_hops:\n                    status = \"TOO_MANY_LINKS\"\n                    break\n                target = symlink_map[candidate]\n                if target.startswith(\"/\"):\n                    resolved = \"\"\n                target_parts = [p for p in target.split(\"/\") if p]\n                pending = target_parts + pending\n            else:\n                resolved = candidate\n\n        final_path = (resolved or \"/\") if status == \"OK\" else None\n        results.append({\n            \"input_path\": inp,\n            \"resolved_path\": final_path,\n            \"hops\": hops if status != \"TOO_MANY_LINKS\" else max_hops,\n            \"status\": status,\n        })\n    return results\n",
+    "solutionExplanation": "Linux VFS walks path components left-to-right so intermediate directory symlinks and trailing `..` segments follow the real target directory. Tracking `(resolved, tuple(pending))` catches cycles immediately while `max_hops` enforces an `ELOOP` guard on long chains.",
+    "entryFn": "resolve_symlinks",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Multi-hop directory symlink, relative link, and plain path",
+        "isHidden": false,
+        "argsJson": "[[\"/app/current/run.sh\", \"/app/rel_link\", \"/etc/hosts\"], {\"/app/current\": \"/releases/v2\", \"/releases/v2\": \"/opt/etl/v2\", \"/app/rel_link\": \"current/run.sh\"}, 5]",
+        "expected": [
+          {
+            "input_path": "/app/current/run.sh",
+            "resolved_path": "/opt/etl/v2/run.sh",
+            "hops": 2,
+            "status": "OK"
+          },
+          {
+            "input_path": "/app/rel_link",
+            "resolved_path": "/opt/etl/v2/run.sh",
+            "hops": 3,
+            "status": "OK"
+          },
+          {
+            "input_path": "/etc/hosts",
+            "resolved_path": "/etc/hosts",
+            "hops": 0,
+            "status": "OK"
+          }
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "2-node loop, self-loop, and max_hops exceeded",
+        "isHidden": true,
+        "argsJson": "[[\"/app/loop_a\", \"/app/self\", \"/app/deep1\"], {\"/app/loop_a\": \"/app/loop_b\", \"/app/loop_b\": \"/app/loop_a\", \"/app/self\": \"/app/self\", \"/app/deep1\": \"/app/deep2\", \"/app/deep2\": \"/app/deep3\", \"/app/deep3\": \"/app/deep4\"}, 2]",
+        "expected": [
+          {
+            "input_path": "/app/loop_a",
+            "resolved_path": null,
+            "hops": 2,
+            "status": "LOOP"
+          },
+          {
+            "input_path": "/app/self",
+            "resolved_path": null,
+            "hops": 1,
+            "status": "LOOP"
+          },
+          {
+            "input_path": "/app/deep1",
+            "resolved_path": null,
+            "hops": 2,
+            "status": "TOO_MANY_LINKS"
+          }
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "Parent '..' traversal after symlink expansion",
+        "isHidden": true,
+        "argsJson": "[[\"/opt/link/../shared/conf.yml\", \"/opt/up_link/data.csv\"], {\"/opt/link\": \"/srv/apps/etl\", \"/opt/up_link\": \"../var/warehouse\"}, 5]",
+        "expected": [
+          {
+            "input_path": "/opt/link/../shared/conf.yml",
+            "resolved_path": "/opt/shared/conf.yml",
+            "hops": 0,
+            "status": "OK"
+          },
+          {
+            "input_path": "/opt/up_link/data.csv",
+            "resolved_path": "/var/warehouse/data.csv",
+            "hops": 1,
+            "status": "OK"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "linux-ch-5",
+    "title": "Shell Pipeline Exit-Code & pipefail Evaluator",
+    "difficulty": "Medium",
+    "pattern": "Processes & Automation",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Evaluate the final exit status and failure-masking behavior for each Bash pipeline descriptor in `pipelines` (`{\"name\", \"stages\", \"pipefail\", \"errexit\"}`).\n\n- Each stage in `stages` has `{\"cmd\": str, \"exit_code\": int}` ordered left to right.\n- When `pipefail` is `False`, `pipeline_exit_code` is the last stage's `exit_code` (or `0` if `stages` is empty). When `pipefail` is `True`, `pipeline_exit_code` is the **rightmost non-zero** stage's `exit_code` (or `0` if all stages succeeded).\n- Set `failed_stage` to the `cmd` responsible for a non-zero `pipeline_exit_code`, or `None` when `pipeline_exit_code == 0`.\n- Set `masked_failure` to `True` when any stage had a non-zero exit code yet `pipeline_exit_code == 0`. Set `aborts_script` to `True` when `errexit` is `True` and `pipeline_exit_code != 0`.\n- Return dicts in input order with keys `name`, `pipeline_exit_code`, `failed_stage`, `masked_failure`, and `aborts_script`.",
+    "sampleInput": [
+      {
+        "name": "pipelines",
+        "columns": [
+          "name",
+          "stages",
+          "pipefail",
+          "errexit"
+        ],
+        "rows": [
+          [
+            "strict_log_grep",
+            "[{\"cmd\": \"grep\", \"exit_code\": 1}, {\"cmd\": \"sort\", \"exit_code\": 0}, {\"cmd\": \"head\", \"exit_code\": 0}]",
+            true,
+            true
+          ],
+          [
+            "masked_log_grep",
+            "[{\"cmd\": \"grep\", \"exit_code\": 1}, {\"cmd\": \"sort\", \"exit_code\": 0}, {\"cmd\": \"head\", \"exit_code\": 0}]",
+            false,
+            true
+          ],
+          [
+            "all_ok",
+            "[{\"cmd\": \"cat\", \"exit_code\": 0}, {\"cmd\": \"wc\", \"exit_code\": 0}]",
+            true,
+            true
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "pipeline_report",
+      "columns": [
+        "name",
+        "pipeline_exit_code",
+        "failed_stage",
+        "masked_failure",
+        "aborts_script"
+      ],
+      "rows": [
+        [
+          "strict_log_grep",
+          1,
+          "grep",
+          false,
+          true
+        ],
+        [
+          "masked_log_grep",
+          0,
+          null,
+          true,
+          false
+        ],
+        [
+          "all_ok",
+          0,
+          null,
+          false,
+          false
+        ]
+      ]
+    },
+    "hint": "Collect `non_zero = [s for s in stages if s['exit_code'] != 0]` first so both `pipefail` and `masked_failure` are trivial to compute.",
+    "hints": [
+      "Bash's `set -o pipefail` returns the rightmost failing command's status, not the leftmost one.",
+      "Remember `set -e` (`errexit`) only triggers when the overall pipeline exit code is non-zero."
+    ],
+    "starterCode": "def evaluate_pipelines(pipelines: list) -> list:\n    # Compute Bash pipeline exit codes, masked failures, and errexit behavior\n    pass\n",
+    "solutionCode": "def evaluate_pipelines(pipelines: list) -> list:\n    results = []\n    for pipe in pipelines:\n        stages = pipe[\"stages\"]\n        non_zero = [s for s in stages if s[\"exit_code\"] != 0]\n        if pipe[\"pipefail\"]:\n            if non_zero:\n                last_fail = non_zero[-1]\n                exit_code = last_fail[\"exit_code\"]\n                failed_stage = last_fail[\"cmd\"]\n            else:\n                exit_code = 0\n                failed_stage = None\n        else:\n            if stages:\n                exit_code = stages[-1][\"exit_code\"]\n                failed_stage = stages[-1][\"cmd\"] if exit_code != 0 else None\n            else:\n                exit_code = 0\n                failed_stage = None\n        masked = bool(non_zero) and exit_code == 0\n        aborts = bool(pipe[\"errexit\"]) and exit_code != 0\n        results.append({\n            \"name\": pipe[\"name\"],\n            \"pipeline_exit_code\": exit_code,\n            \"failed_stage\": failed_stage,\n            \"masked_failure\": masked,\n            \"aborts_script\": aborts,\n        })\n    return results\n",
+    "solutionExplanation": "Without `set -o pipefail`, a failing upstream command (`curl`, `pg_dump`, `grep`) is silently masked whenever a downstream formatter (`sort`, `head`, `gzip`) exits `0`, preventing `set -e` from halting broken ETL wrappers.",
+    "entryFn": "evaluate_pipelines",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Masked failure vs pipefail-protected grep pipeline",
+        "isHidden": false,
+        "argsJson": "[[{\"name\": \"strict_log_grep\", \"stages\": [{\"cmd\": \"grep\", \"exit_code\": 1}, {\"cmd\": \"sort\", \"exit_code\": 0}, {\"cmd\": \"head\", \"exit_code\": 0}], \"pipefail\": true, \"errexit\": true}, {\"name\": \"masked_log_grep\", \"stages\": [{\"cmd\": \"grep\", \"exit_code\": 1}, {\"cmd\": \"sort\", \"exit_code\": 0}, {\"cmd\": \"head\", \"exit_code\": 0}], \"pipefail\": false, \"errexit\": true}, {\"name\": \"all_ok\", \"stages\": [{\"cmd\": \"cat\", \"exit_code\": 0}, {\"cmd\": \"wc\", \"exit_code\": 0}], \"pipefail\": true, \"errexit\": true}]]",
+        "expected": [
+          {
+            "name": "strict_log_grep",
+            "pipeline_exit_code": 1,
+            "failed_stage": "grep",
+            "masked_failure": false,
+            "aborts_script": true
+          },
+          {
+            "name": "masked_log_grep",
+            "pipeline_exit_code": 0,
+            "failed_stage": null,
+            "masked_failure": true,
+            "aborts_script": false
+          },
+          {
+            "name": "all_ok",
+            "pipeline_exit_code": 0,
+            "failed_stage": null,
+            "masked_failure": false,
+            "aborts_script": false
+          }
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "Rightmost non-zero wins and errexit disabled",
+        "isHidden": true,
+        "argsJson": "[[{\"name\": \"multi_fail_pipefail\", \"stages\": [{\"cmd\": \"curl\", \"exit_code\": 22}, {\"cmd\": \"jq\", \"exit_code\": 5}, {\"cmd\": \"gzip\", \"exit_code\": 0}], \"pipefail\": true, \"errexit\": true}, {\"name\": \"multi_fail_no_errexit\", \"stages\": [{\"cmd\": \"curl\", \"exit_code\": 22}, {\"cmd\": \"jq\", \"exit_code\": 0}], \"pipefail\": true, \"errexit\": false}]]",
+        "expected": [
+          {
+            "name": "multi_fail_pipefail",
+            "pipeline_exit_code": 5,
+            "failed_stage": "jq",
+            "masked_failure": false,
+            "aborts_script": true
+          },
+          {
+            "name": "multi_fail_no_errexit",
+            "pipeline_exit_code": 22,
+            "failed_stage": "curl",
+            "masked_failure": false,
+            "aborts_script": false
+          }
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "Last-stage failure and empty pipeline",
+        "isHidden": true,
+        "argsJson": "[[{\"name\": \"last_stage_fails\", \"stages\": [{\"cmd\": \"cat\", \"exit_code\": 0}, {\"cmd\": \"python3\", \"exit_code\": 137}], \"pipefail\": false, \"errexit\": true}, {\"name\": \"empty_pipe\", \"stages\": [], \"pipefail\": true, \"errexit\": true}]]",
+        "expected": [
+          {
+            "name": "last_stage_fails",
+            "pipeline_exit_code": 137,
+            "failed_stage": "python3",
+            "masked_failure": false,
+            "aborts_script": true
+          },
+          {
+            "name": "empty_pipe",
+            "pipeline_exit_code": 0,
+            "failed_stage": null,
+            "masked_failure": false,
+            "aborts_script": false
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "linux-ch-6",
+    "title": "Zombie & Orphan Process Tree Auditor",
+    "difficulty": "Medium",
+    "pattern": "Processes & Automation",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Audit a snapshot of Linux process records (`{\"pid\", \"ppid\", \"stat\", \"user\", \"comm\"}`) to detect zombie and dangling-parent orphan processes.\n\n- Set `parent_comm` to `\"KERNEL\"` if `ppid == 0`, the matching parent's `comm` if `ppid` exists in `processes`, or `\"MISSING\"` otherwise.\n- Classify each process in priority order: `\"ZOMBIE\"` if uppercase `\"Z\"` appears in `stat`; else `\"ORPHAN\"` if `pid != 1` and `ppid != 0` and `ppid` is absent from `processes`; else `\"HEALTHY\"`.\n- Assign `action` to `f\"signal_parent_or_restart_ppid:{ppid}\"` for `\"ZOMBIE\"`, `\"inspect_reparenting_and_reap\"` for `\"ORPHAN\"`, and `\"none\"` for `\"HEALTHY\"`.\n- Return dicts sorted by `pid` ascending with keys `pid`, `ppid`, `comm`, `status`, `parent_comm`, and `action`.",
+    "sampleInput": [
+      {
+        "name": "processes",
+        "columns": [
+          "pid",
+          "ppid",
+          "stat",
+          "user",
+          "comm"
+        ],
+        "rows": [
+          [
+            1,
+            0,
+            "Ss",
+            "root",
+            "systemd"
+          ],
+          [
+            820,
+            1,
+            "Ss",
+            "airflow",
+            "airflow-sched"
+          ],
+          [
+            891,
+            820,
+            "Z",
+            "airflow",
+            "spark-submit"
+          ],
+          [
+            912,
+            9999,
+            "S",
+            "etl",
+            "curl-backfill"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "process_audit",
+      "columns": [
+        "pid",
+        "ppid",
+        "comm",
+        "status",
+        "parent_comm",
+        "action"
+      ],
+      "rows": [
+        [
+          1,
+          0,
+          "systemd",
+          "HEALTHY",
+          "KERNEL",
+          "none"
+        ],
+        [
+          820,
+          1,
+          "airflow-sched",
+          "HEALTHY",
+          "systemd",
+          "none"
+        ],
+        [
+          891,
+          820,
+          "spark-submit",
+          "ZOMBIE",
+          "airflow-sched",
+          "signal_parent_or_restart_ppid:820"
+        ],
+        [
+          912,
+          9999,
+          "curl-backfill",
+          "ORPHAN",
+          "MISSING",
+          "inspect_reparenting_and_reap"
+        ]
+      ]
+    },
+    "hint": "Index `processes` by `pid` first with `by_pid = {p['pid']: p for p in processes}` for O(1) parent lookups.",
+    "hints": [
+      "Check `\"Z\" in p[\"stat\"]` so multi-character state codes like `\"Z+\"` or `\"Zs\"` are detected accurately.",
+      "Remember zombies are already dead processes awaiting `wait()`, so remediating them targets the parent PID (`ppid`)."
+    ],
+    "starterCode": "def audit_processes(processes: list) -> list:\n    # Detect zombie and orphan processes and recommend remediation actions\n    pass\n",
+    "solutionCode": "def audit_processes(processes: list) -> list:\n    by_pid = {p[\"pid\"]: p for p in processes}\n    results = []\n    for p in sorted(processes, key=lambda x: x[\"pid\"]):\n        pid = p[\"pid\"]\n        ppid = p[\"ppid\"]\n        is_zombie = \"Z\" in p[\"stat\"]\n        is_orphan = pid != 1 and ppid != 0 and ppid not in by_pid\n        if ppid == 0:\n            parent_comm = \"KERNEL\"\n        elif ppid in by_pid:\n            parent_comm = by_pid[ppid][\"comm\"]\n        else:\n            parent_comm = \"MISSING\"\n\n        if is_zombie:\n            status = \"ZOMBIE\"\n            action = f\"signal_parent_or_restart_ppid:{ppid}\"\n        elif is_orphan:\n            status = \"ORPHAN\"\n            action = \"inspect_reparenting_and_reap\"\n        else:\n            status = \"HEALTHY\"\n            action = \"none\"\n        results.append({\n            \"pid\": pid,\n            \"ppid\": ppid,\n            \"comm\": p[\"comm\"],\n            \"status\": status,\n            \"parent_comm\": parent_comm,\n            \"action\": action,\n        })\n    return results\n",
+    "solutionExplanation": "A zombie (`Z`) has already exited and only occupies a PID table slot until its parent reaps it via `wait()`; sending `kill -9` to the zombie PID does nothing. Checking `ppid` membership in the snapshot also surfaces dangling orphan records.",
+    "entryFn": "audit_processes",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Healthy tree plus zombie and orphan processes",
+        "isHidden": false,
+        "argsJson": "[[{\"pid\": 1, \"ppid\": 0, \"stat\": \"Ss\", \"user\": \"root\", \"comm\": \"systemd\"}, {\"pid\": 820, \"ppid\": 1, \"stat\": \"Ss\", \"user\": \"airflow\", \"comm\": \"airflow-sched\"}, {\"pid\": 891, \"ppid\": 820, \"stat\": \"Z\", \"user\": \"airflow\", \"comm\": \"spark-submit\"}, {\"pid\": 912, \"ppid\": 9999, \"stat\": \"S\", \"user\": \"etl\", \"comm\": \"curl-backfill\"}]]",
+        "expected": [
+          {
+            "pid": 1,
+            "ppid": 0,
+            "comm": "systemd",
+            "status": "HEALTHY",
+            "parent_comm": "KERNEL",
+            "action": "none"
+          },
+          {
+            "pid": 820,
+            "ppid": 1,
+            "comm": "airflow-sched",
+            "status": "HEALTHY",
+            "parent_comm": "systemd",
+            "action": "none"
+          },
+          {
+            "pid": 891,
+            "ppid": 820,
+            "comm": "spark-submit",
+            "status": "ZOMBIE",
+            "parent_comm": "airflow-sched",
+            "action": "signal_parent_or_restart_ppid:820"
+          },
+          {
+            "pid": 912,
+            "ppid": 9999,
+            "comm": "curl-backfill",
+            "status": "ORPHAN",
+            "parent_comm": "MISSING",
+            "action": "inspect_reparenting_and_reap"
+          }
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "Zombie with Z+ state and missing parent",
+        "isHidden": true,
+        "argsJson": "[[{\"pid\": 1, \"ppid\": 0, \"stat\": \"Ss\", \"user\": \"root\", \"comm\": \"systemd\"}, {\"pid\": 500, \"ppid\": 7777, \"stat\": \"Z+\", \"user\": \"etl\", \"comm\": \"defunct-worker\"}, {\"pid\": 420, \"ppid\": 1, \"stat\": \"Sl\", \"user\": \"postgres\", \"comm\": \"postgres\"}]]",
+        "expected": [
+          {
+            "pid": 1,
+            "ppid": 0,
+            "comm": "systemd",
+            "status": "HEALTHY",
+            "parent_comm": "KERNEL",
+            "action": "none"
+          },
+          {
+            "pid": 420,
+            "ppid": 1,
+            "comm": "postgres",
+            "status": "HEALTHY",
+            "parent_comm": "systemd",
+            "action": "none"
+          },
+          {
+            "pid": 500,
+            "ppid": 7777,
+            "comm": "defunct-worker",
+            "status": "ZOMBIE",
+            "parent_comm": "MISSING",
+            "action": "signal_parent_or_restart_ppid:7777"
+          }
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "All healthy process hierarchy",
+        "isHidden": true,
+        "argsJson": "[[{\"pid\": 1, \"ppid\": 0, \"stat\": \"Ss\", \"user\": \"root\", \"comm\": \"systemd\"}, {\"pid\": 210, \"ppid\": 1, \"stat\": \"S\", \"user\": \"root\", \"comm\": \"journald\"}, {\"pid\": 310, \"ppid\": 210, \"stat\": \"R+\", \"user\": \"root\", \"comm\": \"python3\"}]]",
+        "expected": [
+          {
+            "pid": 1,
+            "ppid": 0,
+            "comm": "systemd",
+            "status": "HEALTHY",
+            "parent_comm": "KERNEL",
+            "action": "none"
+          },
+          {
+            "pid": 210,
+            "ppid": 1,
+            "comm": "journald",
+            "status": "HEALTHY",
+            "parent_comm": "systemd",
+            "action": "none"
+          },
+          {
+            "pid": 310,
+            "ppid": 210,
+            "comm": "python3",
+            "status": "HEALTHY",
+            "parent_comm": "journald",
+            "action": "none"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "linux-ch-7",
+    "title": "Cron Expression Next-Run Timestamp Finder",
+    "difficulty": "Hard",
+    "pattern": "Processes & Automation",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Compute the next `count` execution timestamps strictly after `start_iso` (`\"YYYY-MM-DDTHH:MM\"`) for a standard 5-field Vixie cron expression (`minute hour day_of_month month day_of_week`).\n\n- Support wildcards (`*`), single integers, comma lists (`1,15`), inclusive ranges (`1-5`), and steps (`*/15`, `0-30/10`, `5/15`).\n- Normalize day-of-week so both `0` and `7` represent Sunday (`1` = Monday through `6` = Saturday).\n- Follow standard Vixie cron day matching: when **both** `day_of_month` and `day_of_week` are restricted (neither is `*`), a date matches if **either** condition holds; otherwise both must hold.\n- Return `count` dicts (or `[]` when `count <= 0`) with keys `run_index` (1-based), `timestamp` (`\"YYYY-MM-DDTHH:MM\"`), and `weekday` (3-letter `Mon`\u2013`Sun`).",
+    "sampleInput": [
+      {
+        "name": "parameters",
+        "columns": [
+          "expr",
+          "start_iso",
+          "count"
+        ],
+        "rows": [
+          [
+            "*/15 9-17 * * 1-5",
+            "2025-05-02T17:45",
+            3
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "next_runs",
+      "columns": [
+        "run_index",
+        "timestamp",
+        "weekday"
+      ],
+      "rows": [
+        [
+          1,
+          "2025-05-05T09:00",
+          "Mon"
+        ],
+        [
+          2,
+          "2025-05-05T09:15",
+          "Mon"
+        ],
+        [
+          3,
+          "2025-05-05T09:30",
+          "Mon"
+        ]
+      ]
+    },
+    "hint": "Advance by whole months, days, or hours whenever the current field does not match instead of stepping strictly one minute at a time.",
+    "hints": [
+      "Python's `datetime.weekday()` maps Monday=0..Sunday=6; convert to cron DOW with `(cur.weekday() + 1) % 7`.",
+      "Track whether `day_of_month` and `day_of_week` were literal `\"*\"` so you apply OR semantics when both are restricted (e.g. `0 12 13 * 5`)."
+    ],
+    "starterCode": "def next_cron_runs(expr: str, start_iso: str, count: int) -> list:\n    # Return the next `count` timestamps strictly after `start_iso` for 5-field cron `expr`\n    pass\n",
+    "solutionCode": "import datetime\n\n\ndef _parse_cron_field(field: str, lo: int, hi: int, is_dow: bool = False):\n    is_wild = field == \"*\"\n    values = set()\n    for part in field.split(\",\"):\n        if \"/\" in part:\n            base, step_s = part.split(\"/\", 1)\n            step = int(step_s)\n        else:\n            base, step = part, 1\n        if base == \"*\":\n            a, b = lo, hi\n        elif \"-\" in base:\n            a_s, b_s = base.split(\"-\", 1)\n            a, b = int(a_s), int(b_s)\n        else:\n            a = int(base)\n            b = hi if \"/\" in part else a\n        for v in range(a, b + 1, step):\n            values.add(0 if (is_dow and v == 7) else v)\n    return values, is_wild\n\n\ndef next_cron_runs(expr: str, start_iso: str, count: int) -> list:\n    if count <= 0:\n        return []\n    f_min, f_hr, f_dom, f_mon, f_dow = expr.split()\n    mins, _ = _parse_cron_field(f_min, 0, 59)\n    hrs, _ = _parse_cron_field(f_hr, 0, 23)\n    doms, dom_wild = _parse_cron_field(f_dom, 1, 31)\n    mons, _ = _parse_cron_field(f_mon, 1, 12)\n    dows, dow_wild = _parse_cron_field(f_dow, 0, 7, is_dow=True)\n    both_restricted = (not dom_wild) and (not dow_wild)\n    weekdays = [\"Mon\", \"Tue\", \"Wed\", \"Thu\", \"Fri\", \"Sat\", \"Sun\"]\n\n    cur = datetime.datetime.strptime(start_iso, \"%Y-%m-%dT%H:%M\") + datetime.timedelta(minutes=1)\n    found = []\n    limit_year = cur.year + 10\n    while len(found) < count and cur.year <= limit_year:\n        if cur.month not in mons:\n            if cur.month == 12:\n                cur = datetime.datetime(cur.year + 1, 1, 1, 0, 0)\n            else:\n                cur = datetime.datetime(cur.year, cur.month + 1, 1, 0, 0)\n            continue\n        cron_dow = (cur.weekday() + 1) % 7\n        dom_ok = cur.day in doms\n        dow_ok = cron_dow in dows\n        day_ok = (dom_ok or dow_ok) if both_restricted else (dom_ok and dow_ok)\n        if not day_ok:\n            cur = datetime.datetime(cur.year, cur.month, cur.day, 0, 0) + datetime.timedelta(days=1)\n            continue\n        if cur.hour not in hrs:\n            cur = datetime.datetime(cur.year, cur.month, cur.day, cur.hour, 0) + datetime.timedelta(hours=1)\n            continue\n        if cur.minute not in mins:\n            cur = cur + datetime.timedelta(minutes=1)\n            continue\n        found.append({\n            \"run_index\": len(found) + 1,\n            \"timestamp\": cur.strftime(\"%Y-%m-%dT%H:%M\"),\n            \"weekday\": weekdays[cur.weekday()],\n        })\n        cur = cur + datetime.timedelta(minutes=1)\n    return found\n",
+    "solutionExplanation": "Jumping by whole months, days, and hours handles sparse schedules like leap-day jobs (`0 0 29 2 *`) instantaneously. Preserving the `*` flag enforces Vixie cron's notorious OR rule when both day-of-month and day-of-week are constrained.",
+    "entryFn": "next_cron_runs",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Weekday step schedule rolling over Friday to Monday",
+        "isHidden": false,
+        "argsJson": "[\"*/15 9-17 * * 1-5\", \"2025-05-02T17:45\", 3]",
+        "expected": [
+          {
+            "run_index": 1,
+            "timestamp": "2025-05-05T09:00",
+            "weekday": "Mon"
+          },
+          {
+            "run_index": 2,
+            "timestamp": "2025-05-05T09:15",
+            "weekday": "Mon"
+          },
+          {
+            "run_index": 3,
+            "timestamp": "2025-05-05T09:30",
+            "weekday": "Mon"
+          }
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "Vixie OR semantics on DOM=13 and DOW=Friday (July 2025)",
+        "isHidden": true,
+        "argsJson": "[\"0 12 13 * 5\", \"2025-07-01T00:00\", 4]",
+        "expected": [
+          {
+            "run_index": 1,
+            "timestamp": "2025-07-04T12:00",
+            "weekday": "Fri"
+          },
+          {
+            "run_index": 2,
+            "timestamp": "2025-07-11T12:00",
+            "weekday": "Fri"
+          },
+          {
+            "run_index": 3,
+            "timestamp": "2025-07-13T12:00",
+            "weekday": "Sun"
+          },
+          {
+            "run_index": 4,
+            "timestamp": "2025-07-18T12:00",
+            "weekday": "Fri"
+          }
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "Leap day schedule 0 0 29 2 *",
+        "isHidden": true,
+        "argsJson": "[\"0 0 29 2 *\", \"2025-01-01T00:00\", 2]",
+        "expected": [
+          {
+            "run_index": 1,
+            "timestamp": "2028-02-29T00:00",
+            "weekday": "Tue"
+          },
+          {
+            "run_index": 2,
+            "timestamp": "2032-02-29T00:00",
+            "weekday": "Sun"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "linux-ch-8",
+    "title": "Incremental rsync Delta Transfer Planner",
+    "difficulty": "Hard",
+    "pattern": "Permissions & Filesystem",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Generate an incremental synchronization plan comparing `source_files` and `dest_files` (each entry has `{\"path\", \"size\", \"mtime\", \"checksum\"}`) under `delete_extra` and `checksum_mode`.\n\n- Files present only in `source_files`: `action = \"CREATE\"`, `reason = \"missing_on_dest\"`, `bytes_transferred = source.size`.\n- Files present only in `dest_files`: `action = \"DELETE\"` if `delete_extra` else `\"KEEP_EXTRA\"`, `reason = \"extra_on_dest\"`, `bytes_transferred = 0`.\n- Files present in both when `checksum_mode=True`: if checksums differ emit `\"UPDATE\"` / `\"checksum_differs\"` / `source.size`; else emit `\"SKIP\"` / `\"checksum_match\"` / `0`.\n- Files present in both when `checksum_mode=False`: if `size` or `mtime` differs emit `\"UPDATE\"` / `\"size_or_mtime_differs\"` / `source.size`; else emit `\"SKIP\"` / `\"size_and_mtime_match\"` / `0`.\n- Return dicts sorted by `path` ascending with keys `path`, `action`, `reason`, and `bytes_transferred`.",
+    "sampleInput": [
+      {
+        "name": "source_files",
+        "columns": [
+          "path",
+          "size",
+          "mtime",
+          "checksum"
+        ],
+        "rows": [
+          [
+            "a.parquet",
+            100,
+            10,
+            "aaa"
+          ],
+          [
+            "b.parquet",
+            200,
+            20,
+            "bbb2"
+          ],
+          [
+            "c.parquet",
+            50,
+            30,
+            "ccc"
+          ]
+        ]
+      },
+      {
+        "name": "dest_files",
+        "columns": [
+          "path",
+          "size",
+          "mtime",
+          "checksum"
+        ],
+        "rows": [
+          [
+            "a.parquet",
+            100,
+            10,
+            "aaa"
+          ],
+          [
+            "b.parquet",
+            200,
+            25,
+            "bbb1"
+          ],
+          [
+            "old.parquet",
+            80,
+            5,
+            "ddd"
+          ]
+        ]
+      },
+      {
+        "name": "flags",
+        "columns": [
+          "delete_extra",
+          "checksum_mode"
+        ],
+        "rows": [
+          [
+            true,
+            false
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "sync_plan",
+      "columns": [
+        "path",
+        "action",
+        "reason",
+        "bytes_transferred"
+      ],
+      "rows": [
+        [
+          "a.parquet",
+          "SKIP",
+          "size_and_mtime_match",
+          0
+        ],
+        [
+          "b.parquet",
+          "UPDATE",
+          "size_or_mtime_differs",
+          200
+        ],
+        [
+          "c.parquet",
+          "CREATE",
+          "missing_on_dest",
+          50
+        ],
+        [
+          "old.parquet",
+          "DELETE",
+          "extra_on_dest",
+          0
+        ]
+      ]
+    },
+    "hint": "Index both lists by `path` and iterate over `sorted(set(src_map) | set(dst_map))`.",
+    "hints": [
+      "Quick-check mode (`checksum_mode=False`) is fast because it skips hashing, but can miss same-size/same-mtime edits and needlessly resend `touch`ed unchanged files.",
+      "Checksum mode (`rsync -c`) trades CPU/disk read cost for byte-accurate change detection."
+    ],
+    "starterCode": "def plan_rsync_sync(source_files: list, dest_files: list, delete_extra: bool, checksum_mode: bool) -> list:\n    # Plan CREATE, UPDATE, SKIP, DELETE, or KEEP_EXTRA actions for rsync modes\n    pass\n",
+    "solutionCode": "def plan_rsync_sync(source_files: list, dest_files: list, delete_extra: bool, checksum_mode: bool) -> list:\n    src_map = {f[\"path\"]: f for f in source_files}\n    dst_map = {f[\"path\"]: f for f in dest_files}\n    all_paths = sorted(set(src_map) | set(dst_map))\n    plan = []\n    for path in all_paths:\n        in_src = path in src_map\n        in_dst = path in dst_map\n        if in_src and not in_dst:\n            plan.append({\n                \"path\": path,\n                \"action\": \"CREATE\",\n                \"reason\": \"missing_on_dest\",\n                \"bytes_transferred\": src_map[path][\"size\"],\n            })\n        elif in_dst and not in_src:\n            plan.append({\n                \"path\": path,\n                \"action\": \"DELETE\" if delete_extra else \"KEEP_EXTRA\",\n                \"reason\": \"extra_on_dest\",\n                \"bytes_transferred\": 0,\n            })\n        else:\n            s, d = src_map[path], dst_map[path]\n            if checksum_mode:\n                if s[\"checksum\"] != d[\"checksum\"]:\n                    plan.append({\"path\": path, \"action\": \"UPDATE\", \"reason\": \"checksum_differs\", \"bytes_transferred\": s[\"size\"]})\n                else:\n                    plan.append({\"path\": path, \"action\": \"SKIP\", \"reason\": \"checksum_match\", \"bytes_transferred\": 0})\n            else:\n                if s[\"size\"] != d[\"size\"] or s[\"mtime\"] != d[\"mtime\"]:\n                    plan.append({\"path\": path, \"action\": \"UPDATE\", \"reason\": \"size_or_mtime_differs\", \"bytes_transferred\": s[\"size\"]})\n                else:\n                    plan.append({\"path\": path, \"action\": \"SKIP\", \"reason\": \"size_and_mtime_match\", \"bytes_transferred\": 0})\n    return plan\n",
+    "solutionExplanation": "Modeling rsync's default quick-check (size + mtime) versus `--checksum` and `--delete` flags clarifies the classic performance-vs-accuracy trade-off during staging bucket and server migrations.",
+    "entryFn": "plan_rsync_sync",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Quick-check mode with delete_extra enabled",
+        "isHidden": false,
+        "argsJson": "[[{\"path\": \"a.parquet\", \"size\": 100, \"mtime\": 10, \"checksum\": \"aaa\"}, {\"path\": \"b.parquet\", \"size\": 200, \"mtime\": 20, \"checksum\": \"bbb2\"}, {\"path\": \"c.parquet\", \"size\": 50, \"mtime\": 30, \"checksum\": \"ccc\"}], [{\"path\": \"a.parquet\", \"size\": 100, \"mtime\": 10, \"checksum\": \"aaa\"}, {\"path\": \"b.parquet\", \"size\": 200, \"mtime\": 25, \"checksum\": \"bbb1\"}, {\"path\": \"old.parquet\", \"size\": 80, \"mtime\": 5, \"checksum\": \"ddd\"}], true, false]",
+        "expected": [
+          {
+            "path": "a.parquet",
+            "action": "SKIP",
+            "reason": "size_and_mtime_match",
+            "bytes_transferred": 0
+          },
+          {
+            "path": "b.parquet",
+            "action": "UPDATE",
+            "reason": "size_or_mtime_differs",
+            "bytes_transferred": 200
+          },
+          {
+            "path": "c.parquet",
+            "action": "CREATE",
+            "reason": "missing_on_dest",
+            "bytes_transferred": 50
+          },
+          {
+            "path": "old.parquet",
+            "action": "DELETE",
+            "reason": "extra_on_dest",
+            "bytes_transferred": 0
+          }
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "Checksum mode catches silent same-size change and skips touched file",
+        "isHidden": true,
+        "argsJson": "[[{\"path\": \"silent.dat\", \"size\": 512, \"mtime\": 100, \"checksum\": \"hash_new\"}, {\"path\": \"touched.dat\", \"size\": 256, \"mtime\": 200, \"checksum\": \"hash_same\"}], [{\"path\": \"silent.dat\", \"size\": 512, \"mtime\": 100, \"checksum\": \"hash_old\"}, {\"path\": \"touched.dat\", \"size\": 256, \"mtime\": 150, \"checksum\": \"hash_same\"}], false, true]",
+        "expected": [
+          {
+            "path": "silent.dat",
+            "action": "UPDATE",
+            "reason": "checksum_differs",
+            "bytes_transferred": 512
+          },
+          {
+            "path": "touched.dat",
+            "action": "SKIP",
+            "reason": "checksum_match",
+            "bytes_transferred": 0
+          }
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "Empty source keeps extra destination file when delete_extra=False",
+        "isHidden": true,
+        "argsJson": "[[], [{\"path\": \"orphan.csv\", \"size\": 120, \"mtime\": 1, \"checksum\": \"x1\"}], false, false]",
+        "expected": [
+          {
+            "path": "orphan.csv",
+            "action": "KEEP_EXTRA",
+            "reason": "extra_on_dest",
+            "bytes_transferred": 0
+          }
+        ]
+      }
+    ]
+  }
+]

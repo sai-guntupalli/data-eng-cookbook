@@ -1,0 +1,14 @@
+{
+  "sample_logs": {
+    "description": "Structured key-value ETL service log lines with timestamps, levels, services, and error codes.",
+    "setupPython": "SAMPLE_LOGS = [\n    \"2025-05-01T08:00:01Z level=INFO service=ingest msg=batch_started rows=1200\",\n    \"2025-05-01T08:00:04Z level=WARN service=ingest code=RETRY_HTTP msg=upstream_timeout\",\n    \"2025-05-01T08:00:09Z level=ERROR service=transform code=SCHEMA_DRIFT msg=missing_column\",\n    \"2025-05-01T08:00:12Z level=ERROR service=transform code=SCHEMA_DRIFT msg=missing_column\",\n    \"2025-05-01T08:00:15Z level=ERROR service=loader code=CONN_RESET msg=warehouse_drop\",\n    \"2025-05-01T08:00:19Z level=INFO service=loader msg=retry_succeeded rows=1200\",\n    \"2025-05-01T08:00:24Z level=ERROR service=ingest code=DISK_FULL msg=spool_write_failed\",\n    \"2025-05-01T08:00:29Z level=DEBUG service=scheduler msg=heartbeat_ok\"\n]\n"
+  },
+  "sample_procs": {
+    "description": "Snapshot of Linux process records modeled after ps -eo pid,ppid,stat,user,comm.",
+    "setupPython": "SAMPLE_PROCS = [\n    {\"pid\": 1, \"ppid\": 0, \"stat\": \"Ss\", \"user\": \"root\", \"comm\": \"systemd\"},\n    {\"pid\": 410, \"ppid\": 1, \"stat\": \"Ss\", \"user\": \"root\", \"comm\": \"sshd\"},\n    {\"pid\": 820, \"ppid\": 1, \"stat\": \"Ss\", \"user\": \"airflow\", \"comm\": \"airflow-sched\"},\n    {\"pid\": 845, \"ppid\": 820, \"stat\": \"S\", \"user\": \"airflow\", \"comm\": \"worker-ingest\"},\n    {\"pid\": 891, \"ppid\": 820, \"stat\": \"Z\", \"user\": \"airflow\", \"comm\": \"spark-submit\"},\n    {\"pid\": 912, \"ppid\": 9999, \"stat\": \"S\", \"user\": \"etl\", \"comm\": \"curl-backfill\"},\n    {\"pid\": 940, \"ppid\": 845, \"stat\": \"R\", \"user\": \"airflow\", \"comm\": \"python3\"}\n]\n"
+  },
+  "sample_inodes": {
+    "description": "Simulated inode table and directory entries illustrating hard links, symlinks, and disk blocks.",
+    "setupPython": "SAMPLE_INODES = {\n    101: {\"type\": \"file\", \"mode\": 0o644, \"nlink\": 2, \"size\": 4096, \"blocks\": 8, \"target\": None},\n    102: {\"type\": \"file\", \"mode\": 0o600, \"nlink\": 1, \"size\": 2048, \"blocks\": 8, \"target\": None},\n    103: {\"type\": \"symlink\", \"mode\": 0o777, \"nlink\": 1, \"size\": 18, \"blocks\": 0, \"target\": \"/var/data/raw.csv\"},\n    104: {\"type\": \"file\", \"mode\": 0o755, \"nlink\": 1, \"size\": 0, \"blocks\": 0, \"target\": None}\n}\nSAMPLE_DENTRIES = {\n    \"/var/data/raw.csv\": 101,\n    \"/var/data/raw_backup.csv\": 101,\n    \"/etc/etl/secrets.env\": 102,\n    \"/var/data/latest.csv\": 103,\n    \"/var/data/empty_flag\": 104\n}\n"
+  }
+}

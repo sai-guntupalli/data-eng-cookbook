@@ -5,7 +5,8 @@ export const CourseCategorySchema = z.enum([
   'Processing & Streaming',
   'Warehouses & Lakehouse',
   'Orchestration & Transform',
-  'Cloud, IaC & DevOps',
+  'Developer Systems & DevOps',
+  'Cloud & Infrastructure',
   'Architecture & System Design',
 ]);
 export type CourseCategory = z.infer<typeof CourseCategorySchema>;

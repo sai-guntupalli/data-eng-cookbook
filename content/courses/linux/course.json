@@ -1,0 +1,158 @@
+{
+  "slug": "linux",
+  "order": 12,
+  "title": "Linux & Shell Scripting",
+  "shortTitle": "Linux",
+  "category": "Developer Systems & DevOps",
+  "engineType": "python",
+  "engineLabel": "Linux & Shell Lab",
+  "accentColor": "#D97706",
+  "summary": "Master Linux internals, permissions, text pipelines, systemd, networking, performance debugging, and production Bash for data systems.",
+  "tags": [
+    "Linux",
+    "Bash",
+    "Shell Scripting",
+    "Permissions",
+    "systemd",
+    "Networking",
+    "Performance"
+  ],
+  "modules": [
+    {
+      "id": "mod-1",
+      "order": 1,
+      "title": "Linux Architecture & Filesystem",
+      "lessons": [
+        {
+          "slug": "kernel-shell-fhs-inodes",
+          "title": "Kernel, Shell, FHS Layout & Inodes",
+          "file": "1.1-kernel-shell-fhs-inodes.md"
+        },
+        {
+          "slug": "links-mounts-disk-space",
+          "title": "Hard Links, Symlinks, Mounts & Disk Space",
+          "file": "1.2-links-mounts-disk-space.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-2",
+      "order": 2,
+      "title": "Users, Groups & Permissions",
+      "lessons": [
+        {
+          "slug": "chmod-chown-octal-umask",
+          "title": "chmod, chown, Octal Modes & umask",
+          "file": "2.1-chmod-chown-octal-umask.md"
+        },
+        {
+          "slug": "sudo-acls-ssh-keys",
+          "title": "sudo, POSIX ACLs & SSH Key Hygiene",
+          "file": "2.2-sudo-acls-ssh-keys.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-3",
+      "order": 3,
+      "title": "Streams, Pipes & Text Processing",
+      "lessons": [
+        {
+          "slug": "streams-redirection-pipes-xargs",
+          "title": "Streams, Redirection, Pipes & xargs",
+          "file": "3.1-streams-redirection-pipes-xargs.md"
+        },
+        {
+          "slug": "grep-regex-sed-awk-logs",
+          "title": "grep, Regex, sed & awk for Log Triage",
+          "file": "3.2-grep-regex-sed-awk-logs.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-4",
+      "order": 4,
+      "title": "Processes, Signals & systemd",
+      "lessons": [
+        {
+          "slug": "processes-signals-job-control",
+          "title": "Processes, Signals & Job Control",
+          "file": "4.1-processes-signals-job-control.md"
+        },
+        {
+          "slug": "systemd-journalctl-cron-timers",
+          "title": "systemd, journalctl, cron & Timers",
+          "file": "4.2-systemd-journalctl-cron-timers.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-5",
+      "order": 5,
+      "title": "Memory, I/O & Performance Debugging",
+      "lessons": [
+        {
+          "slug": "load-memory-oom-vmstat",
+          "title": "Load Average, Memory, OOM Killer & vmstat",
+          "file": "5.1-load-memory-oom-vmstat.md"
+        },
+        {
+          "slug": "disk-io-lsof-fds-ulimit",
+          "title": "Disk I/O, lsof, File Descriptors & ulimit",
+          "file": "5.2-disk-io-lsof-fds-ulimit.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-6",
+      "order": 6,
+      "title": "Networking, SSH & Transfer Tools",
+      "lessons": [
+        {
+          "slug": "sockets-dns-ss-curl",
+          "title": "Sockets, DNS, ss & curl Diagnostics",
+          "file": "6.1-sockets-dns-ss-curl.md"
+        },
+        {
+          "slug": "ssh-tunnels-rsync-scp",
+          "title": "SSH Tunnels, rsync & scp Transfers",
+          "file": "6.2-ssh-tunnels-rsync-scp.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-7",
+      "order": 7,
+      "title": "Production Bash Scripting",
+      "lessons": [
+        {
+          "slug": "strict-mode-quoting-arrays-traps",
+          "title": "Strict Mode, Quoting, Arrays & Traps",
+          "file": "7.1-strict-mode-quoting-arrays-traps.md"
+        },
+        {
+          "slug": "param-expansion-exit-codes-etl",
+          "title": "Parameter Expansion, Exit Codes & ETL Wrappers",
+          "file": "7.2-param-expansion-exit-codes-etl.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-8",
+      "order": 8,
+      "title": "Essential Linux & Shell Command Reference",
+      "lessons": [
+        {
+          "slug": "core-linux-commands-reference",
+          "title": "Core Linux Commands Reference",
+          "file": "8.1-core-linux-commands-reference.md"
+        },
+        {
+          "slug": "troubleshooting-one-liners-cookbook",
+          "title": "Troubleshooting One-Liners Cookbook",
+          "file": "8.2-troubleshooting-one-liners-cookbook.md"
+        }
+      ]
+    }
+  ]
+}

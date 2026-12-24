@@ -1006,11 +1006,232 @@
     ]
   },
   {
-    "slug": "aws",
+    "slug": "linux",
     "order": 12,
+    "title": "Linux & Shell Scripting",
+    "shortTitle": "Linux",
+    "category": "Developer Systems & DevOps",
+    "engineType": "python",
+    "engineLabel": "Linux & Shell Lab",
+    "accentColor": "#D97706",
+    "summary": "Master Linux internals, permissions, text pipelines, systemd, networking, performance debugging, and production Bash for data systems.",
+    "tags": [
+      "Linux",
+      "Bash",
+      "Shell Scripting",
+      "Permissions",
+      "systemd",
+      "Networking",
+      "Performance"
+    ],
+    "lessonCount": 16,
+    "challengeCount": 8,
+    "drillCount": 10,
+    "modules": [
+      {
+        "id": "mod-1",
+        "order": 1,
+        "title": "Linux Architecture & Filesystem",
+        "firstLessonId": "linux-kernel-shell-fhs-inodes",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-2",
+        "order": 2,
+        "title": "Users, Groups & Permissions",
+        "firstLessonId": "linux-chmod-chown-octal-umask",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-3",
+        "order": 3,
+        "title": "Streams, Pipes & Text Processing",
+        "firstLessonId": "linux-streams-redirection-pipes-xargs",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-4",
+        "order": 4,
+        "title": "Processes, Signals & systemd",
+        "firstLessonId": "linux-processes-signals-job-control",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-5",
+        "order": 5,
+        "title": "Memory, I/O & Performance Debugging",
+        "firstLessonId": "linux-load-memory-oom-vmstat",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-6",
+        "order": 6,
+        "title": "Networking, SSH & Transfer Tools",
+        "firstLessonId": "linux-sockets-dns-ss-curl",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-7",
+        "order": 7,
+        "title": "Production Bash Scripting",
+        "firstLessonId": "linux-strict-mode-quoting-arrays-traps",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-8",
+        "order": 8,
+        "title": "Essential Linux & Shell Command Reference",
+        "firstLessonId": "linux-core-linux-commands-reference",
+        "lessonCount": 2
+      }
+    ]
+  },
+  {
+    "slug": "git",
+    "order": 13,
+    "title": "Git & Version Control",
+    "shortTitle": "Git",
+    "category": "Developer Systems & DevOps",
+    "engineType": "python",
+    "engineLabel": "Git Internals Lab",
+    "accentColor": "#F05032",
+    "summary": "Master Git from object internals to team scale: DAG branching, interactive rebase, reflog recovery, stacked PRs, worktrees, and LFS.",
+    "tags": [
+      "Git",
+      "Version Control",
+      "Branching",
+      "Rebasing",
+      "Reflog",
+      "Worktrees",
+      "Git LFS"
+    ],
+    "lessonCount": 14,
+    "challengeCount": 6,
+    "drillCount": 10,
+    "modules": [
+      {
+        "id": "mod-1",
+        "order": 1,
+        "title": "Git Object Model & Internals",
+        "firstLessonId": "git-working-tree-index-object-store",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-2",
+        "order": 2,
+        "title": "Branching & Merging Mechanics",
+        "firstLessonId": "git-branches-fast-forward-3way-merge",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-3",
+        "order": 3,
+        "title": "Rebasing & Clean Commit History",
+        "firstLessonId": "git-rebase-vs-merge-interactive-rebase",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-4",
+        "order": 4,
+        "title": "Recovery, Debugging & Inspection",
+        "firstLessonId": "git-reset-restore-revert-stash",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-5",
+        "order": 5,
+        "title": "Team Workflows & Pull Requests",
+        "firstLessonId": "git-trunk-based-vs-gitflow-releases",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-6",
+        "order": 6,
+        "title": "Advanced Git at Scale",
+        "firstLessonId": "git-worktrees-sparse-shallow-clones",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-7",
+        "order": 7,
+        "title": "Everyday Git Command Reference",
+        "firstLessonId": "git-core-daily-git-commands",
+        "lessonCount": 2
+      }
+    ]
+  },
+  {
+    "slug": "docker-cicd",
+    "order": 14,
+    "title": "Docker, Containers & CI/CD",
+    "shortTitle": "Docker & CI/CD",
+    "category": "Developer Systems & DevOps",
+    "engineType": "python",
+    "engineLabel": "DevOps Hands-On Lab",
+    "accentColor": "#2496ED",
+    "summary": "Package and ship data jobs cleanly: multi-stage Dockerfiles, Compose stacks, pre-commit checks, GitHub Actions OIDC, and K8s Pods.",
+    "tags": [
+      "Docker",
+      "Docker Compose",
+      "CI/CD",
+      "GitHub Actions",
+      "Kubernetes",
+      "Code Quality"
+    ],
+    "lessonCount": 11,
+    "challengeCount": 4,
+    "drillCount": 8,
+    "modules": [
+      {
+        "id": "mod-2",
+        "order": 1,
+        "title": "Docker Fundamentals",
+        "firstLessonId": "devops-containers-vs-vms-images-layers-caching",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-4",
+        "order": 2,
+        "title": "Production Containers & Local Dev Stacks",
+        "firstLessonId": "devops-multi-stage-builds-non-root-security",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-5",
+        "order": 3,
+        "title": "Code Quality & Pre-Commit Automation",
+        "firstLessonId": "devops-linting-typing-sqlfluff-python-sql",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-6",
+        "order": 4,
+        "title": "CI/CD Pipelines (GitHub Actions)",
+        "firstLessonId": "devops-github-actions-triggers-matrix-caching-tests",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-7",
+        "order": 5,
+        "title": "Packaging DE Jobs & Kubernetes Basics",
+        "firstLessonId": "devops-packaging-dbt-python-airflow-containers",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-3",
+        "order": 6,
+        "title": "Docker, Compose & kubectl Reference",
+        "firstLessonId": "devops-everyday-docker-compose-kubectl-commands",
+        "lessonCount": 1
+      }
+    ]
+  },
+  {
+    "slug": "aws",
+    "order": 15,
     "title": "AWS for Data Engineering",
     "shortTitle": "AWS",
-    "category": "Cloud, IaC & DevOps",
+    "category": "Cloud & Infrastructure",
     "engineType": "hybrid",
     "engineLabel": "AWS Hands-On Lab",
     "accentColor": "#FF9900",
@@ -1096,10 +1317,10 @@
   },
   {
     "slug": "terraform",
-    "order": 13,
+    "order": 16,
     "title": "Terraform & IaC",
     "shortTitle": "Terraform",
-    "category": "Cloud, IaC & DevOps",
+    "category": "Cloud & Infrastructure",
     "engineType": "python",
     "engineLabel": "Terraform Plan Lab",
     "accentColor": "#7B42BC",
@@ -1177,81 +1398,8 @@
     ]
   },
   {
-    "slug": "docker-cicd",
-    "order": 14,
-    "title": "Docker, Git & CI/CD",
-    "shortTitle": "Docker & CI/CD",
-    "category": "Cloud, IaC & DevOps",
-    "engineType": "python",
-    "engineLabel": "DevOps Hands-On Lab",
-    "accentColor": "#2496ED",
-    "summary": "Package and ship data jobs cleanly: Git workflows, multi-stage Dockerfiles, pre-commit checks, GitHub Actions OIDC, and K8s Pods.",
-    "tags": [
-      "Git",
-      "Docker",
-      "Docker Compose",
-      "CI/CD",
-      "GitHub Actions",
-      "Kubernetes"
-    ],
-    "lessonCount": 14,
-    "challengeCount": 4,
-    "drillCount": 8,
-    "modules": [
-      {
-        "id": "mod-1",
-        "order": 1,
-        "title": "Git Mastery for Data Teams",
-        "firstLessonId": "devops-commits-branches-merge-vs-rebase",
-        "lessonCount": 2
-      },
-      {
-        "id": "mod-2",
-        "order": 2,
-        "title": "Docker Fundamentals",
-        "firstLessonId": "devops-containers-vs-vms-images-layers-caching",
-        "lessonCount": 2
-      },
-      {
-        "id": "mod-4",
-        "order": 3,
-        "title": "Production Containers & Local Dev Stacks",
-        "firstLessonId": "devops-multi-stage-builds-non-root-security",
-        "lessonCount": 2
-      },
-      {
-        "id": "mod-5",
-        "order": 4,
-        "title": "Code Quality & Pre-Commit Automation",
-        "firstLessonId": "devops-linting-typing-sqlfluff-python-sql",
-        "lessonCount": 2
-      },
-      {
-        "id": "mod-6",
-        "order": 5,
-        "title": "CI/CD Pipelines (GitHub Actions)",
-        "firstLessonId": "devops-github-actions-triggers-matrix-caching-tests",
-        "lessonCount": 2
-      },
-      {
-        "id": "mod-7",
-        "order": 6,
-        "title": "Packaging DE Jobs & Kubernetes Basics",
-        "firstLessonId": "devops-packaging-dbt-python-airflow-containers",
-        "lessonCount": 2
-      },
-      {
-        "id": "mod-3",
-        "order": 7,
-        "title": "Git, Docker, Compose & kubectl Reference",
-        "firstLessonId": "devops-everyday-git-and-recovery-commands",
-        "lessonCount": 2
-      }
-    ]
-  },
-  {
     "slug": "system-design",
-    "order": 15,
+    "order": 17,
     "title": "Data Engineering System Design",
     "shortTitle": "System Design",
     "category": "Architecture & System Design",

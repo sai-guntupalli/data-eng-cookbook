@@ -1,0 +1,141 @@
+{
+  "slug": "git",
+  "order": 13,
+  "title": "Git & Version Control",
+  "shortTitle": "Git",
+  "category": "Developer Systems & DevOps",
+  "engineType": "python",
+  "engineLabel": "Git Internals Lab",
+  "accentColor": "#F05032",
+  "summary": "Master Git from object internals to team scale: DAG branching, interactive rebase, reflog recovery, stacked PRs, worktrees, and LFS.",
+  "tags": [
+    "Git",
+    "Version Control",
+    "Branching",
+    "Rebasing",
+    "Reflog",
+    "Worktrees",
+    "Git LFS"
+  ],
+  "modules": [
+    {
+      "id": "mod-1",
+      "order": 1,
+      "title": "Git Object Model & Internals",
+      "lessons": [
+        {
+          "slug": "working-tree-index-object-store",
+          "title": "Working Tree, Staging Index & Object Store",
+          "file": "1.1-working-tree-index-object-store.md"
+        },
+        {
+          "slug": "blobs-trees-commits-tags-head",
+          "title": "Blobs, Trees, Commits, Tags & HEAD",
+          "file": "1.2-blobs-trees-commits-tags-head.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-2",
+      "order": 2,
+      "title": "Branching & Merging Mechanics",
+      "lessons": [
+        {
+          "slug": "branches-fast-forward-3way-merge",
+          "title": "Branches, Fast-Forward Merges & Three-Way Merges",
+          "file": "2.1-branches-fast-forward-3way-merge.md"
+        },
+        {
+          "slug": "merge-conflicts-rerere",
+          "title": "Resolving Merge Conflicts & Reusing Resolutions with rerere",
+          "file": "2.2-merge-conflicts-rerere.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-3",
+      "order": 3,
+      "title": "Rebasing & Clean Commit History",
+      "lessons": [
+        {
+          "slug": "rebase-vs-merge-interactive-rebase",
+          "title": "Rebase vs. Merge & Interactive Rebase Workflows",
+          "file": "3.1-rebase-vs-merge-interactive-rebase.md"
+        },
+        {
+          "slug": "cherry-pick-amend-force-with-lease",
+          "title": "Cherry-Pick, Commit Amend & Safe Force-With-Lease",
+          "file": "3.2-cherry-pick-amend-force-with-lease.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-4",
+      "order": 4,
+      "title": "Recovery, Debugging & Inspection",
+      "lessons": [
+        {
+          "slug": "reset-restore-revert-stash",
+          "title": "Undo Toolkit: Reset, Restore, Revert & Stash",
+          "file": "4.1-reset-restore-revert-stash.md"
+        },
+        {
+          "slug": "reflog-bisect-blame-archaeology",
+          "title": "History Archaeology: Reflog, Bisect & Blame",
+          "file": "4.2-reflog-bisect-blame-archaeology.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-5",
+      "order": 5,
+      "title": "Team Workflows & Pull Requests",
+      "lessons": [
+        {
+          "slug": "trunk-based-vs-gitflow-releases",
+          "title": "Trunk-Based Development vs. GitFlow & Release Branches",
+          "file": "5.1-trunk-based-vs-gitflow-releases.md"
+        },
+        {
+          "slug": "code-review-stacked-prs-codeowners",
+          "title": "Code Review Hygiene, Stacked PRs & CODEOWNERS",
+          "file": "5.2-code-review-stacked-prs-codeowners.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-6",
+      "order": 6,
+      "title": "Advanced Git at Scale",
+      "lessons": [
+        {
+          "slug": "worktrees-sparse-shallow-clones",
+          "title": "Worktrees, Sparse Checkouts & Shallow Clones",
+          "file": "6.1-worktrees-sparse-shallow-clones.md"
+        },
+        {
+          "slug": "hooks-submodules-lfs-secrets",
+          "title": "Git Hooks, Submodules, Git LFS & Secret Remediation",
+          "file": "6.2-hooks-submodules-lfs-secrets.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-7",
+      "order": 7,
+      "title": "Everyday Git Command Reference",
+      "lessons": [
+        {
+          "slug": "core-daily-git-commands",
+          "title": "Core Daily Git Commands Cheatsheet",
+          "file": "7.1-core-daily-git-commands.md"
+        },
+        {
+          "slug": "emergency-git-recovery-playbook",
+          "title": "Emergency Git Recovery Playbook",
+          "file": "7.2-emergency-git-recovery-playbook.md"
+        }
+      ]
+    }
+  ]
+}

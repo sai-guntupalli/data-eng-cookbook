@@ -12,6 +12,8 @@ import {
   Network,
   Snowflake,
   Table2,
+  Terminal,
+  Workflow,
   Zap,
 } from 'lucide-react';
 
@@ -48,6 +50,10 @@ export function CourseIcon({ slug, accentColor, size = 'md' }: CourseIconProps) 
       case 'dbt':
         return <Layers size={iconSize} />;
       case 'airflow':
+        return <Workflow size={iconSize} />;
+      case 'linux':
+        return <Terminal size={iconSize} />;
+      case 'git':
         return <GitBranch size={iconSize} />;
       case 'aws':
         return <Cloud size={iconSize} />;

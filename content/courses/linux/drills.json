@@ -1,0 +1,145 @@
+[
+  {
+    "id": "linux-drill-1",
+    "difficulty": "Foundations",
+    "topic": "Inodes & Disk Space Accounting",
+    "question": "`df -h /var` reports 98% disk usage on a 100 GB volume, yet `du -sh /var/*` adds up to only 12 GB. What are the most likely causes, and how do you resolve it safely without rebooting the host?",
+    "interviewerLooksFor": "Distinguishing filesystem block accounting (`df`) from directory traversal (`du`), identifying unlinked-but-open files via `lsof +L1`, plus mount-shadowing and inode exhaustion (`df -i`).",
+    "modelAnswer": "### Top Three Causes\n1. **Deleted-but-open files (most common):** A running daemon (Spark/Java, Nginx, Python worker) still holds an open file descriptor to a log file that was removed with `rm`. `du` walks directory entries and misses it; ext4/xfs cannot free the data blocks until the descriptor closes.\n2. **Files hidden under a mount point:** Data was written into `/var/lib/foo` *before* a separate volume was mounted over it. `du` inspects only the mounted filesystem.\n3. **Reserved root blocks & sparse files:** `ext4` reserves ~5% of blocks for `root` by default, while `ls -lh` can exaggerate sparse file sizes compared to actual allocated blocks.\n\n### Safe Remediation (No Reboot)\n```bash\n# 1. Locate unlinked files still pinned open\nsudo lsof +L1 /var | sort -k7 -nr | head\n\n# 2. Check inode saturation too (0% free inodes also raises ENOSPC)\ndf -i /var\n\n# 3. Prefer graceful reload/logrotate (e.g. SIGHUP) to reopen logs\nsudo kill -HUP <pid>\n\n# 4. If urgent and restart isn't safe, truncate via /proc/<pid>/fd/<num>\n: > /proc/<pid>/fd/<fd_num>\n```",
+    "rubric": [
+      "Explain why `df` and `du` disagree (unlinked files with open FDs are invisible to `du` but still occupy blocks).",
+      "Name `lsof +L1` to pinpoint the PID holding the deleted file.",
+      "Propose graceful log rotation/`SIGHUP` or truncating `/proc/<pid>/fd/<fd>` instead of rebooting.",
+      "Mention checking `df -i` for inode exhaustion and hidden files beneath mount points."
+    ],
+    "relatedLesson": "linux-links-mounts-disk-space"
+  },
+  {
+    "id": "linux-drill-2",
+    "difficulty": "Foundations",
+    "topic": "POSIX Permissions & umask",
+    "question": "With `umask 0027`, what octal permissions do a newly created regular file and directory receive? Also, why can a file's owner be **denied** write access even when the file's group grants write permission (`0466`)?",
+    "interviewerLooksFor": "Bitwise AND-NOT masking (`0666 & ~umask` vs `0777 & ~umask`), non-executable default file creation, and POSIX non-fallthrough class precedence.",
+    "modelAnswer": "### Default Creation Modes Under `umask 0027`\n`umask` is a **bitwise AND-NOT mask**, never plain subtraction:\n- **Regular file (base `0666`):** `0666 & ~0027 = 0640` (`-rw-r-----`). Files never start with execute bits (`x`) enabled by default.\n- **Directory (base `0777`):** `0777 & ~0027 = 0750` (`drwxr-x---`).\n\n### Why Owner Gets Denied on `0466`\nNon-root POSIX access evaluation stops at the **first** matching class and **never falls through**:\n1. If `uid == file_owner`, check **owner bits only**.\n2. Else if `file_group` is in the user's supplementary groups, check **group bits only**.\n3. Else check **other bits**.\n\nOn mode `0466` (`-r--rw-rw-`), the owner matches class 1 (`r--`), lacks `w`, and is immediately denied—even though group and other both have `rw-`.",
+    "rubric": [
+      "Compute `0640` for regular files and `0750` for directories using bitwise masking against `0666` and `0777`.",
+      "Note that `umask` is bitwise AND-NOT (not arithmetic subtraction).",
+      "Explain that POSIX checks only the first matching class (`owner`, then `group`, then `other`) with no fallthrough."
+    ],
+    "relatedLesson": "linux-chmod-chown-octal-umask"
+  },
+  {
+    "id": "linux-drill-3",
+    "difficulty": "Foundations",
+    "topic": "Streams, Redirection & pipefail",
+    "question": "Why does `python3 etl.py 2>&1 > etl.log` behave differently from `python3 etl.py > etl.log 2>&1`, and how does `set -o pipefail` protect chained ETL commands?",
+    "interviewerLooksFor": "Left-to-right shell FD table evaluation and how downstream commands mask upstream pipeline failures when `pipefail` is disabled.",
+    "modelAnswer": "### Left-to-Right Redirection Order\nBefore launching `etl.py`, the shell rewires file descriptors left to right:\n- **`2>&1 > etl.log` (Wrong):** First copies FD 1 (still pointing to the terminal!) into FD 2, then points FD 1 to `etl.log`. Errors leak to the terminal instead of the log.\n- **`> etl.log 2>&1` (Right):** First points FD 1 to `etl.log`, then duplicates FD 1 onto FD 2 so **both** stdout and stderr write to `etl.log`.\n\n### Why `set -o pipefail` Matters\nIn Bash, a pipeline like `pg_dump analytics | gzip > dump.sql.gz` normally returns only the **last stage's** exit status (`gzip`). If `pg_dump` crashes (`1`) and `gzip` compresses 0 bytes cleanly (`0`), `set -e` never triggers and you ship a silent empty backup. Enabling `set -o pipefail` returns the **rightmost non-zero** exit code across the entire pipeline.",
+    "rubric": [
+      "Trace FD 1 and FD 2 left-to-right to show why `2>&1` must follow `> etl.log`.",
+      "Explain Bash's default last-stage pipeline exit code masking.",
+      "State that `set -o pipefail` surfaces the rightmost non-zero exit code (and optionally mention `PIPESTATUS`)."
+    ],
+    "relatedLesson": "linux-streams-redirection-pipes-xargs"
+  },
+  {
+    "id": "linux-drill-4",
+    "difficulty": "Foundations",
+    "topic": "Hard Links vs. Symlinks",
+    "question": "Compare hard links and symbolic links in terms of inodes, cross-filesystem support, directory linking, and deletion behavior. How do deployment scripts use symlinks for zero-downtime atomic releases?",
+    "interviewerLooksFor": "Clear inode/dentry mental model, `nlink` refcounting, dangling symlinks, and atomic `ln -sfn` + `mv -T` swap pattern.",
+    "modelAnswer": "| Aspect | Hard Link (`ln`) | Symlink (`ln -s`) |\n|---|---|---|\n| **Target** | Existing inode number | Path string |\n| **Own inode?** | No (shares target inode) | Yes (`type=l`) |\n| **Crosses filesystems?** | No | Yes |\n| **Directories allowed?** | No (prevents VFS cycles) | Yes |\n| **If original is deleted** | Data survives while `nlink > 0` | Becomes dangling/broken |\n\n### Atomic Release Pattern\n1. Unpack code into `/opt/etl/releases/20250501/`.\n2. Create a temporary symlink pointing to a relative target (`ln -sfn releases/20250501 /opt/etl/.current.tmp`).\n3. Atomically swap over `/opt/etl/current` using `mv -Tf /opt/etl/.current.tmp /opt/etl/current`.\n\nIn-flight processes retain open descriptors to old files while new invocations immediately traverse the new release—with instant rollback by repointing the symlink.",
+    "rubric": [
+      "Distinguish direct inode sharing (hard link) from storing a path string in a separate inode (symlink).",
+      "Cover cross-filesystem and directory restrictions accurately.",
+      "Contrast `nlink` preservation vs dangling links upon deletion.",
+      "Describe atomic symlink swapping for safe deployments/rollbacks."
+    ],
+    "relatedLesson": "linux-links-mounts-disk-space"
+  },
+  {
+    "id": "linux-drill-5",
+    "difficulty": "Intermediate",
+    "topic": "Processes, Zombies & Signals",
+    "question": "An ETL host shows 400 `<defunct>` (`Z`) processes in `ps`. Why does `kill -9 <zombie_pid>` fail to remove them, how do zombies differ from orphans and `D`-state processes, and how do you actually clean them up?",
+    "interviewerLooksFor": "Accurate kernel lifecycle knowledge (`wait()` reaping by parent), contrasting `Z`, orphan, and `D` (uninterruptible sleep), plus `SIGTERM` vs `SIGKILL`.",
+    "modelAnswer": "### Why `kill -9` Does Nothing to Zombies\nA **zombie (`Z`)** has *already terminated* and uses zero CPU or RAM—it retains only one PID table slot so its parent can collect its exit code via `wait()` / `waitpid()`. You cannot kill a process that is already dead.\n\n### Comparison of States\n- **Zombie (`Z`):** Dead child waiting to be reaped by its live parent.\n- **Orphan:** Live child whose parent exited; immediately reparented to PID `1` (`systemd` or a container subreaper), which reaps it automatically.\n- **Uninterruptible sleep (`D`):** Blocked inside kernel disk/NFS I/O; ignores *even* `SIGKILL` until the I/O returns or times out.\n\n### Remediation\nInspect `ps -eo pid,ppid,stat,comm | awk '$3 ~ /Z/'` to identify the shared **parent PID (`PPID`)**. Send `SIGCHLD` if supported, gracefully restart the parent (`SIGTERM` first), or fix the parent code to reap children (and in containers, run an init like `tini` as PID 1 so orphaned zombies do not accumulate).",
+    "rubric": [
+      "Explain that a zombie has already exited and holds only a PID table slot awaiting parent `wait()`.",
+      "Correctly contrast zombie (`Z`), orphan (reparented to PID 1), and uninterruptible I/O sleep (`D`).",
+      "Target the parent PID (`PPID`) or add a proper PID-1 reaper (`tini`) instead of running `kill -9` on zombie PIDs."
+    ],
+    "relatedLesson": "linux-processes-signals-job-control"
+  },
+  {
+    "id": "linux-drill-6",
+    "difficulty": "Intermediate",
+    "topic": "systemd Timers vs. cron",
+    "question": "You are migrating a fragile nightly `cron` job (`0 12 13 * 5 python3 backup.py --date $(date +%F)`) to a modern Linux server. Identify every bug in that crontab line and explain why a `systemd` timer is usually a better choice.",
+    "interviewerLooksFor": "Catching all four classic cron traps (relative `PATH`, unescaped `%`, Vixie DOM/DOW OR rule, missing `flock`) and articulating operational advantages of `systemd` timers.",
+    "modelAnswer": "### Four Bugs in the Crontab Line\n1. **Relative executable (`python3`):** `cron` runs with a minimal `PATH=/usr/bin:/bin`, missing virtualenvs and `/usr/local/bin`. Use an absolute path like `/opt/etl/venv/bin/python3`.\n2. **Unescaped `%` in `date +%F`:** Vixie cron treats unescaped `%` as a newline, splitting the command and sending the remainder to `stdin`. Escape as `\\%`.\n3. **Vixie OR semantics (`13 * 5`):** When both day-of-month and day-of-week are non-`*`, cron fires on the 13th **OR** every Friday—not just Friday the 13th.\n4. **No overlap protection:** If a run takes longer than the interval, duplicate copies launch concurrently; wrap with `flock -n /var/lock/backup.lock`.\n\n### Why Prefer `systemd` Timers\n- Structured logs automatically indexed in `journalctl -u backup.service`.\n- Prevents overlapping invocations natively for the paired `.service`.\n- Supports `Persistent=true` (catch up after reboot/downtime) and `RandomizedDelaySec=` (jitter).\n- Full calendar syntax (`OnCalendar=Fri *-*-13 12:00:00`) validated with `systemd-analyze calendar`.\n- Easy manual dry-run (`systemctl start backup.service`) and cgroup limits (`MemoryMax=`).",
+    "rubric": [
+      "Identify relative `PATH`, unescaped `%`, Vixie DOM/DOW OR behavior, and missing `flock` overlap guard.",
+      "Explain how to fix each bug cleanly (absolute paths, `\\%`, explicit calendar guard, `flock -n`).",
+      "Cite at least three concrete `systemd` timer benefits (journal logging, overlap prevention, `Persistent=true`, jitter, `OnCalendar` validation)."
+    ],
+    "relatedLesson": "linux-systemd-journalctl-cron-timers"
+  },
+  {
+    "id": "linux-drill-7",
+    "difficulty": "Intermediate",
+    "topic": "Memory, Page Cache & OOM Killer",
+    "question": "`free -h` shows only 400 MB under `free` on a 32 GB ETL worker, and load average is `18.0` on a 4-vCPU host even though CPU utilization is only 15%. Are we out of memory? What should you check first?",
+    "interviewerLooksFor": "Understanding Linux Page Cache (`buff/cache` vs `available`), load average counting `D`-state uninterruptible I/O waiters in addition to runnable CPU threads, and checking OOM events (`137`).",
+    "modelAnswer": "### 1. Memory: `free` vs. `available`\nOn Linux, unused RAM is aggressively filled with **Page Cache** (`buff/cache`) to speed up disk reads, and it is reclaimed instantaneously when applications allocate memory. **Always read the `available` column**, not `free`, in `free -h`. If `available` is still many gigabytes, the host is healthy—not starved.\n\n### 2. High Load Average with Low CPU\nUnlike many Unix systems, Linux **load average** sums both:\n- Runnable tasks (`R` state) competing for CPU, **and**\n- **Uninterruptible sleep (`D` state)** tasks waiting on disk, EBS, or NFS I/O.\n\nLoad `18.0` with 15% CPU on 4 vCPUs strongly signals an **I/O bottleneck or hung mount**, not CPU saturation.\n\n### Immediate Diagnostic Checks\n1. `vmstat 1 5` — inspect `si`/`so` (swap thrashing), `b` (blocked I/O processes), and `wa` (iowait %).\n2. `iostat -xz 1` — look at `%util` and `await` latency per disk.\n3. `journalctl -k -b | grep -iE 'oom|killed process'` — verify if any batch job died with exit code `137` (`SIGKILL`).",
+    "rubric": [
+      "Distinguish `free` from `available` RAM and explain reclaimable Linux Page Cache.",
+      "Explain that Linux load average includes `D`-state uninterruptible I/O tasks as well as runnable CPU tasks.",
+      "Reference `vmstat`, `iostat -xz`, and `journalctl -k` (OOM killer / exit code 137)."
+    ],
+    "relatedLesson": "linux-load-memory-oom-vmstat"
+  },
+  {
+    "id": "linux-drill-8",
+    "difficulty": "Intermediate",
+    "topic": "Safe Batch Execution & Text Processing",
+    "question": "Why is `find /var/staging -name '*.csv' | xargs rm` unsafe in production, and how do you decide between `grep`, `sed`, `awk`, and `jq` when triaging a 10 GB mixed log archive?",
+    "interviewerLooksFor": "Explaining whitespace/quote splitting in `xargs`, pairing `-print0 | xargs -0 -r`, and picking streaming tools accurately (especially never parsing JSON with regex).",
+    "modelAnswer": "### Fixing `find | xargs`\nDefault `xargs` splits input on spaces, tabs, newlines, and quotes. A file named `q1 sales.csv` splits into two bogus arguments (`q1` and `sales.csv`), breaking the job or deleting an unintended file. Always use null-delimited streams plus `--no-run-if-empty` and `--`:\n```bash\nfind /var/staging -type f -name '*.csv' -print0 | xargs -0 -r rm --\n```\n\n### Picking the Right Streaming Tool\n- **`zgrep -F` / `zgrep -E`:** Fast line filtering directly on `.gz` archives (`-F` skips regex compilation).\n- **`sed -E`:** Line-oriented substitutions and token redaction (prefer alternate delimiter `|` for paths).\n- **`awk`:** Single-pass delimited field math and associative counters without spinning up Python.\n- **`jq`:** Structural parsing of JSON/JSONL—never parse quoted/nested JSON with `grep` or `awk`.",
+    "rubric": [
+      "Explain why default `xargs` corrupts filenames containing spaces or special characters.",
+      "Write `find ... -print0 | xargs -0 -r` with `--` option terminator.",
+      "Assign `grep`/`zgrep`, `sed`, `awk`, and `jq` accurately to their respective workloads."
+    ],
+    "relatedLesson": "linux-grep-regex-sed-awk-logs"
+  },
+  {
+    "id": "linux-drill-9",
+    "difficulty": "Deep Dive",
+    "topic": "File Descriptors, lsof & ulimit",
+    "question": "A high-concurrency ingestion daemon crashes intermittently with `OSError: [Errno 24] Too many open files` (`EMFILE`). Walk through how you diagnose whether the limit is per-process, systemd unit-level, or system-wide, and how you fix it permanently.",
+    "interviewerLooksFor": "Knowing sockets and pipes count as FDs, distinguishing soft vs hard `ulimit -n` vs `fs.file-max` vs `systemd LimitNOFILE=`, and inspecting live leaks via `/proc/<pid>/fd` or `lsof`.",
+    "modelAnswer": "### Why It Happens\nOn Linux, regular files, TCP sockets, pipes, and epoll handles **all consume file descriptors (FDs)**. A leak (unclosed HTTP sessions or Postgres cursors) or undersized `nofile` cap exhausts the descriptor table.\n\n### Step-by-Step Diagnosis\n1. **Inspect live FD count vs. limits for the running PID:**\n   - `ls /proc/<pid>/fd | wc -l` (currently open FDs)\n   - `cat /proc/<pid>/limits | grep 'open files'` (actual soft/hard limits inherited by *that* process—not your shell!)\n2. **Categorize what is leaking:**\n   - `lsof -p <pid> | awk '{print $5}' | sort | uniq -c | sort -nr` (compare `IPv4` sockets vs `REG` files vs `pipe`).\n3. **Check kernel-wide cap:**\n   - `cat /proc/sys/fs/file-nr` (`allocated  unused  max`). If near `max` (`fs.file-max`), tune via `sysctl`.\n\n### Permanent Fix\n- For `systemd` services (note `/etc/security/limits.conf` is **ignored** by systemd!), add `LimitNOFILE=65536` inside `[Service]`, run `systemctl daemon-reload`, and restart.\n- Always fix underlying FD leaks in application code (context managers / connection pooling) rather than only raising limits.",
+    "rubric": [
+      "Mention that sockets, pipes, and files all share the FD quota.",
+      "Inspect `/proc/<pid>/limits` and `/proc/<pid>/fd` (plus `lsof -p <pid>`) rather than only running `ulimit -n` in an interactive shell.",
+      "Call out that `systemd` services require `LimitNOFILE=` (ignoring `/etc/security/limits.conf`) and check `fs.file-nr` for host-wide limits.",
+      "Recommend fixing connection/file leaks in code alongside raising limits."
+    ],
+    "relatedLesson": "linux-disk-io-lsof-fds-ulimit"
+  },
+  {
+    "id": "linux-drill-10",
+    "difficulty": "Deep Dive",
+    "topic": "Production Bash Strict Mode & Traps",
+    "question": "What does `set -euo pipefail` enforce in a Bash ETL wrapper, name two real situations where `set -e` **surprisingly does NOT abort** the script, and explain how to combine `trap` with temporary directories and `flock` for crash-safe reruns.",
+    "interviewerLooksFor": "Nuanced mastery of `errexit`, `nounset`, `pipefail`, known `set -e` blind spots (`if`, `||`, `&&`, command substitution in `local`), and idempotent cleanup via `trap EXIT` + `mktemp -d`.",
+    "modelAnswer": "### What `set -euo pipefail` Does\n- **`-e` (`errexit`):** Exit immediately when a simple command returns non-zero.\n- **`-u` (`nounset`):** Treat unset variables as hard errors (avoiding catastrophic `rm -rf \"/$UNSET_DIR\"`).\n- **`-o pipefail`:** Pipeline fails if *any* stage exits non-zero (rightmost non-zero wins).\n\n### Blind Spots Where `set -e` Silently Does NOT Fire\n1. **Inside `local x=$(failing_cmd)`:** Because `local` is a builtin that returns `0`, it masks the failing command substitution! Split into two lines: `local x; x=$(failing_cmd)`.\n2. **Inside `if` / `while` conditions, `&&` / `||` lists, or negated `! cmd`:** Bash disables `errexit` intentionally inside conditional tests—and inside functions called from those conditions.\n\n### Crash-Safe Wrapper Pattern\n- Use `WORK_DIR=$(mktemp -d)` and register **`trap 'rm -rf \"$WORK_DIR\"' EXIT`** so temp files vanish on success, error, or `SIGTERM`.\n- Quote every expansion (`\"$var\"`, `\"${arr[@]}\"`) and guard against concurrent cron/timer overlaps with `flock -n`.\n- Prefer explicit error handling (`cmd || { log_err; exit 1; }`) and shellcheck validation in CI.",
+    "rubric": [
+      "Accurately explain `-e`, `-u`, and `-o pipefail`.",
+      "Cite at least two real `set -e` gotchas (`local x=$(...)`, conditionals/`&&`/`||`, or functions in `if` tests).",
+      "Combine `mktemp -d` with `trap ... EXIT` cleanup, proper double-quoting, and `flock -n`."
+    ],
+    "relatedLesson": "linux-strict-mode-quoting-arrays-traps"
+  }
+]

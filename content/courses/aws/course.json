@@ -1,9 +1,9 @@
 {
   "slug": "aws",
-  "order": 12,
+  "order": 15,
   "title": "AWS for Data Engineering",
   "shortTitle": "AWS",
-  "category": "Cloud, IaC & DevOps",
+  "category": "Cloud & Infrastructure",
   "engineType": "hybrid",
   "engineLabel": "AWS Hands-On Lab",
   "accentColor": "#FF9900",
