@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   ChallengeFileSchema,
+  ConceptVisualMapSchema,
   CourseMetaSchema,
   DatasetMapSchema,
   DrillFileSchema,
@@ -212,6 +213,7 @@ export function validateAllContent(
   const seenCourseOrders = new Set<number>();
   const seenChallengeIds = new Set<string>();
   const seenDrillIds = new Set<string>();
+  const allLessonIds = new Set<string>();
 
   let lessonCount = 0;
   let challengeCount = 0;
@@ -303,6 +305,7 @@ export function validateAllContent(
           throw new Error(`Duplicate lesson id "${parsed.frontmatter.id}" in ${meta.slug}`);
         }
         seenLessonIds.add(parsed.frontmatter.id);
+        allLessonIds.add(parsed.frontmatter.id);
         if (parsed.frontmatter.moduleId !== mod.id) {
           throw new Error(
             `Lesson "${lref.file}" moduleId "${parsed.frontmatter.moduleId}" != "${mod.id}"`,
@@ -366,7 +369,7 @@ export function validateAllContent(
     }
   }
 
-  // On full validation runs, verify contiguous course order 1..N
+  // On full validation runs, verify contiguous course order 1..N and concept visuals
   if (!courseFilter && courseDirs.length > 0) {
     const sortedOrders = Array.from(seenCourseOrders).sort((a, b) => a - b);
     sortedOrders.forEach((order, idx) => {
@@ -376,6 +379,25 @@ export function validateAllContent(
         );
       }
     });
+
+    const visualsPath = path.resolve(process.cwd(), 'content/visuals/concept-visuals.json');
+    if (fs.existsSync(visualsPath)) {
+      const visuals = ConceptVisualMapSchema.parse(
+        JSON.parse(fs.readFileSync(visualsPath, 'utf-8')),
+      );
+      const seenVisualLessons = new Set<string>();
+      for (const v of visuals) {
+        if (seenVisualLessons.has(v.lessonId)) {
+          throw new Error(`Duplicate concept visual for lessonId "${v.lessonId}"`);
+        }
+        seenVisualLessons.add(v.lessonId);
+        if (!allLessonIds.has(v.lessonId)) {
+          throw new Error(
+            `Concept visual references unknown lessonId "${v.lessonId}" in concept-visuals.json`,
+          );
+        }
+      }
+    }
   }
 
   return {

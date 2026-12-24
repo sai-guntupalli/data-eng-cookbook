@@ -1,12 +1,15 @@
 import manifestRaw from '../generated/course-manifest.json';
 import searchIndexRaw from '../generated/search-index.json';
 import challengeIndexRaw from '../generated/challenge-index.json';
+import conceptVisualsRaw from '../../content/visuals/concept-visuals.json';
 import {
   ChallengeFileSchema,
+  ConceptVisualMapSchema,
   CourseMetaSchema,
   DatasetMapSchema,
   DrillFileSchema,
   type Challenge,
+  type ConceptVisual,
   type CourseMeta,
   type DatasetMap,
   type Drill,
@@ -70,6 +73,10 @@ export const courseManifest: CourseManifestItem[] = (
 export const searchIndex: SearchEntry[] = searchIndexRaw as unknown as SearchEntry[];
 export const challengeIndex: ChallengeIndexItem[] =
   challengeIndexRaw as unknown as ChallengeIndexItem[];
+
+export const conceptVisualsByLessonId: Record<string, ConceptVisual> = Object.fromEntries(
+  ConceptVisualMapSchema.parse(conceptVisualsRaw).map((v) => [v.lessonId, v]),
+);
 
 const courseJsonGlobs = import.meta.glob('../../content/courses/*/course.json');
 const datasetJsonGlobs = import.meta.glob('../../content/courses/*/datasets.json');

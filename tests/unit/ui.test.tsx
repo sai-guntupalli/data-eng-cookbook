@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { DataTable } from '../../src/components/DataTable';
 import { CodeBlock } from '../../src/components/CodeBlock';
+import { ConceptVisualizer } from '../../src/components/ConceptVisualizer';
 import { DiagramBlock } from '../../src/components/DiagramBlock';
 import { ChallengeBrowser } from '../../src/components/course/ChallengeBrowser';
 import { CoreConceptsTab } from '../../src/components/course/CoreConceptsTab';
@@ -95,6 +96,10 @@ describe('UI components', () => {
   it('DiagramBlock renders visual flow cleanly without TEXT badge or Copy button', () => {
     render(<DiagramBlock title="Pipeline Flow" content="Source -> Transform -> Sink" />);
     expect(screen.getByText('Pipeline Flow')).toBeInTheDocument();
+    expect(screen.getByTestId('diagram-flow-cards')).toHaveTextContent('Source');
+    expect(screen.getByTestId('diagram-flow-cards')).toHaveTextContent('Transform');
+    expect(screen.getByTestId('diagram-flow-cards')).toHaveTextContent('Sink');
+    fireEvent.click(screen.getByRole('button', { name: 'ASCII' }));
     expect(screen.getByText('Source -> Transform -> Sink')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /copy/i })).not.toBeInTheDocument();
     expect(screen.queryByText('TEXT')).not.toBeInTheDocument();
@@ -759,5 +764,165 @@ describe('UI components', () => {
       />,
     );
     expect(screen.getByText('["spark","sql"]')).toBeInTheDocument();
+  });
+
+  it('PracticeLabTab opens interactive Visual Guide with bespoke traces and auto fallback', () => {
+    const base = SAMPLE_CHALLENGES[0]!;
+    const withWalkthrough: Challenge = {
+      ...base,
+      id: 'wt-custom',
+      title: 'Two Sum Visual',
+      walkthrough: {
+        mentalModel: 'Scan once with a hash map.',
+        timeComplexity: 'O(N)',
+        spaceComplexity: 'O(N)',
+        steps: [
+          {
+            title: 'Inspect first element',
+            summary: 'Check complement for index 0.',
+            visualType: 'array',
+            arrayCells: [
+              { index: 0, value: 2, state: 'active', pointer: 'i=0' },
+              { index: 1, value: 7, state: 'default' },
+            ],
+            keyValueState: [{ key: 'seen', value: '{2: 0}' }],
+          },
+          {
+            title: 'Match found',
+            summary: 'Complement hit at index 1.',
+            visualType: 'array',
+            arrayCells: [
+              { index: 0, value: 2, state: 'matched', pointer: 'seen[2]' },
+              { index: 1, value: 7, state: 'matched', pointer: 'i=1' },
+            ],
+            keyValueState: [{ key: 'return', value: '[0, 1]' }],
+          },
+        ],
+      },
+    };
+    const courseWithWt: LoadedCourse = {
+      meta: {
+        slug: 'python',
+        order: 2,
+        title: 'Python',
+        shortTitle: 'Python',
+        category: 'Foundations',
+        engineType: 'python',
+        engineLabel: 'Python Lab',
+        accentColor: '#3776AB',
+        summary: 'Python algorithms and data pipelines.',
+        tags: ['Python', 'Algorithms'],
+        modules: [],
+      },
+      datasets: {},
+      lessonsByFile: {},
+      challenges: [withWalkthrough, base],
+      drills: [],
+    };
+
+    const { unmount } = render(
+      <MemoryRouter>
+        <AppProvider>
+          <PracticeLabTab
+            course={courseWithWt}
+            activeChallengeId="wt-custom"
+            onSelectChallenge={vi.fn()}
+          />
+        </AppProvider>
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Visual Guide' }));
+    const panel = screen.getByTestId('problem-walkthrough');
+    expect(panel).toHaveTextContent('Interactive Trace');
+    expect(panel).toHaveTextContent('Step 1 of 2');
+    expect(panel).toHaveTextContent('{2: 0}');
+    expect(panel).toHaveTextContent('i=0');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(panel).toHaveTextContent('Step 2 of 2');
+    expect(panel).toHaveTextContent('[0, 1]');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Prev' }));
+    expect(panel).toHaveTextContent('Step 1 of 2');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Auto-play walkthrough' }));
+    expect(screen.getByRole('button', { name: 'Pause walkthrough' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Pause walkthrough' }));
+    expect(screen.getByRole('button', { name: 'Auto-play walkthrough' })).toBeInTheDocument();
+    unmount();
+
+    // Auto fallback for challenge without custom walkthrough
+    render(
+      <MemoryRouter>
+        <AppProvider>
+          <PracticeLabTab
+            course={courseWithWt}
+            activeChallengeId={base.id}
+            onSelectChallenge={vi.fn()}
+          />
+        </AppProvider>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Visual Guide' }));
+    const autoPanel = screen.getByTestId('problem-walkthrough');
+    expect(autoPanel).toHaveTextContent('Step 1 of 4');
+    expect(autoPanel).toHaveTextContent('Input → Output Blueprint');
+    expect(autoPanel).not.toHaveTextContent('Interactive Trace');
+  });
+
+  it('ConceptVisualizer renders shuffle/cluster steps and DiagramBlock upgrades simple arrow chains', () => {
+    render(
+      <ConceptVisualizer
+        visual={{
+          lessonId: 'spark-shuffle-test',
+          title: 'Shuffle Exchange',
+          subtitle: 'Keys regroup across executors.',
+          steps: [
+            {
+              layout: 'shuffle',
+              title: 'Exchange',
+              summary: 'Map outputs redistribute by key.',
+              shuffle: {
+                leftTitle: 'Map',
+                rightTitle: 'Reduce',
+                boundaryLabel: 'Network',
+                leftGroups: [{ label: 'P0', items: [{ label: 'US:1', keyGroup: 'a' }] }],
+                rightGroups: [{ label: 'R0', items: [{ label: 'US:1', keyGroup: 'a' }] }],
+              },
+            },
+            {
+              layout: 'cluster',
+              title: 'Cluster',
+              summary: 'Driver coordinates workers.',
+              cluster: {
+                coordinator: { label: 'Driver JVM' },
+                workers: [{ label: 'Exec 1', slots: [{ label: 'Part 0', tone: 'primary' }] }],
+              },
+            },
+          ],
+        }}
+      />,
+    );
+
+    const viz = screen.getByTestId('concept-visualizer');
+    expect(viz).toHaveTextContent('Shuffle Exchange');
+    expect(viz).toHaveTextContent('Network');
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(viz).toHaveTextContent('Driver JVM');
+    expect(viz).toHaveTextContent('Step 2 of 2');
+    fireEvent.click(screen.getByRole('button', { name: 'Auto-play visualization' }));
+    expect(screen.getByRole('button', { name: 'Pause visualization' })).toBeInTheDocument();
+
+    const { unmount } = render(
+      <DiagramBlock title="Simple Pipeline" content="[Read] -> [Transform] -> [Write]" />,
+    );
+    expect(screen.getByTestId('diagram-flow-cards')).toHaveTextContent('Transform');
+    fireEvent.click(screen.getByRole('button', { name: 'ASCII' }));
+    expect(screen.queryByTestId('diagram-flow-cards')).toBeNull();
+    unmount();
+
+    render(<DiagramBlock title="Box Tree" content="┌─ Driver\n└─ Executor" />);
+    expect(screen.queryByTestId('diagram-flow-cards')).toBeNull();
   });
 });

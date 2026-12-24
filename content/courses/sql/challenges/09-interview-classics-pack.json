@@ -1,0 +1,1555 @@
+[
+  {
+    "id": "sql-ch-71",
+    "title": "Rising Temperature Compared to Previous Day",
+    "difficulty": "Easy",
+    "pattern": "Joins",
+    "style": "leetcode",
+    "runtime": "sql",
+    "prompt": "Given daily weather readings in `weather` (`id`, `record_date`, `temperature`), find all dates whose temperature is strictly higher than the previous calendar day's temperature.\n\n- Compare each row against the exact prior calendar day (`record_date - 1 day`), not merely the previous row in table order.\n- Exclude days whose previous calendar day is missing from `weather`.\n- Ties (`temperature = previous temperature`) do not qualify.\n\nReturn `id`, ordered by `id ASC`.",
+    "sampleInput": [
+      {
+        "name": "weather",
+        "columns": [
+          "id",
+          "record_date",
+          "temperature"
+        ],
+        "rows": [
+          [1, "2025-01-01", 10],
+          [2, "2025-01-02", 25],
+          [3, "2025-01-03", 20],
+          [4, "2025-01-04", 20],
+          [5, "2025-01-06", 35]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "id"
+      ],
+      "rows": [
+        [2]
+      ]
+    },
+    "hint": "Self-join weather w1 to w2 on w1.record_date = w2.record_date + INTERVAL 1 DAY (or w1.record_date - w2.record_date = 1), then filter w1.temperature > w2.temperature.",
+    "hints": [
+      "Using LAG() alone fails when calendar days are missing from the table unless you also verify that the prior row's date is exactly 1 day earlier.",
+      "In DuckDB, subtracting two DATE values returns the integer number of calendar days between them, handling month and leap-year boundaries automatically."
+    ],
+    "starterCode": "SELECT\n  id\nFROM weather\nORDER BY id ASC;",
+    "solutionCode": "SELECT\n  curr.id\nFROM weather curr\nJOIN weather prev\n  ON curr.record_date - prev.record_date = 1\nWHERE curr.temperature > prev.temperature\nORDER BY curr.id ASC;",
+    "solutionExplanation": "A self-join matching each row's record_date to the exact previous calendar day (curr.record_date - prev.record_date = 1) automatically skips missing-date gaps and handles month, year, and leap-year boundaries. Filtering curr.temperature > prev.temperature excludes equal temperatures.",
+    "setupSql": "CREATE TABLE weather (id INT, record_date DATE, temperature INT);\nINSERT INTO weather VALUES (1, DATE '2025-01-01', 10), (2, DATE '2025-01-02', 25), (3, DATE '2025-01-03', 20), (4, DATE '2025-01-04', 20), (5, DATE '2025-01-06', 35);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Consecutive rise, tie, and missing-day gap",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "id"
+          ],
+          "rows": [
+            [2]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Year boundary and leap-day transitions",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE weather (id INT, record_date DATE, temperature INT);\nINSERT INTO weather VALUES (10, DATE '2024-02-28', 12), (11, DATE '2024-02-29', 15), (12, DATE '2024-03-01', 18), (13, DATE '2024-12-31', -2), (14, DATE '2025-01-01', 0);",
+        "expected": {
+          "columns": [
+            "id"
+          ],
+          "rows": [
+            [11],
+            [12],
+            [14]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Unsorted rows with no qualifying increases",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE weather (id INT, record_date DATE, temperature INT);\nINSERT INTO weather VALUES (3, DATE '2025-05-03', 5), (1, DATE '2025-05-01', 15), (4, DATE '2025-05-05', 30), (2, DATE '2025-05-02', 10);",
+        "expected": {
+          "columns": [
+            "id"
+          ],
+          "rows": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-72",
+    "title": "Managers with at Least 5 Direct Reports",
+    "difficulty": "Easy",
+    "pattern": "Aggregations",
+    "style": "leetcode",
+    "runtime": "sql",
+    "prompt": "Given `employees` (`id`, `name`, `department`, `manager_id`), find the names of all managers who have at least 5 direct reports.\n\n- A direct report is any employee row whose `manager_id` equals the manager's `id`.\n- Exclude `NULL` `manager_id` values and any `manager_id` that does not match an existing employee `id`.\n- Group by manager identity (`id`), not just `name`, because different managers may share the same name.\n\nReturn `name`, ordered by `name ASC`.",
+    "sampleInput": [
+      {
+        "name": "employees",
+        "columns": [
+          "id",
+          "name",
+          "department",
+          "manager_id"
+        ],
+        "rows": [
+          [101, "John", "A", null],
+          [102, "Dan", "A", 101],
+          [103, "James", "A", 101],
+          [104, "Amy", "A", 101],
+          [105, "Anne", "A", 101],
+          [106, "Ron", "B", 101],
+          [107, "Maya", "B", null],
+          [108, "Leo", "B", 107]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "name"
+      ],
+      "rows": [
+        ["John"]
+      ]
+    },
+    "hint": "Join employees as manager m to employees as report r on m.id = r.manager_id, group by m.id and m.name, and filter with HAVING COUNT(*) >= 5.",
+    "hints": [
+      "Always include m.id in GROUP BY alongside m.name so two distinct managers who share a name do not have their direct reports combined.",
+      "Using an INNER JOIN between manager rows and report rows automatically excludes NULL and dangling manager_id references."
+    ],
+    "starterCode": "SELECT\n  name\nFROM employees\nORDER BY name ASC;",
+    "solutionCode": "SELECT\n  m.name\nFROM employees m\nJOIN employees r\n  ON m.id = r.manager_id\nGROUP BY m.id, m.name\nHAVING COUNT(r.id) >= 5\nORDER BY m.name ASC;",
+    "solutionExplanation": "Self-joining managers to their direct reports ensures only valid manager IDs are counted. Grouping by (m.id, m.name) prevents collisions when two managers share the same name, and HAVING COUNT(r.id) >= 5 keeps managers with five or more direct reports.",
+    "setupSql": "CREATE TABLE employees (id INT, name VARCHAR, department VARCHAR, manager_id INT);\nINSERT INTO employees VALUES (101, 'John', 'A', NULL), (102, 'Dan', 'A', 101), (103, 'James', 'A', 101), (104, 'Amy', 'A', 101), (105, 'Anne', 'A', 101), (106, 'Ron', 'B', 101), (107, 'Maya', 'B', NULL), (108, 'Leo', 'B', 107);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "One manager with exactly 5 direct reports",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "name"
+          ],
+          "rows": [
+            ["John"]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Duplicate manager names each under threshold",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE employees (id INT, name VARCHAR, department VARCHAR, manager_id INT);\nINSERT INTO employees VALUES (1, 'Alex', 'A', NULL), (2, 'Alex', 'B', NULL), (3, 'E1', 'A', 1), (4, 'E2', 'A', 1), (5, 'E3', 'A', 1), (6, 'E4', 'B', 2), (7, 'E5', 'B', 2), (8, 'E6', 'B', 2);",
+        "expected": {
+          "columns": [
+            "name"
+          ],
+          "rows": []
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Multiple qualifying managers and dangling manager_id",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE employees (id INT, name VARCHAR, department VARCHAR, manager_id INT);\nINSERT INTO employees VALUES (10, 'Zara', 'Eng', NULL), (11, 'Ben', 'Data', NULL), (21, 'R1', 'Eng', 10), (22, 'R2', 'Eng', 10), (23, 'R3', 'Eng', 10), (24, 'R4', 'Eng', 10), (25, 'R5', 'Eng', 10), (26, 'R6', 'Eng', 10), (31, 'D1', 'Data', 11), (32, 'D2', 'Data', 11), (33, 'D3', 'Data', 11), (34, 'D4', 'Data', 11), (35, 'D5', 'Data', 11), (41, 'O1', 'Ops', 999), (42, 'O2', 'Ops', 999), (43, 'O3', 'Ops', 999), (44, 'O4', 'Ops', 999), (45, 'O5', 'Ops', 999);",
+        "expected": {
+          "columns": [
+            "name"
+          ],
+          "rows": [
+            ["Ben"],
+            ["Zara"]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-73",
+    "title": "User Confirmation Rate",
+    "difficulty": "Easy",
+    "pattern": "Aggregations",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Calculate the confirmation rate for every user who signed up in `signups` (`user_id`, `time_stamp`), using their confirmation attempts in `confirmations` (`user_id`, `time_stamp`, `action`).\n\n- `action` is either `'confirmed'` or `'timeout'`.\n- A user's `confirmation_rate` is the number of `'confirmed'` attempts divided by their total number of confirmation attempts, rounded to 2 decimal places (`DOUBLE`).\n- Users with no confirmation attempts must still appear with a `confirmation_rate` of `0.0`.\n- Exclude any `confirmations` rows whose `user_id` does not appear in `signups`.\n\nReturn `user_id` and `confirmation_rate`, ordered by `user_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "signups",
+        "columns": [
+          "user_id",
+          "time_stamp"
+        ],
+        "rows": [
+          [3, "2025-03-21 10:16:13"],
+          [7, "2025-01-04 13:57:59"],
+          [2, "2025-07-29 23:09:44"],
+          [6, "2025-12-09 10:39:37"]
+        ]
+      },
+      {
+        "name": "confirmations",
+        "columns": [
+          "user_id",
+          "time_stamp",
+          "action"
+        ],
+        "rows": [
+          [3, "2025-03-21 10:16:15", "timeout"],
+          [3, "2025-03-22 14:00:00", "timeout"],
+          [7, "2025-01-04 13:58:10", "confirmed"],
+          [7, "2025-01-05 09:12:00", "confirmed"],
+          [7, "2025-01-06 11:30:00", "confirmed"],
+          [2, "2025-07-29 23:10:00", "confirmed"],
+          [2, "2025-07-30 08:45:00", "timeout"]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "user_id",
+        "confirmation_rate"
+      ],
+      "rows": [
+        [2, 0.5],
+        [3, 0.0],
+        [6, 0.0],
+        [7, 1.0]
+      ]
+    },
+    "hint": "LEFT JOIN signups to confirmations on user_id, then compute ROUND(AVG(CASE WHEN c.action = 'confirmed' THEN 1.0 ELSE 0.0 END), 2).",
+    "hints": [
+      "Using CASE WHEN c.action = 'confirmed' THEN 1.0 ELSE 0.0 END inside AVG() maps unmatched LEFT JOIN rows (NULL action) to 0.0 automatically.",
+      "Cast the numerator to DOUBLE (or multiply by 1.0) to avoid integer division truncation."
+    ],
+    "starterCode": "SELECT\n  s.user_id,\n  0.0 AS confirmation_rate\nFROM signups s\nORDER BY s.user_id ASC;",
+    "solutionCode": "SELECT\n  s.user_id,\n  ROUND(\n    AVG(CASE WHEN c.action = 'confirmed' THEN 1.0 ELSE 0.0 END),\n    2\n  ) AS confirmation_rate\nFROM signups s\nLEFT JOIN confirmations c\n  ON s.user_id = c.user_id\nGROUP BY s.user_id\nORDER BY s.user_id ASC;",
+    "solutionExplanation": "A LEFT JOIN from signups retains users who never requested confirmation and drops orphan confirmation rows. Mapping 'confirmed' to 1.0 and everything else (both 'timeout' and NULL) to 0.0 inside AVG() cleanly computes both the ratio and the zero default in one pass.",
+    "setupSql": "CREATE TABLE signups (user_id INT, time_stamp TIMESTAMP);\nINSERT INTO signups VALUES (3, TIMESTAMP '2025-03-21 10:16:13'), (7, TIMESTAMP '2025-01-04 13:57:59'), (2, TIMESTAMP '2025-07-29 23:09:44'), (6, TIMESTAMP '2025-12-09 10:39:37');\nCREATE TABLE confirmations (user_id INT, time_stamp TIMESTAMP, action VARCHAR);\nINSERT INTO confirmations VALUES (3, TIMESTAMP '2025-03-21 10:16:15', 'timeout'), (3, TIMESTAMP '2025-03-22 14:00:00', 'timeout'), (7, TIMESTAMP '2025-01-04 13:58:10', 'confirmed'), (7, TIMESTAMP '2025-01-05 09:12:00', 'confirmed'), (7, TIMESTAMP '2025-01-06 11:30:00', 'confirmed'), (2, TIMESTAMP '2025-07-29 23:10:00', 'confirmed'), (2, TIMESTAMP '2025-07-30 08:45:00', 'timeout');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Mix of zero attempts, all timeouts, all confirmed, and 50%",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "user_id",
+            "confirmation_rate"
+          ],
+          "rows": [
+            [2, 0.5],
+            [3, 0.0],
+            [6, 0.0],
+            [7, 1.0]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Rounding thirds and excluding orphan confirmation user",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE signups (user_id INT, time_stamp TIMESTAMP);\nINSERT INTO signups VALUES (10, TIMESTAMP '2025-02-01 00:00:00'), (20, TIMESTAMP '2025-02-02 00:00:00');\nCREATE TABLE confirmations (user_id INT, time_stamp TIMESTAMP, action VARCHAR);\nINSERT INTO confirmations VALUES (10, TIMESTAMP '2025-02-01 00:01:00', 'confirmed'), (10, TIMESTAMP '2025-02-01 00:02:00', 'timeout'), (10, TIMESTAMP '2025-02-01 00:03:00', 'timeout'), (20, TIMESTAMP '2025-02-02 00:01:00', 'confirmed'), (20, TIMESTAMP '2025-02-02 00:02:00', 'confirmed'), (20, TIMESTAMP '2025-02-02 00:03:00', 'timeout'), (99, TIMESTAMP '2025-02-03 00:01:00', 'confirmed');",
+        "expected": {
+          "columns": [
+            "user_id",
+            "confirmation_rate"
+          ],
+          "rows": [
+            [10, 0.33],
+            [20, 0.67]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "No confirmation rows at all",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE signups (user_id INT, time_stamp TIMESTAMP);\nINSERT INTO signups VALUES (5, TIMESTAMP '2025-04-01 12:00:00'), (1, TIMESTAMP '2025-04-01 11:00:00');\nCREATE TABLE confirmations (user_id INT, time_stamp TIMESTAMP, action VARCHAR);",
+        "expected": {
+          "columns": [
+            "user_id",
+            "confirmation_rate"
+          ],
+          "rows": [
+            [1, 0.0],
+            [5, 0.0]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-74",
+    "title": "Immediate First Food Delivery Rate",
+    "difficulty": "Medium",
+    "pattern": "Analytics & Cohorts",
+    "style": "leetcode",
+    "runtime": "sql",
+    "prompt": "Given `delivery` (`delivery_id`, `customer_id`, `order_date`, `customer_pref_delivery_date`), calculate the percentage of customers whose **first** order was an immediate delivery.\n\n- An order is `immediate` when `order_date = customer_pref_delivery_date`; otherwise it is `scheduled`.\n- Each customer has a unique earliest `order_date` representing their first order.\n- Express the result as a percentage on a `0` to `100` scale, rounded to 2 decimal places (`DOUBLE`).\n\nReturn a single row with column `immediate_percentage`.",
+    "sampleInput": [
+      {
+        "name": "delivery",
+        "columns": [
+          "delivery_id",
+          "customer_id",
+          "order_date",
+          "customer_pref_delivery_date"
+        ],
+        "rows": [
+          [1, 1, "2025-08-01", "2025-08-02"],
+          [2, 2, "2025-08-02", "2025-08-02"],
+          [3, 1, "2025-08-11", "2025-08-12"],
+          [4, 3, "2025-08-24", "2025-08-25"],
+          [5, 3, "2025-08-21", "2025-08-22"],
+          [6, 2, "2025-08-11", "2025-08-13"],
+          [7, 4, "2025-08-09", "2025-08-09"]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "immediate_percentage"
+      ],
+      "rows": [
+        [50.0]
+      ]
+    },
+    "hint": "Rank each customer's orders chronologically using ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY order_date ASC), keep only rn = 1, and average the immediate flag multiplied by 100.",
+    "hints": [
+      "Be sure to isolate each customer's first order before evaluating whether order_date = customer_pref_delivery_date.",
+      "Do not filter out non-immediate orders in WHERE — that would corrupt the denominator."
+    ],
+    "starterCode": "SELECT\n  0.0 AS immediate_percentage\nFROM delivery\nLIMIT 1;",
+    "solutionCode": "WITH first_orders AS (\n  SELECT\n    customer_id,\n    order_date,\n    customer_pref_delivery_date,\n    ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY order_date ASC) AS rn\n  FROM delivery\n)\nSELECT\n  ROUND(\n    100.0 * AVG(CASE WHEN order_date = customer_pref_delivery_date THEN 1.0 ELSE 0.0 END),\n    2\n  ) AS immediate_percentage\nFROM first_orders\nWHERE rn = 1;",
+    "solutionExplanation": "Numbering each customer's orders by ascending order_date identifies their first order at rn = 1. Averaging the binary immediate indicator across those first orders and multiplying by 100 yields the exact percentage with zero risk of shrinking the denominator.",
+    "setupSql": "CREATE TABLE delivery (delivery_id INT, customer_id INT, order_date DATE, customer_pref_delivery_date DATE);\nINSERT INTO delivery VALUES (1, 1, DATE '2025-08-01', DATE '2025-08-02'), (2, 2, DATE '2025-08-02', DATE '2025-08-02'), (3, 1, DATE '2025-08-11', DATE '2025-08-12'), (4, 3, DATE '2025-08-24', DATE '2025-08-25'), (5, 3, DATE '2025-08-21', DATE '2025-08-22'), (6, 2, DATE '2025-08-11', DATE '2025-08-13'), (7, 4, DATE '2025-08-09', DATE '2025-08-09');",
+    "comparison": {
+      "orderMatters": false,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Four customers with two immediate first orders",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "immediate_percentage"
+          ],
+          "rows": [
+            [50.0]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Repeating customers whose follow-up orders flip status",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE delivery (delivery_id INT, customer_id INT, order_date DATE, customer_pref_delivery_date DATE);\nINSERT INTO delivery VALUES (1, 10, DATE '2025-01-01', DATE '2025-01-01'), (2, 10, DATE '2025-01-05', DATE '2025-01-09'), (3, 20, DATE '2025-01-02', DATE '2025-01-04'), (4, 20, DATE '2025-01-06', DATE '2025-01-06'), (5, 30, DATE '2025-01-03', DATE '2025-01-05'), (6, 30, DATE '2025-01-07', DATE '2025-01-07');",
+        "expected": {
+          "columns": [
+            "immediate_percentage"
+          ],
+          "rows": [
+            [33.33]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "All first orders scheduled",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE delivery (delivery_id INT, customer_id INT, order_date DATE, customer_pref_delivery_date DATE);\nINSERT INTO delivery VALUES (1, 1, DATE '2025-03-01', DATE '2025-03-02'), (2, 1, DATE '2025-03-02', DATE '2025-03-02'), (3, 2, DATE '2025-03-05', DATE '2025-03-07');",
+        "expected": {
+          "columns": [
+            "immediate_percentage"
+          ],
+          "rows": [
+            [0.0]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-75",
+    "title": "Game Play Next-Day Return Fraction",
+    "difficulty": "Medium",
+    "pattern": "Analytics & Cohorts",
+    "style": "leetcode",
+    "runtime": "sql",
+    "prompt": "Given player session logs in `activity` (`player_id`, `device_id`, `event_date`, `games_played`), compute the fraction of players who logged in again on the exact calendar day after their **first** login date.\n\n- A player may log in multiple times on the same date (from the same or different devices); count each qualifying player only once.\n- Later consecutive-day streaks (for example, day 5 and day 6 when the first login was day 1) do **not** qualify.\n- Express the result as a fraction between `0` and `1`, rounded to 2 decimal places (`DOUBLE`).\n\nReturn a single row with column `fraction`.",
+    "sampleInput": [
+      {
+        "name": "activity",
+        "columns": [
+          "player_id",
+          "device_id",
+          "event_date",
+          "games_played"
+        ],
+        "rows": [
+          [1, 2, "2025-03-01", 5],
+          [1, 2, "2025-03-02", 6],
+          [2, 3, "2025-06-25", 1],
+          [3, 1, "2025-03-02", 0],
+          [3, 4, "2025-07-03", 5]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "fraction"
+      ],
+      "rows": [
+        [0.33]
+      ]
+    },
+    "hint": "Find each player's MIN(event_date) as first_date in a CTE, LEFT JOIN back to activity on a.event_date = f.first_date + 1, and divide COUNT(DISTINCT a.player_id) by COUNT(DISTINCT f.player_id).",
+    "hints": [
+      "Be careful to anchor on each player's MIN(event_date) rather than any consecutive pair of login dates.",
+      "COUNT(DISTINCT a.player_id) prevents double-counting when a returning player logs in from multiple devices on day 2."
+    ],
+    "starterCode": "SELECT\n  0.0 AS fraction\nFROM activity\nLIMIT 1;",
+    "solutionCode": "WITH first_login AS (\n  SELECT\n    player_id,\n    MIN(event_date) AS first_date\n  FROM activity\n  GROUP BY player_id\n)\nSELECT\n  ROUND(\n    CAST(COUNT(DISTINCT a.player_id) AS DOUBLE) / COUNT(DISTINCT f.player_id),\n    2\n  ) AS fraction\nFROM first_login f\nLEFT JOIN activity a\n  ON a.player_id = f.player_id\n AND a.event_date = f.first_date + 1;",
+    "solutionExplanation": "Computing MIN(event_date) per player isolates their cohort start date. A LEFT JOIN looking specifically for rows at first_date + 1 matches only Day-1 returning players, and COUNT(DISTINCT ...) guarantees multiple logins on Day 1 cannot inflate the numerator.",
+    "setupSql": "CREATE TABLE activity (player_id INT, device_id INT, event_date DATE, games_played INT);\nINSERT INTO activity VALUES (1, 2, DATE '2025-03-01', 5), (1, 2, DATE '2025-03-02', 6), (2, 3, DATE '2025-06-25', 1), (3, 1, DATE '2025-03-02', 0), (3, 4, DATE '2025-07-03', 5);",
+    "comparison": {
+      "orderMatters": false,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "One of three players returns the next day",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "fraction"
+          ],
+          "rows": [
+            [0.33]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Month boundary, multi-device day-2 login, and non-first streak",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE activity (player_id INT, device_id INT, event_date DATE, games_played INT);\nINSERT INTO activity VALUES (1, 1, DATE '2025-01-31', 2), (1, 2, DATE '2025-02-01', 3), (1, 3, DATE '2025-02-01', 1), (2, 1, DATE '2025-01-01', 4), (2, 1, DATE '2025-01-10', 2), (2, 1, DATE '2025-01-11', 5);",
+        "expected": {
+          "columns": [
+            "fraction"
+          ],
+          "rows": [
+            [0.5]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Zero next-day returns",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE activity (player_id INT, device_id INT, event_date DATE, games_played INT);\nINSERT INTO activity VALUES (10, 1, DATE '2025-05-01', 1), (10, 1, DATE '2025-05-03', 2), (20, 2, DATE '2025-05-01', 0);",
+        "expected": {
+          "columns": [
+            "fraction"
+          ],
+          "rows": [
+            [0.0]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-76",
+    "title": "Exchange Adjacent Seat Pairs",
+    "difficulty": "Medium",
+    "pattern": "Data Transformation",
+    "style": "leetcode",
+    "runtime": "sql",
+    "prompt": "Given `seat` (`id`, `student`), where `id` is a continuous integer sequence starting from `1`, swap the seat assigned to every pair of consecutive students.\n\n- Swap seat `1` with `2`, seat `3` with `4`, seat `5` with `6`, and so on.\n- If the total number of students is odd, the last student keeps their original seat.\n- Keep the `id` sequence contiguous from `1` to `N` in the output.\n\nReturn `id` and `student`, ordered by `id ASC`.",
+    "sampleInput": [
+      {
+        "name": "seat",
+        "columns": [
+          "id",
+          "student"
+        ],
+        "rows": [
+          [1, "Abbot"],
+          [2, "Doris"],
+          [3, "Emerson"],
+          [4, "Green"],
+          [5, "Jeames"]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "id",
+        "student"
+      ],
+      "rows": [
+        [1, "Doris"],
+        [2, "Abbot"],
+        [3, "Green"],
+        [4, "Emerson"],
+        [5, "Jeames"]
+      ]
+    },
+    "hint": "Use a CASE expression to remap each id: odd ids (except the last row when total count is odd) become id + 1, even ids become id - 1, then ORDER BY the new id.",
+    "hints": [
+      "Checking id = (SELECT MAX(id) FROM seat) inside the odd-id branch prevents the final odd student from shifting past the end of the list.",
+      "Alternatively, swap the student column using LEAD(student) on odd rows and LAG(student) on even rows, keeping the original student when LEAD returns NULL."
+    ],
+    "starterCode": "SELECT\n  id,\n  student\nFROM seat\nORDER BY id ASC;",
+    "solutionCode": "SELECT\n  CASE\n    WHEN id % 2 = 1 AND id = (SELECT MAX(id) FROM seat) THEN id\n    WHEN id % 2 = 1 THEN id + 1\n    ELSE id - 1\n  END AS id,\n  student\nFROM seat\nORDER BY id ASC;",
+    "solutionExplanation": "Remapping seat IDs directly with CASE swaps every (odd, even) pair in place: even IDs shift down by 1, and odd IDs shift up by 1 unless they are the final seat in an odd-sized table. Sorting by the remapped id restores the contiguous 1..N sequence.",
+    "setupSql": "CREATE TABLE seat (id INT, student VARCHAR);\nINSERT INTO seat VALUES (1, 'Abbot'), (2, 'Doris'), (3, 'Emerson'), (4, 'Green'), (5, 'Jeames');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Odd number of students leaves last seat unchanged",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "id",
+            "student"
+          ],
+          "rows": [
+            [1, "Doris"],
+            [2, "Abbot"],
+            [3, "Green"],
+            [4, "Emerson"],
+            [5, "Jeames"]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Even number of students swaps every pair",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE seat (id INT, student VARCHAR);\nINSERT INTO seat VALUES (1, 'Alice'), (2, 'Bob'), (3, 'Carol'), (4, 'Dave');",
+        "expected": {
+          "columns": [
+            "id",
+            "student"
+          ],
+          "rows": [
+            [1, "Bob"],
+            [2, "Alice"],
+            [3, "Dave"],
+            [4, "Carol"]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Single student stays in seat 1",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE seat (id INT, student VARCHAR);\nINSERT INTO seat VALUES (1, 'Solo');",
+        "expected": {
+          "columns": [
+            "id",
+            "student"
+          ],
+          "rows": [
+            [1, "Solo"]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-77",
+    "title": "Most Active Movie Reviewer & Top-Rated February Movie",
+    "difficulty": "Medium",
+    "pattern": "Window Functions",
+    "style": "leetcode",
+    "runtime": "sql",
+    "prompt": "Given `movies` (`movie_id`, `title`), `users` (`user_id`, `name`), and `movie_rating` (`movie_id`, `user_id`, `rating`, `created_at`), return two results stacked into a single column named `results`:\n\n- Row 1: The `name` of the user who has rated the greatest number of movies. On ties, choose the lexicographically smaller `name`.\n- Row 2: The `title` of the movie with the highest average `rating` in **February 2020** (`2020-02-01` through `2020-02-29`, inclusive). On ties, choose the lexicographically smaller `title`.\n- Keep both rows even if the winning user name and movie title are identical strings.\n\nReturn `results` with row 1 as the top reviewer and row 2 as the top February 2020 movie.",
+    "sampleInput": [
+      {
+        "name": "movies",
+        "columns": [
+          "movie_id",
+          "title"
+        ],
+        "rows": [
+          [1, "Avengers"],
+          [2, "Frozen 2"],
+          [3, "Joker"]
+        ]
+      },
+      {
+        "name": "users",
+        "columns": [
+          "user_id",
+          "name"
+        ],
+        "rows": [
+          [1, "Daniel"],
+          [2, "Monica"],
+          [3, "Maria"],
+          [4, "James"]
+        ]
+      },
+      {
+        "name": "movie_rating",
+        "columns": [
+          "movie_id",
+          "user_id",
+          "rating",
+          "created_at"
+        ],
+        "rows": [
+          [1, 1, 3, "2020-01-12"],
+          [1, 2, 4, "2020-02-11"],
+          [1, 3, 2, "2020-02-12"],
+          [1, 4, 1, "2020-01-01"],
+          [2, 1, 5, "2020-02-17"],
+          [2, 2, 2, "2020-02-01"],
+          [2, 3, 2, "2020-03-01"],
+          [3, 1, 3, "2020-02-22"],
+          [3, 2, 4, "2020-02-25"]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "results"
+      ],
+      "rows": [
+        ["Daniel"],
+        ["Frozen 2"]
+      ]
+    },
+    "hint": "Compute the top user and top February 2020 movie in separate CTEs with LIMIT 1 (ordered by metric DESC, label ASC), then combine them with UNION ALL and an explicit sort_order column.",
+    "hints": [
+      "Use UNION ALL instead of UNION so identical user names and movie titles are not collapsed into a single row.",
+      "Filter February 2020 inclusively with created_at >= DATE '2020-02-01' AND created_at < DATE '2020-03-01' to include leap day 2020-02-29."
+    ],
+    "starterCode": "SELECT\n  '' AS results\nLIMIT 0;",
+    "solutionCode": "WITH top_user AS (\n  SELECT\n    1 AS sort_ord,\n    u.name AS results\n  FROM movie_rating mr\n  JOIN users u\n    ON u.user_id = mr.user_id\n  GROUP BY u.user_id, u.name\n  ORDER BY COUNT(*) DESC, u.name ASC\n  LIMIT 1\n),\ntop_movie AS (\n  SELECT\n    2 AS sort_ord,\n    m.title AS results\n  FROM movie_rating mr\n  JOIN movies m\n    ON m.movie_id = mr.movie_id\n  WHERE mr.created_at >= DATE '2020-02-01'\n    AND mr.created_at < DATE '2020-03-01'\n  GROUP BY m.movie_id, m.title\n  ORDER BY AVG(mr.rating) DESC, m.title ASC\n  LIMIT 1\n),\ncombined AS (\n  SELECT sort_ord, results FROM top_user\n  UNION ALL\n  SELECT sort_ord, results FROM top_movie\n)\nSELECT\n  results\nFROM combined\nORDER BY sort_ord ASC;",
+    "solutionExplanation": "Splitting the query into two independent CTEs keeps the reviewer count (all dates) separate from the movie average (February 2020 only). Using UNION ALL preserves both rows even when the strings match, and ordering by sort_ord guarantees row 1 is always the user and row 2 is always the movie.",
+    "setupSql": "CREATE TABLE movies (movie_id INT, title VARCHAR);\nINSERT INTO movies VALUES (1, 'Avengers'), (2, 'Frozen 2'), (3, 'Joker');\nCREATE TABLE users (user_id INT, name VARCHAR);\nINSERT INTO users VALUES (1, 'Daniel'), (2, 'Monica'), (3, 'Maria'), (4, 'James');\nCREATE TABLE movie_rating (movie_id INT, user_id INT, rating INT, created_at DATE);\nINSERT INTO movie_rating VALUES (1, 1, 3, DATE '2020-01-12'), (1, 2, 4, DATE '2020-02-11'), (1, 3, 2, DATE '2020-02-12'), (1, 4, 1, DATE '2020-01-01'), (2, 1, 5, DATE '2020-02-17'), (2, 2, 2, DATE '2020-02-01'), (2, 3, 2, DATE '2020-03-01'), (3, 1, 3, DATE '2020-02-22'), (3, 2, 4, DATE '2020-02-25');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Tie-breaking on both user count and Feb 2020 movie average",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "results"
+          ],
+          "rows": [
+            ["Daniel"],
+            ["Frozen 2"]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Identical user name and movie title must both appear",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE movies (movie_id INT, title VARCHAR);\nINSERT INTO movies VALUES (1, 'Rebecca'), (2, 'Dune');\nCREATE TABLE users (user_id INT, name VARCHAR);\nINSERT INTO users VALUES (1, 'Rebecca'), (2, 'Sam');\nCREATE TABLE movie_rating (movie_id INT, user_id INT, rating INT, created_at DATE);\nINSERT INTO movie_rating VALUES (1, 1, 5, DATE '2020-02-10'), (2, 1, 3, DATE '2020-02-15'), (2, 2, 4, DATE '2020-02-20');",
+        "expected": {
+          "columns": [
+            "results"
+          ],
+          "rows": [
+            ["Rebecca"],
+            ["Rebecca"]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Leap day 2020-02-29 included and 2020-03-01 excluded",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE movies (movie_id INT, title VARCHAR);\nINSERT INTO movies VALUES (1, 'Alpha'), (2, 'Beta');\nCREATE TABLE users (user_id INT, name VARCHAR);\nINSERT INTO users VALUES (1, 'Zed'), (2, 'Amy');\nCREATE TABLE movie_rating (movie_id INT, user_id INT, rating INT, created_at DATE);\nINSERT INTO movie_rating VALUES (1, 1, 1, DATE '2020-02-15'), (2, 2, 5, DATE '2020-02-29'), (1, 2, 5, DATE '2020-03-01'), (2, 1, 1, DATE '2020-01-31');",
+        "expected": {
+          "columns": [
+            "results"
+          ],
+          "rows": [
+            ["Amy"],
+            ["Beta"]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-78",
+    "title": "7-Day Restaurant Revenue Moving Average",
+    "difficulty": "Medium",
+    "pattern": "Window Functions",
+    "style": "leetcode",
+    "runtime": "sql",
+    "prompt": "Given customer visits in `customer` (`customer_id`, `name`, `visited_on`, `amount`), calculate the 7-day rolling revenue total and moving average for every day that has a full 7-day history.\n\n- Multiple customers may visit on the same `visited_on` date; sum daily revenue first.\n- Every calendar day in the dataset's date range has at least one customer visit.\n- Each 7-day window covers `visited_on` plus the 6 immediately preceding calendar days.\n- Emit only days with a full 7-day window (starting on day 7 of the dataset).\n- Format `visited_on` as `'YYYY-MM-DD'` (`VARCHAR`) and round `average_amount` to 2 decimal places (`DOUBLE`).\n\nReturn `visited_on`, `amount`, and `average_amount`, ordered by `visited_on ASC`.",
+    "sampleInput": [
+      {
+        "name": "customer",
+        "columns": [
+          "customer_id",
+          "name",
+          "visited_on",
+          "amount"
+        ],
+        "rows": [
+          [1, "Jhon", "2025-01-01", 100],
+          [2, "Daniel", "2025-01-02", 110],
+          [3, "Jade", "2025-01-03", 120],
+          [4, "Khaled", "2025-01-04", 130],
+          [5, "Winston", "2025-01-05", 110],
+          [6, "Elvis", "2025-01-06", 140],
+          [7, "Anna", "2025-01-07", 150],
+          [8, "Maria", "2025-01-08", 80],
+          [9, "Jaze", "2025-01-09", 110],
+          [1, "Jhon", "2025-01-10", 130],
+          [3, "Jade", "2025-01-10", 150]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "visited_on",
+        "amount",
+        "average_amount"
+      ],
+      "rows": [
+        ["2025-01-07", 860, 122.86],
+        ["2025-01-08", 840, 120.0],
+        ["2025-01-09", 840, 120.0],
+        ["2025-01-10", 1000, 142.86]
+      ]
+    },
+    "hint": "Aggregate daily totals into a CTE first, then apply SUM(daily_amount) OVER (ORDER BY visited_on ROWS BETWEEN 6 PRECEDING AND CURRENT ROW) and ROW_NUMBER() to keep rows starting at day 7.",
+    "hints": [
+      "If you apply a window frame before grouping by visited_on, days with multiple customers will have broken 7-row windows.",
+      "Cast the rolling sum to DOUBLE before dividing by 7 so integer division never truncates average_amount."
+    ],
+    "starterCode": "SELECT\n  CAST(visited_on AS VARCHAR) AS visited_on,\n  SUM(amount) AS amount,\n  0.0 AS average_amount\nFROM customer\nGROUP BY visited_on\nORDER BY visited_on ASC;",
+    "solutionCode": "WITH daily AS (\n  SELECT\n    visited_on,\n    SUM(amount) AS daily_amount\n  FROM customer\n  GROUP BY visited_on\n),\nrolling AS (\n  SELECT\n    visited_on,\n    SUM(daily_amount) OVER (\n      ORDER BY visited_on ASC\n      ROWS BETWEEN 6 PRECEDING AND CURRENT ROW\n    ) AS amount,\n    ROW_NUMBER() OVER (ORDER BY visited_on ASC) AS day_num\n  FROM daily\n)\nSELECT\n  CAST(visited_on AS VARCHAR) AS visited_on,\n  amount,\n  ROUND(CAST(amount AS DOUBLE) / 7.0, 2) AS average_amount\nFROM rolling\nWHERE day_num >= 7\nORDER BY visited_on ASC;",
+    "solutionExplanation": "Pre-aggregating by visited_on establishes exactly one row per calendar day. A 7-row trailing window frame (6 PRECEDING AND CURRENT ROW) then produces the exact 7-day rolling revenue sum, and filtering day_num >= 7 drops the incomplete warm-up days.",
+    "setupSql": "CREATE TABLE customer (customer_id INT, name VARCHAR, visited_on DATE, amount INT);\nINSERT INTO customer VALUES (1, 'Jhon', DATE '2025-01-01', 100), (2, 'Daniel', DATE '2025-01-02', 110), (3, 'Jade', DATE '2025-01-03', 120), (4, 'Khaled', DATE '2025-01-04', 130), (5, 'Winston', DATE '2025-01-05', 110), (6, 'Elvis', DATE '2025-01-06', 140), (7, 'Anna', DATE '2025-01-07', 150), (8, 'Maria', DATE '2025-01-08', 80), (9, 'Jaze', DATE '2025-01-09', 110), (1, 'Jhon', DATE '2025-01-10', 130), (3, 'Jade', DATE '2025-01-10', 150);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Ten-day window with two visits on final day",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "visited_on",
+            "amount",
+            "average_amount"
+          ],
+          "rows": [
+            ["2025-01-07", 860, 122.86],
+            ["2025-01-08", 840, 120.0],
+            ["2025-01-09", 840, 120.0],
+            ["2025-01-10", 1000, 142.86]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Exactly seven days with multiple visits on day 1 and day 7",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE customer (customer_id INT, name VARCHAR, visited_on DATE, amount INT);\nINSERT INTO customer VALUES (1, 'A', DATE '2025-03-01', 50), (2, 'B', DATE '2025-03-01', 50), (3, 'C', DATE '2025-03-02', 100), (4, 'D', DATE '2025-03-03', 100), (5, 'E', DATE '2025-03-04', 100), (6, 'F', DATE '2025-03-05', 100), (7, 'G', DATE '2025-03-06', 100), (8, 'H', DATE '2025-03-07', 40), (9, 'I', DATE '2025-03-07', 60);",
+        "expected": {
+          "columns": [
+            "visited_on",
+            "amount",
+            "average_amount"
+          ],
+          "rows": [
+            ["2025-03-07", 700, 100.0]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Cross-month rolling average",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE customer (customer_id INT, name VARCHAR, visited_on DATE, amount INT);\nINSERT INTO customer VALUES (1, 'A', DATE '2025-01-27', 70), (2, 'B', DATE '2025-01-28', 80), (3, 'C', DATE '2025-01-29', 90), (4, 'D', DATE '2025-01-30', 100), (5, 'E', DATE '2025-01-31', 110), (6, 'F', DATE '2025-02-01', 120), (7, 'G', DATE '2025-02-02', 130), (8, 'H', DATE '2025-02-03', 140);",
+        "expected": {
+          "columns": [
+            "visited_on",
+            "amount",
+            "average_amount"
+          ],
+          "rows": [
+            ["2025-02-02", 700, 100.0],
+            ["2025-02-03", 770, 110.0]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-79",
+    "title": "Person with the Most Mutual Friends",
+    "difficulty": "Medium",
+    "pattern": "Joins",
+    "style": "leetcode",
+    "runtime": "sql",
+    "prompt": "Given accepted friend requests in `request_accepted` (`requester_id`, `accepter_id`, `accept_date`), find the person (or people) with the largest number of friends.\n\n- Friendships are mutual: each `(requester_id, accepter_id)` row counts as 1 friend for `requester_id` and 1 friend for `accepter_id`.\n- Each unordered pair of users appears at most once in `request_accepted`.\n- If multiple people tie for the highest friend count, return all tied people.\n\nReturn `id` and `num`, ordered by `id ASC`.",
+    "sampleInput": [
+      {
+        "name": "request_accepted",
+        "columns": [
+          "requester_id",
+          "accepter_id",
+          "accept_date"
+        ],
+        "rows": [
+          [1, 2, "2025-06-03"],
+          [1, 3, "2025-06-08"],
+          [2, 3, "2025-06-08"],
+          [3, 4, "2025-06-09"]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "id",
+        "num"
+      ],
+      "rows": [
+        [3, 3]
+      ]
+    },
+    "hint": "Combine requester_id and accepter_id into a single column with UNION ALL, count occurrences per id, and filter to rows matching the maximum count.",
+    "hints": [
+      "Using UNION instead of UNION ALL would collapse multiple friends of the same user into a single row.",
+      "Using DENSE_RANK() OVER (ORDER BY num DESC) = 1 or num = (SELECT MAX(num) ...) preserves all tied top users."
+    ],
+    "starterCode": "SELECT\n  requester_id AS id,\n  COUNT(*) AS num\nFROM request_accepted\nGROUP BY requester_id\nORDER BY id ASC;",
+    "solutionCode": "WITH all_edges AS (\n  SELECT requester_id AS id FROM request_accepted\n  UNION ALL\n  SELECT accepter_id AS id FROM request_accepted\n),\ncounts AS (\n  SELECT\n    id,\n    COUNT(*) AS num\n  FROM all_edges\n  GROUP BY id\n)\nSELECT\n  id,\n  num\nFROM counts\nWHERE num = (SELECT MAX(num) FROM counts)\nORDER BY id ASC;",
+    "solutionExplanation": "Unpivoting both endpoints of every friendship via UNION ALL turns the undirected graph into a flat adjacency list where each row represents one friend connection. Counting per id and keeping rows equal to MAX(num) returns the top user(s) cleanly including ties.",
+    "setupSql": "CREATE TABLE request_accepted (requester_id INT, accepter_id INT, accept_date DATE);\nINSERT INTO request_accepted VALUES (1, 2, DATE '2025-06-03'), (1, 3, DATE '2025-06-08'), (2, 3, DATE '2025-06-08'), (3, 4, DATE '2025-06-09');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Single user with most mutual friends",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "id",
+            "num"
+          ],
+          "rows": [
+            [3, 3]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Tie between two users for maximum friend count",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE request_accepted (requester_id INT, accepter_id INT, accept_date DATE);\nINSERT INTO request_accepted VALUES (1, 2, DATE '2025-01-01'), (2, 3, DATE '2025-01-02'), (3, 4, DATE '2025-01-03'), (4, 1, DATE '2025-01-04');",
+        "expected": {
+          "columns": [
+            "id",
+            "num"
+          ],
+          "rows": [
+            [1, 2],
+            [2, 2],
+            [3, 2],
+            [4, 2]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Winner appears only as accepter_id",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE request_accepted (requester_id INT, accepter_id INT, accept_date DATE);\nINSERT INTO request_accepted VALUES (1, 9, DATE '2025-02-01'), (2, 9, DATE '2025-02-02'), (3, 9, DATE '2025-02-03'), (1, 2, DATE '2025-02-04');",
+        "expected": {
+          "columns": [
+            "id",
+            "num"
+          ],
+          "rows": [
+            [9, 3]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-80",
+    "title": "Unique-Location Shared-Value Insurance Investments",
+    "difficulty": "Medium",
+    "pattern": "Aggregations",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Given insurance policy records in `insurance` (`pid`, `tiv_2015`, `tiv_2016`, `lat`, `lon`), calculate the total 2016 investment value (`tiv_2016`) across all policyholders who satisfy **both** conditions:\n\n- Their `tiv_2015` value is shared by at least one other policyholder (count of rows with that `tiv_2015` is greater than 1).\n- Their city location `(lat, lon)` is unique — no other policyholder shares the exact same latitude **and** longitude pair.\n- Round the resulting sum to 2 decimal places (`DOUBLE`). If no policyholders qualify, return `0.0`.\n\nReturn a single row with column `tiv_2016`.",
+    "sampleInput": [
+      {
+        "name": "insurance",
+        "columns": [
+          "pid",
+          "tiv_2015",
+          "tiv_2016",
+          "lat",
+          "lon"
+        ],
+        "rows": [
+          [1, 10, 5, 10, 10],
+          [2, 20, 20, 20, 20],
+          [3, 10, 30, 20, 20],
+          [4, 10, 40, 40, 40]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "tiv_2016"
+      ],
+      "rows": [
+        [45.0]
+      ]
+    },
+    "hint": "Use two window counts: COUNT(*) OVER (PARTITION BY tiv_2015) > 1 and COUNT(*) OVER (PARTITION BY lat, lon) = 1, then sum matching tiv_2016 wrapped in COALESCE(..., 0.0).",
+    "hints": [
+      "Checking lat and lon independently is wrong — two cities may share the same latitude while having different longitudes.",
+      "Wrap SUM(tiv_2016) in COALESCE(..., 0.0) so an empty filtered set still returns 0.0 instead of NULL."
+    ],
+    "starterCode": "SELECT\n  0.0 AS tiv_2016\nFROM insurance\nLIMIT 1;",
+    "solutionCode": "WITH flagged AS (\n  SELECT\n    tiv_2016,\n    COUNT(*) OVER (PARTITION BY tiv_2015) AS tiv_cnt,\n    COUNT(*) OVER (PARTITION BY lat, lon) AS loc_cnt\n  FROM insurance\n)\nSELECT\n  COALESCE(ROUND(SUM(CAST(tiv_2016 AS DOUBLE)), 2), 0.0) AS tiv_2016\nFROM flagged\nWHERE tiv_cnt > 1\n  AND loc_cnt = 1;",
+    "solutionExplanation": "Window counts over tiv_2015 and over the composite coordinate (lat, lon) evaluate both eligibility conditions in a single scan without correlated subqueries or self-joins. Filtering to tiv_cnt > 1 and loc_cnt = 1 and wrapping SUM in COALESCE handles the empty-result edge case cleanly.",
+    "setupSql": "CREATE TABLE insurance (pid INT, tiv_2015 DOUBLE, tiv_2016 DOUBLE, lat DOUBLE, lon DOUBLE);\nINSERT INTO insurance VALUES (1, 10, 5, 10, 10), (2, 20, 20, 20, 20), (3, 10, 30, 20, 20), (4, 10, 40, 40, 40);",
+    "comparison": {
+      "orderMatters": false,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Classic four-policy example",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "tiv_2016"
+          ],
+          "rows": [
+            [45.0]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Same latitude with different longitude remains unique",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE insurance (pid INT, tiv_2015 DOUBLE, tiv_2016 DOUBLE, lat DOUBLE, lon DOUBLE);\nINSERT INTO insurance VALUES (1, 50, 12.345, 37.7, -122.4), (2, 50, 20.111, 37.7, -122.5), (3, 60, 100.0, 37.7, -122.6), (4, 50, 99.0, 40.7, -74.0), (5, 70, 88.0, 40.7, -74.0);",
+        "expected": {
+          "columns": [
+            "tiv_2016"
+          ],
+          "rows": [
+            [32.46]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "No qualifying policyholders returns 0.0",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE insurance (pid INT, tiv_2015 DOUBLE, tiv_2016 DOUBLE, lat DOUBLE, lon DOUBLE);\nINSERT INTO insurance VALUES (1, 10, 100, 1, 1), (2, 10, 200, 1, 1), (3, 20, 300, 2, 2);",
+        "expected": {
+          "columns": [
+            "tiv_2016"
+          ],
+          "rows": [
+            [0.0]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-81",
+    "title": "Product Price at a Specific Target Date",
+    "difficulty": "Medium",
+    "pattern": "Data Transformation",
+    "style": "leetcode",
+    "runtime": "sql",
+    "prompt": "Given historical product price changes in `products` (`product_id`, `new_price`, `change_date`), find the active price of every distinct product as of `'2025-08-16'` (inclusive).\n\n- Every product starts with a default price of `10` before any recorded price change.\n- Each `(product_id, change_date)` pair is unique.\n- If a product has one or more changes on or before `'2025-08-16'`, its active price is the `new_price` from its latest such `change_date`.\n- If all of a product's changes occurred after `'2025-08-16'`, its active price on `'2025-08-16'` is `10`.\n\nReturn `product_id` and `price`, ordered by `product_id ASC`.",
+    "sampleInput": [
+      {
+        "name": "products",
+        "columns": [
+          "product_id",
+          "new_price",
+          "change_date"
+        ],
+        "rows": [
+          [1, 20, "2025-08-14"],
+          [2, 50, "2025-08-14"],
+          [1, 30, "2025-08-15"],
+          [1, 35, "2025-08-16"],
+          [2, 65, "2025-08-17"],
+          [3, 20, "2025-08-18"]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "product_id",
+        "price"
+      ],
+      "rows": [
+        [1, 35],
+        [2, 50],
+        [3, 10]
+      ]
+    },
+    "hint": "Build a distinct list of product_ids, LEFT JOIN to each product's latest price change with change_date <= DATE '2025-08-16' (via ROW_NUMBER()), and default unmatched prices to 10 with COALESCE.",
+    "hints": [
+      "Do not filter WHERE change_date <= DATE '2025-08-16' on the main query — that would drop products whose only change happened after the target date.",
+      "Order the window by change_date DESC to capture the most recent effective price at rn = 1."
+    ],
+    "starterCode": "SELECT DISTINCT\n  product_id,\n  10 AS price\nFROM products\nORDER BY product_id ASC;",
+    "solutionCode": "WITH all_products AS (\n  SELECT DISTINCT product_id FROM products\n),\nlatest_changes AS (\n  SELECT\n    product_id,\n    new_price,\n    ROW_NUMBER() OVER (\n      PARTITION BY product_id\n      ORDER BY change_date DESC\n    ) AS rn\n  FROM products\n  WHERE change_date <= DATE '2025-08-16'\n)\nSELECT\n  p.product_id,\n  COALESCE(lc.new_price, 10) AS price\nFROM all_products p\nLEFT JOIN latest_changes lc\n  ON p.product_id = lc.product_id\n AND lc.rn = 1\nORDER BY p.product_id ASC;",
+    "solutionExplanation": "Extracting distinct product_ids preserves products that only changed after 2025-08-16. LEFT JOINing to the single most recent row on or before the target date assigns either the effective new_price or the initial default of 10 via COALESCE.",
+    "setupSql": "CREATE TABLE products (product_id INT, new_price INT, change_date DATE);\nINSERT INTO products VALUES (1, 20, DATE '2025-08-14'), (2, 50, DATE '2025-08-14'), (1, 30, DATE '2025-08-15'), (1, 35, DATE '2025-08-16'), (2, 65, DATE '2025-08-17'), (3, 20, DATE '2025-08-18');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Changes before, on, and after target date",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "product_id",
+            "price"
+          ],
+          "rows": [
+            [1, 35],
+            [2, 50],
+            [3, 10]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "All price changes occur after target date",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE products (product_id INT, new_price INT, change_date DATE);\nINSERT INTO products VALUES (10, 99, DATE '2025-08-17'), (20, 42, DATE '2025-09-01');",
+        "expected": {
+          "columns": [
+            "product_id",
+            "price"
+          ],
+          "rows": [
+            [10, 10],
+            [20, 10]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Multiple historical changes with price decrease before cutoff",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE products (product_id INT, new_price INT, change_date DATE);\nINSERT INTO products VALUES (5, 100, DATE '2025-01-01'), (5, 40, DATE '2025-08-10'), (5, 25, DATE '2025-08-16'), (5, 80, DATE '2025-08-17'), (6, 15, DATE '2025-08-15');",
+        "expected": {
+          "columns": [
+            "product_id",
+            "price"
+          ],
+          "rows": [
+            [5, 25],
+            [6, 15]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-82",
+    "title": "Last Passenger to Fit Within Bus Weight Limit",
+    "difficulty": "Medium",
+    "pattern": "Window Functions",
+    "style": "leetcode",
+    "runtime": "sql",
+    "prompt": "Passengers wait to board a bus in `queue` (`person_id`, `person_name`, `weight`, `turn`), ordered by strictly increasing `turn` values (`1, 2, ...`).\n\n- The bus has a maximum total weight capacity of `1000` (inclusive).\n- Passengers board one at a time in `turn` order; boarding stops as soon as the next passenger would push the cumulative weight above `1000`.\n- The first passenger (`turn = 1`) is guaranteed not to exceed `1000`.\n\nReturn a single row with column `person_name` for the last passenger who fits on the bus.",
+    "sampleInput": [
+      {
+        "name": "queue",
+        "columns": [
+          "person_id",
+          "person_name",
+          "weight",
+          "turn"
+        ],
+        "rows": [
+          [5, "Alice", 250, 1],
+          [4, "Bob", 175, 5],
+          [3, "Alex", 350, 2],
+          [6, "John Cena", 400, 3],
+          [1, "Winston", 500, 6],
+          [2, "Marie", 200, 4]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "person_name"
+      ],
+      "rows": [
+        ["John Cena"]
+      ]
+    },
+    "hint": "Compute a running sum SUM(weight) OVER (ORDER BY turn ASC), keep rows where the running total is <= 1000, and take the row with the highest turn.",
+    "hints": [
+      "Always order the window frame by turn ASC — never assume table insertion order matches boarding order.",
+      "Use <= 1000 (inclusive) because hitting the weight limit exactly is allowed."
+    ],
+    "starterCode": "SELECT\n  person_name\nFROM queue\nORDER BY turn DESC\nLIMIT 1;",
+    "solutionCode": "WITH boarding AS (\n  SELECT\n    person_name,\n    turn,\n    SUM(weight) OVER (ORDER BY turn ASC) AS running_weight\n  FROM queue\n)\nSELECT\n  person_name\nFROM boarding\nWHERE running_weight <= 1000\nORDER BY turn DESC\nLIMIT 1;",
+    "solutionExplanation": "A running SUM(weight) ordered by turn computes the exact cumulative weight after each passenger boards. Filtering running_weight <= 1000 and taking the largest turn (LIMIT 1) returns the final passenger able to board.",
+    "setupSql": "CREATE TABLE queue (person_id INT, person_name VARCHAR, weight INT, turn INT);\nINSERT INTO queue VALUES (5, 'Alice', 250, 1), (4, 'Bob', 175, 5), (3, 'Alex', 350, 2), (6, 'John Cena', 400, 3), (1, 'Winston', 500, 6), (2, 'Marie', 200, 4);",
+    "comparison": {
+      "orderMatters": false,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Cumulative weight hits 1000 exactly",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "person_name"
+          ],
+          "rows": [
+            ["John Cena"]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Everyone fits within weight limit",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE queue (person_id INT, person_name VARCHAR, weight INT, turn INT);\nINSERT INTO queue VALUES (1, 'First', 200, 1), (2, 'Third', 300, 3), (3, 'Second', 250, 2);",
+        "expected": {
+          "columns": [
+            "person_name"
+          ],
+          "rows": [
+            ["Third"]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Next passenger exceeds limit by 1",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE queue (person_id INT, person_name VARCHAR, weight INT, turn INT);\nINSERT INTO queue VALUES (1, 'Lead', 600, 1), (2, 'Fit', 350, 2), (3, 'Over', 51, 3), (4, 'Tail', 10, 4);",
+        "expected": {
+          "columns": [
+            "person_name"
+          ],
+          "rows": [
+            ["Fit"]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-83",
+    "title": "Salary Bracket Account Counts (Zero-Fill)",
+    "difficulty": "Easy",
+    "pattern": "Data Transformation",
+    "style": "leetcode",
+    "runtime": "sql",
+    "prompt": "Given bank account incomes in `accounts` (`account_id`, `income`), count the number of accounts in each of three salary brackets:\n\n- `'Low Salary'`: strictly less than `20000` (`income < 20000`).\n- `'Average Salary'`: inclusive range `20000` to `50000` (`20000 <= income <= 50000`).\n- `'High Salary'`: strictly greater than `50000` (`income > 50000`).\n- All three categories **must** appear in the output even when their count is `0`.\n\nReturn `category` and `accounts_count`, ordered by `accounts_count DESC, category ASC`.",
+    "sampleInput": [
+      {
+        "name": "accounts",
+        "columns": [
+          "account_id",
+          "income"
+        ],
+        "rows": [
+          [3, 108939],
+          [2, 12747],
+          [8, 87709],
+          [6, 91796]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "category",
+        "accounts_count"
+      ],
+      "rows": [
+        ["High Salary", 3],
+        ["Low Salary", 1],
+        ["Average Salary", 0]
+      ]
+    },
+    "hint": "Either UNION ALL three separate SELECT COUNT(*) queries (one per bracket), or build a 3-row categories CTE and LEFT JOIN aggregated counts to it with COALESCE(..., 0).",
+    "hints": [
+      "A single GROUP BY on a CASE expression drops categories that have zero matching rows in accounts.",
+      "COUNT(CASE WHEN ... THEN 1 END) or three UNION ALL branches always return exactly three rows, even when accounts is empty."
+    ],
+    "starterCode": "SELECT\n  'Low Salary' AS category,\n  0 AS accounts_count;",
+    "solutionCode": "WITH counts AS (\n  SELECT\n    'Low Salary' AS category,\n    COUNT(*) FILTER (WHERE income < 20000) AS accounts_count\n  FROM accounts\n  UNION ALL\n  SELECT\n    'Average Salary' AS category,\n    COUNT(*) FILTER (WHERE income >= 20000 AND income <= 50000) AS accounts_count\n  FROM accounts\n  UNION ALL\n  SELECT\n    'High Salary' AS category,\n    COUNT(*) FILTER (WHERE income > 50000) AS accounts_count\n  FROM accounts\n)\nSELECT\n  category,\n  accounts_count\nFROM counts\nORDER BY accounts_count DESC, category ASC;",
+    "solutionExplanation": "Computing each bucket's count via UNION ALL (with FILTER WHERE) guarantees all three categories are emitted with count 0 even when a bracket—or the entire accounts table—is empty, avoiding the missing-row pitfall of GROUP BY.",
+    "setupSql": "CREATE TABLE accounts (account_id INT, income INT);\nINSERT INTO accounts VALUES (3, 108939), (2, 12747), (8, 87709), (6, 91796);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Missing middle bracket zero-filled",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "category",
+            "accounts_count"
+          ],
+          "rows": [
+            ["High Salary", 3],
+            ["Low Salary", 1],
+            ["Average Salary", 0]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Exact bracket boundaries at 20000 and 50000",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE accounts (account_id INT, income INT);\nINSERT INTO accounts VALUES (1, 19999), (2, 20000), (3, 50000), (4, 50001);",
+        "expected": {
+          "columns": [
+            "category",
+            "accounts_count"
+          ],
+          "rows": [
+            ["Average Salary", 2],
+            ["High Salary", 1],
+            ["Low Salary", 1]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Empty accounts table returns three zeros",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE accounts (account_id INT, income INT);",
+        "expected": {
+          "columns": [
+            "category",
+            "accounts_count"
+          ],
+          "rows": [
+            ["Average Salary", 0],
+            ["High Salary", 0],
+            ["Low Salary", 0]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-84",
+    "title": "Non-Banned Trips Daily Cancellation Rate",
+    "difficulty": "Hard",
+    "pattern": "Analytics & Cohorts",
+    "style": "scenario",
+    "runtime": "sql",
+    "prompt": "Given ride requests in `trips` (`id`, `client_id`, `driver_id`, `city_id`, `status`, `request_at`) and user records in `users` (`users_id`, `banned`, `role`), calculate the daily cancellation rate for requests between `'2025-10-01'` and `'2025-10-03'` (inclusive).\n\n- Include only trips where **both** the client and the driver are unbanned (`banned = 'No'`).\n- A trip is cancelled when `status` is `'cancelled_by_driver'` or `'cancelled_by_client'` (the only other status is `'completed'`).\n- `cancellation_rate` is `(cancelled qualifying trips) / (total qualifying trips)`, rounded to 2 decimal places (`DOUBLE`).\n- Exclude dates that have no qualifying (non-banned) trips.\n- Format `day` as `'YYYY-MM-DD'` (`VARCHAR`).\n\nReturn `day` and `cancellation_rate`, ordered by `day ASC`.",
+    "sampleInput": [
+      {
+        "name": "trips",
+        "columns": [
+          "id",
+          "client_id",
+          "driver_id",
+          "city_id",
+          "status",
+          "request_at"
+        ],
+        "rows": [
+          [1, 1, 10, 1, "completed", "2025-10-01"],
+          [2, 2, 11, 1, "cancelled_by_driver", "2025-10-01"],
+          [3, 3, 12, 6, "completed", "2025-10-01"],
+          [4, 4, 13, 6, "cancelled_by_client", "2025-10-01"],
+          [5, 1, 10, 1, "completed", "2025-10-02"],
+          [6, 2, 11, 6, "completed", "2025-10-02"],
+          [7, 3, 12, 6, "completed", "2025-10-02"],
+          [8, 2, 12, 12, "completed", "2025-10-03"],
+          [9, 3, 10, 12, "completed", "2025-10-03"],
+          [10, 4, 13, 12, "cancelled_by_driver", "2025-10-03"]
+        ]
+      },
+      {
+        "name": "users",
+        "columns": [
+          "users_id",
+          "banned",
+          "role"
+        ],
+        "rows": [
+          [1, "No", "client"],
+          [2, "Yes", "client"],
+          [3, "No", "client"],
+          [4, "No", "client"],
+          [10, "No", "driver"],
+          [11, "No", "driver"],
+          [12, "No", "driver"],
+          [13, "No", "driver"]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "day",
+        "cancellation_rate"
+      ],
+      "rows": [
+        ["2025-10-01", 0.33],
+        ["2025-10-02", 0.0],
+        ["2025-10-03", 0.5]
+      ]
+    },
+    "hint": "Join trips twice to users (once for client_id, once for driver_id), requiring both banned flags to be 'No' and request_at between '2025-10-01' and '2025-10-03', then average the cancellation indicator per day.",
+    "hints": [
+      "Remember to check banned = 'No' on BOTH the client join and the driver join; a trip with a banned driver must be dropped even when the client is unbanned.",
+      "Use AVG(CASE WHEN t.status != 'completed' THEN 1.0 ELSE 0.0 END) inside ROUND(..., 2) so both integer truncation and 0-cancellation days work cleanly."
+    ],
+    "starterCode": "SELECT\n  CAST(request_at AS VARCHAR) AS day,\n  0.0 AS cancellation_rate\nFROM trips\nGROUP BY request_at\nORDER BY day ASC;",
+    "solutionCode": "SELECT\n  CAST(t.request_at AS VARCHAR) AS day,\n  ROUND(\n    AVG(CASE WHEN t.status IN ('cancelled_by_driver', 'cancelled_by_client') THEN 1.0 ELSE 0.0 END),\n    2\n  ) AS cancellation_rate\nFROM trips t\nJOIN users c\n  ON c.users_id = t.client_id\n AND c.banned = 'No'\nJOIN users d\n  ON d.users_id = t.driver_id\n AND d.banned = 'No'\nWHERE t.request_at BETWEEN DATE '2025-10-01' AND DATE '2025-10-03'\nGROUP BY t.request_at\nORDER BY day ASC;",
+    "solutionExplanation": "Joining trips to users twice—aliased separately for client and driver—with banned = 'No' on both sides removes every disallowed trip before aggregation. Averaging a binary cancelled flag grouped by request_at naturally omits days with zero qualifying trips.",
+    "setupSql": "CREATE TABLE trips (id INT, client_id INT, driver_id INT, city_id INT, status VARCHAR, request_at DATE);\nINSERT INTO trips VALUES (1, 1, 10, 1, 'completed', DATE '2025-10-01'), (2, 2, 11, 1, 'cancelled_by_driver', DATE '2025-10-01'), (3, 3, 12, 6, 'completed', DATE '2025-10-01'), (4, 4, 13, 6, 'cancelled_by_client', DATE '2025-10-01'), (5, 1, 10, 1, 'completed', DATE '2025-10-02'), (6, 2, 11, 6, 'completed', DATE '2025-10-02'), (7, 3, 12, 6, 'completed', DATE '2025-10-02'), (8, 2, 12, 12, 'completed', DATE '2025-10-03'), (9, 3, 10, 12, 'completed', DATE '2025-10-03'), (10, 4, 13, 12, 'cancelled_by_driver', DATE '2025-10-03');\nCREATE TABLE users (users_id INT, banned VARCHAR, role VARCHAR);\nINSERT INTO users VALUES (1, 'No', 'client'), (2, 'Yes', 'client'), (3, 'No', 'client'), (4, 'No', 'client'), (10, 'No', 'driver'), (11, 'No', 'driver'), (12, 'No', 'driver'), (13, 'No', 'driver');",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Three-day window with banned client excluded",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "day",
+            "cancellation_rate"
+          ],
+          "rows": [
+            ["2025-10-01", 0.33],
+            ["2025-10-02", 0.0],
+            ["2025-10-03", 0.5]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "All-banned day omitted and out-of-window dates ignored",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE trips (id INT, client_id INT, driver_id INT, city_id INT, status VARCHAR, request_at DATE);\nINSERT INTO trips VALUES (1, 1, 10, 1, 'cancelled_by_client', DATE '2025-09-30'), (2, 1, 11, 1, 'cancelled_by_driver', DATE '2025-10-01'), (3, 1, 10, 1, 'completed', DATE '2025-10-02'), (4, 2, 10, 1, 'cancelled_by_client', DATE '2025-10-03'), (5, 1, 10, 1, 'cancelled_by_client', DATE '2025-10-04');\nCREATE TABLE users (users_id INT, banned VARCHAR, role VARCHAR);\nINSERT INTO users VALUES (1, 'No', 'client'), (2, 'Yes', 'client'), (10, 'No', 'driver'), (11, 'Yes', 'driver');",
+        "expected": {
+          "columns": [
+            "day",
+            "cancellation_rate"
+          ],
+          "rows": [
+            ["2025-10-02", 0.0]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Banned driver and rounding two-thirds cancellation rate",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE trips (id INT, client_id INT, driver_id INT, city_id INT, status VARCHAR, request_at DATE);\nINSERT INTO trips VALUES (1, 1, 10, 1, 'cancelled_by_driver', DATE '2025-10-01'), (2, 1, 10, 1, 'cancelled_by_client', DATE '2025-10-01'), (3, 1, 10, 1, 'completed', DATE '2025-10-01'), (4, 1, 11, 1, 'completed', DATE '2025-10-01');\nCREATE TABLE users (users_id INT, banned VARCHAR, role VARCHAR);\nINSERT INTO users VALUES (1, 'No', 'client'), (10, 'No', 'driver'), (11, 'Yes', 'driver');",
+        "expected": {
+          "columns": [
+            "day",
+            "cancellation_rate"
+          ],
+          "rows": [
+            ["2025-10-01", 0.67]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "sql-ch-85",
+    "title": "Consecutive High-Traffic Stadium Days (3+ Days, >= 100 People)",
+    "difficulty": "Hard",
+    "pattern": "Gaps & Sessions",
+    "style": "leetcode",
+    "runtime": "sql",
+    "prompt": "Given daily stadium attendance in `stadium` (`id`, `visit_date`, `people`), return every row with at least `100` people that belongs to a run of **3 or more consecutive `id` values** each having `people >= 100`.\n\n- `id` increases strictly with `visit_date` (each row has a unique `id` and `visit_date`).\n- Shorter runs of length 1 or 2 must be excluded.\n- Format `visit_date` as `'YYYY-MM-DD'` (`VARCHAR`).\n\nReturn `id`, `visit_date`, and `people`, ordered by `visit_date ASC`.",
+    "sampleInput": [
+      {
+        "name": "stadium",
+        "columns": [
+          "id",
+          "visit_date",
+          "people"
+        ],
+        "rows": [
+          [1, "2025-01-01", 10],
+          [2, "2025-01-02", 109],
+          [3, "2025-01-03", 150],
+          [4, "2025-01-04", 99],
+          [5, "2025-01-05", 145],
+          [6, "2025-01-06", 1455],
+          [7, "2025-01-07", 199],
+          [8, "2025-01-09", 188]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "columns": [
+        "id",
+        "visit_date",
+        "people"
+      ],
+      "rows": [
+        [5, "2025-01-05", 145],
+        [6, "2025-01-06", 1455],
+        [7, "2025-01-07", 199],
+        [8, "2025-01-09", 188]
+      ]
+    },
+    "hint": "Filter to people >= 100 first, assign each contiguous group a key with id - ROW_NUMBER() OVER (ORDER BY id ASC), and keep groups whose COUNT(*) OVER (PARTITION BY grp) >= 3.",
+    "hints": [
+      "Because both id and ROW_NUMBER() increment by 1 across consecutive rows, their difference stays constant within a streak and jumps whenever a row is missing or dropped.",
+      "Filtering people >= 100 before computing ROW_NUMBER() guarantees low-traffic rows cleanly split streaks into separate islands."
+    ],
+    "starterCode": "SELECT\n  id,\n  CAST(visit_date AS VARCHAR) AS visit_date,\n  people\nFROM stadium\nWHERE people >= 100\nORDER BY visit_date ASC;",
+    "solutionCode": "WITH high_traffic AS (\n  SELECT\n    id,\n    visit_date,\n    people,\n    id - ROW_NUMBER() OVER (ORDER BY id ASC) AS grp\n  FROM stadium\n  WHERE people >= 100\n),\nsized AS (\n  SELECT\n    id,\n    visit_date,\n    people,\n    COUNT(*) OVER (PARTITION BY grp) AS streak_len\n  FROM high_traffic\n)\nSELECT\n  id,\n  CAST(visit_date AS VARCHAR) AS visit_date,\n  people\nFROM sized\nWHERE streak_len >= 3\nORDER BY visit_date ASC;",
+    "solutionExplanation": "Using the classic islands-and-gaps key id - ROW_NUMBER() OVER (ORDER BY id) after filtering people >= 100 assigns identical group keys to every contiguous run of consecutive IDs. Counting rows per group via a window function and keeping streak_len >= 3 returns all qualifying rows in a single pass without self-joins.",
+    "setupSql": "CREATE TABLE stadium (id INT, visit_date DATE, people INT);\nINSERT INTO stadium VALUES (1, DATE '2025-01-01', 10), (2, DATE '2025-01-02', 109), (3, DATE '2025-01-03', 150), (4, DATE '2025-01-04', 99), (5, DATE '2025-01-05', 145), (6, DATE '2025-01-06', 1455), (7, DATE '2025-01-07', 199), (8, DATE '2025-01-09', 188);",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Excludes 2-day run and includes 4-day run",
+        "isHidden": false,
+        "expected": {
+          "columns": [
+            "id",
+            "visit_date",
+            "people"
+          ],
+          "rows": [
+            [5, "2025-01-05", 145],
+            [6, "2025-01-06", 1455],
+            [7, "2025-01-07", 199],
+            [8, "2025-01-09", 188]
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Two separate 3-day runs with exact 100 boundary",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE stadium (id INT, visit_date DATE, people INT);\nINSERT INTO stadium VALUES (1, DATE '2025-02-01', 100), (2, DATE '2025-02-02', 100), (3, DATE '2025-02-03', 100), (4, DATE '2025-02-04', 99), (5, DATE '2025-02-05', 200), (6, DATE '2025-02-06', 250), (7, DATE '2025-02-07', 300);",
+        "expected": {
+          "columns": [
+            "id",
+            "visit_date",
+            "people"
+          ],
+          "rows": [
+            [1, "2025-02-01", 100],
+            [2, "2025-02-02", 100],
+            [3, "2025-02-03", 100],
+            [5, "2025-02-05", 200],
+            [6, "2025-02-06", 250],
+            [7, "2025-02-07", 300]
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "No run reaches length 3 returns empty set",
+        "isHidden": true,
+        "setupSql": "CREATE TABLE stadium (id INT, visit_date DATE, people INT);\nINSERT INTO stadium VALUES (1, DATE '2025-03-01', 120), (2, DATE '2025-03-02', 150), (3, DATE '2025-03-03', 99), (4, DATE '2025-03-04', 200), (5, DATE '2025-03-05', 210);",
+        "expected": {
+          "columns": [
+            "id",
+            "visit_date",
+            "people"
+          ],
+          "rows": []
+        }
+      }
+    ]
+  }
+]

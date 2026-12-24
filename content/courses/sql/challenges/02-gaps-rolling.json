@@ -150,7 +150,170 @@
       "First deduplicate (user_id, login_date) so multiple logins on the same calendar day do not shift ROW_NUMBER().",
       "Subtract CAST(ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY login_date) AS INT) from login_date; consecutive days yield the exact same anchor date."
     ],
-    "solutionExplanation": "Because both consecutive login_date values and ROW_NUMBER() advance by 1 per day, their difference stays constant throughout each uninterrupted streak and jumps across gaps. Grouping by (user_id, grp) directly yields streak_start, streak_end, and streak_days."
+    "solutionExplanation": "Because both consecutive login_date values and ROW_NUMBER() advance by 1 per day, their difference stays constant throughout each uninterrupted streak and jumps across gaps. Grouping by (user_id, grp) directly yields streak_start, streak_end, and streak_days.",
+    "walkthrough": {
+      "mentalModel": "Deduplicate same-day logins first, then subtract ROW_NUMBER() days from each login_date so consecutive days share an identical constant anchor date.",
+      "timeComplexity": "O(N log N)",
+      "spaceComplexity": "O(N)",
+      "steps": [
+        {
+          "title": "Deduplicate Same-Day Logins",
+          "summary": "User 1 logged in twice on 2025-01-01. If you skip DISTINCT, ROW_NUMBER() jumps by 2 and breaks the streak math!",
+          "visualType": "table",
+          "tableRows": {
+            "columns": [
+              "user_id",
+              "login_date"
+            ],
+            "rows": [
+              {
+                "cells": [
+                  1,
+                  "2025-01-01"
+                ],
+                "badge": "Keep",
+                "state": "matched"
+              },
+              {
+                "cells": [
+                  1,
+                  "2025-01-01"
+                ],
+                "badge": "Duplicate",
+                "state": "dropped"
+              },
+              {
+                "cells": [
+                  1,
+                  "2025-01-02"
+                ],
+                "badge": "Keep",
+                "state": "matched"
+              },
+              {
+                "cells": [
+                  1,
+                  "2025-01-03"
+                ],
+                "badge": "Keep",
+                "state": "matched"
+              },
+              {
+                "cells": [
+                  1,
+                  "2025-01-05"
+                ],
+                "badge": "Gap!",
+                "state": "active"
+              }
+            ]
+          },
+          "takeaway": "Always deduplicate (user_id, login_date) before assigning row numbers in Gaps & Islands problems."
+        },
+        {
+          "title": "Compute Island Anchor (date - rn)",
+          "summary": "When consecutive dates increment by +1 and rn increments by +1, their difference stays constant for the whole streak.",
+          "visualType": "table",
+          "tableRows": {
+            "columns": [
+              "user_id",
+              "login_date",
+              "rn",
+              "anchor = date - rn"
+            ],
+            "rows": [
+              {
+                "cells": [
+                  1,
+                  "2025-01-01",
+                  1,
+                  "2024-12-31"
+                ],
+                "badge": "Island A",
+                "state": "matched"
+              },
+              {
+                "cells": [
+                  1,
+                  "2025-01-02",
+                  2,
+                  "2024-12-31"
+                ],
+                "badge": "Island A",
+                "state": "matched"
+              },
+              {
+                "cells": [
+                  1,
+                  "2025-01-03",
+                  3,
+                  "2024-12-31"
+                ],
+                "badge": "Island A",
+                "state": "matched"
+              },
+              {
+                "cells": [
+                  1,
+                  "2025-01-05",
+                  4,
+                  "2025-01-01"
+                ],
+                "badge": "Island B",
+                "state": "active"
+              }
+            ]
+          },
+          "takeaway": "Every gap jumps the anchor date forward, automatically isolating each streak into its own group."
+        },
+        {
+          "title": "Group by (user_id, anchor)",
+          "summary": "Aggregate MIN(login_date), MAX(login_date), and COUNT(*) per island to produce streak_start, streak_end, and streak_days.",
+          "visualType": "table",
+          "tableRows": {
+            "columns": [
+              "user_id",
+              "streak_start",
+              "streak_end",
+              "streak_days"
+            ],
+            "rows": [
+              {
+                "cells": [
+                  1,
+                  "2025-01-01",
+                  "2025-01-03",
+                  3
+                ],
+                "badge": "Output",
+                "state": "matched"
+              },
+              {
+                "cells": [
+                  1,
+                  "2025-01-05",
+                  "2025-01-05",
+                  1
+                ],
+                "badge": "Output",
+                "state": "matched"
+              },
+              {
+                "cells": [
+                  2,
+                  "2025-01-02",
+                  "2025-01-03",
+                  2
+                ],
+                "badge": "Output",
+                "state": "matched"
+              }
+            ]
+          },
+          "takeaway": "Verify single-day streaks return streak_days = 1 (not 0) by using COUNT(*) rather than MAX - MIN."
+        }
+      ]
+    }
   },
   {
     "id": "sql-ch-10",
@@ -275,7 +438,126 @@
       "Naive LAG(end_date) fails when a short interval is nested inside a wider interval; track running MAX(end_date) OVER (... ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) instead.",
       "Flag is_new_grp = 1 when prev_max_end IS NULL OR start_date > prev_max_end + INTERVAL 1 DAY, take cumulative SUM(is_new_grp) for grp_id, and aggregate MIN(start_date), MAX(end_date)."
     ],
-    "solutionExplanation": "Tracking the running maximum end_date across all preceding rows ensures enclosed intervals never falsely split a merged window. Adding + INTERVAL 1 DAY merges adjacent periods (e.g., Jan 15 followed by Jan 16) into a single contiguous coverage interval."
+    "solutionExplanation": "Tracking the running maximum end_date across all preceding rows ensures enclosed intervals never falsely split a merged window. Adding + INTERVAL 1 DAY merges adjacent periods (e.g., Jan 15 followed by Jan 16) into a single contiguous coverage interval.",
+    "walkthrough": {
+      "mentalModel": "Track the running maximum end_date of all earlier intervals; a new merged block starts whenever start_date > prev_max_end + 1 day.",
+      "timeComplexity": "O(N log N)",
+      "spaceComplexity": "O(N)",
+      "steps": [
+        {
+          "title": "Spot Both Overlaps and Adjacent Days",
+          "summary": "Sort by (user_id, start_date, end_date). Jan 16 immediately follows Jan 15 (gap = 1 day), so it must merge with Jan 01–15!",
+          "visualType": "table",
+          "tableRows": {
+            "columns": [
+              "user_id",
+              "start_date",
+              "end_date",
+              "prev_max_end"
+            ],
+            "rows": [
+              {
+                "cells": [
+                  1,
+                  "2025-01-01",
+                  "2025-01-10",
+                  "NULL"
+                ],
+                "badge": "New block",
+                "state": "active"
+              },
+              {
+                "cells": [
+                  1,
+                  "2025-01-08",
+                  "2025-01-15",
+                  "2025-01-10"
+                ],
+                "badge": "Overlap",
+                "state": "matched"
+              },
+              {
+                "cells": [
+                  1,
+                  "2025-01-16",
+                  "2025-01-20",
+                  "2025-01-15"
+                ],
+                "badge": "Adjacent (+1d)",
+                "state": "matched"
+              },
+              {
+                "cells": [
+                  1,
+                  "2025-01-25",
+                  "2025-01-30",
+                  "2025-01-20"
+                ],
+                "badge": "Gap! New block",
+                "state": "active"
+              }
+            ]
+          },
+          "takeaway": "Using running MAX(end_date) instead of LAG(end_date) handles intervals fully contained inside an earlier longer subscription."
+        },
+        {
+          "title": "Assign Merge Group via Running SUM",
+          "summary": "Mark is_new = 1 when prev_max_end IS NULL or start_date > prev_max_end + INTERVAL 1 DAY, then take a cumulative SUM.",
+          "visualType": "table",
+          "tableRows": {
+            "columns": [
+              "start_date",
+              "end_date",
+              "is_new",
+              "grp_id"
+            ],
+            "rows": [
+              {
+                "cells": [
+                  "2025-01-01",
+                  "2025-01-10",
+                  1,
+                  1
+                ],
+                "badge": "Group 1",
+                "state": "matched"
+              },
+              {
+                "cells": [
+                  "2025-01-08",
+                  "2025-01-15",
+                  0,
+                  1
+                ],
+                "badge": "Group 1",
+                "state": "matched"
+              },
+              {
+                "cells": [
+                  "2025-01-16",
+                  "2025-01-20",
+                  0,
+                  1
+                ],
+                "badge": "Group 1",
+                "state": "matched"
+              },
+              {
+                "cells": [
+                  "2025-01-25",
+                  "2025-01-30",
+                  1,
+                  2
+                ],
+                "badge": "Group 2",
+                "state": "active"
+              }
+            ]
+          },
+          "takeaway": "GROUP BY user_id, grp_id and select MIN(start_date), MAX(end_date) to emit the final merged windows."
+        }
+      ]
+    }
   },
   {
     "id": "sql-ch-11",

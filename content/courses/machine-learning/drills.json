@@ -1,0 +1,171 @@
+[
+  {
+    "id": "ml-drill-1",
+    "difficulty": "Foundations",
+    "topic": "ML Problem Framing & Baselines",
+    "question": "A product team asks you to 'build an AI model to reduce customer churn.' Before writing any training code, what questions and baseline checks do you run first?",
+    "interviewerLooksFor": "Translating a vague business goal into a concrete prediction target, horizon, entity grain, action policy, and non-ML baseline before jumping to complex models.",
+    "modelAnswer": "### Five Framing Decisions Before Modeling\n1. **Entity & Prediction Time (Trigger):** Are we scoring *every account nightly*, or scoring *at ticket submission*? That determines which features legally exist at inference.\n2. **Target & Horizon:** Define churn unambiguously (e.g., *no renewal within 30 days after billing cycle ends*, excluding involuntary card expirations).\n3. **Actionability & Cost:** Who acts on a score (CSM outreach, discount email, automated prompt)? What is the capacity cap (`top-K`) and the dollar cost of a false positive vs. a false negative?\n4. **Simple Baseline First:** Compare against a deterministic SQL heuristic (e.g., *usage dropped >40% MoM*) and a regularized logistic regression before proposing GBDTs.\n5. **Success Metric Alignment:** Pair offline ranking metrics (PR-AUC, Lift@top-10%) with an online business KPI (incremental revenue saved minus incentive cost).",
+    "rubric": [
+      "Define exact entity grain, prediction timestamp, target event, and observation horizon.",
+      "Tie predictions to a concrete downstream action with capacity and asymmetric error costs.",
+      "Establish a simple rule-based or linear baseline before complex architectures.",
+      "Separate offline model metrics from online business KPIs."
+    ],
+    "relatedLesson": "ml-supervised-unsupervised-framing"
+  },
+  {
+    "id": "ml-drill-2",
+    "difficulty": "Foundations",
+    "topic": "Bias-Variance Tradeoff & Regularization",
+    "question": "Your gradient boosted tree achieves 0.96 ROC-AUC on training data and 0.71 ROC-AUC on validation data. A teammate suggests adding more polynomial interaction features. How do you diagnose this, and how do L1 and L2 regularization differ?",
+    "interviewerLooksFor": "Recognizing classic high-variance overfitting, rejecting feature explosion, prescribing variance-reduction steps, and accurately contrasting L1 sparsity vs. L2 shrinkage.",
+    "modelAnswer": "### Diagnosis: High Variance (Overfitting)\nA 0.25 gap between train (0.96) and validation (0.71) indicates the model memorized noise rather than generalizing. Adding more features increases capacity and typically *worsens* variance.\n\n### Practical Fixes for GBDTs\n- Reduce tree complexity: lower `max_depth`, raise `min_child_weight` / `min_samples_leaf`.\n- Subsample rows (`subsample`) and columns (`colsample_bytree`).\n- Strengthen `reg_lambda` (L2) and `reg_alpha` (L1), add early stopping on validation loss, or collect more independent training data.\n- First audit for leakage or duplicate entities if validation loss jumps abruptly across folds.\n\n### L1 (Lasso) vs. L2 (Ridge)\n- **L1 (`alpha * sum(|w_j|)`):** Diamond constraint corners push weak weights to *exact zero*, performing built-in feature selection.\n- **L2 (`lambda * sum(w_j^2)`):** Smooth spherical penalty shrinks correlated weights toward zero proportionally without zeroing them out, stabilizing inversion and collinear features.",
+    "rubric": [
+      "Diagnose the large train-val gap as high variance (overfitting) and explain why adding features hurts.",
+      "Propose concrete regularization levers (depth, leaf size, subsampling, more data, early stopping).",
+      "Contrast L1 sparsity (exact zeros / feature selection) against L2 proportional shrinkage (collinearity stability)."
+    ],
+    "relatedLesson": "ml-bias-variance-overfitting-regularization"
+  },
+  {
+    "id": "ml-drill-3",
+    "difficulty": "Foundations",
+    "topic": "Train/Val/Test Hygiene & Validation Strategy",
+    "question": "Why does random 80/20 splitting fail on transaction fraud logs and multi-visit medical datasets, and which splitting strategy replaces it for each case?",
+    "interviewerLooksFor": "Checking independence and temporal causality assumptions: using chronological/expanding splits with purge gaps for time series and GroupKFold for repeated entities.",
+    "modelAnswer": "### Why Random Splitting Breaks\nRandom splits assume rows are **independent and identically distributed (i.i.d.)**. Both datasets violate that assumption:\n- **Transaction fraud logs (temporal autocorrelation):** Training on Tuesday's transactions lets the model memorize burst patterns, merchants, or chargeback waves that also appear in Monday's test rows—creating unrealistic offline accuracy that collapses in production.\n- **Multi-visit medical records (entity clustering):** If Patient #42 appears in both train and validation, the model recognizes patient-specific baseline traits instead of generalizing to unseen patients.\n\n### Correct Replacements\n- **Fraud / forecasting:** Use a chronological holdout test set and **expanding-window (or rolling) time-series CV**, plus a **purge gap** at least as long as the label maturity window (e.g., 30 days for chargebacks).\n- **Multi-visit patients:** Use **GroupKFold / StratifiedGroupKFold** grouped by `patient_id` so every record for a patient lives strictly in one fold.\n- **Combined case:** Split chronologically first, then apply group stratification inside historical training windows when evaluating unseen cohorts.",
+    "rubric": [
+      "Identify violations of the i.i.d. assumption (temporal autocorrelation vs. repeated-entity clustering).",
+      "Prescribe time-based expanding/rolling splits with a label-horizon gap for fraud logs.",
+      "Prescribe GroupKFold / StratifiedGroupKFold keyed by patient_id for repeated-entity records."
+    ],
+    "relatedLesson": "ml-splits-kfold-timeseries-cv"
+  },
+  {
+    "id": "ml-drill-4",
+    "difficulty": "Foundations",
+    "topic": "Scaling, Imputation & Encodings",
+    "question": "Which model families require feature scaling and which do not? Why does `StandardScaler().fit_transform(X)` before `train_test_split` leak information?",
+    "interviewerLooksFor": "Linking distance/gradient-based optimization sensitivity to scaling vs. tree threshold invariance, and articulating why preprocessing must live strictly inside CV pipelines.",
+    "modelAnswer": "### Scaling Sensitivity by Model Family\n| Needs Scaling | Usually Scale-Invariant |\n|---|---|\n| Logistic/Linear Regression (with L1/L2), SVM, KNN, K-Means, PCA, Neural Networks | Decision Trees, Random Forests, XGBoost, LightGBM, CatBoost |\n\nGradient-based and distance-based algorithms compare magnitudes across columns directly: an unscaled `annual_income` (`100,000`) dominates Euclidean distance and gradient steps over `age` (`35`). Trees test monotone single-column thresholds (`x <= t`), so linear rescaling changes split values but not partitions.\n\n### Why Pre-Split Scaling Leaks\nCalling `fit_transform` on the full dataset computes global mean and variance using **test-set rows**. That subtlety injects future distribution information (and outliers) into training features—optimistically skewing validation scores, especially on small or drifted datasets.\n\n**Fix:** Wrap imputation, encoding, scaling, and the estimator inside a single `Pipeline` / `ColumnTransformer` so `fit()` executes solely on each training fold.",
+    "rubric": [
+      "Correctly separate gradient/distance-sensitive models from monotone-split tree ensembles.",
+      "Explain why global mean/variance fitted before splitting leaks test distribution statistics.",
+      "Recommend wrapping all transformers inside a Pipeline fitted exclusively on training folds."
+    ],
+    "relatedLesson": "ml-scaling-imputation-encodings-pipelines"
+  },
+  {
+    "id": "ml-drill-5",
+    "difficulty": "Intermediate",
+    "topic": "Data Leakage & Point-in-Time Joins",
+    "question": "Your offline churn model hits 0.99 AUC, yet fails miserably when deployed in production. Walk through the top five root causes of data leakage you would audit immediately.",
+    "interviewerLooksFor": "Systematic forensic audit covering target leakage, post-outcome columns, naive table joins missing point-in-time constraints, global preprocessing, and out-of-fold target encoding.",
+    "modelAnswer": "### Top Five Leakage Checks\n1. **Post-outcome / proxy columns:** Fields populated *after* the label occurs (e.g., `cancellation_reason`, `refund_issued_flag`, `last_ticket_closed_by_retention`). Inspect single-feature AUC and SHAP top features first.\n2. **Non-point-in-time feature joins:** Joining `labels` to a mutable dimension table (`users_current`) instead of historical snapshots where `feature_ts <= label_ts`.\n3. **Label-horizon overlap:** Computing 30-day rolling features centered on event day or without subtracting the label observation window.\n4. **Target encoding done globally:** Replacing high-cardinality IDs (`merchant_id`) with global target means outside CV folds memorizes each row's own label.\n5. **Preprocessing & resampling before split:** Fitting imputers, scalers, PCA, or oversampling (SMOTE) on the combined train+test table duplicates signal across splits.\n\n### Fast Verification Playbook\nRun a single-feature AUC scan, check temporal invariance (`max(feature_ts) <= min(label_ts)` per row), and verify identical code produces online payloads vs. offline rows.",
+    "rubric": [
+      "Spot post-outcome/proxy target columns and inspect top feature importances or single-feature AUC.",
+      "Require point-in-time joins enforcing feature_ts <= label_ts instead of current-state tables.",
+      "Call out out-of-fold target encoding with smoothing and pre-split resampling/scaling traps."
+    ],
+    "relatedLesson": "ml-data-leakage-target-encoding-pit"
+  },
+  {
+    "id": "ml-drill-6",
+    "difficulty": "Intermediate",
+    "topic": "Class Imbalance & Calibration",
+    "question": "A fraud model trains on data with 0.2% positive rate. Why are accuracy and ROC-AUC misleading here, and how do SMOTE or `class_weight='balanced'` affect predicted probabilities?",
+    "interviewerLooksFor": "Contrasting ROC-AUC vs. PR-AUC under extreme skew, explaining prevalence shift on probability calibration, and preferring threshold tuning + cost matrices.",
+    "modelAnswer": "### Why Accuracy and ROC-AUC Mislead\n- **Accuracy:** Predicting `0` for every transaction achieves **99.8% accuracy** while catching zero fraud.\n- **ROC-AUC:** False Positive Rate (`FP / (FP + TN)`) divides by a massive `TN` denominator. Adding 5,000 false alarms out of 500,000 negatives moves FPR by only `0.01`, leaving ROC-AUC looking high (~0.97) while analyst precision craters to 5%.\n- **Better metric:** **PR-AUC (Average Precision)** and **Recall at fixed FPR / Precision@K**, which directly expose false alarms relative to true positives.\n\n### Calibration Impact of Resampling / Class Weighting\nBoth oversampling (SMOTE) and `class_weight='balanced'` artificially raise the training base rate (e.g., from 0.2% to 50%). The model still ranks reasonably well, **but its raw predicted probabilities are heavily inflated**—breaking expected-value calculations (`prob * fraud_amount`).\n\n**Fix:** Train on the natural distribution when possible and tune the decision threshold to business cost, or recalibrate scores on an unresampled validation slice (Platt scaling, isotonic regression, or prior-odds correction).",
+    "rubric": [
+      "Explain the huge-TN denominator effect inflating ROC-AUC while precision collapses.",
+      "Recommend PR-AUC, Precision@K, or Recall@budgeted-FPR.",
+      "Explain that SMOTE/class_weight shifts the base rate and breaks probability calibration unless corrected."
+    ],
+    "relatedLesson": "ml-imbalanced-data-outliers-selection"
+  },
+  {
+    "id": "ml-drill-7",
+    "difficulty": "Intermediate",
+    "topic": "Random Forests vs. Gradient Boosted Trees",
+    "question": "Compare Random Forests and Gradient Boosted Decision Trees (XGBoost/LightGBM) in terms of bias-variance reduction, training parallelism, sensitivity to label noise, and missing-value handling.",
+    "interviewerLooksFor": "Contrasting parallel bagging of deep trees (variance reduction) against sequential residual boosting of shallow trees (bias reduction) with clear production tradeoffs.",
+    "modelAnswer": "| Dimension | Random Forest (Bagging) | GBDT (Boosting) |\n|---|---|---|\n| **Training** | Independent deep trees in parallel | Sequential shallow trees correcting residuals/gradients |\n| **Primary error target** | Lowers **variance** | Lowers **bias** (and variance via shrinkage/regularization) |\n| **Overfitting & noise** | Robust to noisy labels & defaults | Sensitive to label noise/outliers; overfits without tuned depth & learning rate |\n| **Accuracy on tabular** | Strong baseline | Usually SOTA with careful tuning |\n| **Missing values** | Needs imputation (sklearn) | Native learned default branch direction (XGBoost/LightGBM) |\n\n### When to Choose Each\n- Pick **Random Forest** for a fast, low-tuning baseline on noisy labels or small datasets where training embarrassingly in parallel simplifies iteration.\n- Pick **LightGBM/XGBoost/CatBoost** when pushing ranking/tabular performance matters, missingness carries signal, or monotonic constraints / custom losses are required.",
+    "rubric": [
+      "Contrast parallel bagging (variance reduction) with sequential gradient boosting (bias reduction).",
+      "Discuss sensitivity to label noise, overfitting risk, and hyperparameter tuning effort.",
+      "Highlight native missing-value handling in modern GBDT libraries."
+    ],
+    "relatedLesson": "ml-trees-random-forest-gbdt"
+  },
+  {
+    "id": "ml-drill-8",
+    "difficulty": "Intermediate",
+    "topic": "Clustering Algorithms & Dimensionality Reduction",
+    "question": "You want to cluster store locations and user embeddings. When does K-Means fail completely where DBSCAN succeeds, and what preprocessing must happen before PCA?",
+    "interviewerLooksFor": "Understanding spherical convex cluster assumptions, fixed K, outlier distortion, density-based DBSCAN parameters (`eps`, `min_samples`), and mandatory centering/scaling for PCA.",
+    "modelAnswer": "### Where K-Means Fails vs. DBSCAN\n- **Non-spherical / elongated shapes:** K-Means partitions space into convex Voronoi cells around centroids, slicing crescents, rings, or road corridors in half.\n- **Outliers:** Squaring distances pulls centroids dramatically toward noise points; DBSCAN explicitly labels sparse points as noise (`-1`).\n- **Unknown K:** K-Means forces choosing `K` upfront (elbow/silhouette heuristics), whereas DBSCAN discovers cluster count from local density (`eps`, `min_samples`).\n- **DBSCAN caveat:** Struggles when clusters have **widely varying densities** and degrades in high dimensions unless preceded by metric normalization/reduction.\n\n### Preprocessing Before PCA\nPCA maximizes projected **variance** (`X^T X` eigenvectors). If you omit centering and standardization, a column measured in millimeters or dollars (`var = 10^8`) hijacks PC1 regardless of predictive meaning. Always standardize numeric inputs (`mean=0, std=1`) on the **training split only**, handle outliers (robust scaling or log transform), and inspect cumulative explained variance.",
+    "rubric": [
+      "Explain K-Means failure modes: non-convex shapes, outlier sensitivity, and fixed K.",
+      "Explain DBSCAN noise labeling and its varying-density limitation.",
+      "State that PCA requires centering and scaling (fitted on train only) so large-unit features do not dominate PC1."
+    ],
+    "relatedLesson": "ml-clustering-kmeans-dbscan-pca"
+  },
+  {
+    "id": "ml-drill-9",
+    "difficulty": "Deep Dive",
+    "topic": "Thresholding, Calibration & Cost Optimization",
+    "question": "Your credit-risk model outputs probabilities with 0.88 ROC-AUC, yet your lending team reports expected losses are 2x higher than predicted. How do you test calibration, fix it, and pick the optimal decision threshold?",
+    "interviewerLooksFor": "Separating ranking quality (AUC) from probability calibration (Brier score, ECE, reliability curves), applying post-hoc calibration on held-out data, and solving threshold selection via expected value.",
+    "modelAnswer": "### 1. Why High AUC Still Causes 2x Losses\nROC-AUC depends **only on rank order**—multiplying every score by 0.5 leaves AUC identical while wrecking expected-loss math (`P(default) * LGD * EAD`).\n\n### 2. Diagnosing & Fixing Calibration\n- **Diagnostics:** Plot a **reliability diagram** (mean predicted prob vs. observed fraction positive per quantile bin), compute **Brier Score** (`mean((p - y)^2)`), **Log Loss**, and **Expected Calibration Error (ECE)**.\n- **Post-hoc calibration (on a separate validation fold, never train!):**\n  - **Platt scaling (sigmoid):** Good for small datasets or S-shaped distortion (e.g., SVMs, boosted trees).\n  - **Isotonic regression:** Flexible non-parametric monotone fit; needs ~1,000+ samples to avoid overfitting.\n  - **Temperature scaling:** Standard single-parameter calibrator for neural networks.\n\n### 3. Cost-Optimal Decision Threshold\nOnce calibrated, the Bayes-optimal cutoff is derived directly from asymmetric errors rather than `0.5`:\n`t* = FP_cost / (FP_cost + FN_cost)` (assuming balanced utility per instance). When losses vary per loan amount, compute expected profit per loan directly: approve iff `(1 - p) * margin > p * loss_given_default`.",
+    "rubric": [
+      "Distinguish ranking (ROC-AUC) from probability calibration (reliability curve, Brier score, log loss, ECE).",
+      "Select Platt scaling vs. isotonic regression on a held-out calibration fold (avoiding train-set overfitting).",
+      "Derive threshold from asymmetric FP/FN costs or per-entity expected value instead of defaulting to 0.5."
+    ],
+    "relatedLesson": "ml-classification-metrics-calibration"
+  },
+  {
+    "id": "ml-drill-10",
+    "difficulty": "Deep Dive",
+    "topic": "Feature Stores & Training-Serving Skew",
+    "question": "A real-time fraud model performs 12% worse in production than in offline backtests, with no obvious data drift in raw source tables. Design a feature-store architecture that eliminates training-serving skew.",
+    "interviewerLooksFor": "Pinpointing dual-implementation skew, offline/online parity, event-time window semantics, point-in-time historical retrieval, and continuous shadow consistency checks.",
+    "modelAnswer": "### Root Causes of Training-Serving Skew\n- **Dual code paths:** Data scientists compute `tx_count_1h` in Spark SQL offline while backend engineers reimplement it in Java/Redis with slightly different timezone handling, null defaults, or window inclusivity (`[t-1h, t)` vs. `(t-1h, t]`).\n- **Backfill mismatch:** Offline batch jobs backfill missing historical values using future averages or stale snapshots.\n\n### Architecture Eliminating Skew\n1. **Single Feature Definition:** Declarative feature registry compiles one transformation spec (streaming Flink/Kafka + batch Spark) into both the **offline store** (Iceberg/Delta/Parquet) and **online store** (Redis/DynamoDB/Bigtable).\n2. **Point-in-Time Retrieval:** Offline training API executes ASOF joins strictly enforcing `feature_ts <= label_ts` with explicit `ttl` / `max_lag`.\n3. **Online Logging of Served Vectors:** Persist the exact feature payload read at inference time (`entity_id`, `request_ts`, `feature_vector`, `model_version`) directly to the data lake.\n4. **Parity Monitor:** Daily job compares logged online vectors against recomputed offline vectors per feature (matching rate, max abs diff, null-rate delta) and alerts before silent degradation compounds.",
+    "rubric": [
+      "Identify dual offline/online code paths and boundary/timezone/null-handling mismatches.",
+      "Describe unified feature definitions feeding both an offline columnar store and low-latency online KV store.",
+      "Include point-in-time historical join semantics and inference-time feature vector logging for parity audits."
+    ],
+    "relatedLesson": "ml-feature-stores-training-serving-skew"
+  },
+  {
+    "id": "ml-drill-11",
+    "difficulty": "Deep Dive",
+    "topic": "Drift Detection, Shadow Deploys & Retraining",
+    "question": "Labels for your loan-default model take 90 days to arrive. How do you detect degradation within 24 hours, roll out a replacement model safely, and decide when to retrain automatically vs. manually?",
+    "interviewerLooksFor": "Using proxy/leading indicators (PSI, KS, prediction distribution shift, null-rate alarms) when ground truth is delayed, shadow + canary rollout stages, and guarded retraining gates.",
+    "modelAnswer": "### Detecting Issues Without Fresh Labels (24h Window)\n- **Data quality gates:** Sudden spikes in missing values, schema changes, sentinel defaults (`-1`), or out-of-range numeric features.\n- **Covariate drift:** Compute **PSI** (`>= 0.1` warn, `>= 0.25` alert) or **KS / Wasserstein distance** on top-SHAP features vs. the training baseline—prioritize *high-importance* features to cut alert fatigue.\n- **Prediction drift:** Track shifts in score quantiles, mean predicted probability, and approval rate; sudden flips signal upstream bugs or population shifts even before labels mature.\n- **Leading proxy labels:** Monitor early delinquency (15-day missed payment) or human-review override rates while waiting for 90-day chargeoffs.\n\n### Safe Rollout Stages\n1. **Shadow mode:** New model scores 100% of live traffic asynchronously; compare latency, errors, null sensitivity, and score distribution with zero user impact.\n2. **Canary / A/B ramp:** Route 5% -> 20% -> 50% -> 100% by entity hash with automatic rollback if latency, error rate, or business guardrails regress.\n\n### Automated Retraining Guardrails\nTrigger retraining on schedule **or** confirmed drift, *not blindly*. Promote only if candidate beats champion on a recent holdout slice, clears subgroup fairness/calibration checks, passes latency tests, and preserves lineage metadata.",
+    "rubric": [
+      "Separate data-quality checks, covariate drift (PSI/KS on high-importance features), prediction drift, and short-horizon proxy labels.",
+      "Explain shadow deployment followed by progressive canary/A/B ramp with rollback triggers.",
+      "Gate automated retraining behind holdout comparison, calibration checks, and lineage auditing."
+    ],
+    "relatedLesson": "ml-drift-shadow-retraining-loops"
+  },
+  {
+    "id": "ml-drill-12",
+    "difficulty": "Deep Dive",
+    "topic": "Online A/B Testing & Experimentation",
+    "question": "Your new recommendation ranker raised offline NDCG@10 by +4.2%, yet the online A/B test shows neutral revenue after 3 days. List the statistical, engineering, and product checks you run before killing the launch.",
+    "interviewerLooksFor": "Auditing Sample Ratio Mismatch (SRM), statistical power/duration, novelty/seasonality effects, offline-online proxy gaps, and guardrail metrics before making launch calls.",
+    "modelAnswer": "### 1. Experiment Integrity First\n- **Sample Ratio Mismatch (SRM):** Chi-square test on expected vs. observed user counts across variants; logging bugs, bot traffic, or client timeouts invalidate results immediately.\n- **Unit of randomization:** Ensure user-level (not request-level) hashing so users do not see inconsistent rankings; check for network/spillover interference.\n\n### 2. Power & Timing\n- **Underpowered / peeking:** 3 days rarely spans a full weekly purchase cycle and inflates false-negative risk. Pre-compute Minimum Detectable Effect (MDE) and required sample size; stop early only via sequential testing bounds.\n- **Novelty & cold start:** New models may temporarily underperform on cold items or experience short-lived click spikes.\n\n### 3. Offline vs. Online Misalignment\n- **Click vs. revenue proxy gap:** Training on clicks optimizes clickbait/short-read items; NDCG@10 improves while conversion, margin, or return rate stagnates.\n- **Delayed reward & cannibalization:** Higher clicks on promo items may cannibalize full-price purchases or reduce diversity across sessions.\n- **Guardrails:** Audit p95 latency (a +150ms tail can erase +4% relevance gain), error rates, and cache hit ratio.",
+    "rubric": [
+      "Check SRM and randomization unit consistency before reading effect sizes.",
+      "Flag 3-day runtime as underpowered / missing weekly seasonality and guard against peeking.",
+      "Examine offline-to-online proxy mismatch (clicks vs. revenue/margin) and tail latency guardrails."
+    ],
+    "relatedLesson": "ml-regression-ranking-ab-testing"
+  }
+]

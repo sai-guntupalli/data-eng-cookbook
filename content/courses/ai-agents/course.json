@@ -1,0 +1,159 @@
+{
+  "slug": "ai-agents",
+  "order": 19,
+  "title": "AI Agents & Agentic Systems",
+  "shortTitle": "AI Agents",
+  "category": "ML, AI & Agentic Systems",
+  "engineType": "python",
+  "engineLabel": "Agentic Systems Lab",
+  "accentColor": "#E11D48",
+  "summary": "Build reliable AI agents from tool schemas and ReAct loops to MCP, memory, multi-agent orchestration, sandboxing, and evals.",
+  "tags": [
+    "AI Agents",
+    "Tool Calling",
+    "MCP",
+    "ReAct",
+    "Multi-Agent",
+    "Memory",
+    "Sandboxing",
+    "Evals"
+  ],
+  "modules": [
+    {
+      "id": "mod-1",
+      "order": 1,
+      "title": "Workflows vs Autonomous Agents",
+      "lessons": [
+        {
+          "slug": "augmented-llms-workflows-vs-agents",
+          "title": "Augmented LLMs, Deterministic Workflows & Autonomous Agents",
+          "file": "1.1-augmented-llms-workflows-vs-agents.md"
+        },
+        {
+          "slug": "core-agent-loop-termination",
+          "title": "The Core Agent Loop & Bounded Termination",
+          "file": "1.2-core-agent-loop-termination.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-2",
+      "order": 2,
+      "title": "Tool Calling & Function Schemas",
+      "lessons": [
+        {
+          "slug": "tool-descriptions-schemas-idempotency",
+          "title": "Tool Descriptions, Strict Schemas & Idempotency",
+          "file": "2.1-tool-descriptions-schemas-idempotency.md"
+        },
+        {
+          "slug": "parallel-tools-error-recovery",
+          "title": "Parallel Tool Execution & Error Recovery",
+          "file": "2.2-parallel-tools-error-recovery.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-3",
+      "order": 3,
+      "title": "Planning, Reasoning & State Machines",
+      "lessons": [
+        {
+          "slug": "react-plan-execute-reflection",
+          "title": "ReAct, Plan-and-Execute & Reflection Loops",
+          "file": "3.1-react-plan-execute-reflection.md"
+        },
+        {
+          "slug": "checkpointing-durable-execution",
+          "title": "Checkpointing, Replay & Durable Execution",
+          "file": "3.2-checkpointing-durable-execution.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-4",
+      "order": 4,
+      "title": "Context Engineering & Agent Memory",
+      "lessons": [
+        {
+          "slug": "context-hygiene-compaction-pruning",
+          "title": "Context Hygiene, Compaction & Observation Pruning",
+          "file": "4.1-context-hygiene-compaction-pruning.md"
+        },
+        {
+          "slug": "short-term-episodic-semantic-memory",
+          "title": "Short-Term, Episodic & Semantic Agent Memory",
+          "file": "4.2-short-term-episodic-semantic-memory.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-5",
+      "order": 5,
+      "title": "Model Context Protocol (MCP) & Integrations",
+      "lessons": [
+        {
+          "slug": "mcp-architecture-tools-resources",
+          "title": "MCP Architecture: Hosts, Clients, Servers, Tools & Resources",
+          "file": "5.1-mcp-architecture-tools-resources.md"
+        },
+        {
+          "slug": "secure-mcp-servers-auth-connectors",
+          "title": "Secure MCP Servers, Auth Scopes & External Connectors",
+          "file": "5.2-secure-mcp-servers-auth-connectors.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-6",
+      "order": 6,
+      "title": "Multi-Agent Orchestration Patterns",
+      "lessons": [
+        {
+          "slug": "router-supervisor-handoff-optimizer",
+          "title": "Router, Supervisor, Handoff & Evaluator-Optimizer Patterns",
+          "file": "6.1-router-supervisor-handoff-optimizer.md"
+        },
+        {
+          "slug": "context-isolation-budgets-loops",
+          "title": "Context Isolation, Shared Budgets & Preventing Agent Loops",
+          "file": "6.2-context-isolation-budgets-loops.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-7",
+      "order": 7,
+      "title": "Safety, Sandboxing & Agent Evals",
+      "lessons": [
+        {
+          "slug": "hitl-least-privilege-sandboxing",
+          "title": "Human-in-the-Loop, Least Privilege & Sandboxing",
+          "file": "7.1-hitl-least-privilege-sandboxing.md"
+        },
+        {
+          "slug": "trajectory-tracing-evals-benchmarks",
+          "title": "Trajectory Tracing, Agent Evals & Benchmarks",
+          "file": "7.2-trajectory-tracing-evals-benchmarks.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-8",
+      "order": 8,
+      "title": "Agentic Engineering Reference",
+      "lessons": [
+        {
+          "slug": "agent-patterns-failure-modes-reference",
+          "title": "Agent Patterns & Failure Modes Reference",
+          "file": "8.1-agent-patterns-failure-modes-reference.md"
+        },
+        {
+          "slug": "production-agent-readiness-checklist",
+          "title": "Production Agent Readiness Checklist",
+          "file": "8.2-production-agent-readiness-checklist.md"
+        }
+      ]
+    }
+  ]
+}

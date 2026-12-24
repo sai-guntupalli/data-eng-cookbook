@@ -1,0 +1,175 @@
+{
+  "slug": "machine-learning",
+  "order": 17,
+  "title": "Machine Learning & MLOps",
+  "shortTitle": "ML & MLOps",
+  "category": "ML, AI & Agentic Systems",
+  "engineType": "python",
+  "engineLabel": "ML & MLOps Lab",
+  "accentColor": "#7C3AED",
+  "summary": "Master problem framing, leakage-free validation, feature engineering, core ML models, evaluation, drift, and production MLOps.",
+  "tags": [
+    "Machine Learning",
+    "MLOps",
+    "Feature Engineering",
+    "Evaluation",
+    "Drift",
+    "XGBoost",
+    "Serving"
+  ],
+  "modules": [
+    {
+      "id": "mod-1",
+      "order": 1,
+      "title": "ML Problem Framing & Learning Paradigms",
+      "lessons": [
+        {
+          "slug": "supervised-unsupervised-framing",
+          "title": "Supervised, Unsupervised & Problem Framing",
+          "file": "1.1-supervised-unsupervised-framing.md"
+        },
+        {
+          "slug": "bias-variance-overfitting-regularization",
+          "title": "Bias-Variance, Overfitting & Regularization",
+          "file": "1.2-bias-variance-overfitting-regularization.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-2",
+      "order": 2,
+      "title": "Data Splitting, Leakage & Validation",
+      "lessons": [
+        {
+          "slug": "splits-kfold-timeseries-cv",
+          "title": "Train/Val/Test Splits, K-Fold & Time-Series CV",
+          "file": "2.1-splits-kfold-timeseries-cv.md"
+        },
+        {
+          "slug": "data-leakage-target-encoding-pit",
+          "title": "Data Leakage, Target Encoding & Point-in-Time Joins",
+          "file": "2.2-data-leakage-target-encoding-pit.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-3",
+      "order": 3,
+      "title": "Feature Engineering & Preprocessing",
+      "lessons": [
+        {
+          "slug": "scaling-imputation-encodings-pipelines",
+          "title": "Scaling, Imputation, Encodings & Pipelines",
+          "file": "3.1-scaling-imputation-encodings-pipelines.md"
+        },
+        {
+          "slug": "imbalanced-data-outliers-selection",
+          "title": "Imbalanced Data, Outliers & Feature Selection",
+          "file": "3.2-imbalanced-data-outliers-selection.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-4",
+      "order": 4,
+      "title": "Classical & Tree-Based Models",
+      "lessons": [
+        {
+          "slug": "linear-logistic-gradient-descent",
+          "title": "Linear, Logistic Regression & Gradient Descent",
+          "file": "4.1-linear-logistic-gradient-descent.md"
+        },
+        {
+          "slug": "trees-random-forest-gbdt",
+          "title": "Decision Trees, Random Forests & GBDTs",
+          "file": "4.2-trees-random-forest-gbdt.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-5",
+      "order": 5,
+      "title": "Unsupervised Learning & Embeddings",
+      "lessons": [
+        {
+          "slug": "clustering-kmeans-dbscan-pca",
+          "title": "Clustering, K-Means, DBSCAN & PCA",
+          "file": "5.1-clustering-kmeans-dbscan-pca.md"
+        },
+        {
+          "slug": "anomaly-detection-recommendations",
+          "title": "Anomaly Detection & Recommendation Systems",
+          "file": "5.2-anomaly-detection-recommendations.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-6",
+      "order": 6,
+      "title": "Model Evaluation & Experimentation",
+      "lessons": [
+        {
+          "slug": "classification-metrics-calibration",
+          "title": "Classification Metrics, Thresholds & Calibration",
+          "file": "6.1-classification-metrics-calibration.md"
+        },
+        {
+          "slug": "regression-ranking-ab-testing",
+          "title": "Regression, Ranking Metrics & A/B Testing",
+          "file": "6.2-regression-ranking-ab-testing.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-7",
+      "order": 7,
+      "title": "Feature Stores & Training Pipelines",
+      "lessons": [
+        {
+          "slug": "feature-stores-training-serving-skew",
+          "title": "Feature Stores & Training-Serving Skew",
+          "file": "7.1-feature-stores-training-serving-skew.md"
+        },
+        {
+          "slug": "experiment-tracking-model-registry",
+          "title": "Experiment Tracking & Model Registries",
+          "file": "7.2-experiment-tracking-model-registry.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-8",
+      "order": 8,
+      "title": "Serving, Monitoring & Production MLOps",
+      "lessons": [
+        {
+          "slug": "batch-streaming-realtime-serving",
+          "title": "Batch, Streaming & Real-Time Model Serving",
+          "file": "8.1-batch-streaming-realtime-serving.md"
+        },
+        {
+          "slug": "drift-shadow-retraining-loops",
+          "title": "Drift Detection, Shadow Deploys & Retraining Loops",
+          "file": "8.2-drift-shadow-retraining-loops.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-9",
+      "order": 9,
+      "title": "ML Algorithms, Metrics & MLOps Reference",
+      "lessons": [
+        {
+          "slug": "ml-metrics-losses-model-matrix",
+          "title": "ML Metrics, Losses & Model Selection Matrix",
+          "file": "9.1-ml-metrics-losses-model-matrix.md"
+        },
+        {
+          "slug": "production-mlops-checklist",
+          "title": "Production MLOps Readiness Checklist",
+          "file": "9.2-production-mlops-checklist.md"
+        }
+      ]
+    }
+  ]
+}

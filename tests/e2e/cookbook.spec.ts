@@ -12,7 +12,7 @@ const BANNED_UI_STRINGS = [
 ];
 
 test.describe('Data Engineering Cookbook V3 E2E', () => {
-  test('renders 15 ordered courses without internal jargon, persists Light/Dark theme, and supports global search', async ({
+  test('renders 20 ordered courses without internal jargon, persists Light/Dark theme, and supports global search', async ({
     page,
   }) => {
     await page.goto('/');
@@ -20,18 +20,23 @@ test.describe('Data Engineering Cookbook V3 E2E', () => {
 
     // Ordered Stage headings + sample key courses + clickable sub-topic/action links
     await expect(page.getByText('Stage 1')).toBeVisible();
-    await expect(page.getByText('Stage 6')).toBeVisible();
+    await expect(page.getByText('Stage 8')).toBeVisible();
     await expect(page.getByTestId('track-card-sql')).toBeVisible();
     await expect(page.getByTestId('track-card-sql').getByRole('link', { name: /^Learn \(32\)/i })).toBeVisible();
-    await expect(page.getByTestId('track-card-sql').getByRole('link', { name: /^Lab \(70\)/i })).toBeVisible();
+    await expect(page.getByTestId('track-card-sql').getByRole('link', { name: /^Lab \(85\)/i })).toBeVisible();
     await expect(page.getByTestId('track-card-delta-lake')).toBeVisible();
     await expect(page.getByTestId('track-card-apache-iceberg')).toBeVisible();
     await expect(page.getByTestId('track-card-databricks')).toBeVisible();
+    await expect(page.getByTestId('track-card-linux')).toBeVisible();
+    await expect(page.getByTestId('track-card-git')).toBeVisible();
     await expect(page.getByTestId('track-card-aws')).toBeVisible();
     await expect(page.getByTestId('track-card-terraform')).toBeVisible();
+    await expect(page.getByTestId('track-card-machine-learning')).toBeVisible();
+    await expect(page.getByTestId('track-card-genai-llm')).toBeVisible();
+    await expect(page.getByTestId('track-card-ai-agents')).toBeVisible();
     await expect(page.getByTestId('track-card-system-design')).toBeVisible();
     await expect(page.getByText('Track 01')).toBeVisible();
-    await expect(page.getByText('Track 15')).toBeVisible();
+    await expect(page.getByText('Track 20')).toBeVisible();
 
     const bodyText = await page.locator('body').innerText();
     for (const banned of BANNED_UI_STRINGS) {
@@ -106,7 +111,7 @@ test.describe('Data Engineering Cookbook V3 E2E', () => {
     page,
   }) => {
     await page.goto('/#/course/sql/lab');
-    await expect(page.getByText('0 / 70 solved')).toBeVisible();
+    await expect(page.getByText('0 / 85 solved')).toBeVisible();
     await expect(page.getByTestId('lab-horizontal-resizer')).toBeVisible();
     await expect(page.getByTestId('lab-editor-resizer')).toBeVisible();
     await expect(page.getByTestId('lab-output-resizer')).toBeVisible();
@@ -134,7 +139,7 @@ test.describe('Data Engineering Cookbook V3 E2E', () => {
     await page.getByRole('button', { name: 'Show Solution' }).click();
     await page.getByRole('button', { name: 'Load into Editor' }).click();
     await page.getByRole('button', { name: 'Check Tests' }).click();
-    await expect(page.getByText(/1 \/ 70 solved/)).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText(/1 \/ 85 solved/)).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText(/\d+ \/ \d+ tests passed/)).toBeVisible();
   });
 

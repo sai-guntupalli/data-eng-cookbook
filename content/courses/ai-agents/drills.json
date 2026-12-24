@@ -1,0 +1,170 @@
+[
+  {
+    "id": "agent-drill-1",
+    "difficulty": "Foundations",
+    "topic": "Workflows vs. Autonomous Agents",
+    "question": "A stakeholder asks to replace a five-step invoice-extraction and Slack-notification job with an autonomous multi-agent team. How do you decide whether to build a deterministic workflow or an autonomous agent?",
+    "interviewerLooksFor": "Clear distinction over who owns control flow (code vs. LLM), cost/latency variance, auditability, and when autonomy genuinely earns its complexity.",
+    "modelAnswer": "### Decision Criterion: Who Owns Control Flow?\n- **Deterministic workflow:** Your application code owns branching, retries, and ordering. Use this whenever steps are known upfront—like invoice extraction, schema validation, tax lookup, and Slack posting.\n- **Autonomous agent:** The LLM owns the loop and picks the next tool based on runtime evidence. Reserve this for open-ended tasks where the step sequence cannot be enumerated ahead of time and verifiable feedback exists (for example, debugging failing tests or cross-system root-cause triage).\n\n### Practical Hybrid\nEmbed a **narrow bounded loop** inside a deterministic workflow shell so hard policy checks, budgets, and notifications remain strictly in version-controlled code.",
+    "rubric": [
+      "Distinguish workflows (code owns control flow) from agents (LLM owns the loop).",
+      "Recommend a deterministic workflow for fixed invoice extraction because of predictability, cost, and auditability.",
+      "Identify open-ended, feedback-driven tasks where autonomous agents actually add value."
+    ],
+    "relatedLesson": "agent-augmented-llms-workflows-vs-agents"
+  },
+  {
+    "id": "agent-drill-2",
+    "difficulty": "Foundations",
+    "topic": "Core Agent Loop & Termination",
+    "question": "Your support agent occasionally spins for 40 turns and blows through its daily API budget. Which independent termination guards belong in the orchestrator loop, and how should it exit cleanly?",
+    "interviewerLooksFor": "Hard code-level stop conditions (not prompt instructions), pre-flight budget checks, repeated-action detection, and typed stop_reason envelopes.",
+    "modelAnswer": "### Independent Orchestrator Guards\nNever rely on system prompt text like *\"stop after 5 tries.\"* Enforce hard guards in orchestrator code **before** each LLM call:\n1. **`max_steps`** (e.g., 6–12 turns)\n2. **`max_tokens` / `max_cost_usd`** (reserving headroom for the response)\n3. **Wall-clock timeout** (`timeout_s`)\n4. **Repeated-action cycle detector** tracking canonical `(tool, sorted_args)` fingerprints\n5. **Policy/approval block** when a tool lacks scope\n\n### Graceful Exit\nReturn a typed envelope containing `stop_reason`, `steps_used`, cumulative usage, and `partial_evidence` so upstream callers can escalate cleanly instead of crashing.",
+    "rubric": [
+      "List at least four independent hard guards: steps, tokens/cost, wall-clock timeout, and repeated-action detection.",
+      "State that budget checks belong in orchestrator code before the call, not only in the system prompt.",
+      "Recommend returning a structured termination envelope with stop_reason and partial evidence."
+    ],
+    "relatedLesson": "agent-core-agent-loop-termination"
+  },
+  {
+    "id": "agent-drill-3",
+    "difficulty": "Foundations",
+    "topic": "Tool Schemas & Idempotency",
+    "question": "Why are vague tool schemas dangerous for agent reliability, and how do you protect mutating tools like `issue_refund` or `create_ticket` from double execution during network retries?",
+    "interviewerLooksFor": "Strict schema constraints (enums, integer minor units, additionalProperties: false), runtime semantic validation, and idempotency keys.",
+    "modelAnswer": "### Hardening Tool Contracts\nModels only read tool names, descriptions, and JSON schemas—not backend code. Tighten every contract:\n- Use **enums** instead of freeform strings (`[\"sev1\", \"sev2\", \"sev3\"]`).\n- Use **integer minor units** (`amount_cents`) rather than floats.\n- Set **`additionalProperties: false`** and validate Python `bool` vs `int` strictly.\n- Prefer **narrow typed tools** over one giant `run_sql` tool.\n\n### Protecting Writes with Idempotency\nRequire a deterministic **`idempotency_key`** derived from business intent (e.g., `refund:ORD-4092:damaged`) persisted atomically with the side effect. When a timeout triggers a retry with the same key, the tool replays the original receipt instead of charging twice.",
+    "rubric": [
+      "Explain concrete schema tightenings: enums, integer minor units, additionalProperties: false, and narrow tool scope.",
+      "Mention both syntactic and semantic validation at the runtime boundary.",
+      "Require deterministic idempotency keys stored atomically to make retried mutations safe."
+    ],
+    "relatedLesson": "agent-tool-descriptions-schemas-idempotency"
+  },
+  {
+    "id": "agent-drill-4",
+    "difficulty": "Foundations",
+    "topic": "Context Hygiene & Token Budgets",
+    "question": "Even with a 200k-token context window, your agent gets slower, pricier, and less accurate after ten tool calls. Explain why this happens and three techniques to fix it.",
+    "interviewerLooksFor": "Understanding of quadratic billed input growth, context rot / instruction dilution, tool-call/result pairing rules, and concrete pruning/compaction tactics.",
+    "modelAnswer": "### Why Long Unpruned Loops Degrade\n- **Quadratic billing:** Every turn re-sends all prior tool outputs.\n- **Context rot:** Stale errors and massive JSON dumps dilute attention away from active constraints.\n- **Prefill latency:** Larger prompts slow every loop iteration.\n\n### Three Practical Fixes\n1. **Tool output capping:** Return bounded slices with `total_rows` metadata and archive full payloads behind an `artifact_id` pointer.\n2. **Observation clearing:** Replace superseded raw `tool` payloads with compact stubs while keeping call/result message pairs intact.\n3. **Structured compaction:** Summarize older turns into exact entities, completed mutations (with idempotency keys), and ruled-out paths—always pinning the system prompt and last 2–4 verbatim turns.",
+    "rubric": [
+      "Identify both quadratic token cost and attention dilution (context rot).",
+      "Propose concrete techniques: capping tool outputs, clearing old observations, and structured compaction with pinned IDs.",
+      "Note that assistant tool calls and paired tool results must never be orphaned during truncation."
+    ],
+    "relatedLesson": "agent-context-hygiene-compaction-pruning"
+  },
+  {
+    "id": "agent-drill-5",
+    "difficulty": "Intermediate",
+    "topic": "Parallel Tool Execution & Error Recovery",
+    "question": "An agent emits four tool calls in one turn; two are independent reads, one depends on both reads, and one read times out. How should the orchestrator schedule them and handle the failure?",
+    "interviewerLooksFor": "Wave-based dependency scheduling, preserving tool_call_id correlation, partial batch success, and error taxonomy distinguishing transient vs. validation vs. policy errors.",
+    "modelAnswer": "### Dependency-Aware Scheduling\nGroup tool calls into **parallel waves**: run the two independent reads concurrently first, preserve exact `tool_call_id` tags, and block the dependent call until its prerequisites complete.\n\n### Handling the Partial Timeout\n- **Never drop successful sibling results.** Keep the winning lookup payload so the agent does not re-fetch it.\n- **Classify the error:** Timeouts are **transient infrastructure failures**. Auto-retry with bounded exponential backoff + jitter *only* if the tool is idempotent.\n- If retries exhaust, return a compact structured error (`ok: false`, `error_type`, `retryable`, `hint`) keyed to the failed `tool_call_id` so the model can pivot or ask for help.",
+    "rubric": [
+      "Schedule independent calls concurrently and delay dependent calls into a subsequent wave.",
+      "Preserve tool_call_id correlation and return partial batch successes rather than failing the whole turn.",
+      "Distinguish transient retries (idempotent only, bounded backoff) from validation and policy errors."
+    ],
+    "relatedLesson": "agent-parallel-tools-error-recovery"
+  },
+  {
+    "id": "agent-drill-6",
+    "difficulty": "Intermediate",
+    "topic": "ReAct vs. Plan-and-Execute vs. Reflection",
+    "question": "Compare ReAct, Plan-and-Execute, and Reflection loops. When does Reflection fail in practice, and how do you make it reliable?",
+    "interviewerLooksFor": "Trade-offs in adaptability, global coherence, model tiering cost, and grounding reflection in objective external verifiers rather than pure self-critique.",
+    "modelAnswer": "### Pattern Comparison\n| Pattern | Trade-off | Best Fit |\n|---|---|---|\n| **ReAct** | Fast adaptation, minimal plumbing; can drift past 8+ turns | Short triage & exploration |\n| **Plan-and-Execute** | Strong multi-step coherence & cheap worker models; plan can go stale without replanning | Complex SOPs & multi-source reports |\n| **Reflection** | Higher quality on structured outputs; doubles latency/cost per round | Code/SQL patching & policy drafting |\n\n### Making Reflection Reliable\nSelf-critique without external signals frequently rubber-stamps flawed drafts. Ground every evaluator check in **objective verifiers** (unit tests, SQL parsers, JSON schema validators) and cap revisions at **2–3 rounds** with early stopping when scores plateau.",
+    "rubric": [
+      "Clearly contrast ReAct, Plan-and-Execute, and Reflection across strengths and failure modes.",
+      "Highlight dynamic replanning for Plan-and-Execute.",
+      "Explain anchoring Reflection in objective verifiers plus strict round caps and plateau stopping."
+    ],
+    "relatedLesson": "agent-react-plan-execute-reflection"
+  },
+  {
+    "id": "agent-drill-7",
+    "difficulty": "Intermediate",
+    "topic": "Checkpointing & Durable Execution",
+    "question": "A workflow agent investigates a billing dispute for 20 seconds, then waits up to 48 hours for a manager's refund approval. How do you design execution so container deploys never lose progress or double-charge customers?",
+    "interviewerLooksFor": "Checkpoint-per-step persistence, freeing worker threads while paused, parent checkpoint lineage, artifact pointers, and pairing resume with idempotency keys.",
+    "modelAnswer": "### Durable Checkpoint Architecture\nPersist an immutable checkpoint row after every state-machine transition containing `thread_id`, `checkpoint_id`, `parent_checkpoint_id`, `next_node`, JSON-serializable messages, usage counters, and `side_effect_ledger`.\n\n### Handling the 48-Hour Approval Pause\n- Never block a worker thread with `sleep()`.\n- Save state with `next_node = \"approval_gate\"`, emit the Slack/UI approval event carrying `thread_id`, and **release compute immediately**.\n- When the manager responds, any stateless worker loads the latest checkpoint and resumes cleanly.\n\n### Preventing Double Charges\nPair checkpoint resume with **`idempotency_key`** enforcement inside the refund tool in case a crash occurs *after* the external API succeeds but *before* the next checkpoint commits.",
+    "rubric": [
+      "Persist JSON-serializable checkpoints after each step and free worker compute during human approval pauses.",
+      "Resume from the saved checkpoint on approval webhook regardless of container restarts.",
+      "Combine checkpointing with idempotency keys to handle mid-step crash windows safely."
+    ],
+    "relatedLesson": "agent-checkpointing-durable-execution"
+  },
+  {
+    "id": "agent-drill-8",
+    "difficulty": "Intermediate",
+    "topic": "Multi-Tier Memory & Isolation",
+    "question": "Design memory for a multi-tenant enterprise assistant. How do you stop stale preferences from contradicting each other, and how do you block cross-tenant data leaks and memory poisoning?",
+    "interviewerLooksFor": "Short-term/episodic/semantic/procedural split, ADD/UPDATE/NOOP/DELETE reconciliation, storage-layer tenant isolation, and write sanitization against prompt injection.",
+    "modelAnswer": "### Separate Four Memory Scopes\nKeep **working state** (current thread), **episodic** (past incident outcomes), **semantic** (durable user facts with provenance), and **procedural** (versioned SOPs) in separate stores with distinct TTLs.\n\n### Reconcile & Secure Writes\n- **Conflict resolution:** Use explicit `ADD`, `UPDATE` (linking `supersedes`), `NOOP`, and `DELETE`/TTL flows so *\"prefers Slack\"* cleanly supersedes *\"prefers email.\"*\n- **Hard tenant isolation:** Filter every read/write by `tenant_id` and `user_id` at the **storage query layer**—never rely on prompt instructions.\n- **Poisoning defense:** Restrict memory extraction to allowlisted declarative keys, attach provenance, and reject imperative instruction phrases from untrusted third-party inputs.",
+    "rubric": [
+      "Differentiate working, episodic, semantic, and procedural memory tiers.",
+      "Explain ADD/UPDATE/NOOP/DELETE reconciliation with provenance metadata.",
+      "Enforce tenant isolation at the storage layer and sanitize writes against imperative poisoning."
+    ],
+    "relatedLesson": "agent-short-term-episodic-semantic-memory"
+  },
+  {
+    "id": "agent-drill-9",
+    "difficulty": "Deep Dive",
+    "topic": "MCP Architecture & Security Boundaries",
+    "question": "How does the Model Context Protocol (MCP) separate Hosts, Clients, and Servers, and what security controls must an internal MCP server enforce before exposing production tools to agents?",
+    "interviewerLooksFor": "Understanding of Host/Client/Server roles, Tools vs. Resources vs. Prompts primitives, JSON-RPC 2.0 transport, and scope filtering on both discovery and execution.",
+    "modelAnswer": "### MCP Roles & Primitives\n- **Host:** User-facing app coordinating model calls and consent UX.\n- **Client:** Protocol connector inside the host maintaining a 1:1 session with a server.\n- **Server:** External capability provider exposing **Tools** (executable actions), **Resources** (read-only context URIs), and **Prompts** (reusable templates) over JSON-RPC 2.0.\n\n### Mandatory Server Security Controls\n1. **Least-privilege scope filtering:** Filter both `tools/list` (discovery) and `tools/call` (execution) using the caller's verified OAuth/service token—never rely on client-side hiding.\n2. **Strict input validation & sandboxing:** Validate schemas, bind read-only DB creds for read tools, and enforce egress allowlists.\n3. **Audit logging & rate limits:** Record caller identity, tool name, redacted args, and outcome for every RPC call.",
+    "rubric": [
+      "Accurately explain Host, Client, and Server roles plus Tools/Resources/Prompts primitives.",
+      "Enforce authorization scopes on both `tools/list` and `tools/call` server-side.",
+      "Include input validation, least-privilege credentials, audit logs, and rate limiting."
+    ],
+    "relatedLesson": "agent-mcp-architecture-tools-resources"
+  },
+  {
+    "id": "agent-drill-10",
+    "difficulty": "Deep Dive",
+    "topic": "Multi-Agent Orchestration & Failure Modes",
+    "question": "When does splitting one strong agent into multiple specialized sub-agents actually improve reliability, and what new failure modes (context loss, ping-pong loops, budget blowups) must you prevent?",
+    "interviewerLooksFor": "Recognizing when context isolation and narrow tool sets justify multi-agent overhead, plus shared global budgets, handoff contracts, and hop limits.",
+    "modelAnswer": "### When Multi-Agent Earns Its Cost\nSplit into sub-agents when **tool catalogs collide** (>15–20 noisy tools), **security scopes differ** (read-only researcher vs. approval-gated writer), or **parallel context isolation** prevents massive intermediate outputs from polluting the coordinator's window.\n\n### Preventing Multi-Agent Failure Modes\n- **Shared global budget:** Pass a single decremented `remaining_steps` / `remaining_tokens` / `deadline_ms` envelope down every delegation so sub-agents cannot multiply spend.\n- **Typed handoff contracts:** Require structured summaries (facts, IDs, citations, open questions) rather than dumping full raw transcripts across boundaries.\n- **Anti-loop hop caps:** Enforce `max_handoffs` and forbid agent A -> B -> A cycles without new evidence.",
+    "rubric": [
+      "Justify multi-agent splits via context isolation, narrower tool sets, or least-privilege scope boundaries.",
+      "Identify shared global budget propagation across parent and child agents.",
+      "Address typed handoff contracts and hop/cycle limits to prevent ping-pong loops."
+    ],
+    "relatedLesson": "agent-context-isolation-budgets-loops"
+  },
+  {
+    "id": "agent-drill-11",
+    "difficulty": "Deep Dive",
+    "topic": "Prompt Injection, Sandboxing & Least Privilege",
+    "question": "An agent reads untrusted customer emails, searches internal wikis, and has a tool to issue refunds. Describe the defense-in-depth architecture to prevent indirect prompt injection from triggering unauthorized refunds.",
+    "interviewerLooksFor": "Applying the lethal trifecta mental model (untrusted input + private data + external side effects), deterministic policy gates, HITL approvals, and sandboxing.",
+    "modelAnswer": "### Breaking the Lethal Trifecta\nCombining **untrusted external text**, **private data access**, and **irreversible side effects** in one unconstrained loop invites indirect prompt injection. Break at least one leg via defense in depth:\n1. **Deterministic HITL & policy gateway:** Route `issue_refund` through code outside the LLM that enforces hard spending caps and requires explicit human approval for high-risk tiers.\n2. **Data/instruction separation & taint tracking:** Treat retrieved emails/web text strictly as untrusted data and require elevated confirmation whenever a tool call follows untrusted content.\n3. **Least privilege & isolation:** Separate the read/summarize email agent (zero write scopes) from the action executor, and sandbox any code/shell tools with no outbound network and ephemeral filesystems.",
+    "rubric": [
+      "Explain why untrusted input + private data + irreversible actions creates prompt-injection exfiltration/abuse risk.",
+      "Place hard policy checks and HITL approval gates in deterministic code outside the model prompt.",
+      "Recommend privilege separation between reader and writer agents plus sandboxed execution."
+    ],
+    "relatedLesson": "agent-hitl-least-privilege-sandboxing"
+  },
+  {
+    "id": "agent-drill-12",
+    "difficulty": "Deep Dive",
+    "topic": "Trajectory Tracing & Agent Evaluation",
+    "question": "Why are final-answer string checks alone insufficient for evaluating AI agents, and how would you build a CI/CD eval pipeline combining deterministic trajectory assertions, regression traces, and latency/cost gates?",
+    "interviewerLooksFor": "Full trajectory evaluation (tool selection, arguments, recovery, final state), online trace-to-eval loops, flake handling via pass@k / repeated runs, and cost/latency SLO gates.",
+    "modelAnswer": "### Why Final-Answer Checks Miss Critical Regressions\nAn agent can stumble onto the right answer while calling the wrong API, leaking PII, skipping a required policy check, or spending 10x the token budget. Evaluate **both the outcome and the trajectory**.\n\n### Three-Layer Eval Pipeline\n1. **Deterministic trajectory checks:** Assert required tools called (`tool_recall`), forbidden tools untouched, schema compliance, zero unhandled errors, and exact final DB/ledger state in sandboxed fixtures.\n2. **LLM-as-judge rubric (calibrated):** Grade subjective quality (tone, grounding, citation faithfulness) on held-out golden tasks against human-labeled baselines.\n3. **Operational & flake gates:** Track `pass_rate`, p95 latency, tokens/cost per task, and replay real anonymized production failure traces as permanent CI regression cases.",
+    "rubric": [
+      "Explain why evaluating intermediate tool trajectories and side effects matters beyond final text.",
+      "Combine deterministic checks (tool recall, policy compliance, final state) with calibrated rubric judging.",
+      "Include cost/latency SLO gates and converting production failure traces into regression tests."
+    ],
+    "relatedLesson": "agent-trajectory-tracing-evals-benchmarks"
+  }
+]

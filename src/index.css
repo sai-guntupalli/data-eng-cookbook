@@ -467,6 +467,420 @@ input.wb-bare-input:focus-visible {
   font-weight: 600;
 }
 
+/* Visual Problem-Solving Walkthrough */
+@keyframes wbWtStageIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes wbWtItemIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes wbWtPointerIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.82);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes wbWtBarGrow {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+.wb-wt-shell {
+  background-color: var(--bg-card);
+  border-color: var(--border-subtle);
+  box-shadow: var(--shadow-card-rest);
+  overflow: hidden;
+  animation: wbWtStageIn 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.wb-wt-progress-track {
+  height: 3px;
+  width: 100%;
+  background-color: var(--bg-subtle);
+  overflow: hidden;
+}
+
+.wb-wt-progress-fill {
+  height: 100%;
+  background-color: var(--accent-primary);
+  transition: width 380ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.wb-wt-stage {
+  animation: wbWtStageIn 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.wb-wt-item {
+  animation: wbWtItemIn 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--wt-delay, 0ms);
+}
+
+.wb-wt-icon {
+  background-color: var(--accent-primary-tint);
+  color: var(--accent-primary);
+}
+
+.wb-wt-badge-custom {
+  background-color: var(--accent-primary-tint);
+  color: var(--accent-primary);
+}
+
+.wb-wt-pill {
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms ease, border-color 180ms ease, color 180ms ease;
+}
+
+@media (hover: hover) {
+  .wb-wt-pill:hover:not(.wb-wt-pill-active) {
+    transform: translateY(-1px);
+    border-color: var(--border-strong);
+  }
+}
+
+.wb-wt-pill-active {
+  background-color: var(--accent-primary);
+  border-color: var(--accent-primary);
+  color: var(--accent-on-primary);
+}
+
+.wb-wt-pill-done {
+  background-color: var(--accent-success-tint);
+  border-color: transparent;
+  color: var(--accent-success);
+}
+
+.wb-wt-pill-idle {
+  background-color: var(--bg-canvas);
+  border-color: var(--border-subtle);
+  color: var(--text-secondary);
+}
+
+.wb-wt-pointer {
+  background-color: var(--accent-primary);
+  color: var(--accent-on-primary);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--accent-primary) 28%, transparent);
+  animation: wbWtPointerIn 340ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation-delay: var(--wt-delay, 0ms);
+}
+
+.wb-wt-pointer::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -4px;
+  transform: translateX(-50%);
+  width: 0;
+  height: 0;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 4px solid var(--accent-primary);
+}
+
+.wb-wt-cell {
+  background-color: var(--bg-card);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 240ms ease, background-color 240ms ease, border-color 240ms ease;
+}
+
+.wb-wt-cell-active {
+  background-color: var(--accent-primary-tint);
+  border-color: var(--accent-primary);
+  color: var(--accent-primary);
+  transform: translateY(-2px);
+  box-shadow: 0 0 0 3px var(--accent-primary-tint);
+}
+
+.wb-wt-cell-matched {
+  background-color: var(--accent-success-tint);
+  border-color: var(--accent-success);
+  color: var(--accent-success);
+  transform: translateY(-2px) scale(1.03);
+  box-shadow: 0 0 0 3px var(--accent-success-tint);
+}
+
+.wb-wt-cell-window {
+  background-color: var(--accent-warning-tint);
+  border-color: var(--accent-warning-border);
+  color: var(--text-primary);
+}
+
+.wb-wt-cell-muted {
+  background-color: var(--bg-subtle);
+  border-color: var(--border-subtle);
+  color: var(--text-muted);
+  opacity: 0.72;
+}
+
+.wb-wt-bar-fill {
+  transform-origin: bottom;
+  animation: wbWtBarGrow 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--wt-delay, 0ms);
+  background-color: var(--border-strong);
+}
+
+.wb-wt-bar-active {
+  background-color: var(--accent-primary);
+}
+
+.wb-wt-bar-matched {
+  background-color: var(--accent-success);
+}
+
+.wb-wt-bar-window {
+  background-color: color-mix(in srgb, var(--accent-primary) 26%, var(--bg-subtle));
+  border: 1px dashed var(--accent-primary);
+}
+
+.wb-wt-bar-muted {
+  background-color: var(--bg-subtle);
+  opacity: 0.7;
+}
+
+.wb-wt-row-active {
+  background-color: var(--accent-primary-tint);
+}
+
+.wb-wt-row-matched {
+  background-color: var(--accent-success-tint);
+}
+
+.wb-wt-row-dropped {
+  background-color: var(--bg-subtle);
+  color: var(--text-muted);
+  text-decoration: line-through;
+  opacity: 0.72;
+}
+
+.wb-wt-badge-default {
+  background-color: var(--bg-subtle);
+  color: var(--text-secondary);
+}
+
+.wb-wt-badge-active {
+  background-color: var(--accent-primary-tint);
+  color: var(--accent-primary);
+}
+
+.wb-wt-badge-matched {
+  background-color: var(--accent-success-tint);
+  color: var(--accent-success);
+}
+
+.wb-wt-badge-dropped {
+  background-color: var(--accent-error-tint);
+  color: var(--accent-error);
+}
+
+.wb-wt-node-default {
+  background-color: var(--bg-canvas);
+  border-color: var(--border-subtle);
+}
+
+.wb-wt-node-primary {
+  background-color: var(--accent-primary-tint);
+  border-color: color-mix(in srgb, var(--accent-primary) 35%, transparent);
+}
+
+.wb-wt-node-success {
+  background-color: var(--accent-success-tint);
+  border-color: color-mix(in srgb, var(--accent-success) 35%, transparent);
+}
+
+.wb-wt-node-warning {
+  background-color: var(--accent-warning-tint);
+  border-color: var(--accent-warning-border);
+}
+
+.wb-wt-node-danger {
+  background-color: var(--accent-error-tint);
+  border-color: color-mix(in srgb, var(--accent-error) 35%, transparent);
+}
+
+/* Interactive Core Concept Visualizers */
+@keyframes wbCvPacketSlide {
+  from {
+    opacity: 0;
+    transform: translateX(-14px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes wbCvBarSlide {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes wbCvShufflePulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.1);
+  }
+}
+
+.wb-cv-connector-v {
+  width: 2px;
+  height: 16px;
+  background: linear-gradient(
+    to bottom,
+    var(--accent-primary),
+    color-mix(in srgb, var(--accent-primary) 28%, transparent)
+  );
+  border-radius: 999px;
+}
+
+.wb-cv-slot-primary {
+  background-color: var(--accent-primary-tint);
+  border-color: color-mix(in srgb, var(--accent-primary) 35%, transparent);
+  color: var(--accent-primary);
+}
+
+.wb-cv-slot-success {
+  background-color: var(--accent-success-tint);
+  border-color: color-mix(in srgb, var(--accent-success) 35%, transparent);
+  color: var(--accent-success);
+}
+
+.wb-cv-slot-warning {
+  background-color: var(--accent-warning-tint);
+  border-color: var(--accent-warning-border);
+  color: var(--accent-warning);
+}
+
+.wb-cv-slot-danger {
+  background-color: var(--accent-error-tint);
+  border-color: color-mix(in srgb, var(--accent-error) 35%, transparent);
+  color: var(--accent-error);
+}
+
+.wb-cv-slot-default {
+  background-color: var(--bg-card);
+  border-color: var(--border-subtle);
+  color: var(--text-secondary);
+}
+
+.wb-cv-boundary {
+  background-color: var(--accent-warning-tint);
+  border-color: var(--accent-warning-border);
+  border-style: dashed;
+}
+
+.wb-cv-shuffle-icon {
+  color: var(--accent-warning);
+  animation: wbCvShufflePulse 2.2s ease-in-out infinite;
+}
+
+.wb-cv-packet {
+  animation: wbWtItemIn 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--wt-delay, 0ms);
+}
+
+.wb-cv-packet-arrive {
+  animation: wbCvPacketSlide 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--wt-delay, 0ms);
+}
+
+.wb-cv-key-a {
+  background-color: var(--accent-primary-tint);
+  color: var(--accent-primary);
+}
+
+.wb-cv-key-b {
+  background-color: var(--accent-success-tint);
+  color: var(--accent-success);
+}
+
+.wb-cv-key-c {
+  background-color: var(--accent-warning-tint);
+  color: var(--accent-warning);
+}
+
+.wb-cv-key-d {
+  background-color: var(--accent-error-tint);
+  color: var(--accent-error);
+}
+
+.wb-cv-hbar {
+  transform-origin: left;
+  animation: wbCvBarSlide 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--wt-delay, 0ms);
+  background-color: var(--border-strong);
+}
+
+.wb-cv-bar-warning {
+  background-color: var(--accent-warning);
+}
+
+.wb-cv-bar-danger {
+  background-color: var(--accent-error);
+}
+
+.wb-cv-lane-chip {
+  background-color: var(--bg-card);
+  border-color: var(--border-subtle);
+  color: var(--text-secondary);
+}
+
+.wb-cv-lane-active {
+  background-color: var(--accent-primary-tint);
+  border-color: color-mix(in srgb, var(--accent-primary) 35%, transparent);
+  color: var(--accent-primary);
+}
+
+.wb-cv-lane-matched {
+  background-color: var(--accent-success-tint);
+  border-color: color-mix(in srgb, var(--accent-success) 35%, transparent);
+  color: var(--accent-success);
+}
+
+.wb-cv-lane-warning {
+  background-color: var(--accent-warning-tint);
+  border-color: var(--accent-warning-border);
+  color: var(--accent-warning);
+}
+
+.wb-cv-lane-dropped {
+  background-color: var(--bg-subtle);
+  border-color: var(--border-subtle);
+  color: var(--text-muted);
+  text-decoration: line-through;
+  opacity: 0.72;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

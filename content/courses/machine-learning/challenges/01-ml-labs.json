@@ -1,0 +1,719 @@
+[
+  {
+    "id": "ml-ch-1",
+    "title": "Confusion Matrix, Precision, Recall & F1 Calculator",
+    "difficulty": "Easy",
+    "pattern": "Evaluation & Metrics",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Compute binary classification counts and evaluation metrics from parallel ground-truth labels `y_true` and hard predictions `y_pred` (each containing `0` or `1`).\n\n- Count `tp` (`y_true == 1` and `y_pred == 1`), `fp` (`y_true == 0` and `y_pred == 1`), `tn` (`y_true == 0` and `y_pred == 0`), and `fn` (`y_true == 1` and `y_pred == 0`).\n- Compute `accuracy = (tp + tn) / n`, `precision = tp / (tp + fp)`, `recall = tp / (tp + fn)`, and `f1 = (2 * tp) / (2 * tp + fp + fn)`.\n- Return `0.0` for any metric whose denominator is zero.\n- Return a single dict with keys `tp`, `fp`, `tn`, `fn`, `accuracy`, `precision`, `recall`, and `f1`, rounding every floating-point metric to 4 decimal places.",
+    "sampleInput": [
+      {
+        "name": "predictions",
+        "columns": ["y_true", "y_pred"],
+        "rows": [
+          [1, 1],
+          [1, 0],
+          [0, 0],
+          [1, 1],
+          [0, 1],
+          [0, 0],
+          [1, 1],
+          [0, 0]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "classification_metrics",
+      "columns": ["tp", "fp", "tn", "fn", "accuracy", "precision", "recall", "f1"],
+      "rows": [
+        [3, 1, 3, 1, 0.75, 0.75, 0.75, 0.75]
+      ]
+    },
+    "hint": "Compute `f1` directly from integer counts `(2 * tp) / (2 * tp + fp + fn)` to avoid rounding drift between precision and recall.",
+    "hints": [
+      "Iterate over `zip(y_true, y_pred)` once to accumulate `tp`, `fp`, `tn`, and `fn`.",
+      "Guard every division with an explicit zero check so all-negative predictions still return `0.0` cleanly."
+    ],
+    "starterCode": "def confusion_metrics(y_true: list, y_pred: list) -> dict:\n    # Compute tp, fp, tn, fn, accuracy, precision, recall, and f1\n    pass\n",
+    "solutionCode": "def confusion_metrics(y_true: list, y_pred: list) -> dict:\n    tp = fp = tn = fn = 0\n    for yt, yp in zip(y_true, y_pred):\n        if yt == 1 and yp == 1:\n            tp += 1\n        elif yt == 0 and yp == 1:\n            fp += 1\n        elif yt == 0 and yp == 0:\n            tn += 1\n        else:\n            fn += 1\n    total = len(y_true)\n    acc = (tp + tn) / total if total else 0.0\n    prec = tp / (tp + fp) if (tp + fp) else 0.0\n    rec = tp / (tp + fn) if (tp + fn) else 0.0\n    f1 = (2 * tp) / (2 * tp + fp + fn) if (2 * tp + fp + fn) else 0.0\n    return {\n        \"tp\": tp,\n        \"fp\": fp,\n        \"tn\": tn,\n        \"fn\": fn,\n        \"accuracy\": round(acc, 4),\n        \"precision\": round(prec, 4),\n        \"recall\": round(rec, 4),\n        \"f1\": round(f1, 4),\n    }\n",
+    "solutionExplanation": "A single pass over paired labels produces exact confusion counts, and computing F1 directly from `tp`, `fp`, and `fn` avoids double-rounding bias.",
+    "entryFn": "confusion_metrics",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Balanced binary predictions",
+        "isHidden": false,
+        "argsJson": "[[1,1,0,1,0,0,1,0], [1,0,0,1,1,0,1,0]]",
+        "expected": {"tp": 3, "fp": 1, "tn": 3, "fn": 1, "accuracy": 0.75, "precision": 0.75, "recall": 0.75, "f1": 0.75}
+      },
+      {
+        "id": "t2",
+        "name": "All-negative predictions with zero denominator guard",
+        "isHidden": true,
+        "argsJson": "[[0,0,0,1], [0,0,0,0]]",
+        "expected": {"tp": 0, "fp": 0, "tn": 3, "fn": 1, "accuracy": 0.75, "precision": 0.0, "recall": 0.0, "f1": 0.0}
+      },
+      {
+        "id": "t3",
+        "name": "Perfect positive predictions",
+        "isHidden": true,
+        "argsJson": "[[1,1,1], [1,1,1]]",
+        "expected": {"tp": 3, "fp": 0, "tn": 0, "fn": 0, "accuracy": 1.0, "precision": 1.0, "recall": 1.0, "f1": 1.0}
+      }
+    ]
+  },
+  {
+    "id": "ml-ch-2",
+    "title": "Leakage-Free Standard Scaler Fit & Transform",
+    "difficulty": "Easy",
+    "pattern": "Feature Engineering & Splitting",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Impute missing values and standardize numeric columns across `train_rows` and `test_rows` without leaking test-set statistics into training.\n\n- For each column in `numeric_cols`, compute the population mean and population standard deviation (`ddof = 0`) using **only non-`None` values in `train_rows`**.\n- Impute `None` entries in both `train_rows` and `test_rows` with that column's **training mean**.\n- Scale each numeric value as `(val - mean) / std`, returning `0.0` whenever `std == 0.0`.\n- Do not mutate input dicts; preserve non-numeric keys (such as `id`).\n- Return `{\"stats\": {col: {\"mean\": ..., \"std\": ...}}, \"train\": [...], \"test\": [...]}` with all means, stds, and scaled values rounded to 4 decimal places.",
+    "sampleInput": [
+      {
+        "name": "train_rows",
+        "columns": ["id", "age", "spend"],
+        "rows": [
+          [1, 20, 100],
+          [2, 30, 200],
+          [3, 40, null]
+        ]
+      },
+      {
+        "name": "test_rows",
+        "columns": ["id", "age", "spend"],
+        "rows": [
+          [4, 50, null],
+          [5, 25, 250]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "scaled_stats",
+      "columns": ["column", "mean", "std"],
+      "rows": [
+        ["age", 30.0, 8.165],
+        ["spend", 150.0, 50.0]
+      ]
+    },
+    "hint": "Separate fitting (computing `mean` and `std` on `train_rows`) from transforming (applying those stored parameters to both splits).",
+    "hints": [
+      "Filter out `None` values when calculating each column's training mean and variance.",
+      "Copy each row with `dict(row)` before overwriting numeric columns so original input records stay untouched."
+    ],
+    "starterCode": "import math\n\ndef fit_transform_standard(train_rows: list, test_rows: list, numeric_cols: list) -> dict:\n    # Fit mean/std on train_rows only, then impute and scale both splits\n    pass\n",
+    "solutionCode": "import math\n\ndef fit_transform_standard(train_rows: list, test_rows: list, numeric_cols: list) -> dict:\n    stats = {}\n    for col in numeric_cols:\n        vals = [float(r[col]) for r in train_rows if r.get(col) is not None]\n        mean = sum(vals) / len(vals)\n        var = sum((v - mean) ** 2 for v in vals) / len(vals)\n        std = math.sqrt(var)\n        stats[col] = (mean, std)\n\n    def transform(rows: list) -> list:\n        out = []\n        for r in rows:\n            nr = dict(r)\n            for col in numeric_cols:\n                mean, std = stats[col]\n                val = mean if r.get(col) is None else float(r[col])\n                nr[col] = 0.0 if std == 0.0 else round((val - mean) / std, 4)\n            out.append(nr)\n        return out\n\n    return {\n        \"stats\": {\n            col: {\"mean\": round(stats[col][0], 4), \"std\": round(stats[col][1], 4)}\n            for col in numeric_cols\n        },\n        \"train\": transform(train_rows),\n        \"test\": transform(test_rows),\n    }\n",
+    "solutionExplanation": "Computing imputation means and population standard deviations strictly on `train_rows` guarantees test distributions never influence preprocessing parameters.",
+    "entryFn": "fit_transform_standard",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Standard scaling with missing values in train and test",
+        "isHidden": false,
+        "argsJson": "[[{\"id\": 1, \"age\": 20, \"spend\": 100}, {\"id\": 2, \"age\": 30, \"spend\": 200}, {\"id\": 3, \"age\": 40, \"spend\": null}], [{\"id\": 4, \"age\": 50, \"spend\": null}, {\"id\": 5, \"age\": 25, \"spend\": 250}], [\"age\", \"spend\"]]",
+        "expected": {
+          "stats": {"age": {"mean": 30.0, "std": 8.165}, "spend": {"mean": 150.0, "std": 50.0}},
+          "train": [
+            {"id": 1, "age": -1.2247, "spend": -1.0},
+            {"id": 2, "age": 0.0, "spend": 1.0},
+            {"id": 3, "age": 1.2247, "spend": 0.0}
+          ],
+          "test": [
+            {"id": 4, "age": 2.4495, "spend": 0.0},
+            {"id": 5, "age": -0.6124, "spend": 2.0}
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Constant training column produces zero std and 0.0 scaled values",
+        "isHidden": true,
+        "argsJson": "[[{\"id\": 1, \"x\": 5}, {\"id\": 2, \"x\": 5}], [{\"id\": 3, \"x\": 9}, {\"id\": 4, \"x\": null}], [\"x\"]]",
+        "expected": {
+          "stats": {"x": {"mean": 5.0, "std": 0.0}},
+          "train": [{"id": 1, "x": 0.0}, {"id": 2, "x": 0.0}],
+          "test": [{"id": 3, "x": 0.0}, {"id": 4, "x": 0.0}]
+        }
+      }
+    ]
+  },
+  {
+    "id": "ml-ch-3",
+    "title": "Time-Series Expanding-Window Split Generator",
+    "difficulty": "Medium",
+    "pattern": "Feature Engineering & Splitting",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Generate chronological expanding-window cross-validation folds from time-ordered records `rows` (`{\"id\", \"ts\"}`).\n\n- Sort `rows` by `ts` ascending while preserving input order for ties.\n- Fold `1` trains on indices `[0, min_train)`, skips `gap` rows, and validates on the next `val_size` rows `[min_train + gap, min_train + gap + val_size)`.\n- Each subsequent fold expands the training end by `val_size` rows while keeping the same `gap` and `val_size`.\n- Emit only complete validation folds where `train_end + gap + val_size <= len(rows)`.\n- Return a list of dicts ordered by `fold` ascending with keys `fold`, `train_ids`, `val_ids`, `train_max_ts`, and `val_min_ts`.",
+    "sampleInput": [
+      {
+        "name": "rows",
+        "columns": ["id", "ts"],
+        "rows": [
+          ["r3", "2025-01-03"],
+          ["r1", "2025-01-01"],
+          ["r5", "2025-01-05"],
+          ["r2", "2025-01-02"],
+          ["r4", "2025-01-04"],
+          ["r6", "2025-01-06"],
+          ["r7", "2025-01-07"],
+          ["r8", "2025-01-08"]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "folds",
+      "columns": ["fold", "train_ids", "val_ids", "train_max_ts", "val_min_ts"],
+      "rows": [
+        [1, "[\"r1\",\"r2\",\"r3\"]", "[\"r5\",\"r6\"]", "2025-01-03", "2025-01-05"],
+        [2, "[\"r1\",\"r2\",\"r3\",\"r4\",\"r5\"]", "[\"r7\",\"r8\"]", "2025-01-05", "2025-01-07"]
+      ]
+    },
+    "hint": "Python's `sorted` is stable, so sorting by `r[\"ts\"]` preserves original order on equal timestamps automatically.",
+    "hints": [
+      "Loop while `train_end + gap + val_size <= len(ordered)` and increment `train_end` by `val_size` after each fold.",
+      "Read `train_max_ts` from the last training row and `val_min_ts` from the first validation row."
+    ],
+    "starterCode": "def expanding_window_splits(rows: list, min_train: int, val_size: int, gap: int) -> list:\n    # Return chronological expanding-window CV folds with an optional purge gap\n    pass\n",
+    "solutionCode": "def expanding_window_splits(rows: list, min_train: int, val_size: int, gap: int) -> list:\n    ordered = sorted(rows, key=lambda r: r[\"ts\"])\n    folds = []\n    train_end = min_train\n    fold = 1\n    while train_end + gap + val_size <= len(ordered):\n        tr = ordered[:train_end]\n        va = ordered[train_end + gap : train_end + gap + val_size]\n        folds.append({\n            \"fold\": fold,\n            \"train_ids\": [r[\"id\"] for r in tr],\n            \"val_ids\": [r[\"id\"] for r in va],\n            \"train_max_ts\": tr[-1][\"ts\"],\n            \"val_min_ts\": va[0][\"ts\"],\n        })\n        train_end += val_size\n        fold += 1\n    return folds\n",
+    "solutionExplanation": "Stable timestamp sorting followed by expanding slices with an explicit `gap` prevents future outcomes and overlapping label horizons from leaking into training folds.",
+    "entryFn": "expanding_window_splits",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Unsorted rows with gap=1 and 2 complete folds",
+        "isHidden": false,
+        "argsJson": "[[{\"id\": \"r3\", \"ts\": \"2025-01-03\"}, {\"id\": \"r1\", \"ts\": \"2025-01-01\"}, {\"id\": \"r5\", \"ts\": \"2025-01-05\"}, {\"id\": \"r2\", \"ts\": \"2025-01-02\"}, {\"id\": \"r4\", \"ts\": \"2025-01-04\"}, {\"id\": \"r6\", \"ts\": \"2025-01-06\"}, {\"id\": \"r7\", \"ts\": \"2025-01-07\"}, {\"id\": \"r8\", \"ts\": \"2025-01-08\"}], 3, 2, 1]",
+        "expected": [
+          {"fold": 1, "train_ids": ["r1", "r2", "r3"], "val_ids": ["r5", "r6"], "train_max_ts": "2025-01-03", "val_min_ts": "2025-01-05"},
+          {"fold": 2, "train_ids": ["r1", "r2", "r3", "r4", "r5"], "val_ids": ["r7", "r8"], "train_max_ts": "2025-01-05", "val_min_ts": "2025-01-07"}
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "No gap with contiguous expanding validation blocks",
+        "isHidden": true,
+        "argsJson": "[[{\"id\": \"r1\", \"ts\": \"2025-01-01\"}, {\"id\": \"r2\", \"ts\": \"2025-01-02\"}, {\"id\": \"r3\", \"ts\": \"2025-01-03\"}, {\"id\": \"r4\", \"ts\": \"2025-01-04\"}, {\"id\": \"r5\", \"ts\": \"2025-01-05\"}, {\"id\": \"r6\", \"ts\": \"2025-01-06\"}], 2, 2, 0]",
+        "expected": [
+          {"fold": 1, "train_ids": ["r1", "r2"], "val_ids": ["r3", "r4"], "train_max_ts": "2025-01-02", "val_min_ts": "2025-01-03"},
+          {"fold": 2, "train_ids": ["r1", "r2", "r3", "r4"], "val_ids": ["r5", "r6"], "train_max_ts": "2025-01-04", "val_min_ts": "2025-01-05"}
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ml-ch-4",
+    "title": "ROC-AUC Score via Rank Statistic",
+    "difficulty": "Medium",
+    "pattern": "Evaluation & Metrics",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Compute exact ROC-AUC from binary labels `y_true` (`0`/`1`) and continuous scores `y_scores` using the rank-sum equivalence.\n\n- Assign 1-based ranks after sorting by `y_scores` ascending; for tied scores, assign every element in the tie group their **average rank**.\n- Compute `U = sum(rank of positives) - n_pos * (n_pos + 1) / 2` and `auc = U / (n_pos * n_neg)`, rounded to 6 decimal places.\n- If either class is absent (`n_pos == 0` or `n_neg == 0`), return `auc: None` and `tied_score_groups: 0`.\n- Return a dict with keys `auc`, `n_pos`, `n_neg`, and `tied_score_groups` (count of distinct score values appearing more than once).",
+    "sampleInput": [
+      {
+        "name": "scored_examples",
+        "columns": ["y_true", "y_score"],
+        "rows": [
+          [1, 0.9],
+          [0, 0.8],
+          [1, 0.8],
+          [0, 0.4],
+          [1, 0.3],
+          [0, 0.1]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "roc_auc_summary",
+      "columns": ["auc", "n_pos", "n_neg", "tied_score_groups"],
+      "rows": [
+        [0.722222, 3, 3, 1]
+      ]
+    },
+    "hint": "Walk through the sorted `(score, label)` list in contiguous runs of identical scores so average ranks are exact.",
+    "hints": [
+      "For a tied run covering zero-based indices `[i, j)`, the 1-based average rank is `(i + 1 + j) / 2.0`.",
+      "Count a tie group whenever `j - i > 1`."
+    ],
+    "starterCode": "def roc_auc_rank(y_true: list, y_scores: list) -> dict:\n    # Compute Mann-Whitney U ROC-AUC with average ranks for tied scores\n    pass\n",
+    "solutionCode": "def roc_auc_rank(y_true: list, y_scores: list) -> dict:\n    n_pos = sum(1 for y in y_true if y == 1)\n    n_neg = sum(1 for y in y_true if y == 0)\n    if n_pos == 0 or n_neg == 0:\n        return {\"auc\": None, \"n_pos\": n_pos, \"n_neg\": n_neg, \"tied_score_groups\": 0}\n    pairs = sorted(zip(y_scores, y_true), key=lambda p: p[0])\n    pos_rank_sum = 0.0\n    tied_groups = 0\n    i = 0\n    n = len(pairs)\n    while i < n:\n        j = i\n        while j < n and pairs[j][0] == pairs[i][0]:\n            j += 1\n        if j - i > 1:\n            tied_groups += 1\n        avg_rank = (i + 1 + j) / 2.0\n        for k in range(i, j):\n            if pairs[k][1] == 1:\n                pos_rank_sum += avg_rank\n        i = j\n    u_stat = pos_rank_sum - n_pos * (n_pos + 1) / 2.0\n    return {\n        \"auc\": round(u_stat / (n_pos * n_neg), 6),\n        \"n_pos\": n_pos,\n        \"n_neg\": n_neg,\n        \"tied_score_groups\": tied_groups,\n    }\n",
+    "solutionExplanation": "ROC-AUC equals the probability that a randomly drawn positive outranks a negative, which the Mann-Whitney U rank statistic computes in O(n log n) time while handling ties cleanly.",
+    "entryFn": "roc_auc_rank",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Mixed scores with one tied pair",
+        "isHidden": false,
+        "argsJson": "[[1,0,1,0,1,0], [0.9,0.8,0.8,0.4,0.3,0.1]]",
+        "expected": {"auc": 0.722222, "n_pos": 3, "n_neg": 3, "tied_score_groups": 1}
+      },
+      {
+        "id": "t2",
+        "name": "All scores identical gives 0.5 AUC",
+        "isHidden": true,
+        "argsJson": "[[1,1,0,0], [0.5,0.5,0.5,0.5]]",
+        "expected": {"auc": 0.5, "n_pos": 2, "n_neg": 2, "tied_score_groups": 1}
+      },
+      {
+        "id": "t3",
+        "name": "Single-class labels return None AUC",
+        "isHidden": true,
+        "argsJson": "[[0,0,0], [0.2,0.5,0.9]]",
+        "expected": {"auc": null, "n_pos": 0, "n_neg": 3, "tied_score_groups": 0}
+      }
+    ]
+  },
+  {
+    "id": "ml-ch-5",
+    "title": "NDCG@K Ranking Metric Evaluator",
+    "difficulty": "Medium",
+    "pattern": "Evaluation & Metrics",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Evaluate a ranked list of graded relevance scores `relevances` at cutoff `k` using Normalized Discounted Cumulative Gain (NDCG@K).\n\n- Compute `DCG@K = sum((2 ** rel - 1) / log2(rank + 1))` for 1-based `rank = 1..min(k, len(relevances))`.\n- Compute `IDCG@K` as the DCG@K of `relevances` sorted in descending order.\n- Compute `ndcg = dcg / idcg`, or `0.0` when `idcg == 0`, `k <= 0`, or `relevances` is empty.\n- Return a dict with keys `dcg`, `idcg`, and `ndcg`, each rounded to 6 decimal places.",
+    "sampleInput": [
+      {
+        "name": "ranked_items",
+        "columns": ["rank", "relevance"],
+        "rows": [
+          [1, 3],
+          [2, 2],
+          [3, 3],
+          [4, 0],
+          [5, 1],
+          [6, 2]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "ndcg_result",
+      "columns": ["dcg", "idcg", "ndcg"],
+      "rows": [
+        [12.392789, 14.208538, 0.872207]
+      ]
+    },
+    "hint": "Remember that zero-based index `idx` corresponds to 1-based `rank = idx + 1`, so the discount denominator is `math.log2(idx + 2)`.",
+    "hints": [
+      "Slice `relevances[:k]` for actual DCG and `sorted(relevances, reverse=True)[:k]` for ideal DCG.",
+      "Do not round `dcg` or `idcg` before dividing to compute `ndcg`."
+    ],
+    "starterCode": "import math\n\ndef ndcg_at_k(relevances: list, k: int) -> dict:\n    # Compute DCG@K, IDCG@K, and NDCG@K using exponential gain\n    pass\n",
+    "solutionCode": "import math\n\ndef ndcg_at_k(relevances: list, k: int) -> dict:\n    def dcg(vals: list) -> float:\n        return sum((2.0 ** rel - 1.0) / math.log2(idx + 2) for idx, rel in enumerate(vals))\n\n    if k <= 0 or not relevances:\n        return {\"dcg\": 0.0, \"idcg\": 0.0, \"ndcg\": 0.0}\n    d = dcg(relevances[:k])\n    ideal = dcg(sorted(relevances, reverse=True)[:k])\n    ndcg = (d / ideal) if ideal > 0 else 0.0\n    return {\"dcg\": round(d, 6), \"idcg\": round(ideal, 6), \"ndcg\": round(ndcg, 6)}\n",
+    "solutionExplanation": "Exponential gain `(2^rel - 1)` emphasizes highly relevant items, while dividing by `log2(rank + 1)` rewards placing them near the top and normalizing by `IDCG@K` makes scores comparable across queries.",
+    "entryFn": "ndcg_at_k",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Graded relevance list truncated at k=4",
+        "isHidden": false,
+        "argsJson": "[[3, 2, 3, 0, 1, 2], 4]",
+        "expected": {"dcg": 12.392789, "idcg": 14.208538, "ndcg": 0.872207}
+      },
+      {
+        "id": "t2",
+        "name": "All-zero relevance yields zero NDCG safely",
+        "isHidden": true,
+        "argsJson": "[[0, 0, 0], 3]",
+        "expected": {"dcg": 0.0, "idcg": 0.0, "ndcg": 0.0}
+      },
+      {
+        "id": "t3",
+        "name": "Cutoff k larger than list length with ideal order",
+        "isHidden": true,
+        "argsJson": "[[3, 2, 1], 5]",
+        "expected": {"dcg": 9.392789, "idcg": 9.392789, "ndcg": 1.0}
+      }
+    ]
+  },
+  {
+    "id": "ml-ch-6",
+    "title": "Gini Impurity Best Numeric Split Finder",
+    "difficulty": "Medium",
+    "pattern": "Core Algorithms",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Find the single binary threshold that best splits a numeric feature `values` with categorical labels `labels` by minimizing weighted Gini impurity.\n\n- Sort `(value, label)` pairs by `value` ascending.\n- Consider only midpoint thresholds `(v_i + v_{i+1}) / 2` between consecutive **distinct** feature values (`left: <= threshold`, `right: > threshold`).\n- Compute `Gini(S) = 1 - sum(p_c^2)` and `weighted_gini = (|L|/n) * Gini(L) + (|R|/n) * Gini(R)` and `gini_gain = Gini(parent) - weighted_gini`.\n- Break ties in `weighted_gini` by choosing the **lowest** threshold.\n- If fewer than 2 distinct feature values exist, return `threshold: None`, `weighted_gini: Gini(parent)`, `gini_gain: 0.0`, `left_count: n`, and `right_count: 0`.\n- Return keys `threshold`, `weighted_gini`, `gini_gain`, `left_count`, and `right_count`, rounding floats to 6 decimal places.",
+    "sampleInput": [
+      {
+        "name": "feature_samples",
+        "columns": ["value", "label"],
+        "rows": [
+          [1, 0],
+          [2, 0],
+          [3, 0],
+          [4, 1],
+          [5, 1],
+          [6, 1]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "best_split",
+      "columns": ["threshold", "weighted_gini", "gini_gain", "left_count", "right_count"],
+      "rows": [
+        [3.5, 0.0, 0.5, 3, 3]
+      ]
+    },
+    "hint": "Skip candidate split indices where `pairs[i][0] == pairs[i + 1][0]` so identical feature values are never separated across left and right children.",
+    "hints": [
+      "Compute `parent_gini` once over all labels before evaluating candidate midpoints.",
+      "Use a small epsilon (`1e-12`) when comparing weighted Gini values for lowest-threshold tie-breaking."
+    ],
+    "starterCode": "from collections import defaultdict\n\ndef best_gini_split(values: list, labels: list) -> dict:\n    # Return the midpoint split minimizing weighted Gini impurity\n    pass\n",
+    "solutionCode": "from collections import defaultdict\n\ndef best_gini_split(values: list, labels: list) -> dict:\n    def gini(lbls: list) -> float:\n        n_local = len(lbls)\n        if n_local == 0:\n            return 0.0\n        counts = defaultdict(int)\n        for c in lbls:\n            counts[c] += 1\n        return 1.0 - sum((cnt / n_local) ** 2 for cnt in counts.values())\n\n    parent_g = gini(labels)\n    pairs = sorted(zip(values, labels), key=lambda p: p[0])\n    n = len(pairs)\n    best = None\n    for i in range(n - 1):\n        if pairs[i][0] == pairs[i + 1][0]:\n            continue\n        thr = (pairs[i][0] + pairs[i + 1][0]) / 2.0\n        left_l = [p[1] for p in pairs[: i + 1]]\n        right_l = [p[1] for p in pairs[i + 1 :]]\n        wg = (len(left_l) / n) * gini(left_l) + (len(right_l) / n) * gini(right_l)\n        if best is None or wg < best[0] - 1e-12 or (abs(wg - best[0]) <= 1e-12 and thr < best[1]):\n            best = (wg, thr, len(left_l), len(right_l))\n    if best is None:\n        return {\n            \"threshold\": None,\n            \"weighted_gini\": round(parent_g, 6),\n            \"gini_gain\": 0.0,\n            \"left_count\": n,\n            \"right_count\": 0,\n        }\n    wg, thr, lc, rc = best\n    return {\n        \"threshold\": round(thr, 6),\n        \"weighted_gini\": round(wg, 6),\n        \"gini_gain\": round(parent_g - wg, 6),\n        \"left_count\": lc,\n        \"right_count\": rc,\n    }\n",
+    "solutionExplanation": "CART decision trees scan sorted distinct feature values and choose the midpoint split maximizing Gini impurity reduction while keeping tied feature values in the same child node.",
+    "entryFn": "best_gini_split",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Perfectly separable numeric feature",
+        "isHidden": false,
+        "argsJson": "[[1, 2, 3, 4, 5, 6], [0, 0, 0, 1, 1, 1]]",
+        "expected": {"threshold": 3.5, "weighted_gini": 0.0, "gini_gain": 0.5, "left_count": 3, "right_count": 3}
+      },
+      {
+        "id": "t2",
+        "name": "Tied feature values cannot be split apart",
+        "isHidden": true,
+        "argsJson": "[[2, 2, 4, 6, 8], [0, 1, 0, 1, 1]]",
+        "expected": {"threshold": 5.0, "weighted_gini": 0.266667, "gini_gain": 0.213333, "left_count": 3, "right_count": 2}
+      },
+      {
+        "id": "t3",
+        "name": "Constant feature returns None threshold",
+        "isHidden": true,
+        "argsJson": "[[5, 5, 5], [0, 1, 0]]",
+        "expected": {"threshold": null, "weighted_gini": 0.444444, "gini_gain": 0.0, "left_count": 3, "right_count": 0}
+      }
+    ]
+  },
+  {
+    "id": "ml-ch-7",
+    "title": "K-Means One-Step Assignment & Centroid Update",
+    "difficulty": "Medium",
+    "pattern": "Core Algorithms",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Execute one Lloyd iteration of K-Means clustering on d-dimensional numeric `points` given current `centroids`.\n\n- Assign each point to the centroid minimizing squared Euclidean distance; break distance ties by choosing the **lowest centroid index**.\n- Accumulate `inertia` as the sum of squared Euclidean distances from every point to its assigned centroid (before moving centroids).\n- Update each centroid to the coordinate-wise mean of its assigned points; if a centroid receives zero points, keep its previous coordinates unchanged.\n- Return a dict with keys `assignments` (list of integer cluster IDs), `centroids` (updated coordinates as floats rounded to 4 decimals), and `inertia` (float rounded to 4 decimals).",
+    "sampleInput": [
+      {
+        "name": "points",
+        "columns": ["x", "y"],
+        "rows": [
+          [0, 0],
+          [0, 2],
+          [2, 0],
+          [10, 10],
+          [10, 12]
+        ]
+      },
+      {
+        "name": "centroids",
+        "columns": ["x", "y"],
+        "rows": [
+          [1, 1],
+          [8, 8]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "kmeans_state",
+      "columns": ["assignments", "centroids", "inertia"],
+      "rows": [
+        ["[0,0,0,1,1]", "[[0.6667,0.6667],[10.0,11.0]]", 34.0]
+      ]
+    },
+    "hint": "Squared Euclidean distance avoids unnecessary `sqrt` calls while preserving nearest-centroid ordering and directly yielding `inertia`.",
+    "hints": [
+      "Compute `sum((a - b) ** 2 for a, b in zip(pt, c))` for every centroid `c`.",
+      "Preserve empty clusters by copying `[round(float(c), 4) for c in centroids[idx]]`."
+    ],
+    "starterCode": "def kmeans_step(points: list, centroids: list) -> dict:\n    # Assign points, compute pre-update inertia, and recompute centroids\n    pass\n",
+    "solutionCode": "def kmeans_step(points: list, centroids: list) -> dict:\n    assignments = []\n    groups = [[] for _ in centroids]\n    inertia = 0.0\n    for pt in points:\n        best_idx = 0\n        best_d2 = sum((a - b) ** 2 for a, b in zip(pt, centroids[0]))\n        for idx in range(1, len(centroids)):\n            d2 = sum((a - b) ** 2 for a, b in zip(pt, centroids[idx]))\n            if d2 < best_d2 - 1e-12:\n                best_d2 = d2\n                best_idx = idx\n        assignments.append(best_idx)\n        groups[best_idx].append(pt)\n        inertia += best_d2\n\n    dims = len(centroids[0])\n    updated = []\n    for idx, grp in enumerate(groups):\n        if not grp:\n            updated.append([round(float(c), 4) for c in centroids[idx]])\n        else:\n            updated.append([round(sum(p[d] for p in grp) / len(grp), 4) for d in range(dims)])\n    return {\"assignments\": assignments, \"centroids\": updated, \"inertia\": round(inertia, 4)}\n",
+    "solutionExplanation": "Each Lloyd iteration alternates between Voronoi assignment minimizing squared distance (computing inertia) and barycentric mean updates while guarding against empty clusters.",
+    "entryFn": "kmeans_step",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Two well-separated 2D clusters",
+        "isHidden": false,
+        "argsJson": "[[[0,0],[0,2],[2,0],[10,10],[10,12]], [[1,1],[8,8]]]",
+        "expected": {"assignments": [0, 0, 0, 1, 1], "centroids": [[0.6667, 0.6667], [10.0, 11.0]], "inertia": 34.0}
+      },
+      {
+        "id": "t2",
+        "name": "Empty cluster retains its previous centroid coordinates",
+        "isHidden": true,
+        "argsJson": "[[[1,1],[2,2]], [[0,0],[100,100]]]",
+        "expected": {"assignments": [0, 0], "centroids": [[1.5, 1.5], [100.0, 100.0]], "inertia": 10.0}
+      }
+    ]
+  },
+  {
+    "id": "ml-ch-8",
+    "title": "Population Stability Index (PSI) Drift Detector",
+    "difficulty": "Medium",
+    "pattern": "Drift & MLOps",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Measure distribution drift between baseline values `expected_vals` and production values `actual_vals` using Population Stability Index (PSI) over sorted bin edges `bins`.\n\n- Define `len(bins) - 1` bins: `[bins[i], bins[i+1])` for interior bins and `[bins[-2], bins[-1]]` for the final bin. Clamp values below `bins[0]` into the first bin and values above `bins[-1]` into the final bin.\n- Compute unsmoothed proportions `expected_pct` and `actual_pct` for each bin.\n- To avoid division by zero or `log(0)` when computing contribution, floor both proportions at `eps` (`e_p = max(expected_pct, eps)`, `a_p = max(actual_pct, eps)`) and compute `(a_p - e_p) * ln(a_p / e_p)`.\n- Classify total `psi` as `\"stable\"` (`< 0.1`), `\"moderate_drift\"` (`0.1 <= psi < 0.25`), or `\"significant_drift\"` (`>= 0.25`).\n- Return `{\"psi\": ..., \"status\": ..., \"bins\": [{\"bin\", \"expected_pct\", \"actual_pct\", \"psi_contrib\"}, ...]}` with floats rounded to 6 decimal places.",
+    "sampleInput": [
+      {
+        "name": "drift_input",
+        "columns": ["series", "values"],
+        "rows": [
+          ["expected", "[0.1,0.15,0.2,0.25,0.3,0.4,0.5,0.6,0.75,0.9]"],
+          ["actual", "[0.1,0.2,0.3,0.35,0.4,0.45,0.55,0.65,0.8,0.95]"],
+          ["bins", "[0.0,0.3,0.6,1.0]"]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "psi_report",
+      "columns": ["bin", "expected_pct", "actual_pct", "psi_contrib"],
+      "rows": [
+        ["[0.0, 0.3)", 0.4, 0.2, 0.138629],
+        ["[0.3, 0.6)", 0.3, 0.5, 0.102165],
+        ["[0.6, 1.0]", 0.3, 0.3, 0.0]
+      ]
+    },
+    "hint": "Keep raw `expected_pct` and `actual_pct` in the output dict while applying `max(..., eps)` only inside the PSI log-ratio calculation.",
+    "hints": [
+      "Sum unrounded `psi_contrib` values before rounding the final `psi` and assigning the status band.",
+      "Format interior bin labels as `\"[a, b)\"` and the last bin label as `\"[a, b]\"`."
+    ],
+    "starterCode": "import math\n\ndef compute_psi(expected_vals: list, actual_vals: list, bins: list, eps: float = 0.0001) -> dict:\n    # Calculate PSI per bin, total PSI, and drift status band\n    pass\n",
+    "solutionCode": "import math\n\ndef compute_psi(expected_vals: list, actual_vals: list, bins: list, eps: float = 0.0001) -> dict:\n    k = len(bins) - 1\n\n    def hist(vals: list) -> list:\n        counts = [0] * k\n        for v in vals:\n            if v <= bins[0]:\n                counts[0] += 1\n            elif v >= bins[-1]:\n                counts[-1] += 1\n            else:\n                for i in range(k):\n                    if bins[i] <= v < bins[i + 1]:\n                        counts[i] += 1\n                        break\n        total = len(vals)\n        return [c / total for c in counts]\n\n    pe = hist(expected_vals)\n    pa = hist(actual_vals)\n    psi_total = 0.0\n    bin_rows = []\n    for i in range(k):\n        e_p = max(pe[i], eps)\n        a_p = max(pa[i], eps)\n        contrib = (a_p - e_p) * math.log(a_p / e_p)\n        psi_total += contrib\n        label = f\"[{bins[i]}, {bins[i+1]})\" if i < k - 1 else f\"[{bins[i]}, {bins[i+1]}]\"\n        bin_rows.append({\n            \"bin\": label,\n            \"expected_pct\": round(pe[i], 6),\n            \"actual_pct\": round(pa[i], 6),\n            \"psi_contrib\": round(contrib, 6),\n        })\n    psi_r = round(psi_total, 6)\n    if psi_r < 0.1:\n        status = \"stable\"\n    elif psi_r < 0.25:\n        status = \"moderate_drift\"\n    else:\n        status = \"significant_drift\"\n    return {\"psi\": psi_r, \"status\": status, \"bins\": bin_rows}\n",
+    "solutionExplanation": "PSI is the symmetric KL divergence across fixed baseline bins, flagging moderate drift at 0.10 and significant shift at 0.25 while epsilon-flooring prevents undefined logs on empty bins.",
+    "entryFn": "compute_psi",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Moderate distribution shift across three bins",
+        "isHidden": false,
+        "argsJson": "[[0.1,0.15,0.2,0.25,0.3,0.4,0.5,0.6,0.75,0.9], [0.1,0.2,0.3,0.35,0.4,0.45,0.55,0.65,0.8,0.95], [0.0,0.3,0.6,1.0], 0.0001]",
+        "expected": {
+          "psi": 0.240795,
+          "status": "moderate_drift",
+          "bins": [
+            {"bin": "[0.0, 0.3)", "expected_pct": 0.4, "actual_pct": 0.2, "psi_contrib": 0.138629},
+            {"bin": "[0.3, 0.6)", "expected_pct": 0.3, "actual_pct": 0.5, "psi_contrib": 0.102165},
+            {"bin": "[0.6, 1.0]", "expected_pct": 0.3, "actual_pct": 0.3, "psi_contrib": 0.0}
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Severe shift leaving empty bins triggers epsilon floor",
+        "isHidden": true,
+        "argsJson": "[[0.1,0.1,0.2,0.2,0.3,0.3,0.4,0.5,0.6,0.7], [0.7,0.75,0.8,0.85,0.9,0.9,0.95,0.95,0.99,1.0], [0.0,0.3,0.6,1.0], 0.0001]",
+        "expected": {
+          "psi": 7.921131,
+          "status": "significant_drift",
+          "bins": [
+            {"bin": "[0.0, 0.3)", "expected_pct": 0.4, "actual_pct": 0.0, "psi_contrib": 3.31679},
+            {"bin": "[0.3, 0.6)", "expected_pct": 0.4, "actual_pct": 0.0, "psi_contrib": 3.31679},
+            {"bin": "[0.6, 1.0]", "expected_pct": 0.2, "actual_pct": 1.0, "psi_contrib": 1.28755}
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Identical distributions report zero PSI and stable status",
+        "isHidden": true,
+        "argsJson": "[[0.1,0.2,0.4,0.8], [0.1,0.2,0.4,0.8], [0.0,0.3,0.6,1.0], 0.0001]",
+        "expected": {
+          "psi": 0.0,
+          "status": "stable",
+          "bins": [
+            {"bin": "[0.0, 0.3)", "expected_pct": 0.5, "actual_pct": 0.5, "psi_contrib": 0.0},
+            {"bin": "[0.3, 0.6)", "expected_pct": 0.25, "actual_pct": 0.25, "psi_contrib": 0.0},
+            {"bin": "[0.6, 1.0]", "expected_pct": 0.25, "actual_pct": 0.25, "psi_contrib": 0.0}
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "ml-ch-9",
+    "title": "Point-in-Time As-Of Feature Joiner",
+    "difficulty": "Hard",
+    "pattern": "Feature Engineering & Splitting",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Attach historical feature values to training label events without exposing future information.\n\n- Each label row has `entity_id`, `label_ts`, and `label`. Each feature row has `entity_id`, `feature_ts`, and `feature_val`.\n- For each label row, select the latest feature snapshot for the **same `entity_id`** where `feature_ts <= label_ts` (if two snapshots share the same `feature_ts`, keep the last one in input order).\n- When `max_lag_seconds` is not `None`, reject any snapshot older than `max_lag_seconds` (`label_ts - feature_ts > max_lag_seconds`).\n- Unmatched rows receive `None` for `feature_ts`, `feature_val`, and `lag_seconds`.\n- Return matched rows sorted by `(label_ts, entity_id)` ascending with keys `entity_id`, `label_ts`, `label`, `feature_ts`, `feature_val`, and `lag_seconds`.",
+    "sampleInput": [
+      {
+        "name": "labels",
+        "columns": ["entity_id", "label_ts", "label"],
+        "rows": [
+          ["u1", 100, 1],
+          ["u1", 200, 0],
+          ["u2", 150, 1]
+        ]
+      },
+      {
+        "name": "features",
+        "columns": ["entity_id", "feature_ts", "feature_val"],
+        "rows": [
+          ["u1", 90, 10.0],
+          ["u1", 100, 12.0],
+          ["u1", 120, 99.0],
+          ["u2", 50, 3.0],
+          ["u2", 160, 7.0]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "training_table",
+      "columns": ["entity_id", "label_ts", "label", "feature_ts", "feature_val", "lag_seconds"],
+      "rows": [
+        ["u1", 100, 1, 100, 12.0, 0],
+        ["u2", 150, 1, null, null, null],
+        ["u1", 200, 0, null, null, null]
+      ]
+    },
+    "hint": "Group feature snapshots by `entity_id` and sort each entity's snapshots by `feature_ts` ascending before scanning.",
+    "hints": [
+      "Python's `sort` is stable, so duplicate `feature_ts` entries retain input order and picking the last eligible snapshot breaks ties naturally.",
+      "Apply the `max_lag_seconds` check after finding the latest snapshot with `feature_ts <= label_ts`."
+    ],
+    "starterCode": "from collections import defaultdict\n\ndef asof_feature_join(labels: list, features: list, max_lag_seconds) -> list:\n    # Join each label event to its latest valid historical feature snapshot\n    pass\n",
+    "solutionCode": "from collections import defaultdict\n\ndef asof_feature_join(labels: list, features: list, max_lag_seconds) -> list:\n    by_entity = defaultdict(list)\n    for f in features:\n        by_entity[f[\"entity_id\"]].append(f)\n    for eid in by_entity:\n        by_entity[eid].sort(key=lambda r: r[\"feature_ts\"])\n\n    out = []\n    for row in sorted(labels, key=lambda r: (r[\"label_ts\"], r[\"entity_id\"])):\n        eid = row[\"entity_id\"]\n        lts = row[\"label_ts\"]\n        chosen = None\n        for f in by_entity.get(eid, []):\n            if f[\"feature_ts\"] <= lts:\n                chosen = f\n            else:\n                break\n        if chosen is not None and max_lag_seconds is not None and (lts - chosen[\"feature_ts\"]) > max_lag_seconds:\n            chosen = None\n        out.append({\n            \"entity_id\": eid,\n            \"label_ts\": lts,\n            \"label\": row[\"label\"],\n            \"feature_ts\": chosen[\"feature_ts\"] if chosen is not None else None,\n            \"feature_val\": chosen[\"feature_val\"] if chosen is not None else None,\n            \"lag_seconds\": (lts - chosen[\"feature_ts\"]) if chosen is not None else None,\n        })\n    return out\n",
+    "solutionExplanation": "Grouping by entity and sorting timestamps ensures point-in-time joins strictly enforce `feature_ts <= label_ts` and staleness bounds (`max_lag_seconds`), eliminating future data leakage in offline training tables.",
+    "entryFn": "asof_feature_join",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Strict lag window drops stale snapshots and future rows",
+        "isHidden": false,
+        "argsJson": "[[{\"entity_id\": \"u1\", \"label_ts\": 100, \"label\": 1}, {\"entity_id\": \"u1\", \"label_ts\": 200, \"label\": 0}, {\"entity_id\": \"u2\", \"label_ts\": 150, \"label\": 1}], [{\"entity_id\": \"u1\", \"feature_ts\": 90, \"feature_val\": 10.0}, {\"entity_id\": \"u1\", \"feature_ts\": 100, \"feature_val\": 12.0}, {\"entity_id\": \"u1\", \"feature_ts\": 120, \"feature_val\": 99.0}, {\"entity_id\": \"u2\", \"feature_ts\": 50, \"feature_val\": 3.0}, {\"entity_id\": \"u2\", \"feature_ts\": 160, \"feature_val\": 7.0}], 60]",
+        "expected": [
+          {"entity_id": "u1", "label_ts": 100, "label": 1, "feature_ts": 100, "feature_val": 12.0, "lag_seconds": 0},
+          {"entity_id": "u2", "label_ts": 150, "label": 1, "feature_ts": null, "feature_val": null, "lag_seconds": null},
+          {"entity_id": "u1", "label_ts": 200, "label": 0, "feature_ts": null, "feature_val": null, "lag_seconds": null}
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "Unbounded lag still excludes future feature updates",
+        "isHidden": true,
+        "argsJson": "[[{\"entity_id\": \"u1\", \"label_ts\": 100, \"label\": 1}, {\"entity_id\": \"u1\", \"label_ts\": 200, \"label\": 0}, {\"entity_id\": \"u2\", \"label_ts\": 150, \"label\": 1}], [{\"entity_id\": \"u1\", \"feature_ts\": 90, \"feature_val\": 10.0}, {\"entity_id\": \"u1\", \"feature_ts\": 100, \"feature_val\": 12.0}, {\"entity_id\": \"u1\", \"feature_ts\": 120, \"feature_val\": 99.0}, {\"entity_id\": \"u2\", \"feature_ts\": 50, \"feature_val\": 3.0}, {\"entity_id\": \"u2\", \"feature_ts\": 160, \"feature_val\": 7.0}], null]",
+        "expected": [
+          {"entity_id": "u1", "label_ts": 100, "label": 1, "feature_ts": 100, "feature_val": 12.0, "lag_seconds": 0},
+          {"entity_id": "u2", "label_ts": 150, "label": 1, "feature_ts": 50, "feature_val": 3.0, "lag_seconds": 100},
+          {"entity_id": "u1", "label_ts": 200, "label": 0, "feature_ts": 120, "feature_val": 99.0, "lag_seconds": 80}
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ml-ch-10",
+    "title": "Cost-Optimal Binary Classification Threshold Finder",
+    "difficulty": "Hard",
+    "pattern": "Evaluation & Metrics",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Find the decision threshold minimizing expected business cost `total_cost = fp * fp_cost + fn * fn_cost` for binary predictions.\n\n- Classify an example as positive (`1`) whenever `y_prob >= threshold` and negative (`0`) otherwise.\n- Evaluate every unique probability in `y_probs` **plus** `1.01` (representing the all-negative policy).\n- Break ties in `total_cost` by selecting the **highest** threshold (minimizing false alarms when total cost matches).\n- Return a dict with keys `threshold`, `total_cost`, `tp`, `fp`, `tn`, `fn`, `precision`, and `recall`, with floats rounded to 4 decimals (`0.0` when a metric denominator is zero).",
+    "sampleInput": [
+      {
+        "name": "scored_rows",
+        "columns": ["y_true", "y_prob"],
+        "rows": [
+          [1, 0.9],
+          [1, 0.7],
+          [0, 0.65],
+          [1, 0.45],
+          [0, 0.4],
+          [0, 0.3],
+          [1, 0.2],
+          [0, 0.1]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "optimal_policy",
+      "columns": ["threshold", "total_cost", "tp", "fp", "tn", "fn", "precision", "recall"],
+      "rows": [
+        [0.2, 30, 4, 3, 1, 0, 0.5714, 1.0]
+      ]
+    },
+    "hint": "Include `1.01` in your candidate thresholds so scenarios with very high false-positive cost can safely reject every example.",
+    "hints": [
+      "Sort candidate thresholds once and recompute `tp`, `fp`, `tn`, `fn` at each threshold (or sweep descending).",
+      "Guard `precision` and `recall` against zero denominators, especially at threshold `1.01`."
+    ],
+    "starterCode": "def optimal_cost_threshold(y_true: list, y_probs: list, fp_cost: float, fn_cost: float) -> dict:\n    # Select the threshold minimizing fp * fp_cost + fn * fn_cost\n    pass\n",
+    "solutionCode": "def optimal_cost_threshold(y_true: list, y_probs: list, fp_cost: float, fn_cost: float) -> dict:\n    candidates = sorted(set(float(p) for p in y_probs) | {1.01})\n    best = None\n    for thr in candidates:\n        tp = fp = tn = fn = 0\n        for yt, yp in zip(y_true, y_probs):\n            pred = 1 if yp >= thr else 0\n            if yt == 1 and pred == 1:\n                tp += 1\n            elif yt == 0 and pred == 1:\n                fp += 1\n            elif yt == 0 and pred == 0:\n                tn += 1\n            else:\n                fn += 1\n        cost = round(fp * fp_cost + fn * fn_cost, 4)\n        if (\n            best is None\n            or cost < best[\"total_cost\"] - 1e-12\n            or (abs(cost - best[\"total_cost\"]) <= 1e-12 and thr > best[\"threshold\"])\n        ):\n            prec = round(tp / (tp + fp), 4) if (tp + fp) else 0.0\n            rec = round(tp / (tp + fn), 4) if (tp + fn) else 0.0\n            best = {\n                \"threshold\": round(thr, 4),\n                \"total_cost\": cost,\n                \"tp\": tp,\n                \"fp\": fp,\n                \"tn\": tn,\n                \"fn\": fn,\n                \"precision\": prec,\n                \"recall\": rec,\n            }\n    return best\n",
+    "solutionExplanation": "Business-optimal classification thresholds rarely equal 0.5: evaluating every unique score plus the reject-all policy `1.01` directly aligns model decisions with asymmetric false-positive and false-negative costs.",
+    "entryFn": "optimal_cost_threshold",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "High false-negative cost drives low threshold for 100% recall",
+        "isHidden": false,
+        "argsJson": "[[1,1,0,1,0,0,1,0], [0.9,0.7,0.65,0.45,0.4,0.3,0.2,0.1], 10, 50]",
+        "expected": {"threshold": 0.2, "total_cost": 30, "tp": 4, "fp": 3, "tn": 1, "fn": 0, "precision": 0.5714, "recall": 1.0}
+      },
+      {
+        "id": "t2",
+        "name": "Extreme false-positive cost selects reject-all threshold 1.01",
+        "isHidden": true,
+        "argsJson": "[[0,0,1,0], [0.6,0.5,0.4,0.2], 100, 10]",
+        "expected": {"threshold": 1.01, "total_cost": 10, "tp": 0, "fp": 0, "tn": 3, "fn": 1, "precision": 0.0, "recall": 0.0}
+      }
+    ]
+  }
+]

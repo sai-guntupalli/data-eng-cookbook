@@ -14,9 +14,10 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import type { LoadedCourse } from '../../content/loader';
+import { conceptVisualsByLessonId, type LoadedCourse } from '../../content/loader';
 import { useAppContext } from '../../context/AppContext';
 import { getAiTutorAdapter } from '../../platform/ai';
+import { ConceptVisualizer } from '../ConceptVisualizer';
 import { extractLessonHeadings, MarkdownLessonRenderer } from '../MarkdownLessonRenderer';
 import { formatDifficultyLabel } from './difficulty';
 
@@ -583,6 +584,10 @@ export function CoreConceptsTab({
               )}
             </div>
           </div>
+
+          {current && conceptVisualsByLessonId[current.parsed.frontmatter.id] && (
+            <ConceptVisualizer visual={conceptVisualsByLessonId[current.parsed.frontmatter.id]!} />
+          )}
 
           <MarkdownLessonRenderer
             segments={current.parsed.segments}

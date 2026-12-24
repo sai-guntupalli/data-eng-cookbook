@@ -1,5 +1,7 @@
 import {
+  Bot,
   Boxes,
+  BrainCircuit,
   Cloud,
   Code2,
   Container,
@@ -11,6 +13,7 @@ import {
   Layers,
   Network,
   Snowflake,
+  Sparkles,
   Table2,
   Terminal,
   Workflow,
@@ -61,6 +64,12 @@ export function CourseIcon({ slug, accentColor, size = 'md' }: CourseIconProps) 
         return <Boxes size={iconSize} />;
       case 'docker-cicd':
         return <Container size={iconSize} />;
+      case 'machine-learning':
+        return <BrainCircuit size={iconSize} />;
+      case 'genai-llm':
+        return <Sparkles size={iconSize} />;
+      case 'ai-agents':
+        return <Bot size={iconSize} />;
       case 'system-design':
         return <Network size={iconSize} />;
       default:

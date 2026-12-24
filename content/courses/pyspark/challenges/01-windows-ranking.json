@@ -176,7 +176,109 @@
       "Define a Window partitioned by `dept` and ordered by `F.desc('salary'), F.asc('emp_id')` so ties break deterministically.",
       "Use `F.row_number().over(w)` (not `rank()`, which could keep more than `k` rows on ties), then filter `rn <= k`."
     ],
-    "solutionExplanation": "We partition the DataFrame by `dept` and sort by `salary` descending with `emp_id` ascending as a deterministic tie-breaker. Assigning `row_number()` guarantees unique sequential ranks `1, 2, ...` per department, so filtering `rn <= k` keeps at most `k` rows per group."
+    "solutionExplanation": "We partition the DataFrame by `dept` and sort by `salary` descending with `emp_id` ascending as a deterministic tie-breaker. Assigning `row_number()` guarantees unique sequential ranks `1, 2, ...` per department, so filtering `rn <= k` keeps at most `k` rows per group.",
+    "walkthrough": {
+      "mentalModel": "Partition by dept, sort by (salary DESC, emp_id ASC) for deterministic tie-breaking, assign row_number(), then filter rn <= k.",
+      "timeComplexity": "O(N log N)",
+      "spaceComplexity": "O(N)",
+      "steps": [
+        {
+          "title": "Partition & Break Ties Deterministically",
+          "summary": "In eng, emp 101 and emp 103 both earn 180. Ordering by emp_id ASC guarantees emp 101 always gets rn = 1.",
+          "visualType": "table",
+          "tableRows": {
+            "columns": [
+              "dept",
+              "emp_id",
+              "salary",
+              "rn"
+            ],
+            "rows": [
+              {
+                "cells": [
+                  "data",
+                  202,
+                  175,
+                  1
+                ],
+                "badge": "Keep",
+                "state": "matched"
+              },
+              {
+                "cells": [
+                  "data",
+                  201,
+                  150,
+                  2
+                ],
+                "badge": "Keep",
+                "state": "matched"
+              },
+              {
+                "cells": [
+                  "eng",
+                  101,
+                  180,
+                  1
+                ],
+                "badge": "Tie #1",
+                "state": "matched"
+              },
+              {
+                "cells": [
+                  "eng",
+                  103,
+                  180,
+                  2
+                ],
+                "badge": "Tie #2",
+                "state": "matched"
+              },
+              {
+                "cells": [
+                  "eng",
+                  102,
+                  160,
+                  3
+                ],
+                "badge": "Drop (> k)",
+                "state": "dropped"
+              }
+            ]
+          },
+          "keyValueState": [
+            {
+              "key": "k",
+              "value": "2"
+            }
+          ],
+          "takeaway": "Always include a unique secondary sort key (emp_id ASC) in PySpark Window specs so results never flake across runs."
+        },
+        {
+          "title": "Filter & Order Final DataFrame",
+          "summary": "Filter F.col('rn') <= k, select exact output columns, and sort by ('dept', 'rn') ascending.",
+          "visualType": "pipeline",
+          "flowNodes": [
+            {
+              "label": "Window.partitionBy",
+              "detail": "dept",
+              "tone": "primary"
+            },
+            {
+              "label": "orderBy",
+              "detail": "salary DESC, emp_id ASC",
+              "tone": "warning"
+            },
+            {
+              "label": "F.row_number()",
+              "detail": "Keep rn <= k & sort",
+              "tone": "success"
+            }
+          ],
+          "takeaway": "Remember Spark DataFrames are distributed — explicit .orderBy('dept', 'rn') ensures deterministic row output."
+        }
+      ]
+    }
   },
   {
     "id": "spark-cumulative-revenue",
@@ -360,7 +462,98 @@
       "Without `.rowsBetween(...)`, `orderBy('tx_date', 'tx_id')` defaults to a RANGE frame—always specify `rowsBetween(Window.unboundedPreceding, Window.currentRow)` for strict row-by-row accumulation.",
       "Round the running sum with `F.round('running_total', 2)` to avoid floating-point drift."
     ],
-    "solutionExplanation": "Specifying `.rowsBetween(Window.unboundedPreceding, Window.currentRow)` alongside `orderBy('tx_date', 'tx_id')` forces physical row-by-row summation instead of RANGE peer grouping, even if transactions occur on the same `tx_date`."
+    "solutionExplanation": "Specifying `.rowsBetween(Window.unboundedPreceding, Window.currentRow)` alongside `orderBy('tx_date', 'tx_id')` forces physical row-by-row summation instead of RANGE peer grouping, even if transactions occur on the same `tx_date`.",
+    "walkthrough": {
+      "mentalModel": "Use an explicit ROWS frame (unboundedPreceding to currentRow) instead of default RANGE so tied tx_date rows accumulate one row at a time.",
+      "timeComplexity": "O(N log N)",
+      "spaceComplexity": "O(N)",
+      "steps": [
+        {
+          "title": "Why Default RANGE Breaks on Same-Day Ties",
+          "summary": "Account a1 has two transactions on 2025-01-01 (100 and 50). Default RANGE sums both into 150 on row 1!",
+          "visualType": "table",
+          "tableRows": {
+            "columns": [
+              "account_id",
+              "tx_date",
+              "tx_id",
+              "amount",
+              "running_total"
+            ],
+            "rows": [
+              {
+                "cells": [
+                  "a1",
+                  "2025-01-01",
+                  1,
+                  100.0,
+                  100.0
+                ],
+                "badge": "rowsBetween",
+                "state": "matched"
+              },
+              {
+                "cells": [
+                  "a1",
+                  "2025-01-01",
+                  2,
+                  50.0,
+                  150.0
+                ],
+                "badge": "+50",
+                "state": "matched"
+              },
+              {
+                "cells": [
+                  "a1",
+                  "2025-01-02",
+                  3,
+                  -20.0,
+                  130.0
+                ],
+                "badge": "-20",
+                "state": "active"
+              },
+              {
+                "cells": [
+                  "a2",
+                  "2025-01-01",
+                  4,
+                  200.0,
+                  200.0
+                ],
+                "badge": "New acct",
+                "state": "matched"
+              }
+            ]
+          },
+          "takeaway": "Adding tx_id ASC to orderBy AND using rowsBetween(Window.unboundedPreceding, Window.currentRow) makes the running sum strictly row-exact."
+        },
+        {
+          "title": "Verify Partition Reset & Ordering",
+          "summary": "Account a2 restarts at 200.0 independently of a1. Sort final rows by ('account_id', 'tx_date', 'tx_id').",
+          "visualType": "pipeline",
+          "flowNodes": [
+            {
+              "label": "partitionBy",
+              "detail": "account_id",
+              "tone": "primary"
+            },
+            {
+              "label": "orderBy",
+              "detail": "tx_date, tx_id",
+              "tone": "warning"
+            },
+            {
+              "label": "rowsBetween",
+              "detail": "unboundedPreceding .. currentRow",
+              "tone": "success"
+            }
+          ],
+          "takeaway": "This is one of the most common SQL/PySpark interview traps — always name RANGE vs ROWS explicitly!"
+        }
+      ]
+    }
   },
   {
     "id": "spark-rolling-7d-avg",

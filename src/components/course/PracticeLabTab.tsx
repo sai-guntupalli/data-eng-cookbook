@@ -4,6 +4,7 @@ import {
   Bookmark,
   Check,
   CheckCircle2,
+  Compass,
   Copy,
   Eye,
   EyeOff,
@@ -29,6 +30,7 @@ import { CodeEditor } from '../CodeEditor';
 import { DataTable } from '../DataTable';
 import { ChallengeBrowser } from './ChallengeBrowser';
 import { formatDifficultyLabel } from './difficulty';
+import { ProblemWalkthrough } from './ProblemWalkthrough';
 import { buildPySparkExamples, buildPythonExamples } from './pythonExamples';
 
 interface PracticeLabTabProps {
@@ -118,6 +120,7 @@ export function PracticeLabTab({
   const [code, setCode] = useState(activeChallenge?.starterCode ?? '');
   const [showHint, setShowHint] = useState(false);
   const [showSolution, setShowSolution] = useState(false);
+  const [showWalkthrough, setShowWalkthrough] = useState(false);
   const [copied, setCopied] = useState(false);
   const [copiedSolution, setCopiedSolution] = useState(false);
   const [running, setRunning] = useState(false);
@@ -153,6 +156,7 @@ export function PracticeLabTab({
       setCode(activeChallenge.starterCode);
       setShowHint(false);
       setShowSolution(false);
+      setShowWalkthrough(false);
       setRunOutcome(null);
       setTestOutcomes(null);
     }
@@ -719,6 +723,24 @@ export function PracticeLabTab({
             <div className="flex flex-wrap gap-2 pt-1">
               <button
                 type="button"
+                onClick={() => setShowWalkthrough((w) => !w)}
+                className="h-8 px-3 rounded-md inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer border transition-colors"
+                style={{
+                  backgroundColor: showWalkthrough
+                    ? 'var(--accent-primary-tint)'
+                    : 'var(--bg-card)',
+                  borderColor: showWalkthrough
+                    ? 'var(--accent-primary)'
+                    : 'var(--border-strong)',
+                  color: showWalkthrough ? 'var(--accent-primary)' : 'var(--text-primary)',
+                }}
+              >
+                <Compass size={13} />
+                <span>{showWalkthrough ? 'Hide Visual Guide' : 'Visual Guide'}</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setShowHint((h) => !h)}
                 className="wb-btn-secondary h-8 px-3 inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer"
               >
@@ -753,6 +775,8 @@ export function PracticeLabTab({
                 <span>Reset</span>
               </button>
             </div>
+
+            {showWalkthrough && <ProblemWalkthrough challenge={activeChallenge} />}
 
             {showHint && (
               <div

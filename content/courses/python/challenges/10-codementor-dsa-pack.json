@@ -1,0 +1,2062 @@
+[
+  {
+    "id": "py-cm-19",
+    "title": "Largest Concatenated Number Formation",
+    "difficulty": "Medium",
+    "pattern": "Binary Search & Sorting",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given a list of non-negative integers `nums`, arrange them so that their concatenated digits form the largest possible number.\n\n- Return the resulting value as a string so arbitrarily large numbers stay exact.\n- Collapse outputs consisting solely of zeros (e.g., `[0, 0]`) to `\"0\"`.\n- Handle empty input by returning `\"0\"`.\n\nReturn a `str`.",
+    "sampleInput": [
+      {
+        "name": "nums",
+        "columns": [
+          "idx",
+          "val"
+        ],
+        "rows": [
+          [
+            0,
+            10
+          ],
+          [
+            1,
+            2
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "largest",
+      "columns": [
+        "number"
+      ],
+      "rows": [
+        [
+          "210"
+        ]
+      ]
+    },
+    "hint": "Compare any two stringified numbers `a` and `b` by ordering `a + b` versus `b + a`.",
+    "hints": [
+      "Use `functools.cmp_to_key` to turn the pairwise comparison `a + b > b + a` into a Python sort key.",
+      "After joining sorted strings, if the first character is `\"0\"`, return `\"0\"`."
+    ],
+    "starterCode": "def largest_number(nums: list[int]) -> str:\n    pass\n",
+    "solutionCode": "from functools import cmp_to_key\n\ndef largest_number(nums: list[int]) -> str:\n    if not nums:\n        return \"0\"\n    strs = [str(x) for x in nums]\n    def compare(a: str, b: str) -> int:\n        if a + b > b + a:\n            return -1\n        if a + b < b + a:\n            return 1\n        return 0\n    strs.sort(key=cmp_to_key(compare))\n    if strs[0] == \"0\":\n        return \"0\"\n    return \"\".join(strs)\n",
+    "solutionExplanation": "Ordering strings by `a + b` vs. `b + a` defines a strict weak order that maximizes every prefix digit position. Runs in `O(N log N * D)` time where `D` is average digit length.",
+    "entryFn": "largest_number",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "two numbers",
+        "isHidden": false,
+        "argsJson": "[[10, 2]]",
+        "expected": "210"
+      },
+      {
+        "id": "t2",
+        "name": "prefix tie cases",
+        "isHidden": true,
+        "argsJson": "[[3, 30, 34, 5, 9]]",
+        "expected": "9534330"
+      },
+      {
+        "id": "t3",
+        "name": "all zeros",
+        "isHidden": true,
+        "argsJson": "[[0, 0]]",
+        "expected": "0"
+      }
+    ]
+  },
+  {
+    "id": "py-cm-20",
+    "title": "Unique Zero-Sum Triplets (3Sum)",
+    "difficulty": "Medium",
+    "pattern": "Sliding Window & Two Pointers",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given an integer list `nums`, return every unique triplet of values from distinct indices whose sum equals `0`.\n\n- Each triplet `[a, b, c]` must be sorted in non-decreasing order (`a <= b <= c`).\n- Eliminate duplicate triplets even when input values repeat.\n- Return the list of triplets sorted in ascending lexicographical order; return `[]` if none exist.\n\nReturn a `list[list[int]]`.",
+    "sampleInput": [
+      {
+        "name": "nums",
+        "columns": [
+          "idx",
+          "val"
+        ],
+        "rows": [
+          [
+            0,
+            -1
+          ],
+          [
+            1,
+            0
+          ],
+          [
+            2,
+            1
+          ],
+          [
+            3,
+            2
+          ],
+          [
+            4,
+            -1
+          ],
+          [
+            5,
+            -4
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "triplets",
+      "columns": [
+        "a",
+        "b",
+        "c"
+      ],
+      "rows": [
+        [
+          -1,
+          -1,
+          2
+        ],
+        [
+          -1,
+          0,
+          1
+        ]
+      ]
+    },
+    "hint": "Sort `nums`, fix each unique index `i`, and sweep inward from `i + 1` and `len(nums) - 1`.",
+    "hints": [
+      "Skip duplicate anchor values (`i > 0 and nums[i] == nums[i - 1]`) and skip duplicate matched values after recording a triplet.",
+      "If `nums[i] > 0`, no later triplet can sum to zero, so you can break early."
+    ],
+    "starterCode": "def three_sum(nums: list[int]) -> list[list[int]]:\n    pass\n",
+    "solutionCode": "def three_sum(nums: list[int]) -> list[list[int]]:\n    nums = sorted(nums)\n    n = len(nums)\n    res = []\n    for i in range(n - 2):\n        if nums[i] > 0:\n            break\n        if i > 0 and nums[i] == nums[i - 1]:\n            continue\n        lo, hi = i + 1, n - 1\n        while lo < hi:\n            total = nums[i] + nums[lo] + nums[hi]\n            if total < 0:\n                lo += 1\n            elif total > 0:\n                hi -= 1\n            else:\n                res.append([nums[i], nums[lo], nums[hi]])\n                lo += 1\n                hi -= 1\n                while lo < hi and nums[lo] == nums[lo - 1]:\n                    lo += 1\n                while lo < hi and nums[hi] == nums[hi + 1]:\n                    hi -= 1\n    return res\n",
+    "solutionExplanation": "Sorting lets each outer index drive an `O(N)` inward scan, yielding `O(N^2)` total time and `O(1)` extra space beyond sorting while emitting unique sorted triplets directly.",
+    "entryFn": "three_sum",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "standard mixed array",
+        "isHidden": false,
+        "argsJson": "[[-1, 0, 1, 2, -1, -4]]",
+        "expected": [
+          [
+            -1,
+            -1,
+            2
+          ],
+          [
+            -1,
+            0,
+            1
+          ]
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "no zero sum",
+        "isHidden": true,
+        "argsJson": "[[0, 1, 1]]",
+        "expected": []
+      },
+      {
+        "id": "t3",
+        "name": "all zeros deduplicated",
+        "isHidden": true,
+        "argsJson": "[[0, 0, 0, 0]]",
+        "expected": [
+          [
+            0,
+            0,
+            0
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "py-cm-21",
+    "title": "Container With Most Water",
+    "difficulty": "Medium",
+    "pattern": "Sliding Window & Two Pointers",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given non-negative vertical line heights `heights`, pick two distinct indices `i < j` to maximize the enclosed rectangular water area.\n\n- The area formed by lines `i` and `j` is `(j - i) * min(heights[i], heights[j])`.\n- Lines may not be slanted, and fewer than two lines yields `0`.\n- Target `O(N)` time and `O(1)` extra space.\n\nReturn an `int`.",
+    "sampleInput": [
+      {
+        "name": "heights",
+        "columns": [
+          "idx",
+          "height"
+        ],
+        "rows": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            8
+          ],
+          [
+            2,
+            6
+          ],
+          [
+            3,
+            2
+          ],
+          [
+            4,
+            5
+          ],
+          [
+            5,
+            4
+          ],
+          [
+            6,
+            8
+          ],
+          [
+            7,
+            3
+          ],
+          [
+            8,
+            7
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "result",
+      "columns": [
+        "max_area"
+      ],
+      "rows": [
+        [
+          49
+        ]
+      ]
+    },
+    "hint": "Start at both outer ends and always advance the index with the shorter height inward.",
+    "hints": [
+      "Moving the taller boundary inward can only decrease width while keeping height capped by the shorter side.",
+      "Track the running maximum area across every step until the two indices meet."
+    ],
+    "starterCode": "def max_water_area(heights: list[int]) -> int:\n    pass\n",
+    "solutionCode": "def max_water_area(heights: list[int]) -> int:\n    lo, hi = 0, len(heights) - 1\n    best = 0\n    while lo < hi:\n        h = min(heights[lo], heights[hi])\n        best = max(best, (hi - lo) * h)\n        if heights[lo] < heights[hi]:\n            lo += 1\n        else:\n            hi -= 1\n    return best\n",
+    "solutionExplanation": "Greedy inward elimination safely discards pairs bounded by the shorter wall because width strictly shrinks. Runs in `O(N)` time and `O(1)` space.",
+    "entryFn": "max_water_area",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "classic elevation bars",
+        "isHidden": false,
+        "argsJson": "[[1,8,6,2,5,4,8,3,7]]",
+        "expected": 49
+      },
+      {
+        "id": "t2",
+        "name": "two equal bars",
+        "isHidden": true,
+        "argsJson": "[[1, 1]]",
+        "expected": 1
+      },
+      {
+        "id": "t3",
+        "name": "outer walls optimal",
+        "isHidden": true,
+        "argsJson": "[[4, 3, 2, 1, 4]]",
+        "expected": 16
+      }
+    ]
+  },
+  {
+    "id": "py-cm-22",
+    "title": "Maximum Contiguous Subarray Sum",
+    "difficulty": "Medium",
+    "pattern": "Dynamic Programming & Recursion",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given a non-empty list of integers `nums` (which may include negatives and zeros), find the largest sum of any contiguous non-empty subarray.\n\n- At least one element must be included in the subarray (all-negative inputs return the largest single element).\n- Target `O(N)` time and `O(1)` extra space.\n\nReturn an `int`.",
+    "sampleInput": [
+      {
+        "name": "nums",
+        "columns": [
+          "idx",
+          "val"
+        ],
+        "rows": [
+          [
+            0,
+            -2
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            -3
+          ],
+          [
+            3,
+            4
+          ],
+          [
+            4,
+            -1
+          ],
+          [
+            5,
+            2
+          ],
+          [
+            6,
+            1
+          ],
+          [
+            7,
+            -5
+          ],
+          [
+            8,
+            4
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "result",
+      "columns": [
+        "max_sum"
+      ],
+      "rows": [
+        [
+          6
+        ]
+      ]
+    },
+    "hint": "At each value `x`, either extend the best subarray ending at the prior index or start fresh at `x`.",
+    "hints": [
+      "Initialize both `curr` and `best` to `nums[0]` so all-negative lists work cleanly.",
+      "Update `curr = max(x, curr + x)` and `best = max(best, curr)` as you scan forward."
+    ],
+    "starterCode": "def max_subarray_sum(nums: list[int]) -> int:\n    pass\n",
+    "solutionCode": "def max_subarray_sum(nums: list[int]) -> int:\n    curr = best = nums[0]\n    for x in nums[1:]:\n        curr = max(x, curr + x)\n        best = max(best, curr)\n    return best\n",
+    "solutionExplanation": "Kadane's recurrence discards any negative prefix sum immediately while preserving the best single element on all-negative inputs, running in `O(N)` time and `O(1)` space.",
+    "entryFn": "max_subarray_sum",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "mixed positives and negatives",
+        "isHidden": false,
+        "argsJson": "[[-2,1,-3,4,-1,2,1,-5,4]]",
+        "expected": 6
+      },
+      {
+        "id": "t2",
+        "name": "all negative values",
+        "isHidden": true,
+        "argsJson": "[[-5, -2, -8, -1]]",
+        "expected": -1
+      },
+      {
+        "id": "t3",
+        "name": "mostly positive span",
+        "isHidden": true,
+        "argsJson": "[[5, 4, -1, 7, 8]]",
+        "expected": 23
+      }
+    ]
+  },
+  {
+    "id": "py-cm-23",
+    "title": "Maximum Product Subarray",
+    "difficulty": "Medium",
+    "pattern": "Dynamic Programming & Recursion",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given a non-empty list of integers `nums` containing positives, negatives, or zeros, find the maximum product of any contiguous non-empty subarray.\n\n- An even count of negative numbers multiplies to a positive product.\n- A zero resets any running product; negative single-element arrays return that element.\n- Target `O(N)` time and `O(1)` extra space.\n\nReturn an `int`.",
+    "sampleInput": [
+      {
+        "name": "nums",
+        "columns": [
+          "idx",
+          "val"
+        ],
+        "rows": [
+          [
+            0,
+            2
+          ],
+          [
+            1,
+            3
+          ],
+          [
+            2,
+            -2
+          ],
+          [
+            3,
+            4
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "result",
+      "columns": [
+        "max_product"
+      ],
+      "rows": [
+        [
+          6
+        ]
+      ]
+    },
+    "hint": "Track both the maximum and minimum products ending at the current index because a negative flips signs.",
+    "hints": [
+      "When `x < 0`, swap `curr_max` and `curr_min` before multiplying by `x`.",
+      "Compare `x`, `curr_max * x`, and `curr_min * x` to handle zeros automatically."
+    ],
+    "starterCode": "def max_subarray_product(nums: list[int]) -> int:\n    pass\n",
+    "solutionCode": "def max_subarray_product(nums: list[int]) -> int:\n    curr_max = curr_min = best = nums[0]\n    for x in nums[1:]:\n        if x < 0:\n            curr_max, curr_min = curr_min, curr_max\n        curr_max = max(x, curr_max * x)\n        curr_min = min(x, curr_min * x)\n        best = max(best, curr_max)\n    return best\n",
+    "solutionExplanation": "Maintaining both extreme products handles sign flips from negatives and resets from zeros in a single `O(N)` pass using `O(1)` auxiliary space.",
+    "entryFn": "max_subarray_product",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "single negative split",
+        "isHidden": false,
+        "argsJson": "[[2, 3, -2, 4]]",
+        "expected": 6
+      },
+      {
+        "id": "t2",
+        "name": "zero separates negatives",
+        "isHidden": true,
+        "argsJson": "[[-2, 0, -1]]",
+        "expected": 0
+      },
+      {
+        "id": "t3",
+        "name": "two negatives multiply positive",
+        "isHidden": true,
+        "argsJson": "[[-2, 3, -4]]",
+        "expected": 24
+      }
+    ]
+  },
+  {
+    "id": "py-cm-24",
+    "title": "Minimum Jumps to Reach End",
+    "difficulty": "Medium",
+    "pattern": "Dynamic Programming & Recursion",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given a non-empty list of non-negative integers `nums` where `nums[i]` specifies the maximum forward jump length from index `i`, return the minimum number of jumps to reach `len(nums) - 1` starting at index `0`.\n\n- If the list has length `1`, zero jumps are needed (`0`).\n- If the final index cannot be reached, return `-1`.\n- Target `O(N)` time and `O(1)` extra space.\n\nReturn an `int`.",
+    "sampleInput": [
+      {
+        "name": "nums",
+        "columns": [
+          "idx",
+          "max_jump"
+        ],
+        "rows": [
+          [
+            0,
+            2
+          ],
+          [
+            1,
+            3
+          ],
+          [
+            2,
+            1
+          ],
+          [
+            3,
+            1
+          ],
+          [
+            4,
+            4
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "result",
+      "columns": [
+        "jumps"
+      ],
+      "rows": [
+        [
+          2
+        ]
+      ]
+    },
+    "hint": "Track the farthest index reachable within the current jump (`end`) and overall (`farthest`).",
+    "hints": [
+      "Whenever `i` passes `farthest` before reaching the end, the target is unreachable (`-1`).",
+      "When `i == end`, commit a new jump (`jumps += 1; end = farthest`)."
+    ],
+    "starterCode": "def min_jumps(nums: list[int]) -> int:\n    pass\n",
+    "solutionCode": "def min_jumps(nums: list[int]) -> int:\n    n = len(nums)\n    if n <= 1:\n        return 0\n    jumps = 0\n    end = 0\n    farthest = 0\n    for i in range(n - 1):\n        farthest = max(farthest, i + nums[i])\n        if i == end:\n            if farthest <= i:\n                return -1\n            jumps += 1\n            end = farthest\n            if end >= n - 1:\n                return jumps\n    return -1\n",
+    "solutionExplanation": "Treating each jump as a BFS level over array indices tracks the frontier boundary in `O(N)` time and `O(1)` space, detecting stuck zero traps cleanly via `farthest <= i`.",
+    "entryFn": "min_jumps",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "two jumps reach end",
+        "isHidden": false,
+        "argsJson": "[[2, 3, 1, 1, 4]]",
+        "expected": 2
+      },
+      {
+        "id": "t2",
+        "name": "single element",
+        "isHidden": true,
+        "argsJson": "[[0]]",
+        "expected": 0
+      },
+      {
+        "id": "t3",
+        "name": "unreachable trap",
+        "isHidden": true,
+        "argsJson": "[[3, 2, 1, 0, 4]]",
+        "expected": -1
+      }
+    ]
+  },
+  {
+    "id": "py-cm-25",
+    "title": "Circular Gas Station Starting Index",
+    "difficulty": "Medium",
+    "pattern": "Sliding Window & Two Pointers",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Along a circular loop of `N` fuel stations, station `i` provides `gas[i]` fuel and travelling to station `(i + 1) % N` consumes `cost[i]` fuel.\n\n- Starting with an empty tank, determine the 0-based starting index allowing a complete clockwise loop without running below zero.\n- Return `-1` if no valid starting station exists; when a solution exists it is unique.\n- Target `O(N)` time and `O(1)` extra space.\n\nReturn an `int`.",
+    "sampleInput": [
+      {
+        "name": "route",
+        "columns": [
+          "station",
+          "gas",
+          "cost"
+        ],
+        "rows": [
+          [
+            0,
+            1,
+            3
+          ],
+          [
+            1,
+            2,
+            4
+          ],
+          [
+            2,
+            3,
+            5
+          ],
+          [
+            3,
+            4,
+            1
+          ],
+          [
+            4,
+            5,
+            2
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "result",
+      "columns": [
+        "start_index"
+      ],
+      "rows": [
+        [
+          3
+        ]
+      ]
+    },
+    "hint": "If the overall sum of `gas[i] - cost[i]` is non-negative, a unique valid starting station is guaranteed.",
+    "hints": [
+      "Whenever the running tank drops below zero at station `i`, no index from `start..i` can succeed, so reset `start = i + 1` and `tank = 0`.",
+      "Keep `total_surplus` separately to decide `-1` at the end."
+    ],
+    "starterCode": "def can_complete_circuit(gas: list[int], cost: list[int]) -> int:\n    pass\n",
+    "solutionCode": "def can_complete_circuit(gas: list[int], cost: list[int]) -> int:\n    total_surplus = 0\n    tank = 0\n    start = 0\n    for i, (g, c) in enumerate(zip(gas, cost)):\n        diff = g - c\n        total_surplus += diff\n        tank += diff\n        if tank < 0:\n            start = i + 1\n            tank = 0\n    return start if total_surplus >= 0 else -1\n",
+    "solutionExplanation": "A negative tank eliminates every station in the failed segment at once. Combined with the global surplus invariant, a single `O(N)` scan with `O(1)` space finds the exact answer.",
+    "entryFn": "can_complete_circuit",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "unique valid start",
+        "isHidden": false,
+        "argsJson": "[[1,2,3,4,5],[3,4,5,1,2]]",
+        "expected": 3
+      },
+      {
+        "id": "t2",
+        "name": "insufficient total gas",
+        "isHidden": true,
+        "argsJson": "[[2,3,4],[3,4,3]]",
+        "expected": -1
+      },
+      {
+        "id": "t3",
+        "name": "single station loop",
+        "isHidden": true,
+        "argsJson": "[[5],[4]]",
+        "expected": 0
+      }
+    ]
+  },
+  {
+    "id": "py-cm-26",
+    "title": "Rotate Square Matrix 90 Degrees Clockwise",
+    "difficulty": "Medium",
+    "pattern": "Strings & ETL Parsing",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given an `N x N` square matrix of integers, return the matrix rotated 90 degrees clockwise.\n\n- Element `(r, c)` moves to position `(c, N - 1 - r)`.\n- Handle empty matrices (`[]`) and `1 x 1` matrices cleanly.\n- Return a new `list[list[int]]` without mutating rows unsafely.\n\nReturn a `list[list[int]]`.",
+    "sampleInput": [
+      {
+        "name": "matrix",
+        "columns": [
+          "c0",
+          "c1",
+          "c2"
+        ],
+        "rows": [
+          [
+            1,
+            2,
+            3
+          ],
+          [
+            4,
+            5,
+            6
+          ],
+          [
+            7,
+            8,
+            9
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "rotated",
+      "columns": [
+        "c0",
+        "c1",
+        "c2"
+      ],
+      "rows": [
+        [
+          7,
+          4,
+          1
+        ],
+        [
+          8,
+          5,
+          2
+        ],
+        [
+          9,
+          6,
+          3
+        ]
+      ]
+    },
+    "hint": "A 90-degree clockwise rotation equals reversing the row order and then transposing columns into rows.",
+    "hints": [
+      "`zip(*matrix[::-1])` reads columns from the bottom row upward in one pass.",
+      "Convert each zipped tuple back to a `list` so the output matches `list[list[int]]`."
+    ],
+    "starterCode": "def rotate_matrix_90(matrix: list[list[int]]) -> list[list[int]]:\n    pass\n",
+    "solutionCode": "def rotate_matrix_90(matrix: list[list[int]]) -> list[list[int]]:\n    if not matrix:\n        return []\n    return [list(row) for row in zip(*matrix[::-1])]\n",
+    "solutionExplanation": "Reversing the row list followed by transposing via `zip(*...)` maps `(r, c)` to `(c, N - 1 - r)` cleanly in `O(N^2)` time without mutating the caller's matrix.",
+    "entryFn": "rotate_matrix_90",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "3x3 square",
+        "isHidden": false,
+        "argsJson": "[[[1,2,3],[4,5,6],[7,8,9]]]",
+        "expected": [
+          [
+            7,
+            4,
+            1
+          ],
+          [
+            8,
+            5,
+            2
+          ],
+          [
+            9,
+            6,
+            3
+          ]
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "4x4 square",
+        "isHidden": true,
+        "argsJson": "[[[5,1,9,11],[2,4,8,10],[13,3,6,7],[15,14,12,16]]]",
+        "expected": [
+          [
+            15,
+            13,
+            2,
+            5
+          ],
+          [
+            14,
+            3,
+            4,
+            1
+          ],
+          [
+            12,
+            6,
+            8,
+            9
+          ],
+          [
+            16,
+            7,
+            10,
+            11
+          ]
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "1x1 matrix",
+        "isHidden": true,
+        "argsJson": "[[[42]]]",
+        "expected": [
+          [
+            42
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "py-cm-27",
+    "title": "Set Matrix Zeroes In-Place",
+    "difficulty": "Medium",
+    "pattern": "Hash Maps & Sets",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given an `M x N` integer matrix, zero out every row and column that originally contained a `0`.\n\n- Only zeros present in the original input trigger row/column clearing (no cascading updates).\n- Handle matrices with no zeros and empty matrices cleanly.\n- Return the transformed `list[list[int]]`.\n\nReturn a `list[list[int]]`.",
+    "sampleInput": [
+      {
+        "name": "matrix",
+        "columns": [
+          "c0",
+          "c1",
+          "c2"
+        ],
+        "rows": [
+          [
+            1,
+            1,
+            1
+          ],
+          [
+            1,
+            0,
+            1
+          ],
+          [
+            1,
+            1,
+            1
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "result",
+      "columns": [
+        "c0",
+        "c1",
+        "c2"
+      ],
+      "rows": [
+        [
+          1,
+          0,
+          1
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          0,
+          1
+        ]
+      ]
+    },
+    "hint": "Record zeroed row indices and column indices in a first pass before mutating any cell.",
+    "hints": [
+      "Using two sets `zero_rows` and `zero_cols` keeps logic simple and crystal clear (`O(M + N)` space).",
+      "In a second pass, set `out[r][c] = 0` whenever `r in zero_rows or c in zero_cols`."
+    ],
+    "starterCode": "def set_matrix_zeroes(matrix: list[list[int]]) -> list[list[int]]:\n    pass\n",
+    "solutionCode": "def set_matrix_zeroes(matrix: list[list[int]]) -> list[list[int]]:\n    if not matrix or not matrix[0]:\n        return [row[:] for row in matrix]\n    rows, cols = len(matrix), len(matrix[0])\n    zero_rows = set()\n    zero_cols = set()\n    for r in range(rows):\n        for c in range(cols):\n            if matrix[r][c] == 0:\n                zero_rows.add(r)\n                zero_cols.add(c)\n    out = [row[:] for row in matrix]\n    for r in range(rows):\n        for c in range(cols):\n            if r in zero_rows or c in zero_cols:\n                out[r][c] = 0\n    return out\n",
+    "solutionExplanation": "Separating zero discovery from zero writing prevents cascading overwrites while running in `O(M * N)` time and `O(M + N)` marker space.",
+    "entryFn": "set_matrix_zeroes",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "center zero",
+        "isHidden": false,
+        "argsJson": "[[[1,1,1],[1,0,1],[1,1,1]]]",
+        "expected": [
+          [
+            1,
+            0,
+            1
+          ],
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            1,
+            0,
+            1
+          ]
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "corner zeros",
+        "isHidden": true,
+        "argsJson": "[[[0,1,2,0],[3,4,5,2],[1,3,1,5]]]",
+        "expected": [
+          [
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            4,
+            5,
+            0
+          ],
+          [
+            0,
+            3,
+            1,
+            0
+          ]
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "no zeros present",
+        "isHidden": true,
+        "argsJson": "[[[1,2],[3,4]]]",
+        "expected": [
+          [
+            1,
+            2
+          ],
+          [
+            3,
+            4
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "py-cm-28",
+    "title": "Task Scheduler Minimum Intervals with Cooldown",
+    "difficulty": "Medium",
+    "pattern": "Heaps & Queues",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "A single worker executes pipeline jobs listed in `tasks` (each a string job label), completing at most one job per time slot.\n\n- Two executions of the exact same job label must be separated by at least `n` time slots (occupied by other jobs or idle waits).\n- Jobs may be scheduled in any order; `n == 0` means zero cooldown.\n- Return the minimum total time slots needed to complete every job (return `0` if `tasks` is empty).\n\nReturn an `int`.",
+    "sampleInput": [
+      {
+        "name": "schedule",
+        "columns": [
+          "tasks",
+          "cooldown_n"
+        ],
+        "rows": [
+          [
+            "[\"A\",\"A\",\"A\",\"B\",\"B\",\"B\"]",
+            2
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "result",
+      "columns": [
+        "min_intervals"
+      ],
+      "rows": [
+        [
+          8
+        ]
+      ]
+    },
+    "hint": "The most frequent job creates `max_freq - 1` full cooldown frames of width `n + 1`, plus a final row of tied max-frequency jobs.",
+    "hints": [
+      "Let `max_freq = max(counts.values())` and `max_count = sum(1 for c in counts.values() if c == max_freq)`.",
+      "The minimum schedule length is `max(len(tasks), (max_freq - 1) * (n + 1) + max_count)`."
+    ],
+    "starterCode": "def least_intervals(tasks: list[str], n: int) -> int:\n    pass\n",
+    "solutionCode": "from collections import Counter\n\ndef least_intervals(tasks: list[str], n: int) -> int:\n    if not tasks:\n        return 0\n    counts = Counter(tasks)\n    max_freq = max(counts.values())\n    max_count = sum(1 for c in counts.values() if c == max_freq)\n    framed = (max_freq - 1) * (n + 1) + max_count\n    return max(len(tasks), framed)\n",
+    "solutionExplanation": "Arranging the highest-frequency tasks at maximum stride establishes the minimum frame length; whenever enough distinct tasks exist to fill all gaps with zero idles, the total equals `len(tasks)`. Runs in `O(N)` time.",
+    "entryFn": "least_intervals",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "balanced cooldown",
+        "isHidden": false,
+        "argsJson": "[[\"A\",\"A\",\"A\",\"B\",\"B\",\"B\"], 2]",
+        "expected": 8
+      },
+      {
+        "id": "t2",
+        "name": "zero cooldown",
+        "isHidden": true,
+        "argsJson": "[[\"A\",\"A\",\"A\",\"B\",\"B\",\"B\"], 0]",
+        "expected": 6
+      },
+      {
+        "id": "t3",
+        "name": "dominant task with fillers",
+        "isHidden": true,
+        "argsJson": "[[\"A\",\"A\",\"A\",\"A\",\"A\",\"A\",\"B\",\"C\",\"D\",\"E\",\"F\",\"G\"], 2]",
+        "expected": 16
+      }
+    ]
+  },
+  {
+    "id": "py-cm-29",
+    "title": "5-Minute Rolling Event Hit Counter",
+    "difficulty": "Medium",
+    "pattern": "Heaps & Queues",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Process a chronologically non-decreasing stream of telemetry commands `ops` for a 5-minute (300-second) rolling hit counter.\n\n- `[\"hit\", ts]` records one event at integer second `ts`.\n- `[\"get\", ts]` counts how many recorded events fall strictly within the last 300 seconds (`ts - event_ts < 300`).\n- Return a `list[int]` containing the count for every `\"get\"` command in order.\n\nReturn a `list[int]`.",
+    "sampleInput": [
+      {
+        "name": "ops",
+        "columns": [
+          "op",
+          "ts"
+        ],
+        "rows": [
+          [
+            "hit",
+            1
+          ],
+          [
+            "hit",
+            2
+          ],
+          [
+            "hit",
+            3
+          ],
+          [
+            "get",
+            4
+          ],
+          [
+            "hit",
+            300
+          ],
+          [
+            "get",
+            300
+          ],
+          [
+            "get",
+            301
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "counts",
+      "columns": [
+        "hits_last_300s"
+      ],
+      "rows": [
+        [
+          3
+        ],
+        [
+          4
+        ],
+        [
+          3
+        ]
+      ]
+    },
+    "hint": "Store event timestamps in a FIFO `collections.deque` and evict entries with `ts - q[0] >= 300` before answering `\"get\"`.",
+    "hints": [
+      "Because commands arrive in non-decreasing timestamp order, expired events are always at the front of the queue.",
+      "Each event is appended once and popped at most once, giving amortized `O(1)` time per operation."
+    ],
+    "starterCode": "def rolling_hit_counts(ops: list[list]) -> list[int]:\n    pass\n",
+    "solutionCode": "from collections import deque\n\ndef rolling_hit_counts(ops: list[list]) -> list[int]:\n    window = deque()\n    out = []\n    for op, ts in ops:\n        while window and ts - window[0] >= 300:\n            window.popleft()\n        if op == \"hit\":\n            window.append(ts)\n        elif op == \"get\":\n            out.append(len(window))\n    return out\n",
+    "solutionExplanation": "Evicting expired timestamps from the front of a `deque` guarantees exact 300-second rolling counts with amortized `O(1)` work per event and memory bounded by active hits in the window.",
+    "entryFn": "rolling_hit_counts",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "boundary eviction at 301",
+        "isHidden": false,
+        "argsJson": "[[[\"hit\",1],[\"hit\",2],[\"hit\",3],[\"get\",4],[\"hit\",300],[\"get\",300],[\"get\",301]]]",
+        "expected": [
+          3,
+          4,
+          3
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "empty query and exact 300 gap",
+        "isHidden": true,
+        "argsJson": "[[[\"get\",10],[\"hit\",10],[\"get\",309],[\"get\",310]]]",
+        "expected": [
+          0,
+          1,
+          0
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "burst same timestamp",
+        "isHidden": true,
+        "argsJson": "[[[\"hit\",50],[\"hit\",50],[\"hit\",50],[\"get\",50],[\"get\",350]]]",
+        "expected": [
+          3,
+          0
+        ]
+      }
+    ]
+  },
+  {
+    "id": "py-cm-30",
+    "title": "Count Connected Islands in Grid",
+    "difficulty": "Medium",
+    "pattern": "Graphs & Trees",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given a 2D rectangular grid containing `\"1\"` (land) and `\"0\"` (water) cells, count the total number of distinct islands.\n\n- Land cells are connected only orthogonally (up, down, left, right), never diagonally.\n- Handle empty grids and all-water grids cleanly (return `0`).\n- Avoid mutating the input grid unexpectedly.\n\nReturn an `int`.",
+    "sampleInput": [
+      {
+        "name": "grid",
+        "columns": [
+          "c0",
+          "c1",
+          "c2",
+          "c3",
+          "c4"
+        ],
+        "rows": [
+          [
+            "1",
+            "1",
+            "0",
+            "0",
+            "0"
+          ],
+          [
+            "1",
+            "1",
+            "0",
+            "0",
+            "0"
+          ],
+          [
+            "0",
+            "0",
+            "1",
+            "0",
+            "0"
+          ],
+          [
+            "0",
+            "0",
+            "0",
+            "1",
+            "1"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "result",
+      "columns": [
+        "islands"
+      ],
+      "rows": [
+        [
+          3
+        ]
+      ]
+    },
+    "hint": "Traverse every unvisited `\"1\"` cell using an iterative stack/queue flood-fill to mark its entire component.",
+    "hints": [
+      "Iterative BFS/DFS with a `visited` set avoids Python recursion limits on large grids.",
+      "Increment the island count once per newly discovered unvisited land cell."
+    ],
+    "starterCode": "def count_islands(grid: list[list[str]]) -> int:\n    pass\n",
+    "solutionCode": "from collections import deque\n\ndef count_islands(grid: list[list[str]]) -> int:\n    if not grid or not grid[0]:\n        return 0\n    rows, cols = len(grid), len(grid[0])\n    visited = set()\n    islands = 0\n    for r in range(rows):\n        for c in range(cols):\n            if grid[r][c] == \"1\" and (r, c) not in visited:\n                islands += 1\n                visited.add((r, c))\n                q = deque([(r, c)])\n                while q:\n                    cr, cc = q.popleft()\n                    for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):\n                        nr, nc = cr + dr, cc + dc\n                        if 0 <= nr < rows and 0 <= nc < cols and grid[nr][nc] == \"1\" and (nr, nc) not in visited:\n                            visited.add((nr, nc))\n                            q.append((nr, nc))\n    return islands\n",
+    "solutionExplanation": "Iterative BFS marks every cell of an island exactly once without risking recursion depth errors or mutating the caller's grid, running in `O(R * C)` time and space.",
+    "entryFn": "count_islands",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "three islands",
+        "isHidden": false,
+        "argsJson": "[[[\"1\",\"1\",\"0\",\"0\",\"0\"],[\"1\",\"1\",\"0\",\"0\",\"0\"],[\"0\",\"0\",\"1\",\"0\",\"0\"],[\"0\",\"0\",\"0\",\"1\",\"1\"]]]",
+        "expected": 3
+      },
+      {
+        "id": "t2",
+        "name": "one connected island",
+        "isHidden": true,
+        "argsJson": "[[[\"1\",\"1\",\"1\",\"1\",\"0\"],[\"1\",\"1\",\"0\",\"1\",\"0\"],[\"1\",\"1\",\"0\",\"0\",\"0\"],[\"0\",\"0\",\"0\",\"0\",\"0\"]]]",
+        "expected": 1
+      },
+      {
+        "id": "t3",
+        "name": "all water",
+        "isHidden": true,
+        "argsJson": "[[[\"0\",\"0\"],[\"0\",\"0\"]]]",
+        "expected": 0
+      }
+    ]
+  },
+  {
+    "id": "py-cm-31",
+    "title": "Number of Connected Components in Graph",
+    "difficulty": "Medium",
+    "pattern": "Graphs & Trees",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "A service cluster contains `n` nodes labeled `0` through `n - 1` connected by undirected links listed in `edges` as `[u, v]` pairs.\n\n- Count how many separate connected clusters exist across all `n` nodes.\n- Isolated nodes with zero incident edges each count as their own component.\n- Duplicate edges and self-loops must not alter the component count.\n\nReturn an `int`.",
+    "sampleInput": [
+      {
+        "name": "graph",
+        "columns": [
+          "n",
+          "edges"
+        ],
+        "rows": [
+          [
+            5,
+            "[[0, 1], [1, 2], [3, 4]]"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "result",
+      "columns": [
+        "components"
+      ],
+      "rows": [
+        [
+          2
+        ]
+      ]
+    },
+    "hint": "Use a Disjoint Set Union (Union-Find) array starting with `components = n`, decrementing only when two distinct roots merge.",
+    "hints": [
+      "Path compression inside `find(x)` flattens chains for near-constant amortized lookup time.",
+      "Alternatively, build an undirected adjacency list and count BFS/DFS launches across `range(n)`."
+    ],
+    "starterCode": "def count_components(n: int, edges: list[list[int]]) -> int:\n    pass\n",
+    "solutionCode": "def count_components(n: int, edges: list[list[int]]) -> int:\n    parent = list(range(n))\n    rank = [0] * n\n    def find(x: int) -> int:\n        while parent[x] != x:\n            parent[x] = parent[parent[x]]\n            x = parent[x]\n        return x\n    components = n\n    for u, v in edges:\n        ru, rv = find(u), find(v)\n        if ru != rv:\n            if rank[ru] < rank[rv]:\n                parent[ru] = rv\n            elif rank[ru] > rank[rv]:\n                parent[rv] = ru\n            else:\n                parent[rv] = ru\n                rank[ru] += 1\n            components -= 1\n    return components\n",
+    "solutionExplanation": "Union-Find with path halving and union by rank merges edges in `O(E * alpha(N))` time, cleanly ignoring redundant edges and self-loops while tracking exact component count.",
+    "entryFn": "count_components",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "two clusters",
+        "isHidden": false,
+        "argsJson": "[5, [[0,1],[1,2],[3,4]]]",
+        "expected": 2
+      },
+      {
+        "id": "t2",
+        "name": "single chain",
+        "isHidden": true,
+        "argsJson": "[5, [[0,1],[1,2],[2,3],[3,4]]]",
+        "expected": 1
+      },
+      {
+        "id": "t3",
+        "name": "all isolated",
+        "isHidden": true,
+        "argsJson": "[4, []]",
+        "expected": 4
+      }
+    ]
+  },
+  {
+    "id": "py-cm-32",
+    "title": "Directed Graph Reachability Check",
+    "difficulty": "Medium",
+    "pattern": "Graphs & Trees",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "Given a directed dependency graph with `n` nodes (`0` to `n - 1`) and directed edges `[u, v]` (allowing traversal from `u` to `v` only), check whether `target` is reachable from `source`.\n\n- A node is always reachable from itself (`source == target` returns `True`).\n- Directed edges are strictly one-way (`[u, v]` does not allow moving from `v` to `u`).\n- The graph may contain cycles; terminate safely without infinite loops.\n\nReturn a `bool`.",
+    "sampleInput": [
+      {
+        "name": "query",
+        "columns": [
+          "n",
+          "edges",
+          "source",
+          "target"
+        ],
+        "rows": [
+          [
+            4,
+            "[[0,1],[1,2],[2,3]]",
+            0,
+            3
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "result",
+      "columns": [
+        "reachable"
+      ],
+      "rows": [
+        [
+          true
+        ]
+      ]
+    },
+    "hint": "Build a directed adjacency list and run BFS from `source` while maintaining a `visited` set.",
+    "hints": [
+      "Check `source == target` immediately before launching traversal.",
+      "Record neighbors in `visited` when enqueueing them so cyclic graphs visit each node at most once."
+    ],
+    "starterCode": "def can_reach(n: int, edges: list[list[int]], source: int, target: int) -> bool:\n    pass\n",
+    "solutionCode": "from collections import deque\n\ndef can_reach(n: int, edges: list[list[int]], source: int, target: int) -> bool:\n    if source == target:\n        return 0 <= source < n\n    adj = [[] for _ in range(n)]\n    for u, v in edges:\n        adj[u].append(v)\n    visited = {source}\n    q = deque([source])\n    while q:\n        node = q.popleft()\n        for nxt in adj[node]:\n            if nxt == target:\n                return True\n            if nxt not in visited:\n                visited.add(nxt)\n                q.append(nxt)\n    return False\n",
+    "solutionExplanation": "Directed BFS explores only outgoing edges and tracks visited nodes to break cycles cleanly, achieving `O(V + E)` time and space.",
+    "entryFn": "can_reach",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "forward path exists",
+        "isHidden": false,
+        "argsJson": "[4, [[0,1],[1,2],[2,3]], 0, 3]",
+        "expected": true
+      },
+      {
+        "id": "t2",
+        "name": "disconnected nodes",
+        "isHidden": true,
+        "argsJson": "[4, [[0,1],[2,3]], 0, 3]",
+        "expected": false
+      },
+      {
+        "id": "t3",
+        "name": "one-way with cycle",
+        "isHidden": true,
+        "argsJson": "[3, [[0,1],[1,0],[1,2]], 2, 0]",
+        "expected": false
+      }
+    ]
+  },
+  {
+    "id": "py-cm-33",
+    "title": "Phone Keypad Letter Combinations",
+    "difficulty": "Medium",
+    "pattern": "Dynamic Programming & Recursion",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given a string `digits` containing digits from `'2'` through `'9'`, return all possible letter strings that the digits could represent on a classic telephone keypad.\n\n- Mapping: `2:abc`, `3:def`, `4:ghi`, `5:jkl`, `6:mno`, `7:pqrs`, `8:tuv`, `9:wxyz`.\n- Return `[]` if `digits` is empty.\n- Return all combinations sorted in ascending lexicographical order.\n\nReturn a `list[str]`.",
+    "sampleInput": [
+      {
+        "name": "digits",
+        "columns": [
+          "digits"
+        ],
+        "rows": [
+          [
+            "23"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "combos",
+      "columns": [
+        "text"
+      ],
+      "rows": [
+        [
+          "ad"
+        ],
+        [
+          "ae"
+        ],
+        [
+          "af"
+        ],
+        [
+          "bd"
+        ],
+        [
+          "be"
+        ],
+        [
+          "bf"
+        ],
+        [
+          "cd"
+        ],
+        [
+          "ce"
+        ],
+        [
+          "cf"
+        ]
+      ]
+    },
+    "hint": "Build combinations iteratively (Cartesian expansion) or via backtracking one digit at a time.",
+    "hints": [
+      "Each keypad group is already in alphabetical order, so expanding left-to-right automatically emits lexicographical order.",
+      "Seed the result with `[\"\"]` only after handling the empty-input guard (`if not digits: return []`)."
+    ],
+    "starterCode": "def letter_combinations(digits: str) -> list[str]:\n    pass\n",
+    "solutionCode": "def letter_combinations(digits: str) -> list[str]:\n    if not digits:\n        return []\n    mapping = {\n        \"2\": \"abc\", \"3\": \"def\", \"4\": \"ghi\", \"5\": \"jkl\",\n        \"6\": \"mno\", \"7\": \"pqrs\", \"8\": \"tuv\", \"9\": \"wxyz\",\n    }\n    combos = [\"\"]\n    for d in digits:\n        combos = [prefix + ch for prefix in combos for ch in mapping[d]]\n    return combos\n",
+    "solutionExplanation": "Iterative expansion produces every combination in alphabetical order without recursion overhead, running in `O(N * 4^N)` time proportional to the total output size.",
+    "entryFn": "letter_combinations",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "two digits",
+        "isHidden": false,
+        "argsJson": "[\"23\"]",
+        "expected": [
+          "ad",
+          "ae",
+          "af",
+          "bd",
+          "be",
+          "bf",
+          "cd",
+          "ce",
+          "cf"
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "empty string",
+        "isHidden": true,
+        "argsJson": "[\"\"]",
+        "expected": []
+      },
+      {
+        "id": "t3",
+        "name": "four-letter key 7",
+        "isHidden": true,
+        "argsJson": "[\"7\"]",
+        "expected": [
+          "p",
+          "q",
+          "r",
+          "s"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "py-cm-34",
+    "title": "Combination Sum Reaching Target",
+    "difficulty": "Medium",
+    "pattern": "Dynamic Programming & Recursion",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given a list of distinct positive integers `candidates` and a positive integer `target`, return all unique combinations whose values sum to `target`.\n\n- Each candidate integer may be chosen any number of times (unlimited reuse).\n- Sort every combination in non-decreasing order and sort the outer list lexicographically.\n- Return `[]` if no combination reaches `target`.\n\nReturn a `list[list[int]]`.",
+    "sampleInput": [
+      {
+        "name": "params",
+        "columns": [
+          "candidates",
+          "target"
+        ],
+        "rows": [
+          [
+            "[2, 3, 6, 7]",
+            7
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "combos",
+      "columns": [
+        "combination"
+      ],
+      "rows": [
+        [
+          "[2, 2, 3]"
+        ],
+        [
+          "[7]"
+        ]
+      ]
+    },
+    "hint": "Sort `candidates` and backtrack passing `start_idx` so you never produce permuted duplicates like `[2, 3]` and `[3, 2]`.",
+    "hints": [
+      "Because reuse is allowed, recurse with `i` (not `i + 1`) when picking `candidates[i]`.",
+      "Break out of the loop early once `candidates[i] > remaining` since the list is sorted."
+    ],
+    "starterCode": "def combination_sum(candidates: list[int], target: int) -> list[list[int]]:\n    pass\n",
+    "solutionCode": "def combination_sum(candidates: list[int], target: int) -> list[list[int]]:\n    nums = sorted(candidates)\n    res = []\n    path = []\n    def backtrack(start: int, rem: int) -> None:\n        if rem == 0:\n            res.append(path[:])\n            return\n        for i in range(start, len(nums)):\n            val = nums[i]\n            if val > rem:\n                break\n            path.append(val)\n            backtrack(i, rem - val)\n            path.pop()\n    backtrack(0, target)\n    return res\n",
+    "solutionExplanation": "Sorting plus monotonic index progression guarantees unique sorted combinations without deduplication sets, while pruning branches as soon as `val > rem`.",
+    "entryFn": "combination_sum",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "target 7",
+        "isHidden": false,
+        "argsJson": "[[2, 3, 6, 7], 7]",
+        "expected": [
+          [
+            2,
+            2,
+            3
+          ],
+          [
+            7
+          ]
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "target 8 multiple reuse",
+        "isHidden": true,
+        "argsJson": "[[2, 3, 5], 8]",
+        "expected": [
+          [
+            2,
+            2,
+            2,
+            2
+          ],
+          [
+            2,
+            3,
+            3
+          ],
+          [
+            3,
+            5
+          ]
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "unreachable target",
+        "isHidden": true,
+        "argsJson": "[[2], 1]",
+        "expected": []
+      }
+    ]
+  },
+  {
+    "id": "py-cm-35",
+    "title": "Generate All Balanced Parentheses",
+    "difficulty": "Medium",
+    "pattern": "Dynamic Programming & Recursion",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given a non-negative integer `n`, generate all well-formed strings composed of exactly `n` pairs of `\"(\"` and `\")\"`.\n\n- Every prefix must contain at least as many `\"(\"` as `\")\"` characters.\n- Return the strings sorted in ascending lexicographical order.\n- Return `[\"\"]` when `n == 0`.\n\nReturn a `list[str]`.",
+    "sampleInput": [
+      {
+        "name": "n",
+        "columns": [
+          "pairs"
+        ],
+        "rows": [
+          [
+            3
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "result",
+      "columns": [
+        "parentheses"
+      ],
+      "rows": [
+        [
+          "((()))"
+        ],
+        [
+          "(()())"
+        ],
+        [
+          "(())()"
+        ],
+        [
+          "()(())"
+        ],
+        [
+          "()()()"
+        ]
+      ]
+    },
+    "hint": "Track `opened` and `closed` counts during backtracking: add `'('` if `opened < n`, add `')'` if `closed < opened`.",
+    "hints": [
+      "Try `'('` before `')'` so the recursion naturally produces strings in lexicographical order (`'(' < ')'`).",
+      "When `len(path) == 2 * n`, append `''.join(path)` to the output."
+    ],
+    "starterCode": "def generate_parentheses(n: int) -> list[str]:\n    pass\n",
+    "solutionCode": "def generate_parentheses(n: int) -> list[str]:\n    res = []\n    def backtrack(buf: list[str], opened: int, closed: int) -> None:\n        if len(buf) == 2 * n:\n            res.append(\"\".join(buf))\n            return\n        if opened < n:\n            buf.append(\"(\")\n            backtrack(buf, opened + 1, closed)\n            buf.pop()\n        if closed < opened:\n            buf.append(\")\")\n            backtrack(buf, opened, closed + 1)\n            buf.pop()\n    backtrack([], 0, 0)\n    return res\n",
+    "solutionExplanation": "Pruning invalid branches (`closed >= opened` or `opened >= n`) emits only valid Catalan strings directly in sorted order without generating or filtering invalid sequences.",
+    "entryFn": "generate_parentheses",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "three pairs",
+        "isHidden": false,
+        "argsJson": "[3]",
+        "expected": [
+          "((()))",
+          "(()())",
+          "(())()",
+          "()(())",
+          "()()()"
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "single pair",
+        "isHidden": true,
+        "argsJson": "[1]",
+        "expected": [
+          "()"
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "zero pairs",
+        "isHidden": true,
+        "argsJson": "[0]",
+        "expected": [
+          ""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "py-cm-36",
+    "title": "Dictionary Word Break Segmentation",
+    "difficulty": "Medium",
+    "pattern": "Dynamic Programming & Recursion",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given a string `s` and a list of dictionary words `word_dict`, determine whether `s` can be split into one or more words drawn from `word_dict`.\n\n- Words from `word_dict` may be reused arbitrarily many times.\n- Splitting is exact and case-sensitive; all characters of `s` must be covered.\n- Return `True` if a valid segmentation exists, and `False` otherwise.\n\nReturn a `bool`.",
+    "sampleInput": [
+      {
+        "name": "input",
+        "columns": [
+          "s",
+          "word_dict"
+        ],
+        "rows": [
+          [
+            "leetcode",
+            "[\"leet\", \"code\"]"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "result",
+      "columns": [
+        "can_segment"
+      ],
+      "rows": [
+        [
+          true
+        ]
+      ]
+    },
+    "hint": "Let `dp[i]` record whether prefix `s[:i]` can be segmented using `word_dict`.",
+    "hints": [
+      "Convert `word_dict` to a set and skip any word longer than the maximum word length.",
+      "Set `dp[0] = True`, then for each `i` check if any valid `j < i` satisfies `dp[j] and s[j:i] in words`."
+    ],
+    "starterCode": "def word_break(s: str, word_dict: list[str]) -> bool:\n    pass\n",
+    "solutionCode": "def word_break(s: str, word_dict: list[str]) -> bool:\n    if not s:\n        return True\n    words = set(word_dict)\n    if not words:\n        return False\n    max_len = max(len(w) for w in words)\n    n = len(s)\n    dp = [False] * (n + 1)\n    dp[0] = True\n    for i in range(1, n + 1):\n        start = max(0, i - max_len)\n        for j in range(start, i):\n            if dp[j] and s[j:i] in words:\n                dp[i] = True\n                break\n    return dp[n]\n",
+    "solutionExplanation": "Bottom-up prefix DP avoids exponential backtracking on overlapping prefixes; bounding the inner loop by `max_len` keeps runtime to `O(N * L^2)` where `L` is the longest dictionary word.",
+    "entryFn": "word_break",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "exact split",
+        "isHidden": false,
+        "argsJson": "[\"leetcode\", [\"leet\", \"code\"]]",
+        "expected": true
+      },
+      {
+        "id": "t2",
+        "name": "reused dictionary word",
+        "isHidden": true,
+        "argsJson": "[\"applepenapple\", [\"apple\", \"pen\"]]",
+        "expected": true
+      },
+      {
+        "id": "t3",
+        "name": "overlapping dead end",
+        "isHidden": true,
+        "argsJson": "[\"catsandog\", [\"cats\", \"dog\", \"sand\", \"and\", \"cat\"]]",
+        "expected": false
+      }
+    ]
+  },
+  {
+    "id": "py-cm-37",
+    "title": "Trapping Rain Water Elevation Volume",
+    "difficulty": "Hard",
+    "pattern": "Sliding Window & Two Pointers",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given non-negative integers `heights` representing an elevation map where each bar has width `1`, compute the total volume of rainwater trapped after rain.\n\n- Water above bar `i` equals `max(0, min(max_left, max_right) - heights[i])`.\n- Return `0` when fewer than three bars exist or when heights are monotonic.\n- Target `O(N)` time and `O(1)` extra space.\n\nReturn an `int`.",
+    "sampleInput": [
+      {
+        "name": "heights",
+        "columns": [
+          "idx",
+          "height"
+        ],
+        "rows": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            0
+          ],
+          [
+            3,
+            2
+          ],
+          [
+            4,
+            1
+          ],
+          [
+            5,
+            0
+          ],
+          [
+            6,
+            1
+          ],
+          [
+            7,
+            3
+          ],
+          [
+            8,
+            2
+          ],
+          [
+            9,
+            1
+          ],
+          [
+            10,
+            2
+          ],
+          [
+            11,
+            1
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "result",
+      "columns": [
+        "water_units"
+      ],
+      "rows": [
+        [
+          6
+        ]
+      ]
+    },
+    "hint": "Maintain left and right boundary indices together with `left_max` and `right_max`, always advancing the shorter side.",
+    "hints": [
+      "When `left_max <= right_max`, trapped water at `lo` depends solely on `left_max` regardless of taller bars farther right.",
+      "Update `left_max = max(left_max, heights[lo])` and add `left_max - heights[lo]` before incrementing `lo` (and symmetrically for `hi`)."
+    ],
+    "starterCode": "def trap_rain_water(heights: list[int]) -> int:\n    pass\n",
+    "solutionCode": "def trap_rain_water(heights: list[int]) -> int:\n    if len(heights) < 3:\n        return 0\n    lo, hi = 0, len(heights) - 1\n    left_max, right_max = heights[lo], heights[hi]\n    water = 0\n    while lo < hi:\n        if left_max <= right_max:\n            lo += 1\n            left_max = max(left_max, heights[lo])\n            water += left_max - heights[lo]\n        else:\n            hi -= 1\n            right_max = max(right_max, heights[hi])\n            water += right_max - heights[hi]\n    return water\n",
+    "solutionExplanation": "Advancing the side with the smaller running maximum guarantees the opposite side can hold at least as much water, computing the exact volume in one `O(N)` pass with `O(1)` memory.",
+    "entryFn": "trap_rain_water",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "classic elevation map",
+        "isHidden": false,
+        "argsJson": "[[0,1,0,2,1,0,1,3,2,1,2,1]]",
+        "expected": 6
+      },
+      {
+        "id": "t2",
+        "name": "deep basin",
+        "isHidden": true,
+        "argsJson": "[[4,2,0,3,2,5]]",
+        "expected": 9
+      },
+      {
+        "id": "t3",
+        "name": "ascending slope traps none",
+        "isHidden": true,
+        "argsJson": "[[1,2,3,4]]",
+        "expected": 0
+      }
+    ],
+    "walkthrough": {
+      "mentalModel": "Water above bar i equals min(left_max, right_max) - height[i]. Advance whichever pointer has the smaller boundary bar in O(1) extra space.",
+      "timeComplexity": "O(N)",
+      "spaceComplexity": "O(1)",
+      "steps": [
+        {
+          "title": "Visualize the Elevation Profile",
+          "summary": "Water fills valleys strictly between taller bars on the left and right. Bar 7 (height 3) is the global peak.",
+          "visualType": "bars",
+          "arrayCells": [
+            {
+              "index": 0,
+              "value": 0,
+              "state": "default",
+              "pointer": "L"
+            },
+            {
+              "index": 1,
+              "value": 1,
+              "state": "default"
+            },
+            {
+              "index": 2,
+              "value": 0,
+              "state": "window"
+            },
+            {
+              "index": 3,
+              "value": 2,
+              "state": "active"
+            },
+            {
+              "index": 4,
+              "value": 1,
+              "state": "window"
+            },
+            {
+              "index": 5,
+              "value": 0,
+              "state": "window"
+            },
+            {
+              "index": 6,
+              "value": 1,
+              "state": "window"
+            },
+            {
+              "index": 7,
+              "value": 3,
+              "state": "matched"
+            },
+            {
+              "index": 8,
+              "value": 2,
+              "state": "active"
+            },
+            {
+              "index": 9,
+              "value": 1,
+              "state": "window"
+            },
+            {
+              "index": 10,
+              "value": 2,
+              "state": "active"
+            },
+            {
+              "index": 11,
+              "value": 1,
+              "state": "default",
+              "pointer": "R"
+            }
+          ],
+          "keyValueState": [
+            {
+              "key": "Valley [2]",
+              "value": "+1"
+            },
+            {
+              "key": "Valley [4,5,6]",
+              "value": "+1+2+1 = +4"
+            },
+            {
+              "key": "Valley [9]",
+              "value": "+1"
+            }
+          ],
+          "takeaway": "Total trapped volume = 1 + 1 + 2 + 1 + 1 = 6 units."
+        },
+        {
+          "title": "Why Advancing the Smaller Side Is Exact",
+          "summary": "If height[L] <= height[R], we know there is a wall >= left_max somewhere on the right — so left_max alone caps the water at L!",
+          "visualType": "pipeline",
+          "flowNodes": [
+            {
+              "label": "Compare L vs R",
+              "detail": "Pick smaller height side",
+              "tone": "primary"
+            },
+            {
+              "label": "Update Max",
+              "detail": "left_max = max(left_max, h[L])",
+              "tone": "warning"
+            },
+            {
+              "label": "Accumulate",
+              "detail": "water += left_max - h[L]",
+              "tone": "success"
+            }
+          ],
+          "takeaway": "This eliminates the two O(N) prefix/suffix max arrays, keeping space strictly O(1)."
+        }
+      ]
+    }
+  },
+  {
+    "id": "py-cm-38",
+    "title": "Minimum Edit Distance Between Strings",
+    "difficulty": "Hard",
+    "pattern": "Dynamic Programming & Recursion",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given two strings `word1` and `word2`, compute the minimum number of single-character edit operations required to convert `word1` into `word2`.\n\n- Allowed operations (each cost `1`): insert a character, delete a character, or replace a character.\n- Matching characters require zero cost; handle empty strings cleanly.\n- Comparison is case-sensitive.\n\nReturn an `int`.",
+    "sampleInput": [
+      {
+        "name": "words",
+        "columns": [
+          "word1",
+          "word2"
+        ],
+        "rows": [
+          [
+            "horse",
+            "ros"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "result",
+      "columns": [
+        "edits"
+      ],
+      "rows": [
+        [
+          3
+        ]
+      ]
+    },
+    "hint": "Compute prefix Levenshtein distance `dp[i][j]` for `word1[:i]` and `word2[:j]`.",
+    "hints": [
+      "Base rows/columns equal prefix lengths (`dp[i][0] = i`, `dp[0][j] = j`).",
+      "When `word1[i - 1] == word2[j - 1]`, carry `dp[i - 1][j - 1]`; otherwise take `1 + min(delete, insert, replace)`."
+    ],
+    "starterCode": "def edit_distance(word1: str, word2: str) -> int:\n    pass\n",
+    "solutionCode": "def edit_distance(word1: str, word2: str) -> int:\n    m, n = len(word1), len(word2)\n    dp = list(range(n + 1))\n    for i in range(1, m + 1):\n        prev_diag = dp[0]\n        dp[0] = i\n        for j in range(1, n + 1):\n            temp = dp[j]\n            if word1[i - 1] == word2[j - 1]:\n                dp[j] = prev_diag\n            else:\n                dp[j] = 1 + min(dp[j], dp[j - 1], prev_diag)\n            prev_diag = temp\n    return dp[n]\n",
+    "solutionExplanation": "Rolling the Levenshtein DP row reduces space from `O(M * N)` to `O(N)` while computing the exact minimum edit cost in `O(M * N)` time.",
+    "entryFn": "edit_distance",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "horse to ros",
+        "isHidden": false,
+        "argsJson": "[\"horse\", \"ros\"]",
+        "expected": 3
+      },
+      {
+        "id": "t2",
+        "name": "intention to execution",
+        "isHidden": true,
+        "argsJson": "[\"intention\", \"execution\"]",
+        "expected": 5
+      },
+      {
+        "id": "t3",
+        "name": "empty source",
+        "isHidden": true,
+        "argsJson": "[\"\", \"abc\"]",
+        "expected": 3
+      }
+    ]
+  }
+]

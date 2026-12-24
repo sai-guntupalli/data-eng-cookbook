@@ -189,7 +189,173 @@
       "Think about the difference between ROW_NUMBER(), RANK(), and DENSE_RANK(): when two employees tie for #1, DENSE_RANK() assigns rank 2 to the next distinct salary without skipping.",
       "Partition by e.dept_id, order by e.salary DESC, and filter QUALIFY salary_rank <= 2 (or wrap in a CTE and filter WHERE salary_rank <= 2)."
     ],
-    "solutionExplanation": "DENSE_RANK() OVER (PARTITION BY e.dept_id ORDER BY e.salary DESC) gives tied salaries the same rank without gaps, so Bob and Carol both receive rank 2. QUALIFY filters the window result directly before final sorting by dept_name ASC, salary DESC, emp_name ASC."
+    "solutionExplanation": "DENSE_RANK() OVER (PARTITION BY e.dept_id ORDER BY e.salary DESC) gives tied salaries the same rank without gaps, so Bob and Carol both receive rank 2. QUALIFY filters the window result directly before final sorting by dept_name ASC, salary DESC, emp_name ASC.",
+    "walkthrough": {
+      "mentalModel": "Partition employees by department, rank distinct salaries from highest to lowest without skipping ranks on ties, then filter to rank <= 2.",
+      "timeComplexity": "O(N log N)",
+      "spaceComplexity": "O(N)",
+      "steps": [
+        {
+          "title": "Join Department Names & Inspect Grain",
+          "summary": "Each input row is one employee. Join departments on dept_id so we can partition and display dept_name.",
+          "visualType": "table",
+          "tableRows": {
+            "columns": [
+              "dept_name",
+              "emp_name",
+              "salary"
+            ],
+            "rows": [
+              {
+                "cells": [
+                  "Data",
+                  "Alice",
+                  200000
+                ],
+                "badge": "Group: Data",
+                "state": "active"
+              },
+              {
+                "cells": [
+                  "Data",
+                  "Bob",
+                  180000
+                ],
+                "badge": "Group: Data",
+                "state": "active"
+              },
+              {
+                "cells": [
+                  "Data",
+                  "Carol",
+                  180000
+                ],
+                "badge": "Tie!",
+                "state": "active"
+              },
+              {
+                "cells": [
+                  "Data",
+                  "Dave",
+                  150000
+                ],
+                "badge": "Group: Data",
+                "state": "default"
+              },
+              {
+                "cells": [
+                  "Infra",
+                  "Eve",
+                  190000
+                ],
+                "badge": "Group: Infra",
+                "state": "default"
+              }
+            ]
+          },
+          "takeaway": "Bob and Carol tie at 180,000 in Data — choosing the right ranking function determines whether both are kept."
+        },
+        {
+          "title": "Rank Distinct Salaries per Department",
+          "summary": "Sort each department by salary DESC. Assign DENSE_RANK so ties share rank 2 and the next distinct salary gets rank 3 (not 4).",
+          "visualType": "table",
+          "tableRows": {
+            "columns": [
+              "dept_name",
+              "emp_name",
+              "salary",
+              "salary_rank"
+            ],
+            "rows": [
+              {
+                "cells": [
+                  "Data",
+                  "Alice",
+                  200000,
+                  1
+                ],
+                "badge": "Rank 1",
+                "state": "matched"
+              },
+              {
+                "cells": [
+                  "Data",
+                  "Bob",
+                  180000,
+                  2
+                ],
+                "badge": "Rank 2 (tie)",
+                "state": "matched"
+              },
+              {
+                "cells": [
+                  "Data",
+                  "Carol",
+                  180000,
+                  2
+                ],
+                "badge": "Rank 2 (tie)",
+                "state": "matched"
+              },
+              {
+                "cells": [
+                  "Data",
+                  "Dave",
+                  150000,
+                  3
+                ],
+                "badge": "Rank 3",
+                "state": "dropped"
+              },
+              {
+                "cells": [
+                  "Infra",
+                  "Eve",
+                  190000,
+                  1
+                ],
+                "badge": "Rank 1",
+                "state": "matched"
+              }
+            ]
+          },
+          "keyValueState": [
+            {
+              "key": "Why not ROW_NUMBER?",
+              "value": "Drops Carol arbitrarily"
+            },
+            {
+              "key": "Why not RANK?",
+              "value": "Skips rank 3 -> 4"
+            }
+          ],
+          "takeaway": "Filter salary_rank <= 2 in an outer query or CTE (SQL forbids window functions directly inside WHERE)."
+        },
+        {
+          "title": "Filter & Sort Final Output",
+          "summary": "Keep only rows with salary_rank <= 2 and order by dept_name ASC, salary DESC, emp_name ASC.",
+          "visualType": "pipeline",
+          "flowNodes": [
+            {
+              "label": "JOIN",
+              "detail": "Attach dept_name to employees",
+              "tone": "primary"
+            },
+            {
+              "label": "DENSE_RANK()",
+              "detail": "PARTITION BY dept_name ORDER BY salary DESC",
+              "tone": "warning"
+            },
+            {
+              "label": "WHERE <= 2",
+              "detail": "Keep Alice, Bob, Carol, Eve",
+              "tone": "success"
+            }
+          ],
+          "takeaway": "Even if Infra has only 1 employee, Eve is still returned because 1 <= 2."
+        }
+      ]
+    }
   },
   {
     "id": "sql-ch-02",

@@ -1,0 +1,2671 @@
+[
+  {
+    "lessonId": "spark-driver-executors-partitions",
+    "title": "Spark Cluster Execution Model",
+    "subtitle": "See how the Driver plans work, requests Executor JVMs, and dispatches one task per CPU core per partition.",
+    "steps": [
+      {
+        "layout": "cluster",
+        "title": "Driver & Executors Topology",
+        "summary": "The Driver builds the DAG and schedules tasks. Executors are separate worker JVMs that hold partitions and run tasks in parallel.",
+        "cluster": {
+          "coordinator": {
+            "label": "Driver JVM (SparkSession)",
+            "detail": "Translates your DataFrame code into stages & tasks; tracks lineage and collects tiny final summaries only.",
+            "badges": [
+              "DAGScheduler",
+              "TaskScheduler",
+              "Catalyst"
+            ]
+          },
+          "workers": [
+            {
+              "label": "Executor 1",
+              "detail": "2 CPU cores · 8 GB RAM",
+              "slots": [
+                {
+                  "label": "Part 0",
+                  "tone": "primary"
+                },
+                {
+                  "label": "Part 1",
+                  "tone": "primary"
+                }
+              ]
+            },
+            {
+              "label": "Executor 2",
+              "detail": "2 CPU cores · 8 GB RAM",
+              "slots": [
+                {
+                  "label": "Part 2",
+                  "tone": "success"
+                },
+                {
+                  "label": "Part 3",
+                  "tone": "success"
+                }
+              ]
+            },
+            {
+              "label": "Executor 3",
+              "detail": "2 CPU cores · 8 GB RAM",
+              "slots": [
+                {
+                  "label": "Part 4",
+                  "tone": "warning"
+                },
+                {
+                  "label": "Part 5",
+                  "tone": "warning"
+                }
+              ]
+            }
+          ]
+        },
+        "metrics": [
+          {
+            "key": "Tasks per wave",
+            "value": "6 parallel cores"
+          },
+          {
+            "key": "Rule of thumb",
+            "value": "1 task = 1 partition"
+          }
+        ],
+        "takeaway": "Never call .collect() on a large DataFrame — pulling every executor partition back into the single Driver JVM causes instant Driver OOM."
+      },
+      {
+        "layout": "lanes",
+        "title": "Parallel Execution Waves",
+        "summary": "When a stage has 6 partitions across 4 total cores, Spark finishes 4 partitions in Wave 1 and schedules the remaining 2 in Wave 2.",
+        "lanes": [
+          {
+            "label": "Core 1",
+            "tone": "primary",
+            "events": [
+              {
+                "label": "Part 0",
+                "detail": "Wave 1",
+                "state": "matched"
+              },
+              {
+                "label": "Part 4",
+                "detail": "Wave 2",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "label": "Core 2",
+            "tone": "primary",
+            "events": [
+              {
+                "label": "Part 1",
+                "detail": "Wave 1",
+                "state": "matched"
+              },
+              {
+                "label": "Part 5",
+                "detail": "Wave 2",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "label": "Core 3",
+            "tone": "success",
+            "events": [
+              {
+                "label": "Part 2",
+                "detail": "Wave 1",
+                "state": "matched"
+              },
+              {
+                "label": "Idle",
+                "detail": "Tail latency!",
+                "state": "warning"
+              }
+            ]
+          },
+          {
+            "label": "Core 4",
+            "tone": "success",
+            "events": [
+              {
+                "label": "Part 3",
+                "detail": "Wave 1",
+                "state": "matched"
+              },
+              {
+                "label": "Idle",
+                "detail": "Tail latency!",
+                "state": "warning"
+              }
+            ]
+          }
+        ],
+        "takeaway": "Target ~2x–3x more partitions than total CPU cores (128 MB–256 MB each) so Wave 2/3 stays balanced and idle tails shrink."
+      },
+      {
+        "layout": "bars",
+        "title": "Executor Memory Anatomy (8 GB Example)",
+        "summary": "Unified Memory shares Execution (shuffles/joins) and Storage (cached DataFrames). Python UDF workers sit outside the JVM heap!",
+        "bars": [
+          {
+            "label": "Execution + Storage (Unified ~60%)",
+            "value": 4.6,
+            "displayValue": "4.6 GB",
+            "tone": "primary",
+            "note": "Shuffles & cache"
+          },
+          {
+            "label": "User Memory (~40% of usable)",
+            "value": 3.1,
+            "displayValue": "3.1 GB",
+            "tone": "default",
+            "note": "UDFs / objects"
+          },
+          {
+            "label": "Reserved Memory (fixed)",
+            "value": 0.3,
+            "displayValue": "0.3 GB",
+            "tone": "warning",
+            "note": "Spark internals"
+          }
+        ],
+        "takeaway": "In Kubernetes/YARN, size container memory limit >= executor.memory + memoryOverhead so PyArrow/Python workers don't trigger OOMKilled (137)."
+      }
+    ]
+  },
+  {
+    "lessonId": "spark-jobs-stages-tasks-shuffle",
+    "title": "Spark Jobs, Stages & Shuffle Exchange",
+    "subtitle": "Visualize the difference between fast Narrow pipelines and expensive Wide shuffles that write to disk and cross the network.",
+    "steps": [
+      {
+        "layout": "pipeline",
+        "title": "Narrow Dependency (Zero Shuffle)",
+        "summary": "filter(), withColumn(), and select() stay inside the exact same partition in memory. Spark fuses them into ONE pipelined stage.",
+        "nodes": [
+          {
+            "label": "Read Part 0",
+            "detail": "Parquet scan",
+            "badge": "Stage 0",
+            "tone": "primary"
+          },
+          {
+            "label": "filter(amt > 0)",
+            "detail": "In-memory",
+            "badge": "Fused",
+            "tone": "success"
+          },
+          {
+            "label": "withColumn(tax)",
+            "detail": "In-memory",
+            "badge": "Fused",
+            "tone": "success"
+          }
+        ],
+        "metrics": [
+          {
+            "key": "Network I/O",
+            "value": "0 bytes"
+          },
+          {
+            "key": "Disk spill",
+            "value": "0 bytes"
+          }
+        ],
+        "takeaway": "Narrow transformations execute like a single streaming loop per partition — blazing fast with zero coordination across executors."
+      },
+      {
+        "layout": "shuffle",
+        "title": "Wide Dependency (Shuffle Exchange!)",
+        "summary": "groupBy('country') requires ALL rows for the same key to meet on the same executor — forcing a Stage boundary, disk write, and network transfer.",
+        "shuffle": {
+          "leftTitle": "Stage 0 (Map Side — Write Shuffle Files)",
+          "rightTitle": "Stage 1 (Reduce Side — Same Key Together)",
+          "boundaryLabel": "Disk + Network Shuffle",
+          "leftGroups": [
+            {
+              "label": "Part 0 (Exec 1)",
+              "items": [
+                {
+                  "label": "US:10",
+                  "keyGroup": "a"
+                },
+                {
+                  "label": "IN:5",
+                  "keyGroup": "b"
+                },
+                {
+                  "label": "UK:8",
+                  "keyGroup": "c"
+                }
+              ]
+            },
+            {
+              "label": "Part 1 (Exec 2)",
+              "items": [
+                {
+                  "label": "US:20",
+                  "keyGroup": "a"
+                },
+                {
+                  "label": "UK:3",
+                  "keyGroup": "c"
+                },
+                {
+                  "label": "DE:4",
+                  "keyGroup": "d"
+                }
+              ]
+            },
+            {
+              "label": "Part 2 (Exec 3)",
+              "items": [
+                {
+                  "label": "IN:9",
+                  "keyGroup": "b"
+                },
+                {
+                  "label": "US:7",
+                  "keyGroup": "a"
+                }
+              ]
+            }
+          ],
+          "rightGroups": [
+            {
+              "label": "Shuffle Part 0",
+              "items": [
+                {
+                  "label": "US:10",
+                  "keyGroup": "a"
+                },
+                {
+                  "label": "US:20",
+                  "keyGroup": "a"
+                },
+                {
+                  "label": "US:7",
+                  "keyGroup": "a"
+                }
+              ]
+            },
+            {
+              "label": "Shuffle Part 1",
+              "items": [
+                {
+                  "label": "IN:5",
+                  "keyGroup": "b"
+                },
+                {
+                  "label": "IN:9",
+                  "keyGroup": "b"
+                }
+              ]
+            },
+            {
+              "label": "Shuffle Part 2",
+              "items": [
+                {
+                  "label": "UK:8",
+                  "keyGroup": "c"
+                },
+                {
+                  "label": "UK:3",
+                  "keyGroup": "c"
+                },
+                {
+                  "label": "DE:4",
+                  "keyGroup": "d"
+                }
+              ]
+            }
+          ]
+        },
+        "metrics": [
+          {
+            "key": "Stages created",
+            "value": "2 (split at shuffle)"
+          },
+          {
+            "key": "Hash rule",
+            "value": "hash(key) % shuffle.partitions"
+          }
+        ],
+        "takeaway": "Every shuffle introduces a stage barrier: no task in Stage 1 starts reducing a key until Stage 0 writes ALL map outputs for that key."
+      },
+      {
+        "layout": "table",
+        "title": "Hierarchy: Action → Job → Stage → Task",
+        "summary": "Keep these four Spark UI levels crystal clear when diagnosing slow pipelines.",
+        "table": {
+          "columns": [
+            "Unit",
+            "Triggered By",
+            "Boundary",
+            "Parallelism"
+          ],
+          "rows": [
+            {
+              "cells": [
+                "Job",
+                "Action (write, count, show)",
+                "One action call",
+                "1+ Stages"
+              ],
+              "badge": "Top",
+              "state": "active"
+            },
+            {
+              "cells": [
+                "Stage",
+                "ShuffleExchange",
+                "Wide dependency",
+                "N Tasks"
+              ],
+              "badge": "Barrier",
+              "state": "matched"
+            },
+            {
+              "cells": [
+                "Task",
+                "Partition",
+                "Single CPU core",
+                "1 Partition"
+              ],
+              "badge": "Smallest",
+              "state": "default"
+            }
+          ]
+        },
+        "takeaway": "To cut runtime, first filter rows/columns BEFORE wide ops and avoid redundant shuffles on already-partitioned keys."
+      }
+    ]
+  },
+  {
+    "lessonId": "spark-transformations-actions-dag",
+    "title": "Lazy Evaluation & DAG Lineage",
+    "subtitle": "Transformations only record a recipe in the Driver. Nothing computes until an Action triggers Catalyst optimization.",
+    "steps": [
+      {
+        "layout": "pipeline",
+        "title": "Step 1 — Building the Logical Plan (0 ms Compute)",
+        "summary": "Chaining read → withColumn → filter → select does NOT touch the cluster. Spark builds an immutable DAG lineage graph.",
+        "nodes": [
+          {
+            "label": "read.parquet()",
+            "detail": "Metadata only",
+            "badge": "Lazy",
+            "tone": "default"
+          },
+          {
+            "label": "withColumn()",
+            "detail": "Added to DAG",
+            "badge": "Lazy",
+            "tone": "default"
+          },
+          {
+            "label": "filter(dt='2025')",
+            "detail": "Pushed down later!",
+            "badge": "Lazy",
+            "tone": "primary"
+          }
+        ],
+        "takeaway": "Laziness lets Spark see the WHOLE query before reading a single byte — enabling predicate pushdown and column pruning."
+      },
+      {
+        "layout": "pipeline",
+        "title": "Step 2 — Action Triggers Optimization & Execution",
+        "summary": "Calling .write.parquet() kicks off Catalyst, pushes the filter into the Parquet reader, skips unused columns, and launches jobs.",
+        "nodes": [
+          {
+            "label": "Parquet Scan",
+            "detail": "Only needed cols + dt='2025'",
+            "badge": "Pruned",
+            "tone": "primary"
+          },
+          {
+            "label": "Compute Tax",
+            "detail": "Fused Java codegen",
+            "badge": "Fast",
+            "tone": "warning"
+          },
+          {
+            "label": ".write()",
+            "detail": "Commits files to storage",
+            "badge": "Action",
+            "tone": "success"
+          }
+        ],
+        "takeaway": "If you reuse an expensive DataFrame across 2+ actions without .cache(), Spark recomputes the entire lineage DAG twice!"
+      }
+    ]
+  },
+  {
+    "lessonId": "spark-broadcast-shuffle-sort-merge-joins",
+    "title": "Broadcast Hash Join vs. Sort-Merge Join",
+    "subtitle": "Compare zero-shuffle Broadcast Hash Join (small dim table) against two-sided Shuffle Sort-Merge Join (two huge tables).",
+    "steps": [
+      {
+        "layout": "cluster",
+        "title": "Broadcast Hash Join (Zero Fact Shuffle)",
+        "summary": "When the smaller table fits under autoBroadcastJoinThreshold (default 10 MB), Spark sends a full copy to every executor once.",
+        "cluster": {
+          "coordinator": {
+            "label": "Driver Broadcasts countries_dim (2 MB)",
+            "detail": "Fact table stays put! Each executor probes an in-memory HashMap in O(1).",
+            "badges": [
+              "No fact shuffle",
+              "O(1) hash probe"
+            ]
+          },
+          "workers": [
+            {
+              "label": "Executor 1",
+              "detail": "orders Part 0 + dim copy",
+              "slots": [
+                {
+                  "label": "HashMap(dim)",
+                  "tone": "success"
+                },
+                {
+                  "label": "Join local",
+                  "tone": "primary"
+                }
+              ]
+            },
+            {
+              "label": "Executor 2",
+              "detail": "orders Part 1 + dim copy",
+              "slots": [
+                {
+                  "label": "HashMap(dim)",
+                  "tone": "success"
+                },
+                {
+                  "label": "Join local",
+                  "tone": "primary"
+                }
+              ]
+            }
+          ]
+        },
+        "takeaway": "Avoid broadcasting tables > ~100–200 MB — large broadcasts blow up Driver RAM and timeout RPC connections."
+      },
+      {
+        "layout": "shuffle",
+        "title": "Sort-Merge Join (Huge × Huge Tables)",
+        "summary": "When both sides are too large to broadcast, Spark shuffles BOTH DataFrames by join key, sorts each partition, and merge-joins in O(N + M).",
+        "shuffle": {
+          "leftTitle": "Both Sides Shuffled by Join Key",
+          "rightTitle": "Sorted Partitions Merge-Joined",
+          "boundaryLabel": "Dual Shuffle + Sort",
+          "leftGroups": [
+            {
+              "label": "orders (big)",
+              "items": [
+                {
+                  "label": "u1:ord",
+                  "keyGroup": "a"
+                },
+                {
+                  "label": "u2:ord",
+                  "keyGroup": "b"
+                },
+                {
+                  "label": "u3:ord",
+                  "keyGroup": "c"
+                }
+              ]
+            },
+            {
+              "label": "users (big)",
+              "items": [
+                {
+                  "label": "u2:usr",
+                  "keyGroup": "b"
+                },
+                {
+                  "label": "u1:usr",
+                  "keyGroup": "a"
+                },
+                {
+                  "label": "u3:usr",
+                  "keyGroup": "c"
+                }
+              ]
+            }
+          ],
+          "rightGroups": [
+            {
+              "label": "Part 0 (sorted)",
+              "items": [
+                {
+                  "label": "u1:ord",
+                  "keyGroup": "a"
+                },
+                {
+                  "label": "u1:usr",
+                  "keyGroup": "a"
+                }
+              ]
+            },
+            {
+              "label": "Part 1 (sorted)",
+              "items": [
+                {
+                  "label": "u2:ord",
+                  "keyGroup": "b"
+                },
+                {
+                  "label": "u2:usr",
+                  "keyGroup": "b"
+                }
+              ]
+            },
+            {
+              "label": "Part 2 (sorted)",
+              "items": [
+                {
+                  "label": "u3:ord",
+                  "keyGroup": "c"
+                },
+                {
+                  "label": "u3:usr",
+                  "keyGroup": "c"
+                }
+              ]
+            }
+          ]
+        },
+        "takeaway": "Watch out for NULL/skewed join keys in Sort-Merge Join — one hot key sends millions of rows to a single executor task."
+      },
+      {
+        "layout": "bars",
+        "title": "Relative Network Cost (100 GB Fact × 5 MB Dim)",
+        "summary": "Choosing Broadcast over Sort-Merge eliminates almost 100% of shuffle traffic.",
+        "bars": [
+          {
+            "label": "Sort-Merge Join (shuffles both sides)",
+            "value": 100,
+            "displayValue": "~100 GB network",
+            "tone": "danger"
+          },
+          {
+            "label": "Broadcast Hash Join (copies 5 MB dim)",
+            "value": 5,
+            "displayValue": "~5 MB × executors",
+            "tone": "success"
+          }
+        ],
+        "takeaway": "Verify the chosen strategy in df.explain('formatted') — look for BroadcastExchange vs SortMergeJoin."
+      }
+    ]
+  },
+  {
+    "lessonId": "spark-catalyst-optimizer-and-codegen",
+    "title": "Catalyst Optimizer Compilation Pipeline",
+    "subtitle": "Watch your DataFrame or SQL query transform from raw syntax into fused JVM bytecode.",
+    "steps": [
+      {
+        "layout": "pipeline",
+        "title": "4-Stage Plan Compilation",
+        "summary": "Every SQL string and PySpark DataFrame API call flows through the exact same Catalyst tree optimizer.",
+        "nodes": [
+          {
+            "label": "Unresolved",
+            "detail": "Parsed AST",
+            "badge": "1",
+            "tone": "default"
+          },
+          {
+            "label": "Analyzed",
+            "detail": "Catalog checks cols & types",
+            "badge": "2",
+            "tone": "primary"
+          },
+          {
+            "label": "Optimized",
+            "detail": "Pushdown, prune, fold",
+            "badge": "3",
+            "tone": "warning"
+          },
+          {
+            "label": "Physical Codegen",
+            "detail": "Whole-stage Java bytecode",
+            "badge": "4",
+            "tone": "success"
+          }
+        ],
+        "takeaway": "This is why PySpark DataFrame expressions run just as fast as Scala Spark — the JVM executes the compiled bytecode, not Python loops."
+      },
+      {
+        "layout": "table",
+        "title": "Key Optimization Rules in Action",
+        "summary": "Catalyst rewrites inefficient queries automatically before execution starts.",
+        "table": {
+          "columns": [
+            "Rule",
+            "Before",
+            "After",
+            "Win"
+          ],
+          "rows": [
+            {
+              "cells": [
+                "Predicate Pushdown",
+                "Scan all → filter",
+                "Filter inside Parquet stats",
+                "Skip row groups"
+              ],
+              "badge": "Huge I/O",
+              "state": "matched"
+            },
+            {
+              "cells": [
+                "Column Pruning",
+                "Read 80 cols → select 4",
+                "Read only 4 Parquet chunks",
+                "20× less read"
+              ],
+              "badge": "Huge I/O",
+              "state": "matched"
+            },
+            {
+              "cells": [
+                "Black-Box Python UDF",
+                "Opaque pickle bytes",
+                "Cannot pushdown/fold",
+                "Stops Catalyst"
+              ],
+              "badge": "Trap",
+              "state": "dropped"
+            }
+          ]
+        },
+        "takeaway": "Prefer built-in pyspark.sql.functions over Python UDFs so Catalyst keeps optimizing and avoids Py4J serialization overhead."
+      }
+    ]
+  },
+  {
+    "lessonId": "spark-adaptive-query-execution",
+    "title": "Adaptive Query Execution (AQE)",
+    "subtitle": "Unlike static Catalyst plans, AQE inspects REAL shuffle byte counts between stages and re-optimizes mid-flight.",
+    "steps": [
+      {
+        "layout": "pipeline",
+        "title": "1. Dynamic Shuffle Partition Coalescing",
+        "summary": "Default 200 shuffle partitions often yield 195 tiny 1 MB files. AQE merges adjacent small partitions into right-sized chunks automatically.",
+        "nodes": [
+          {
+            "label": "200 tiny shuffle parts",
+            "detail": "500 KB – 2 MB each",
+            "tone": "warning"
+          },
+          {
+            "label": "AQE Reads Map Stats",
+            "detail": "Sees actual bytes written",
+            "tone": "primary"
+          },
+          {
+            "label": "12 coalesced tasks",
+            "detail": "~64 MB target size",
+            "tone": "success"
+          }
+        ],
+        "takeaway": "Enable spark.sql.adaptive.enabled=true (default since Spark 3.2) to stop over-tuning static shuffle.partitions."
+      },
+      {
+        "layout": "pipeline",
+        "title": "2. Runtime Join Strategy Switching",
+        "summary": "If a heavy filter shrinks a 2 GB table down to 6 MB during Stage 0, AQE dynamically converts Sort-Merge Join into Broadcast Hash Join!",
+        "nodes": [
+          {
+            "label": "Static plan: SMJ",
+            "detail": "On-disk size looked 2 GB",
+            "tone": "default"
+          },
+          {
+            "label": "Filter drops 99.7%",
+            "detail": "Runtime output = 6 MB",
+            "tone": "primary"
+          },
+          {
+            "label": "AQE switches: BHJ",
+            "detail": "Broadcasts 6 MB in RAM",
+            "tone": "success"
+          }
+        ],
+        "takeaway": "AQE also automatically splits skewed Sort-Merge Join partitions into smaller sub-tasks when skewJoin.enabled=true."
+      }
+    ]
+  },
+  {
+    "lessonId": "spark-data-skew-bucketing-and-dpp",
+    "title": "Diagnosing & Fixing Data Skew",
+    "subtitle": "When 1 hot key gets 80% of all rows, 99 executors sit idle waiting on a single straggler task at 99%.",
+    "steps": [
+      {
+        "layout": "bars",
+        "title": "Before Fix: Straggler Task at 99%",
+        "summary": "One skewed join/group key (like user_id = NULL or 'bot_01') dumps millions of rows onto Partition 3 while others finish in 2 seconds.",
+        "bars": [
+          {
+            "label": "Partition 0 (normal)",
+            "value": 2,
+            "displayValue": "2s · 40 MB",
+            "tone": "success"
+          },
+          {
+            "label": "Partition 1 (normal)",
+            "value": 2.4,
+            "displayValue": "2.4s · 45 MB",
+            "tone": "success"
+          },
+          {
+            "label": "Partition 2 (normal)",
+            "value": 1.9,
+            "displayValue": "1.9s · 38 MB",
+            "tone": "success"
+          },
+          {
+            "label": "Partition 3 (HOT KEY!)",
+            "value": 95,
+            "displayValue": "95s · 6.2 GB + Spill",
+            "tone": "danger"
+          }
+        ],
+        "takeaway": "Classic symptom in Spark UI: Max task duration is 40× Median task duration, with heavy Shuffle Spill (Disk)."
+      },
+      {
+        "layout": "shuffle",
+        "title": "Fix: Key Salting (Spread Hot Key Across N Buckets)",
+        "summary": "Append a random salt (0..3) to the hot key on the big side, replicate the key 0..3 on the small side, join, then strip the salt.",
+        "shuffle": {
+          "leftTitle": "Big Fact (Hot Key Salted)",
+          "rightTitle": "Balanced Across Executors",
+          "boundaryLabel": "Salted Shuffle",
+          "leftGroups": [
+            {
+              "label": "Hot Key: bot_01",
+              "items": [
+                {
+                  "label": "bot_01#0",
+                  "keyGroup": "a"
+                },
+                {
+                  "label": "bot_01#1",
+                  "keyGroup": "b"
+                },
+                {
+                  "label": "bot_01#2",
+                  "keyGroup": "c"
+                },
+                {
+                  "label": "bot_01#3",
+                  "keyGroup": "d"
+                }
+              ]
+            }
+          ],
+          "rightGroups": [
+            {
+              "label": "Exec 1 (salt 0)",
+              "items": [
+                {
+                  "label": "bot_01#0",
+                  "keyGroup": "a"
+                }
+              ]
+            },
+            {
+              "label": "Exec 2 (salt 1)",
+              "items": [
+                {
+                  "label": "bot_01#1",
+                  "keyGroup": "b"
+                }
+              ]
+            },
+            {
+              "label": "Exec 3 (salt 2)",
+              "items": [
+                {
+                  "label": "bot_01#2",
+                  "keyGroup": "c"
+                }
+              ]
+            },
+            {
+              "label": "Exec 4 (salt 3)",
+              "items": [
+                {
+                  "label": "bot_01#3",
+                  "keyGroup": "d"
+                }
+              ]
+            }
+          ]
+        },
+        "takeaway": "For NULL join keys specifically, isolate NULL rows (filter out, handle separately, unionByName) — faster and simpler than salting!"
+      }
+    ]
+  },
+  {
+    "lessonId": "sql-26-logical-execution-order",
+    "title": "SQL Logical Execution Order",
+    "subtitle": "SQL executes in a completely different order than you write it — explaining why WHERE can't read SELECT aliases.",
+    "steps": [
+      {
+        "layout": "pipeline",
+        "title": "Phase 1 — Gather & Filter Rows",
+        "summary": "Engines first locate tables, join them on ON predicates, and filter individual rows in WHERE before grouping anything.",
+        "nodes": [
+          {
+            "label": "1. FROM / JOIN",
+            "detail": "Build row set",
+            "tone": "primary"
+          },
+          {
+            "label": "2. WHERE",
+            "detail": "Filter raw rows",
+            "tone": "warning"
+          },
+          {
+            "label": "3. GROUP BY",
+            "detail": "Collapse to grain",
+            "tone": "default"
+          },
+          {
+            "label": "4. HAVING",
+            "detail": "Filter groups",
+            "tone": "warning"
+          }
+        ],
+        "takeaway": "Filtering a right-table column in WHERE turns a LEFT JOIN into an INNER JOIN because NULL-padded rows fail the WHERE test!"
+      },
+      {
+        "layout": "pipeline",
+        "title": "Phase 2 — Windows, Projections & Sorting",
+        "summary": "Window functions run AFTER GROUP BY/HAVING, right before SELECT picks output columns and ORDER BY sorts them.",
+        "nodes": [
+          {
+            "label": "5. WINDOW",
+            "detail": "OVER() ranks/sums",
+            "tone": "primary"
+          },
+          {
+            "label": "6. SELECT",
+            "detail": "Aliases created",
+            "tone": "default"
+          },
+          {
+            "label": "7. DISTINCT",
+            "detail": "Drop exact dups",
+            "tone": "default"
+          },
+          {
+            "label": "8. ORDER / LIMIT",
+            "detail": "Final top-N output",
+            "tone": "success"
+          }
+        ],
+        "takeaway": "Because SELECT runs at step 6, ORDER BY can use SELECT aliases — while WHERE (step 2) and HAVING (step 4) cannot."
+      }
+    ]
+  },
+  {
+    "lessonId": "sql-22-window-frames",
+    "title": "Window Frames: ROWS vs. RANGE",
+    "subtitle": "Understand how tie handling differs sharply between physical ROWS frames and logical value-based RANGE frames.",
+    "steps": [
+      {
+        "layout": "table",
+        "title": "Same-Day Ties Expose the Difference",
+        "summary": "With two orders on 2025-01-01 (100 and 50), default RANGE sums BOTH peer rows into 150 immediately on row 1!",
+        "table": {
+          "columns": [
+            "tx_date",
+            "amount",
+            "ROWS (exact)",
+            "RANGE (default!)"
+          ],
+          "rows": [
+            {
+              "cells": [
+                "2025-01-01",
+                100,
+                100,
+                150
+              ],
+              "badge": "Differs!",
+              "state": "active"
+            },
+            {
+              "cells": [
+                "2025-01-01",
+                50,
+                150,
+                150
+              ],
+              "badge": "Peer tie",
+              "state": "matched"
+            },
+            {
+              "cells": [
+                "2025-01-02",
+                20,
+                170,
+                170
+              ],
+              "badge": "Same",
+              "state": "default"
+            }
+          ]
+        },
+        "takeaway": "Always specify ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW (plus a unique tie-breaker key) for exact running totals."
+      },
+      {
+        "layout": "pipeline",
+        "title": "Choosing the Right Frame Mode",
+        "summary": "Match the frame keyword to physical rows vs. calendar/value ranges.",
+        "nodes": [
+          {
+            "label": "ROWS",
+            "detail": "Physical row offset (7-row avg)",
+            "tone": "primary"
+          },
+          {
+            "label": "RANGE",
+            "detail": "Value/date interval (7-day sparse)",
+            "tone": "warning"
+          },
+          {
+            "label": "GROUPS",
+            "detail": "Peer-value groups",
+            "tone": "default"
+          }
+        ],
+        "takeaway": "Use RANGE BETWEEN INTERVAL 6 DAY PRECEDING AND CURRENT ROW when dates have missing days!"
+      }
+    ]
+  },
+  {
+    "lessonId": "py-iter-generators-yield",
+    "title": "Eager List vs. Lazy Generator (yield)",
+    "subtitle": "See why streaming 10 GB logs with a generator keeps RAM flat at a few KB while a list crashes with OOM.",
+    "steps": [
+      {
+        "layout": "bars",
+        "title": "Peak Memory for 5 Million Log Lines",
+        "summary": "A list allocates all 5M objects in RAM up front; a generator holds only ONE item at a time.",
+        "bars": [
+          {
+            "label": "List comprehension [parse(x) for x in f]",
+            "value": 980,
+            "displayValue": "~980 MB RAM",
+            "tone": "danger"
+          },
+          {
+            "label": "Generator (parse(x) for x in f)",
+            "value": 2,
+            "displayValue": "< 1 MB RAM",
+            "tone": "success"
+          }
+        ],
+        "takeaway": "Remember a generator is single-pass — iterating over it a second time yields 0 items."
+      },
+      {
+        "layout": "pipeline",
+        "title": "Pull-Based Execution Pipeline",
+        "summary": "Each next() call pulls one record through every chained generator stage without creating intermediate lists.",
+        "nodes": [
+          {
+            "label": "read_lines()",
+            "detail": "1 line from disk",
+            "tone": "primary"
+          },
+          {
+            "label": "parse_json()",
+            "detail": "1 dict in RAM",
+            "tone": "default"
+          },
+          {
+            "label": "filter_errors()",
+            "detail": "Yield if ERROR",
+            "tone": "warning"
+          },
+          {
+            "label": "write_batch()",
+            "detail": "Flush chunk",
+            "tone": "success"
+          }
+        ],
+        "takeaway": "Always prefer generators for ETL file streaming, API pagination, and bounded-memory ingestion."
+      }
+    ]
+  },
+  {
+    "lessonId": "py-conc-threading-gil",
+    "title": "I/O-Bound vs. CPU-Bound & the GIL",
+    "subtitle": "Pick threading/asyncio for waiting on APIs & S3, and multiprocessing for crunching CPU-heavy Python work.",
+    "steps": [
+      {
+        "layout": "lanes",
+        "title": "Threading (Great for I/O, Blocked on CPU)",
+        "summary": "CPython's Global Interpreter Lock (GIL) releases during network/disk I/O wait — so threads overlap API calls cleanly.",
+        "lanes": [
+          {
+            "label": "Thread 1",
+            "tone": "primary",
+            "events": [
+              {
+                "label": "HTTP Call",
+                "detail": "GIL released",
+                "state": "matched"
+              },
+              {
+                "label": "Parse",
+                "state": "active"
+              }
+            ]
+          },
+          {
+            "label": "Thread 2",
+            "tone": "success",
+            "events": [
+              {
+                "label": "S3 Fetch",
+                "detail": "GIL released",
+                "state": "matched"
+              },
+              {
+                "label": "Parse",
+                "state": "active"
+              }
+            ]
+          }
+        ],
+        "takeaway": "For 500 concurrent HTTP/API calls, ThreadPoolExecutor or asyncio gives 10×–50× speedup with tiny RAM."
+      },
+      {
+        "layout": "lanes",
+        "title": "Multiprocessing (True Multi-Core CPU)",
+        "summary": "Each worker process spawns its own Python interpreter and GIL — bypassing the single-core CPU limit completely.",
+        "lanes": [
+          {
+            "label": "Process 1 (Core 0)",
+            "tone": "primary",
+            "events": [
+              {
+                "label": "CPU Crunching",
+                "detail": "Own GIL",
+                "state": "matched"
+              }
+            ]
+          },
+          {
+            "label": "Process 2 (Core 1)",
+            "tone": "success",
+            "events": [
+              {
+                "label": "CPU Crunching",
+                "detail": "Own GIL",
+                "state": "matched"
+              }
+            ]
+          }
+        ],
+        "takeaway": "Watch out for serialization (pickle) overhead and higher RAM usage per forked worker process."
+      }
+    ]
+  },
+  {
+    "lessonId": "dm-scd-types-0-1-2-3",
+    "title": "SCD Type 2 Validity Window Flow",
+    "subtitle": "Track historical attribute changes without overwriting past facts by closing the old row and inserting a new surrogate key.",
+    "steps": [
+      {
+        "layout": "table",
+        "title": "Before Update (Customer Moves: NY → CA)",
+        "summary": "Customer C101 currently lives in NY with an open-ended valid_to and is_current = true.",
+        "table": {
+          "columns": [
+            "sk_cust",
+            "cust_id",
+            "city",
+            "valid_from",
+            "valid_to",
+            "is_current"
+          ],
+          "rows": [
+            {
+              "cells": [
+                1001,
+                "C101",
+                "NY",
+                "2024-01-01",
+                "9999-12-31",
+                true
+              ],
+              "badge": "Active",
+              "state": "matched"
+            }
+          ]
+        },
+        "takeaway": "Fact tables join to sk_cust (surrogate key) so historical 2024 orders stay attributed to NY forever."
+      },
+      {
+        "layout": "table",
+        "title": "After SCD2 Merge on 2025-03-01",
+        "summary": "Expire the old row (set valid_to and is_current = false) and insert a fresh row with a new surrogate key.",
+        "table": {
+          "columns": [
+            "sk_cust",
+            "cust_id",
+            "city",
+            "valid_from",
+            "valid_to",
+            "is_current"
+          ],
+          "rows": [
+            {
+              "cells": [
+                1001,
+                "C101",
+                "NY",
+                "2024-01-01",
+                "2025-02-28",
+                false
+              ],
+              "badge": "Expired",
+              "state": "dropped"
+            },
+            {
+              "cells": [
+                1042,
+                "C101",
+                "CA",
+                "2025-03-01",
+                "9999-12-31",
+                true
+              ],
+              "badge": "Current",
+              "state": "matched"
+            }
+          ]
+        },
+        "takeaway": "Enforce non-overlapping half-open windows [valid_from, valid_to) so point-in-time joins never fan out into duplicate rows!"
+      }
+    ]
+  },
+  {
+    "lessonId": "kafka-consumer-groups-assignment-parallelism",
+    "title": "Kafka Partitions & Consumer Group Parallelism",
+    "subtitle": "Each partition in a topic is read by AT MOST one consumer per group — capping parallelism at the partition count.",
+    "steps": [
+      {
+        "layout": "cluster",
+        "title": "Balanced (3 Partitions, 3 Consumers)",
+        "summary": "Every consumer owns one dedicated partition, preserving strict in-partition message ordering.",
+        "cluster": {
+          "coordinator": {
+            "label": "Group Coordinator (Broker)",
+            "detail": "Tracks heartbeats, offsets (__consumer_offsets), and triggers rebalances when members join/leave.",
+            "badges": [
+              "orders-topic",
+              "3 partitions",
+              "group: billing"
+            ]
+          },
+          "workers": [
+            {
+              "label": "Consumer A",
+              "slots": [
+                {
+                  "label": "P0 (offset 412)",
+                  "tone": "primary"
+                }
+              ]
+            },
+            {
+              "label": "Consumer B",
+              "slots": [
+                {
+                  "label": "P1 (offset 890)",
+                  "tone": "success"
+                }
+              ]
+            },
+            {
+              "label": "Consumer C",
+              "slots": [
+                {
+                  "label": "P2 (offset 105)",
+                  "tone": "warning"
+                }
+              ]
+            }
+          ]
+        },
+        "takeaway": "Scaling to 4 consumers on a 3-partition topic leaves Consumer D completely idle!"
+      },
+      {
+        "layout": "cluster",
+        "title": "Over-Provisioned (3 Partitions, 4 Consumers)",
+        "summary": "Adding a 4th consumer cannot split a partition — you must increase topic partitions (which impacts key hashing) to scale further.",
+        "cluster": {
+          "coordinator": {
+            "label": "Rebalance Result",
+            "detail": "1 partition -> max 1 consumer per group.",
+            "badges": [
+              "Idle member detected"
+            ]
+          },
+          "workers": [
+            {
+              "label": "Consumer A",
+              "slots": [
+                {
+                  "label": "P0",
+                  "tone": "primary"
+                }
+              ]
+            },
+            {
+              "label": "Consumer B",
+              "slots": [
+                {
+                  "label": "P1",
+                  "tone": "success"
+                }
+              ]
+            },
+            {
+              "label": "Consumer C",
+              "slots": [
+                {
+                  "label": "P2",
+                  "tone": "warning"
+                }
+              ]
+            },
+            {
+              "label": "Consumer D",
+              "slots": [
+                {
+                  "label": "IDLE",
+                  "tone": "danger"
+                }
+              ]
+            }
+          ]
+        },
+        "takeaway": "Use CooperativeStickyAssignor (or KIP-848) to avoid stop-the-world pauses during rolling consumer deploys."
+      }
+    ]
+  },
+  {
+    "lessonId": "dl-transaction-log-and-checkpoints",
+    "title": "Delta Lake _delta_log ACID Replay",
+    "subtitle": "How JSON commit files + Parquet checkpoints turn eventually consistent S3 buckets into ACID tables.",
+    "steps": [
+      {
+        "layout": "pipeline",
+        "title": "Immutable Commit Sequence",
+        "summary": "Readers rebuild table state by loading the latest checkpoint Parquet file and applying newer JSON commits in order.",
+        "nodes": [
+          {
+            "label": "000010.checkpoint",
+            "detail": "Snapshot of active files",
+            "badge": "Parquet",
+            "tone": "primary"
+          },
+          {
+            "label": "000011.json",
+            "detail": "+add part-A, -remove old",
+            "badge": "Delta",
+            "tone": "default"
+          },
+          {
+            "label": "000012.json",
+            "detail": "+add part-B + min/max",
+            "badge": "Delta",
+            "tone": "default"
+          },
+          {
+            "label": "Valid File List",
+            "detail": "No S3 ListObjectsV2!",
+            "badge": "ACID",
+            "tone": "success"
+          }
+        ],
+        "takeaway": "Because every commit is an atomic put-if-absent JSON file, readers never see half-written jobs or staging temp files."
+      },
+      {
+        "layout": "table",
+        "title": "Time Travel & Instant Rollback",
+        "summary": "Every commit records added and removed files. Querying VERSION AS OF 10 simply stops log replay at commit 10.",
+        "table": {
+          "columns": [
+            "File",
+            "Commit Added",
+            "Commit Removed",
+            "At v10",
+            "At v12"
+          ],
+          "rows": [
+            {
+              "cells": [
+                "part-000.parquet",
+                "00",
+                "11",
+                "Read",
+                "Skipped"
+              ],
+              "badge": "Replaced",
+              "state": "dropped"
+            },
+            {
+              "cells": [
+                "part-A.parquet",
+                "11",
+                "—",
+                "—",
+                "Read"
+              ],
+              "badge": "Active",
+              "state": "matched"
+            },
+            {
+              "cells": [
+                "part-B.parquet",
+                "12",
+                "—",
+                "—",
+                "Read"
+              ],
+              "badge": "Active",
+              "state": "matched"
+            }
+          ]
+        },
+        "takeaway": "Running VACUUM deletes old unreferenced files — once vacuumed, time travel past the retention window stops working."
+      }
+    ]
+  },
+  {
+    "lessonId": "ice-04-manifest-lists-and-manifests",
+    "title": "Iceberg Two-Level Metadata Pruning",
+    "subtitle": "How Iceberg skips 99% of data files during query planning without listing a single cloud storage directory.",
+    "steps": [
+      {
+        "layout": "pipeline",
+        "title": "4-Hop Atomic Pointer Chain",
+        "summary": "Every query starts from one atomic catalog pointer and walks downward, pruning branches at every level.",
+        "nodes": [
+          {
+            "label": "Catalog Pointer",
+            "detail": "Latest metadata.json",
+            "badge": "Atomic",
+            "tone": "primary"
+          },
+          {
+            "label": "Snapshot",
+            "detail": "Points to Manifest List",
+            "badge": "Level 0",
+            "tone": "default"
+          },
+          {
+            "label": "Manifest List",
+            "detail": "Prunes by partition bounds",
+            "badge": "Level 1",
+            "tone": "warning"
+          },
+          {
+            "label": "Manifest Files",
+            "detail": "Prunes by col min/max/null",
+            "badge": "Level 2",
+            "tone": "success"
+          }
+        ],
+        "takeaway": "Two-level pruning turns petabyte S3 scans into fast metadata lookups over a few kilobytes of Avro manifests."
+      },
+      {
+        "layout": "bars",
+        "title": "Files Scanned for WHERE dt='2025-03-01' AND id=42",
+        "summary": "Partition bounds drop other dates first; column min/max stats inside the surviving manifest drop 98% of remaining files.",
+        "bars": [
+          {
+            "label": "Total Parquet files in table",
+            "value": 10000,
+            "displayValue": "10,000 files",
+            "tone": "danger"
+          },
+          {
+            "label": "After Manifest List (partition pruning)",
+            "value": 120,
+            "displayValue": "120 files",
+            "tone": "warning"
+          },
+          {
+            "label": "After Manifest File (col min/max stats)",
+            "value": 2,
+            "displayValue": "2 files!",
+            "tone": "success"
+          }
+        ],
+        "takeaway": "Hidden partitioning derives day(order_ts) internally, so analysts filter on order_ts directly and still trigger Level-1 pruning."
+      }
+    ]
+  },
+  {
+    "lessonId": "sf-01-architecture-three-layers",
+    "title": "Snowflake Three-Layer Architecture",
+    "subtitle": "Storage, compute, and cloud services scale completely independently — zero resource contention between teams.",
+    "steps": [
+      {
+        "layout": "cluster",
+        "title": "Decoupled Cloud Platform Layers",
+        "summary": "BI, ETL, and ML run on separate Virtual Warehouses reading the exact same immutable micro-partitions on S3/Blob/GCS.",
+        "cluster": {
+          "coordinator": {
+            "label": "Cloud Services Layer (The Brain)",
+            "detail": "Auth/RBAC, query parsing & optimizer, metadata/zone maps, transactions, and 24-hour Result Cache.",
+            "badges": [
+              "Zero-Copy Clones",
+              "Metadata Cache",
+              "ACID"
+            ]
+          },
+          "workers": [
+            {
+              "label": "ETL Warehouse (XL)",
+              "detail": "Auto-suspend 60s",
+              "slots": [
+                {
+                  "label": "COPY INTO",
+                  "tone": "primary"
+                },
+                {
+                  "label": "MERGE",
+                  "tone": "primary"
+                }
+              ]
+            },
+            {
+              "label": "BI Warehouse (M)",
+              "detail": "Multi-cluster 1–4",
+              "slots": [
+                {
+                  "label": "Dashboards",
+                  "tone": "success"
+                },
+                {
+                  "label": "SSD Cache",
+                  "tone": "success"
+                }
+              ]
+            },
+            {
+              "label": "Central Storage",
+              "detail": "Micro-partitions (50–500 MB uncompressed)",
+              "slots": [
+                {
+                  "label": "Columnar",
+                  "tone": "warning"
+                },
+                {
+                  "label": "Immutable",
+                  "tone": "warning"
+                }
+              ]
+            }
+          ]
+        },
+        "takeaway": "Because warehouses share storage with zero locking, pausing an ETL warehouse costs $0 compute while BI stays online."
+      },
+      {
+        "layout": "bars",
+        "title": "Three-Tier Cache Latency Hierarchy",
+        "summary": "Snowflake checks Cloud Services metadata & result caches before waking up a single compute credit.",
+        "bars": [
+          {
+            "label": "Result / Metadata Cache (0 credits!)",
+            "value": 8,
+            "displayValue": "~50–150 ms",
+            "tone": "success"
+          },
+          {
+            "label": "Local SSD Warehouse Cache",
+            "value": 28,
+            "displayValue": "~0.5–2 s",
+            "tone": "primary"
+          },
+          {
+            "label": "Cold Remote Object Storage Scan",
+            "value": 100,
+            "displayValue": "Seconds – Minutes",
+            "tone": "warning"
+          }
+        ],
+        "takeaway": "COUNT(*) without a WHERE clause reads table metadata directly — returning in milliseconds without scanning data!"
+      }
+    ]
+  },
+  {
+    "lessonId": "sf-18-micro-partitions-zone-maps",
+    "title": "Micro-Partition Pruning via Zone Maps",
+    "subtitle": "Every micro-partition stores min/max bounds for each column — enabling automatic pruning without manual indexes.",
+    "steps": [
+      {
+        "layout": "table",
+        "title": "Zone Map Pruning: WHERE order_date = '2025-03-10'",
+        "summary": "Snowflake skips any micro-partition whose [min, max] range does not overlap the query predicate.",
+        "table": {
+          "columns": [
+            "Partition",
+            "min(order_date)",
+            "max(order_date)",
+            "Distinct",
+            "Query Action"
+          ],
+          "rows": [
+            {
+              "cells": [
+                "MP-001",
+                "2025-03-01",
+                "2025-03-05",
+                5
+              ],
+              "badge": "PRUNED",
+              "state": "dropped"
+            },
+            {
+              "cells": [
+                "MP-002",
+                "2025-03-06",
+                "2025-03-12",
+                7
+              ],
+              "badge": "SCANNED",
+              "state": "matched"
+            },
+            {
+              "cells": [
+                "MP-003",
+                "2025-03-13",
+                "2025-03-18",
+                6
+              ],
+              "badge": "PRUNED",
+              "state": "dropped"
+            }
+          ]
+        },
+        "takeaway": "If rows are inserted randomly across dates, every partition overlaps March 10 and pruning drops to 0% — cluster keys fix that!"
+      },
+      {
+        "layout": "bars",
+        "title": "Pruning Impact: Unclustered vs. Clustered Table",
+        "summary": "When rows are sorted by filter columns, Query Profile shows 95–99% of micro-partitions skipped immediately.",
+        "bars": [
+          {
+            "label": "Randomly inserted (all ranges overlap)",
+            "value": 98,
+            "displayValue": "98% scanned",
+            "tone": "danger"
+          },
+          {
+            "label": "Naturally / Cluster-key ordered",
+            "value": 3,
+            "displayValue": "3% scanned!",
+            "tone": "success"
+          }
+        ],
+        "takeaway": "Don't add Automatic Clustering to small tables (< 1 TB) — background reclustering consumes serverless credits."
+      }
+    ]
+  },
+  {
+    "lessonId": "dbx-control-vs-compute-plane",
+    "title": "Databricks Control vs. Compute Plane",
+    "subtitle": "Workspace UI, notebooks, and job scheduling live in Databricks' Control Plane; your data and clusters run inside Compute.",
+    "steps": [
+      {
+        "layout": "cluster",
+        "title": "Classic vs. Serverless Compute Boundary",
+        "summary": "In Classic mode, Spark VMs run in YOUR cloud VPC so raw data never leaves your account. Serverless uses Databricks-managed compute pools.",
+        "cluster": {
+          "coordinator": {
+            "label": "Control Plane (Databricks Cloud)",
+            "detail": "Web UI, Unity Catalog metadata, Workflows scheduler, cluster API.",
+            "badges": [
+              "No customer data stored",
+              "Encrypted control API"
+            ]
+          },
+          "workers": [
+            {
+              "label": "Classic Compute (Your VPC)",
+              "detail": "EC2/VMs + Spot nodes",
+              "slots": [
+                {
+                  "label": "Photon C++",
+                  "tone": "primary"
+                },
+                {
+                  "label": "S3 / ADLS",
+                  "tone": "success"
+                }
+              ]
+            },
+            {
+              "label": "Serverless SQL / Jobs",
+              "detail": "Instant startup (seconds)",
+              "slots": [
+                {
+                  "label": "Auto-sized",
+                  "tone": "warning"
+                },
+                {
+                  "label": "Per-DBU billing",
+                  "tone": "default"
+                }
+              ]
+            }
+          ]
+        },
+        "takeaway": "Use Serverless for interactive SQL/BI and short ad-hoc jobs; compare Spot Job Clusters vs Serverless for heavy multi-hour ETL."
+      },
+      {
+        "layout": "pipeline",
+        "title": "Query Execution Flow (Unity Catalog + Photon)",
+        "summary": "Every SQL or PySpark query checks governance in Unity Catalog before reading Delta/Parquet directly from your object store.",
+        "nodes": [
+          {
+            "label": "Notebook / BI",
+            "detail": "Submits SQL/DataFrame",
+            "tone": "default"
+          },
+          {
+            "label": "Unity Catalog",
+            "detail": "RBAC + row/col mask",
+            "tone": "primary"
+          },
+          {
+            "label": "Photon Engine",
+            "detail": "Vectorized C++ scan",
+            "tone": "warning"
+          },
+          {
+            "label": "Cloud Storage",
+            "detail": "Delta / Iceberg files",
+            "tone": "success"
+          }
+        ],
+        "takeaway": "Unity Catalog governs access across workspaces, SQL Warehouses, and Job Clusters from one metastore."
+      }
+    ]
+  },
+  {
+    "lessonId": "dbt-incremental-strategies",
+    "title": "dbt Incremental Materialization Strategies",
+    "subtitle": "Compare merge, delete+insert, and insert_overwrite to cut warehouse bills without losing idempotency.",
+    "steps": [
+      {
+        "layout": "table",
+        "title": "Strategy Selection Matrix",
+        "summary": "Each strategy trades off row-level accuracy against partition-level write cost.",
+        "table": {
+          "columns": [
+            "Strategy",
+            "Requires unique_key?",
+            "Granularity",
+            "Best For"
+          ],
+          "rows": [
+            {
+              "cells": [
+                "merge",
+                "Yes",
+                "Row-level upsert",
+                "Mutable OLTP / CDC tables"
+              ],
+              "badge": "Exact",
+              "state": "matched"
+            },
+            {
+              "cells": [
+                "delete+insert",
+                "Yes / window",
+                "Delete then insert",
+                "Warehouses without cheap MERGE"
+              ],
+              "badge": "Simple",
+              "state": "active"
+            },
+            {
+              "cells": [
+                "insert_overwrite",
+                "No (partitioned)",
+                "Replace whole partition",
+                "Big append/event partitions"
+              ],
+              "badge": "Fastest",
+              "state": "matched"
+            }
+          ]
+        },
+        "takeaway": "Always include a small lookback window (e.g., last 3 days) so late-arriving events update cleanly on re-runs."
+      },
+      {
+        "layout": "pipeline",
+        "title": "Idempotent Backfill Flow",
+        "summary": "Running the same incremental model twice must never duplicate rows.",
+        "nodes": [
+          {
+            "label": "New + Lookback",
+            "detail": "event_date >= max - 3d",
+            "tone": "primary"
+          },
+          {
+            "label": "Deduplicate",
+            "detail": "Latest per unique_key",
+            "tone": "warning"
+          },
+          {
+            "label": "Atomic Swap",
+            "detail": "MERGE or overwrite partition",
+            "tone": "success"
+          }
+        ],
+        "takeaway": "Schedule occasional --full-refresh runs (or backfill ranges) when business logic changes across historical dates."
+      }
+    ]
+  },
+  {
+    "lessonId": "af-scheduler-webserver-triggerer-workers-db",
+    "title": "Airflow Distributed Runtime Architecture",
+    "subtitle": "How the Scheduler, Metadata DB, Workers, and Async Triggerer coordinate DAG runs without blocking slots.",
+    "steps": [
+      {
+        "layout": "cluster",
+        "title": "Core Airflow Components",
+        "summary": "The Scheduler parses DAGs via the Metadata DB and dispatches TaskInstances to Workers; Triggerer parks async waits at near-zero cost.",
+        "cluster": {
+          "coordinator": {
+            "label": "Scheduler + Metadata DB (Postgres)",
+            "detail": "Single source of truth for DAG state, queues, retries, and XCom metadata pointers.",
+            "badges": [
+              "No heavy top-level code!",
+              "API Server / UI"
+            ]
+          },
+          "workers": [
+            {
+              "label": "Workers (Celery / K8s)",
+              "detail": "Run heavy task code",
+              "slots": [
+                {
+                  "label": "Extract",
+                  "tone": "primary"
+                },
+                {
+                  "label": "dbt build",
+                  "tone": "success"
+                }
+              ]
+            },
+            {
+              "label": "Triggerer (Asyncio)",
+              "detail": "Deferrable sensors",
+              "slots": [
+                {
+                  "label": "100s of waits",
+                  "tone": "warning"
+                },
+                {
+                  "label": "1 process",
+                  "tone": "warning"
+                }
+              ]
+            }
+          ]
+        },
+        "takeaway": "Never pass big DataFrames in XCom or make live DB/API calls at DAG module top-level — keep Scheduler parsing fast (< 100 ms)."
+      },
+      {
+        "layout": "lanes",
+        "title": "Classic poke Sensor vs. Deferrable Operator",
+        "summary": "Replacing blocking poke sensors with deferrable triggers frees worker slots while waiting for upstream files or jobs.",
+        "lanes": [
+          {
+            "label": "poke sensor",
+            "tone": "danger",
+            "events": [
+              {
+                "label": "Worker held 45m",
+                "detail": "Slot wasted!",
+                "state": "dropped"
+              }
+            ]
+          },
+          {
+            "label": "Deferrable",
+            "tone": "success",
+            "events": [
+              {
+                "label": "Start (1s)",
+                "state": "active"
+              },
+              {
+                "label": "Triggerer waits",
+                "detail": "0 worker slots",
+                "state": "matched"
+              },
+              {
+                "label": "Resume (2s)",
+                "state": "matched"
+              }
+            ]
+          }
+        ],
+        "takeaway": "In Airflow 3.0, task execution communicates via the Task Execution API rather than direct worker-to-DB credentials."
+      }
+    ]
+  },
+  {
+    "lessonId": "linux-streams-redirection-pipes-xargs",
+    "title": "Linux Standard Streams & Pipe Flow",
+    "subtitle": "How file descriptors 0 (stdin), 1 (stdout), and 2 (stderr) connect independent CLI tools into streaming pipelines.",
+    "steps": [
+      {
+        "layout": "pipeline",
+        "title": "Pipe Connects stdout (1) → stdin (0)",
+        "summary": "A pipe streams bytes directly through a kernel ring buffer — stderr (2) stays separate unless explicitly merged with 2>&1.",
+        "nodes": [
+          {
+            "label": "fd 0: stdin",
+            "detail": "Input stream / file",
+            "tone": "default"
+          },
+          {
+            "label": "grep ERROR",
+            "detail": "Filters matching lines",
+            "tone": "primary"
+          },
+          {
+            "label": "fd 1: stdout |",
+            "detail": "Kernel buffer pipe",
+            "tone": "warning"
+          },
+          {
+            "label": "awk / sort",
+            "detail": "Aggregates & outputs",
+            "tone": "success"
+          }
+        ],
+        "metrics": [
+          {
+            "key": "Errors path",
+            "value": "fd 2 (stderr)"
+          },
+          {
+            "key": "Merge syntax",
+            "value": "cmd 2>&1 | next"
+          }
+        ],
+        "takeaway": "Always set `set -euo pipefail` in Bash ETL scripts — without `pipefail`, a failing command on the LEFT of `|` is silently ignored!"
+      },
+      {
+        "layout": "table",
+        "title": "Common Redirection Operators",
+        "summary": "Memorize these four redirection patterns for cron jobs, Docker entrypoints, and production log debugging.",
+        "table": {
+          "columns": [
+            "Operator",
+            "Redirects",
+            "Behavior",
+            "Example"
+          ],
+          "rows": [
+            {
+              "cells": [
+                "> file",
+                "fd 1 (stdout)",
+                "Truncate & write",
+                "ls > files.txt"
+              ],
+              "badge": "Overwrite",
+              "state": "active"
+            },
+            {
+              "cells": [
+                ">> file",
+                "fd 1 (stdout)",
+                "Append cleanly",
+                "echo ok >> run.log"
+              ],
+              "badge": "Append",
+              "state": "matched"
+            },
+            {
+              "cells": [
+                "2> err.log",
+                "fd 2 (stderr)",
+                "Capture errors",
+                "job.sh 2> err.log"
+              ],
+              "badge": "Errors",
+              "state": "default"
+            },
+            {
+              "cells": [
+                "> out 2>&1",
+                "fd 1 + fd 2",
+                "Merge both streams",
+                "job.sh > all.log 2>&1"
+              ],
+              "badge": "Both",
+              "state": "matched"
+            }
+          ]
+        },
+        "takeaway": "Order matters: `> all.log 2>&1` merges stderr into stdout AFTER stdout points to all.log."
+      }
+    ]
+  },
+  {
+    "lessonId": "git-branches-fast-forward-3way-merge",
+    "title": "Fast-Forward vs. Three-Way Merge",
+    "subtitle": "Branches are just 41-byte movable pointers to commits in Git's immutable DAG.",
+    "steps": [
+      {
+        "layout": "lanes",
+        "title": "Fast-Forward (No Divergence)",
+        "summary": "If main hasn't moved since you branched, Git simply slides the main pointer forward to your latest commit — zero merge commit needed.",
+        "lanes": [
+          {
+            "label": "main (before)",
+            "tone": "primary",
+            "events": [
+              {
+                "label": "A",
+                "state": "matched"
+              },
+              {
+                "label": "B",
+                "state": "matched"
+              }
+            ]
+          },
+          {
+            "label": "feature → main",
+            "tone": "success",
+            "events": [
+              {
+                "label": "C",
+                "detail": "pointer slides!",
+                "state": "active"
+              },
+              {
+                "label": "D",
+                "detail": "HEAD",
+                "state": "matched"
+              }
+            ]
+          }
+        ],
+        "takeaway": "Use `git merge --ff-only` when pulling main so you never accidentally create messy local merge commits."
+      },
+      {
+        "layout": "pipeline",
+        "title": "Three-Way Merge (Diverged Histories)",
+        "summary": "When both main and feature added new commits, Git finds their common ancestor (merge-base B) and creates a new 2-parent merge commit M.",
+        "nodes": [
+          {
+            "label": "Base (B)",
+            "detail": "Lowest common ancestor",
+            "tone": "default"
+          },
+          {
+            "label": "main (E)",
+            "detail": "Hotfix commit",
+            "tone": "primary"
+          },
+          {
+            "label": "feature (D)",
+            "detail": "Your work",
+            "tone": "warning"
+          },
+          {
+            "label": "Merge (M)",
+            "detail": "2 parents: E + D",
+            "tone": "success"
+          }
+        ],
+        "takeaway": "Git computes conflicts by comparing BOTH branch tips against the common ancestor B — never just tip-vs-tip."
+      }
+    ]
+  },
+  {
+    "lessonId": "devops-containers-vs-vms-images-layers-caching",
+    "title": "Container Layer Caching & Build Order",
+    "subtitle": "The first modified Dockerfile layer invalidates every layer below it — ordering layers cuts CI build time by 80%.",
+    "steps": [
+      {
+        "layout": "bars",
+        "title": "Layer Rebuild Time on a 1-Line Code Edit",
+        "summary": "Copying requirements.txt BEFORE src/ keeps expensive pip installs cached across every commit.",
+        "bars": [
+          {
+            "label": "Bad: COPY . . then pip install",
+            "value": 95,
+            "displayValue": "~95s (reinstalls all!)",
+            "tone": "danger"
+          },
+          {
+            "label": "Good: COPY requirements.txt → pip → COPY src/",
+            "value": 6,
+            "displayValue": "~6s (cache hit!)",
+            "tone": "success"
+          }
+        ],
+        "takeaway": "Multi-stage builds discard gcc and -dev headers from the final runtime image, shrinking size 60–85% and cutting CVEs."
+      },
+      {
+        "layout": "pipeline",
+        "title": "Multi-Stage Runtime Separation",
+        "summary": "Compile wheels in Stage 1, then copy only the finished /opt/venv into a clean slim runtime image.",
+        "nodes": [
+          {
+            "label": "Stage 1: builder",
+            "detail": "gcc, headers, pip build",
+            "badge": "Discarded",
+            "tone": "warning"
+          },
+          {
+            "label": "COPY --from=builder",
+            "detail": "Only /opt/venv",
+            "tone": "primary"
+          },
+          {
+            "label": "Stage 2: runtime",
+            "detail": "Slim + non-root USER",
+            "badge": "Shipped",
+            "tone": "success"
+          }
+        ],
+        "takeaway": "Always use JSON exec form ENTRYPOINT [\"python\", \"-m\", \"job\"] so PID 1 receives SIGTERM cleanly on Kubernetes stop."
+      }
+    ]
+  },
+  {
+    "lessonId": "aws-s3-partitioning-small-files-storage-classes",
+    "title": "S3 Partitioning & Small-Files Tax",
+    "subtitle": "Too many tiny Parquet files crush LIST/GET latency and cost — right-sizing unlocks huge speedups.",
+    "steps": [
+      {
+        "layout": "bars",
+        "title": "Relative Scan Latency for 10 GB Table",
+        "summary": "Opening 50,000 tiny 200 KB files spends 95% of wall time on HTTP round-trips instead of reading data.",
+        "bars": [
+          {
+            "label": "50,000 tiny files (200 KB each)",
+            "value": 100,
+            "displayValue": "~180s (HTTP overhead)",
+            "tone": "danger"
+          },
+          {
+            "label": "40 right-sized files (256 MB each)",
+            "value": 6,
+            "displayValue": "~11s (fast scan!)",
+            "tone": "success"
+          }
+        ],
+        "takeaway": "Compact streaming small files periodically with Iceberg rewrite_data_files or Delta OPTIMIZE to stay in the 128–512 MB sweet spot."
+      },
+      {
+        "layout": "pipeline",
+        "title": "Fixing Small Files with Compaction & Tiering",
+        "summary": "Write landing data fast, compact into 128–512 MB Parquet files for analytics, and transition cold history via S3 Lifecycle rules.",
+        "nodes": [
+          {
+            "label": "Raw Streaming",
+            "detail": "Many 200 KB–2 MB files",
+            "tone": "warning"
+          },
+          {
+            "label": "Compaction Job",
+            "detail": "Bin-pack to ~256 MB",
+            "tone": "primary"
+          },
+          {
+            "label": "Lifecycle Policy",
+            "detail": "Standard → IA → Glacier",
+            "tone": "success"
+          }
+        ],
+        "takeaway": "Pair S3 Intelligent-Tiering with compaction so you cut storage bills without adding manual retrieval surprises."
+      }
+    ]
+  },
+  {
+    "lessonId": "tf-remote-state-s3-locking-secrets",
+    "title": "Terraform Remote State & Locking Flow",
+    "subtitle": "How S3 backend storage + lockfiles stop two engineers from corrupting production infrastructure concurrently.",
+    "steps": [
+      {
+        "layout": "pipeline",
+        "title": "Concurrent Apply Protection",
+        "summary": "Before planning or applying, Terraform acquires a lock. A second concurrent run fails safely instead of racing.",
+        "nodes": [
+          {
+            "label": "terraform apply",
+            "detail": "PR merged to main",
+            "tone": "primary"
+          },
+          {
+            "label": "Acquire Lock",
+            "detail": "Blocks rival applies",
+            "tone": "warning"
+          },
+          {
+            "label": "Diff vs .tfstate",
+            "detail": "Encrypted on S3",
+            "tone": "default"
+          },
+          {
+            "label": "Update & Unlock",
+            "detail": "Atomic state write",
+            "tone": "success"
+          }
+        ],
+        "takeaway": "Never commit terraform.tfstate to Git — it contains plaintext secrets and breaks team synchronization."
+      },
+      {
+        "layout": "table",
+        "title": "Safe State Surgery Commands",
+        "summary": "Never hand-edit `terraform.tfstate` JSON — use declarative `moved` blocks or targeted CLI state commands.",
+        "table": {
+          "columns": [
+            "Goal",
+            "Safe Method",
+            "Recreates Resource?"
+          ],
+          "rows": [
+            {
+              "cells": [
+                "Rename resource / module",
+                "moved { from = ... to = ... }",
+                "No"
+              ],
+              "badge": "Best",
+              "state": "matched"
+            },
+            {
+              "cells": [
+                "Adopt existing cloud infra",
+                "import { to = ... id = ... }",
+                "No"
+              ],
+              "badge": "Safe",
+              "state": "matched"
+            },
+            {
+              "cells": [
+                "Delete from state only",
+                "terraform state rm <addr>",
+                "No (unmanaged)"
+              ],
+              "badge": "Careful",
+              "state": "active"
+            }
+          ]
+        },
+        "takeaway": "Keep dev, staging, and prod in separate state files so a bad apply never blasts production resources."
+      }
+    ]
+  },
+  {
+    "lessonId": "ml-feature-stores-training-serving-skew",
+    "title": "Offline vs. Online Feature Store Sync",
+    "subtitle": "Eliminate training-serving skew by defining every feature once and serving point-in-time historical + low-latency online views.",
+    "steps": [
+      {
+        "layout": "cluster",
+        "title": "Single Feature Definition, Dual Storage",
+        "summary": "Offline storage powers leak-free point-in-time training joins; Online KV storage serves <10 ms real-time inference lookups.",
+        "cluster": {
+          "coordinator": {
+            "label": "Feature Registry (Single Source of Truth)",
+            "detail": "Defines transformations, schema, owner, and TTL once.",
+            "badges": [
+              "Zero duplicated SQL",
+              "PIT joins"
+            ]
+          },
+          "workers": [
+            {
+              "label": "Offline Store (Warehouse/Lake)",
+              "detail": "Batch history (TB–PB)",
+              "slots": [
+                {
+                  "label": "AS-OF Join",
+                  "tone": "primary"
+                },
+                {
+                  "label": "Training",
+                  "tone": "primary"
+                }
+              ]
+            },
+            {
+              "label": "Online Store (Redis/DynamoDB)",
+              "detail": "Latest values (< 10 ms)",
+              "slots": [
+                {
+                  "label": "Real-time API",
+                  "tone": "success"
+                },
+                {
+                  "label": "Low latency",
+                  "tone": "success"
+                }
+              ]
+            }
+          ]
+        },
+        "takeaway": "Recomputing features in separate Python training vs Java serving repos is the #1 cause of silent production model decay."
+      },
+      {
+        "layout": "pipeline",
+        "title": "Point-in-Time Join (Zero Future Leakage)",
+        "summary": "When building training rows for a past prediction timestamp t, join ONLY feature values committed at or before t.",
+        "nodes": [
+          {
+            "label": "Label Event (t)",
+            "detail": "Order placed at 10:00",
+            "tone": "primary"
+          },
+          {
+            "label": "AS-OF Lookup",
+            "detail": "feat_ts <= 10:00 only",
+            "tone": "warning"
+          },
+          {
+            "label": "Leak-Free Row",
+            "detail": "Matches live serving!",
+            "tone": "success"
+          }
+        ],
+        "takeaway": "If a training join peeks at future updates (e.g., 10:05 refunds), offline AUC looks amazing while prod accuracy collapses."
+      }
+    ]
+  },
+  {
+    "lessonId": "genai-hybrid-search-bm25-rrf-reranking",
+    "title": "Hybrid RAG Retrieval & Reranking",
+    "subtitle": "Combine exact keyword search (BM25) with semantic vectors via Reciprocal Rank Fusion (RRF), then cross-encode the top hits.",
+    "steps": [
+      {
+        "layout": "shuffle",
+        "title": "Parallel Retrieval → Reciprocal Rank Fusion",
+        "summary": "BM25 catches exact IDs/acronyms ('ERR-402'); Dense Vectors catch paraphrased meaning. RRF fuses both ranks without normalizing raw scores.",
+        "shuffle": {
+          "leftTitle": "Two Complementary Retrievers",
+          "rightTitle": "Fused Top Candidates (RRF)",
+          "boundaryLabel": "1 / (60 + rank)",
+          "leftGroups": [
+            {
+              "label": "BM25 (Lexical Top 3)",
+              "items": [
+                {
+                  "label": "Doc A #1",
+                  "keyGroup": "a"
+                },
+                {
+                  "label": "Doc C #2",
+                  "keyGroup": "c"
+                },
+                {
+                  "label": "Doc B #3",
+                  "keyGroup": "b"
+                }
+              ]
+            },
+            {
+              "label": "Dense Vector (Semantic Top 3)",
+              "items": [
+                {
+                  "label": "Doc B #1",
+                  "keyGroup": "b"
+                },
+                {
+                  "label": "Doc A #2",
+                  "keyGroup": "a"
+                },
+                {
+                  "label": "Doc D #3",
+                  "keyGroup": "d"
+                }
+              ]
+            }
+          ],
+          "rightGroups": [
+            {
+              "label": "Consensus Winner",
+              "items": [
+                {
+                  "label": "Doc A (both!)",
+                  "keyGroup": "a"
+                },
+                {
+                  "label": "Doc B (both!)",
+                  "keyGroup": "b"
+                }
+              ]
+            },
+            {
+              "label": "Single-Signal Hits",
+              "items": [
+                {
+                  "label": "Doc C",
+                  "keyGroup": "c"
+                },
+                {
+                  "label": "Doc D",
+                  "keyGroup": "d"
+                }
+              ]
+            }
+          ]
+        },
+        "takeaway": "Because RRF uses rank positions instead of raw similarity scales, documents strong in BOTH lexical and semantic search jump straight to the top."
+      },
+      {
+        "layout": "pipeline",
+        "title": "Two-Stage Reranking Before Generation",
+        "summary": "Fast bi-encoders fetch top 50 candidates; a sharper cross-encoder reranks them down to the best 5 chunks for the LLM prompt.",
+        "nodes": [
+          {
+            "label": "Hybrid Top 50",
+            "detail": "~15 ms fast recall",
+            "tone": "primary"
+          },
+          {
+            "label": "Cross-Encoder",
+            "detail": "Scores (query, doc) jointly",
+            "tone": "warning"
+          },
+          {
+            "label": "Top 5 Grounded",
+            "detail": "Passed to LLM + citations",
+            "tone": "success"
+          }
+        ],
+        "takeaway": "Sending 5 high-precision chunks beats stuffing 30 noisy chunks — lower cost, faster TTFT, and dramatically fewer hallucinations."
+      }
+    ]
+  },
+  {
+    "lessonId": "agent-core-agent-loop-termination",
+    "title": "The Bounded Agent Loop (ReAct)",
+    "subtitle": "How autonomous agents observe, reason, invoke typed tools, and enforce hard step/cost budgets to stop runaway loops.",
+    "steps": [
+      {
+        "layout": "pipeline",
+        "title": "Perceive → Plan → Act → Observe",
+        "summary": "Each turn passes observations back to the model until it produces a final answer or hits a deterministic stop condition.",
+        "nodes": [
+          {
+            "label": "1. Perceive",
+            "detail": "User goal + state",
+            "tone": "primary"
+          },
+          {
+            "label": "2. Plan / Call",
+            "detail": "Select typed tool JSON",
+            "tone": "warning"
+          },
+          {
+            "label": "3. Execute Tool",
+            "detail": "Validate & run safely",
+            "tone": "default"
+          },
+          {
+            "label": "4. Observe / Stop",
+            "detail": "Feed result or return",
+            "tone": "success"
+          }
+        ],
+        "metrics": [
+          {
+            "key": "Guard",
+            "value": "max_steps <= 12"
+          },
+          {
+            "key": "Budget",
+            "value": "token + $ ceiling"
+          }
+        ],
+        "takeaway": "Always cap max_steps, repeated identical tool calls, and token spend — an unbounded agent retry loop can burn $$$ in seconds."
+      },
+      {
+        "layout": "table",
+        "title": "Mandatory Stop Conditions for Production Agents",
+        "summary": "Never rely solely on the LLM deciding to stop — enforce hard deterministic exits in your orchestrator loop.",
+        "table": {
+          "columns": [
+            "Guardrail",
+            "Typical Limit",
+            "On Trigger"
+          ],
+          "rows": [
+            {
+              "cells": [
+                "Max turns / steps",
+                "8–15 steps",
+                "Return partial summary + escalate"
+              ],
+              "badge": "Required",
+              "state": "matched"
+            },
+            {
+              "cells": [
+                "Repeated tool + args",
+                "2 identical calls",
+                "Block retry & surface hint"
+              ],
+              "badge": "Anti-loop",
+              "state": "active"
+            },
+            {
+              "cells": [
+                "Token / cost budget",
+                "$0.25–$1.00 / run",
+                "Stop cleanly & notify user"
+              ],
+              "badge": "FinOps",
+              "state": "matched"
+            }
+          ]
+        },
+        "takeaway": "Log every tool call, arguments, latency, and result hash into an immutable trajectory trace for debugging and evals."
+      }
+    ]
+  },
+  {
+    "lessonId": "agent-mcp-architecture-tools-resources",
+    "title": "Model Context Protocol (MCP) Architecture",
+    "subtitle": "One standardized protocol connecting AI hosts to any database, repo, or internal tool server with scoped permissions.",
+    "steps": [
+      {
+        "layout": "cluster",
+        "title": "Hosts, Clients & Scoped MCP Servers",
+        "summary": "The Host runs an MCP Client per connected Server, isolating credentials and exposing only explicitly declared Tools, Resources, and Prompts.",
+        "cluster": {
+          "coordinator": {
+            "label": "AI Host Application (IDE / Orchestrator)",
+            "detail": "Enforces user consent, HITL approval tiers, and routes JSON-RPC tool calls.",
+            "badges": [
+              "JSON-RPC 2.0",
+              "Scoped Auth"
+            ]
+          },
+          "workers": [
+            {
+              "label": "Warehouse MCP Server",
+              "detail": "Read-only SQL role",
+              "slots": [
+                {
+                  "label": "query_sql",
+                  "tone": "primary"
+                },
+                {
+                  "label": "list_schemas",
+                  "tone": "default"
+                }
+              ]
+            },
+            {
+              "label": "Git / CI MCP Server",
+              "detail": "Repo-scoped token",
+              "slots": [
+                {
+                  "label": "get_diff",
+                  "tone": "success"
+                },
+                {
+                  "label": "read_logs",
+                  "tone": "warning"
+                }
+              ]
+            }
+          ]
+        },
+        "takeaway": "Never give an MCP server wildcard admin credentials — enforce allowlists, read-only defaults, and row limits server-side."
+      },
+      {
+        "layout": "pipeline",
+        "title": "Three Core MCP Primitives",
+        "summary": "Separate read-only context, executable actions, and reusable templates explicitly.",
+        "nodes": [
+          {
+            "label": "Resources",
+            "detail": "Read-only URIs (schemas, docs)",
+            "tone": "primary"
+          },
+          {
+            "label": "Tools",
+            "detail": "Model-invoked actions (typed JSON)",
+            "tone": "warning"
+          },
+          {
+            "label": "Prompts",
+            "detail": "User-selected workflow templates",
+            "tone": "success"
+          }
+        ],
+        "takeaway": "Gate write/destructive Tools behind human-in-the-loop approval while letting read-only Resources load automatically."
+      }
+    ]
+  },
+  {
+    "lessonId": "sd-07-kappa-lambda-medallion",
+    "title": "Medallion vs. Lambda vs. Kappa Architecture",
+    "subtitle": "Compare dual-pipeline Lambda, single-log Kappa, and Lakehouse Medallion layers side by side.",
+    "steps": [
+      {
+        "layout": "lanes",
+        "title": "Lambda (Dual Codebase) vs. Kappa (Unified Stream)",
+        "summary": "Lambda maintains separate batch + speed pipelines; Kappa unifies both via replayable logs + open table formats.",
+        "lanes": [
+          {
+            "label": "Lambda Batch",
+            "tone": "primary",
+            "events": [
+              {
+                "label": "Data Lake",
+                "state": "default"
+              },
+              {
+                "label": "Nightly Spark",
+                "state": "active"
+              },
+              {
+                "label": "Batch View",
+                "state": "matched"
+              }
+            ]
+          },
+          {
+            "label": "Lambda Speed",
+            "tone": "warning",
+            "events": [
+              {
+                "label": "Kafka",
+                "state": "default"
+              },
+              {
+                "label": "Flink/Stream",
+                "state": "warning"
+              },
+              {
+                "label": "Drift risk!",
+                "state": "dropped"
+              }
+            ]
+          },
+          {
+            "label": "Kappa / Medallion",
+            "tone": "success",
+            "events": [
+              {
+                "label": "Bronze Raw",
+                "state": "active"
+              },
+              {
+                "label": "Silver Clean",
+                "state": "matched"
+              },
+              {
+                "label": "Gold Marts",
+                "state": "matched"
+              }
+            ]
+          }
+        ],
+        "takeaway": "Modern Lakehouse Medallion uses one incremental SQL/Spark codebase across Bronze → Silver → Gold — eliminating Lambda logic drift."
+      },
+      {
+        "layout": "pipeline",
+        "title": "Lakehouse Medallion Data Contract Flow",
+        "summary": "Each hop upgrades data trust, schema rigor, and query readiness — while keeping raw Bronze immutable for safe full replay.",
+        "nodes": [
+          {
+            "label": "Bronze (Raw)",
+            "detail": "Append-only + audit cols",
+            "tone": "default"
+          },
+          {
+            "label": "Silver (Conformed)",
+            "detail": "Deduped, typed, SCD2",
+            "tone": "primary"
+          },
+          {
+            "label": "Gold (Marts)",
+            "detail": "Aggregated KPIs & SLAs",
+            "tone": "success"
+          }
+        ],
+        "takeaway": "If a downstream transformation bug ships to Gold, you simply truncate/re-run Silver→Gold from immutable Bronze without losing a byte."
+      }
+    ]
+  }
+]

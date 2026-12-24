@@ -1,0 +1,1521 @@
+[
+  {
+    "id": "py-cm-1",
+    "title": "FizzBuzz Sequence Generator",
+    "difficulty": "Easy",
+    "pattern": "Strings & ETL Parsing",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given an integer `n`, produce the 1-indexed FizzBuzz sequence from `1` through `n` as strings.\n\n- Replace multiples of both `3` and `5` with `\"FizzBuzz\"`.\n- Replace multiples of `3` (only) with `\"Fizz\"` and multiples of `5` (only) with `\"Buzz\"`.\n- Keep all other numbers as their decimal string representation (e.g., `\"1\"`, `\"2\"`); return `[]` if `n <= 0`.\n\nReturn a `list[str]` of length `max(0, n)`.",
+    "sampleInput": [
+      {
+        "name": "n",
+        "columns": [
+          "n"
+        ],
+        "rows": [
+          [
+            15
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "sequence",
+      "columns": [
+        "idx",
+        "label"
+      ],
+      "rows": [
+        [
+          1,
+          "1"
+        ],
+        [
+          2,
+          "2"
+        ],
+        [
+          3,
+          "Fizz"
+        ],
+        [
+          4,
+          "4"
+        ],
+        [
+          5,
+          "Buzz"
+        ],
+        [
+          6,
+          "Fizz"
+        ],
+        [
+          7,
+          "7"
+        ],
+        [
+          8,
+          "8"
+        ],
+        [
+          9,
+          "Fizz"
+        ],
+        [
+          10,
+          "Buzz"
+        ],
+        [
+          11,
+          "11"
+        ],
+        [
+          12,
+          "Fizz"
+        ],
+        [
+          13,
+          "13"
+        ],
+        [
+          14,
+          "14"
+        ],
+        [
+          15,
+          "FizzBuzz"
+        ]
+      ]
+    },
+    "hint": "Check divisibility by both 3 and 5 (i.e., 15) before checking 3 or 5 individually.",
+    "hints": [
+      "Checking `% 3 == 0` first would misclassify `15` as `\"Fizz\"` instead of `\"FizzBuzz\"`.",
+      "Alternatively, build each label by appending `\"Fizz\"` when `i % 3 == 0` and `\"Buzz\"` when `i % 5 == 0`, falling back to `str(i)`."
+    ],
+    "starterCode": "def fizz_buzz(n: int) -> list[str]:\n    pass\n",
+    "solutionCode": "def fizz_buzz(n: int) -> list[str]:\n    if n <= 0:\n        return []\n    out = []\n    for i in range(1, n + 1):\n        label = \"\"\n        if i % 3 == 0:\n            label += \"Fizz\"\n        if i % 5 == 0:\n            label += \"Buzz\"\n        out.append(label or str(i))\n    return out\n",
+    "solutionExplanation": "Concatenating `\"Fizz\"` and `\"Buzz\"` independently avoids ordering bugs and scales cleanly if more rules are added. Runs in `O(N)` time and `O(N)` output space.",
+    "entryFn": "fizz_buzz",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "n equals 15",
+        "isHidden": false,
+        "argsJson": "[15]",
+        "expected": [
+          "1",
+          "2",
+          "Fizz",
+          "4",
+          "Buzz",
+          "Fizz",
+          "7",
+          "8",
+          "Fizz",
+          "Buzz",
+          "11",
+          "Fizz",
+          "13",
+          "14",
+          "FizzBuzz"
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "n equals 5",
+        "isHidden": true,
+        "argsJson": "[5]",
+        "expected": [
+          "1",
+          "2",
+          "Fizz",
+          "4",
+          "Buzz"
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "non-positive n",
+        "isHidden": true,
+        "argsJson": "[0]",
+        "expected": []
+      }
+    ]
+  },
+  {
+    "id": "py-cm-2",
+    "title": "Set Intersection & Difference Summary",
+    "difficulty": "Easy",
+    "pattern": "Hash Maps & Sets",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given two integer lists `left` and `right` (which may contain duplicates), compute their set reconciliation summary.\n\n- `\"both\"`: distinct integers present in both `left` and `right`, sorted ascending.\n- `\"only_left\"`: distinct integers present in `left` but absent from `right`, sorted ascending.\n- `\"only_right\"`: distinct integers present in `right` but absent from `left`, sorted ascending.\n\nReturn a `dict[str, list[int]]` containing exactly those three keys.",
+    "sampleInput": [
+      {
+        "name": "left & right",
+        "columns": [
+          "left",
+          "right"
+        ],
+        "rows": [
+          [
+            "[1, 2, 2, 3, 4]",
+            "[3, 4, 4, 5]"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "summary",
+      "columns": [
+        "bucket",
+        "values"
+      ],
+      "rows": [
+        [
+          "both",
+          "[3, 4]"
+        ],
+        [
+          "only_left",
+          "[1, 2]"
+        ],
+        [
+          "only_right",
+          "[5]"
+        ]
+      ]
+    },
+    "hint": "Convert both lists to `set` objects first, then apply `&` and `-` operators before sorting.",
+    "hints": [
+      "Using sets automatically removes duplicate values from each input list in `O(N + M)` time.",
+      "Remember to call `sorted(...)` on each resulting set so output lists are deterministic."
+    ],
+    "starterCode": "def compare_sets(left: list[int], right: list[int]) -> dict[str, list[int]]:\n    pass\n",
+    "solutionCode": "def compare_sets(left: list[int], right: list[int]) -> dict[str, list[int]]:\n    set_l = set(left)\n    set_r = set(right)\n    return {\n        \"both\": sorted(set_l & set_r),\n        \"only_left\": sorted(set_l - set_r),\n        \"only_right\": sorted(set_r - set_l),\n    }\n",
+    "solutionExplanation": "Set conversion deduplicates both inputs in linear time. Intersection (`&`) and difference (`-`) run in `O(min(|L|, |R|))` and `O(|L|)` respectively, followed by sorting for deterministic output.",
+    "entryFn": "compare_sets",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "overlapping with duplicates",
+        "isHidden": false,
+        "argsJson": "[[1, 2, 2, 3, 4], [3, 4, 4, 5]]",
+        "expected": {
+          "both": [
+            3,
+            4
+          ],
+          "only_left": [
+            1,
+            2
+          ],
+          "only_right": [
+            5
+          ]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "disjoint inputs",
+        "isHidden": true,
+        "argsJson": "[[10, 20], [30, 40]]",
+        "expected": {
+          "both": [],
+          "only_left": [
+            10,
+            20
+          ],
+          "only_right": [
+            30,
+            40
+          ]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "empty left input",
+        "isHidden": true,
+        "argsJson": "[[], [7, 7, 2]]",
+        "expected": {
+          "both": [],
+          "only_left": [],
+          "only_right": [
+            2,
+            7
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "py-cm-3",
+    "title": "Symmetric Difference Between Two Key Sets",
+    "difficulty": "Easy",
+    "pattern": "Hash Maps & Sets",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given two lists of string column names `keys_a` and `keys_b` (duplicates allowed), identify every key present in exactly one input.\n\n- Exclude any key that appears in both `keys_a` and `keys_b`.\n- Deduplicate keys that appear multiple times within the same list.\n- Return the resulting keys sorted in ascending lexicographical order.\n\nReturn a `list[str]`.",
+    "sampleInput": [
+      {
+        "name": "key_lists",
+        "columns": [
+          "keys_a",
+          "keys_b"
+        ],
+        "rows": [
+          [
+            "[\"id\",\"email\",\"region\"]",
+            "[\"id\",\"country\",\"email\",\"tier\"]"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "diff_keys",
+      "columns": [
+        "key"
+      ],
+      "rows": [
+        [
+          "country"
+        ],
+        [
+          "region"
+        ],
+        [
+          "tier"
+        ]
+      ]
+    },
+    "hint": "Use Python's symmetric difference operator `^` on `set(keys_a)` and `set(keys_b)`.",
+    "hints": [
+      "`set(keys_a) ^ set(keys_b)` equals `(A - B) | (B - A)` and runs in linear time.",
+      "Sort the result with `sorted(...)` to ensure alphabetical order."
+    ],
+    "starterCode": "def symmetric_diff_keys(keys_a: list[str], keys_b: list[str]) -> list[str]:\n    pass\n",
+    "solutionCode": "def symmetric_diff_keys(keys_a: list[str], keys_b: list[str]) -> list[str]:\n    return sorted(set(keys_a) ^ set(keys_b))\n",
+    "solutionExplanation": "Converting both inputs to sets deduplicates keys and lets `^` compute the symmetric difference directly in `O(|A| + |B|)` average time before sorting the mismatched keys.",
+    "entryFn": "symmetric_diff_keys",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "schema mismatch",
+        "isHidden": false,
+        "argsJson": "[[\"id\",\"email\",\"region\"], [\"id\",\"country\",\"email\",\"tier\"]]",
+        "expected": [
+          "country",
+          "region",
+          "tier"
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "identical sets with duplicates",
+        "isHidden": true,
+        "argsJson": "[[\"a\",\"a\",\"b\"], [\"b\",\"a\"]]",
+        "expected": []
+      },
+      {
+        "id": "t3",
+        "name": "one empty side",
+        "isHidden": true,
+        "argsJson": "[[], [\"z\",\"a\",\"z\"]]",
+        "expected": [
+          "a",
+          "z"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "py-cm-4",
+    "title": "All Unique Characters Check",
+    "difficulty": "Easy",
+    "pattern": "Strings & ETL Parsing",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given a string `text`, determine whether every character appears at most once.\n\n- Comparison is case-sensitive (`'A'` and `'a'` are distinct characters).\n- Include spaces, digits, and punctuation when checking uniqueness.\n- Treat an empty string as valid (`True`).\n\nReturn a `bool`.",
+    "sampleInput": [
+      {
+        "name": "input",
+        "columns": [
+          "text"
+        ],
+        "rows": [
+          [
+            "abcdef"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "result",
+      "columns": [
+        "all_unique"
+      ],
+      "rows": [
+        [
+          true
+        ]
+      ]
+    },
+    "hint": "Compare `len(text)` with `len(set(text))`, or track seen characters in a set for early exit.",
+    "hints": [
+      "An early-exit loop over `text` with a `seen` set returns `False` as soon as a duplicate appears.",
+      "Remember Python sets are case-sensitive, so `'A'` and `'a'` hash distinctly."
+    ],
+    "starterCode": "def has_unique_chars(text: str) -> bool:\n    pass\n",
+    "solutionCode": "def has_unique_chars(text: str) -> bool:\n    seen = set()\n    for ch in text:\n        if ch in seen:\n            return False\n        seen.add(ch)\n    return True\n",
+    "solutionExplanation": "Iterating with a `seen` set guarantees `O(N)` worst-case time and exits early on the first repeated character instead of always scanning the entire string.",
+    "entryFn": "has_unique_chars",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "all distinct",
+        "isHidden": false,
+        "argsJson": "[\"abcdef\"]",
+        "expected": true
+      },
+      {
+        "id": "t2",
+        "name": "repeated character",
+        "isHidden": true,
+        "argsJson": "[\"hello\"]",
+        "expected": false
+      },
+      {
+        "id": "t3",
+        "name": "case sensitivity",
+        "isHidden": true,
+        "argsJson": "[\"AaBb \"]",
+        "expected": true
+      }
+    ]
+  },
+  {
+    "id": "py-cm-5",
+    "title": "Common Elements Across Multiple Lists",
+    "difficulty": "Easy",
+    "pattern": "Hash Maps & Sets",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given a list of string lists `groups`, find every distinct value that appears in all inner lists.\n\n- Duplicate occurrences within a single inner list count only once.\n- If `groups` is empty or contains any empty inner list, return `[]`.\n- Sort the resulting values in ascending lexicographical order.\n\nReturn a `list[str]`.",
+    "sampleInput": [
+      {
+        "name": "groups",
+        "columns": [
+          "group_idx",
+          "values"
+        ],
+        "rows": [
+          [
+            0,
+            "[\"a\",\"b\",\"c\",\"b\"]"
+          ],
+          [
+            1,
+            "[\"b\",\"c\",\"d\"]"
+          ],
+          [
+            2,
+            "[\"c\",\"b\",\"e\"]"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "common",
+      "columns": [
+        "value"
+      ],
+      "rows": [
+        [
+          "b"
+        ],
+        [
+          "c"
+        ]
+      ]
+    },
+    "hint": "Seed a set from the first group and progressively intersect with each remaining group.",
+    "hints": [
+      "Use `common.intersection_update(group)` to shrink the candidate set in place without allocating extra sets.",
+      "Break early as soon as `common` becomes empty."
+    ],
+    "starterCode": "def common_across_lists(groups: list[list[str]]) -> list[str]:\n    pass\n",
+    "solutionCode": "def common_across_lists(groups: list[list[str]]) -> list[str]:\n    if not groups:\n        return []\n    common = set(groups[0])\n    for group in groups[1:]:\n        common.intersection_update(group)\n        if not common:\n            return []\n    return sorted(common)\n",
+    "solutionExplanation": "Progressive `intersection_update` avoids building intermediate sets and short-circuits immediately when overlap vanishes, achieving `O(total elements)` average time.",
+    "entryFn": "common_across_lists",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "three overlapping lists",
+        "isHidden": false,
+        "argsJson": "[[[\"a\",\"b\",\"c\",\"b\"],[\"b\",\"c\",\"d\"],[\"c\",\"b\",\"e\"]]]",
+        "expected": [
+          "b",
+          "c"
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "empty inner list",
+        "isHidden": true,
+        "argsJson": "[[[\"a\",\"b\"],[],[\"a\"]]]",
+        "expected": []
+      },
+      {
+        "id": "t3",
+        "name": "single list with duplicates",
+        "isHidden": true,
+        "argsJson": "[[[\"z\",\"a\",\"z\"]]]",
+        "expected": [
+          "a",
+          "z"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "py-cm-6",
+    "title": "Case-Insensitive Anagram Check",
+    "difficulty": "Easy",
+    "pattern": "Strings & ETL Parsing",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given two strings `s` and `t`, determine whether they are anagrams of each other.\n\n- Keep only alphanumeric characters (`a-z`, `A-Z`, `0-9`) and compare case-insensitively.\n- Ignore spaces, hyphens, and punctuation marks.\n- Two strings with zero alphanumeric characters count as anagrams (`True`).\n\nReturn a `bool`.",
+    "sampleInput": [
+      {
+        "name": "pair",
+        "columns": [
+          "s",
+          "t"
+        ],
+        "rows": [
+          [
+            "Listen",
+            "Silent"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "result",
+      "columns": [
+        "is_anagram"
+      ],
+      "rows": [
+        [
+          true
+        ]
+      ]
+    },
+    "hint": "Normalize each string by keeping `ch.lower()` when `ch.isalnum()`, then compare frequency counts.",
+    "hints": [
+      "`collections.Counter` compares character frequencies in `O(N)` time instead of `O(N log N)` sorting.",
+      "Double-check that digits (`0-9`) are preserved alongside letters by using `ch.isalnum()`."
+    ],
+    "starterCode": "def is_anagram(s: str, t: str) -> bool:\n    pass\n",
+    "solutionCode": "from collections import Counter\n\ndef is_anagram(s: str, t: str) -> bool:\n    norm_s = [ch.lower() for ch in s if ch.isalnum()]\n    norm_t = [ch.lower() for ch in t if ch.isalnum()]\n    return Counter(norm_s) == Counter(norm_t)\n",
+    "solutionExplanation": "Filtering to lowercase alphanumeric characters handles case, spaces, and punctuation uniformly. Comparing `Counter` maps checks exact multiplicities in `O(N + M)` time.",
+    "entryFn": "is_anagram",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "mixed case anagram",
+        "isHidden": false,
+        "argsJson": "[\"Listen\", \"Silent\"]",
+        "expected": true
+      },
+      {
+        "id": "t2",
+        "name": "spaces and punctuation",
+        "isHidden": true,
+        "argsJson": "[\"Dormitory\", \"Dirty room!!\"]",
+        "expected": true
+      },
+      {
+        "id": "t3",
+        "name": "frequency mismatch",
+        "isHidden": true,
+        "argsJson": "[\"aabb\", \"abbb\"]",
+        "expected": false
+      }
+    ]
+  },
+  {
+    "id": "py-cm-7",
+    "title": "Missing Alphabet Letters Finder",
+    "difficulty": "Easy",
+    "pattern": "Strings & ETL Parsing",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given a string `text`, find every lowercase English letter (`a`\u2013`z`) that never appears in `text`.\n\n- Match letters case-insensitively (`'A'` counts as covering `'a'`).\n- Ignore digits, spaces, and punctuation characters.\n- Return the missing letters concatenated in ascending alphabetical order, or `\"\"` if all 26 letters appear.\n\nReturn a `str`.",
+    "sampleInput": [
+      {
+        "name": "text",
+        "columns": [
+          "text"
+        ],
+        "rows": [
+          [
+            "The quick brown fox jumps over the lazy do"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "missing",
+      "columns": [
+        "letters"
+      ],
+      "rows": [
+        [
+          "g"
+        ]
+      ]
+    },
+    "hint": "Subtract the lowercase characters present in `text` from `set(string.ascii_lowercase)`.",
+    "hints": [
+      "Because the alphabet has a fixed size of 26, sorting the missing set takes constant time.",
+      "`''.join(sorted(set(string.ascii_lowercase) - set(text.lower())))` ignores non-letters automatically."
+    ],
+    "starterCode": "def missing_letters(text: str) -> str:\n    pass\n",
+    "solutionCode": "import string\n\ndef missing_letters(text: str) -> str:\n    alphabet = set(string.ascii_lowercase)\n    present = set(text.lower())\n    return \"\".join(sorted(alphabet - present))\n",
+    "solutionExplanation": "Set subtraction against `string.ascii_lowercase` naturally ignores digits, whitespace, and punctuation while guaranteeing `O(N)` time and `O(1)` extra alphabet storage.",
+    "entryFn": "missing_letters",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "missing single letter",
+        "isHidden": false,
+        "argsJson": "[\"The quick brown fox jumps over the lazy do\"]",
+        "expected": "g"
+      },
+      {
+        "id": "t2",
+        "name": "complete pangram",
+        "isHidden": true,
+        "argsJson": "[\"The quick brown fox jumps over the lazy dog\"]",
+        "expected": ""
+      },
+      {
+        "id": "t3",
+        "name": "no letters at all",
+        "isHidden": true,
+        "argsJson": "[\"12345!@#\"]",
+        "expected": "abcdefghijklmnopqrstuvwxyz"
+      }
+    ]
+  },
+  {
+    "id": "py-cm-8",
+    "title": "Disjoint Lists Overlap Audit",
+    "difficulty": "Easy",
+    "pattern": "Hash Maps & Sets",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given two lists of string identifiers `first` and `second`, verify whether they have zero overlapping elements.\n\n- Return `True` if no string appears in both lists, and `False` otherwise.\n- Matching is exact and case-sensitive (`\"u1\"` and `\"U1\"` are distinct).\n- An empty list is always disjoint from any other list.\n\nReturn a `bool`.",
+    "sampleInput": [
+      {
+        "name": "lists",
+        "columns": [
+          "first",
+          "second"
+        ],
+        "rows": [
+          [
+            "[\"u1\",\"u2\",\"u3\"]",
+            "[\"u4\",\"u5\"]"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "audit",
+      "columns": [
+        "disjoint"
+      ],
+      "rows": [
+        [
+          true
+        ]
+      ]
+    },
+    "hint": "Build a set from the smaller list and call `.isdisjoint(...)` with the other list.",
+    "hints": [
+      "`set.isdisjoint(iterable)` short-circuits on the very first shared element without building a second set.",
+      "Hashing the smaller input minimizes memory overhead."
+    ],
+    "starterCode": "def are_disjoint(first: list[str], second: list[str]) -> bool:\n    pass\n",
+    "solutionCode": "def are_disjoint(first: list[str], second: list[str]) -> bool:\n    if len(first) > len(second):\n        first, second = second, first\n    return set(first).isdisjoint(second)\n",
+    "solutionExplanation": "Converting the shorter list into a set minimizes memory and allows `isdisjoint` to return `False` immediately on the first hit, yielding `O(N + M)` worst-case time.",
+    "entryFn": "are_disjoint",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "no overlap",
+        "isHidden": false,
+        "argsJson": "[[\"u1\",\"u2\",\"u3\"], [\"u4\",\"u5\"]]",
+        "expected": true
+      },
+      {
+        "id": "t2",
+        "name": "shared element",
+        "isHidden": true,
+        "argsJson": "[[\"u1\",\"u2\"], [\"u2\",\"u3\"]]",
+        "expected": false
+      },
+      {
+        "id": "t3",
+        "name": "empty input",
+        "isHidden": true,
+        "argsJson": "[[], [\"u1\"]]",
+        "expected": true
+      }
+    ]
+  },
+  {
+    "id": "py-cm-9",
+    "title": "Search Insert Position in Sorted List",
+    "difficulty": "Easy",
+    "pattern": "Binary Search & Sorting",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given a sorted ascending list of distinct integers `nums` and an integer `target`, locate `target` or its sorted insertion index.\n\n- If `target` exists in `nums`, return its 0-based index.\n- Otherwise return the 0-based index where inserting `target` preserves ascending order.\n- Handle empty lists (return `0`), targets smaller than all elements, and targets larger than all elements; target `O(log N)` time.\n\nReturn an `int`.",
+    "sampleInput": [
+      {
+        "name": "nums & target",
+        "columns": [
+          "nums",
+          "target"
+        ],
+        "rows": [
+          [
+            "[1, 3, 5, 6]",
+            5
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "position",
+      "columns": [
+        "index"
+      ],
+      "rows": [
+        [
+          2
+        ]
+      ]
+    },
+    "hint": "Maintain closed or half-open binary search bounds `[lo, hi]` and return `lo` when the loop finishes.",
+    "hints": [
+      "With `lo = 0, hi = len(nums)` and `while lo < hi:`, move `lo = mid + 1` when `nums[mid] < target` else `hi = mid`.",
+      "When the loop terminates, `lo` is the first index with `nums[lo] >= target` (or `len(nums)`)."
+    ],
+    "starterCode": "def search_insert(nums: list[int], target: int) -> int:\n    pass\n",
+    "solutionCode": "def search_insert(nums: list[int], target: int) -> int:\n    lo, hi = 0, len(nums)\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if nums[mid] < target:\n            lo = mid + 1\n        else:\n            hi = mid\n    return lo\n",
+    "solutionExplanation": "Lower-bound binary search converges on the smallest index where `target` can sit without violating sort order in `O(log N)` time and `O(1)` space.",
+    "entryFn": "search_insert",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "target present",
+        "isHidden": false,
+        "argsJson": "[[1, 3, 5, 6], 5]",
+        "expected": 2
+      },
+      {
+        "id": "t2",
+        "name": "insert in middle",
+        "isHidden": true,
+        "argsJson": "[[1, 3, 5, 6], 2]",
+        "expected": 1
+      },
+      {
+        "id": "t3",
+        "name": "insert past end",
+        "isHidden": true,
+        "argsJson": "[[1, 3, 5, 6], 7]",
+        "expected": 4
+      }
+    ]
+  },
+  {
+    "id": "py-cm-10",
+    "title": "Count Negative Values in Sorted Matrix",
+    "difficulty": "Easy",
+    "pattern": "Binary Search & Sorting",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given a 2D integer matrix `grid` where every row and every column is sorted in non-increasing order, count all strictly negative numbers (`< 0`).\n\n- Values equal to `0` are non-negative and must not be counted.\n- Handle empty matrices or matrices with zero columns cleanly.\n- Target `O(M + N)` time complexity by exploiting the row/column monotonicity.\n\nReturn an `int`.",
+    "sampleInput": [
+      {
+        "name": "grid",
+        "columns": [
+          "c0",
+          "c1",
+          "c2",
+          "c3"
+        ],
+        "rows": [
+          [
+            4,
+            3,
+            2,
+            -1
+          ],
+          [
+            3,
+            2,
+            1,
+            -1
+          ],
+          [
+            1,
+            1,
+            -1,
+            -2
+          ],
+          [
+            -1,
+            -1,
+            -2,
+            -3
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "count",
+      "columns": [
+        "negatives"
+      ],
+      "rows": [
+        [
+          8
+        ]
+      ]
+    },
+    "hint": "Start at the top-right corner `(0, cols - 1)` and walk only left or down.",
+    "hints": [
+      "When `grid[r][c] < 0`, every entry below it in column `c` is also negative, adding `rows - r` at once.",
+      "Otherwise move down (`r += 1`) to find smaller values in the same column."
+    ],
+    "starterCode": "def count_negatives(grid: list[list[int]]) -> int:\n    pass\n",
+    "solutionCode": "def count_negatives(grid: list[list[int]]) -> int:\n    if not grid or not grid[0]:\n        return 0\n    rows, cols = len(grid), len(grid[0])\n    r, c = 0, cols - 1\n    total = 0\n    while r < rows and c >= 0:\n        if grid[r][c] < 0:\n            total += rows - r\n            c -= 1\n        else:\n            r += 1\n    return total\n",
+    "solutionExplanation": "Starting at the top-right staircase boundary eliminates either an entire remaining column segment (when negative) or a row prefix (when non-negative) at every step, yielding `O(M + N)` time and `O(1)` space.",
+    "entryFn": "count_negatives",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "4x4 mixed grid",
+        "isHidden": false,
+        "argsJson": "[[[4,3,2,-1],[3,2,1,-1],[1,1,-1,-2],[-1,-1,-2,-3]]]",
+        "expected": 8
+      },
+      {
+        "id": "t2",
+        "name": "no negatives",
+        "isHidden": true,
+        "argsJson": "[[[3,2],[1,0]]]",
+        "expected": 0
+      },
+      {
+        "id": "t3",
+        "name": "all negatives",
+        "isHidden": true,
+        "argsJson": "[[[-1,-2],[-3,-4]]]",
+        "expected": 4
+      }
+    ]
+  },
+  {
+    "id": "py-cm-11",
+    "title": "Power of Two Validator",
+    "difficulty": "Easy",
+    "pattern": "Dynamic Programming & Recursion",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given an integer `n`, determine whether `n` is an exact power of two (`n == 2**k` for some integer `k >= 0`).\n\n- Return `True` for `1, 2, 4, 8, 16, ...`.\n- Return `False` for `0`, all negative integers, and non-powers of two.\n- Avoid floating-point logarithms so large integers never suffer precision loss.\n\nReturn a `bool`.",
+    "sampleInput": [
+      {
+        "name": "n",
+        "columns": [
+          "n"
+        ],
+        "rows": [
+          [
+            16
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "result",
+      "columns": [
+        "is_power_of_two"
+      ],
+      "rows": [
+        [
+          true
+        ]
+      ]
+    },
+    "hint": "A positive integer is a power of two iff it has exactly one set bit in binary: `(n & (n - 1)) == 0`.",
+    "hints": [
+      "Guard against `n <= 0` first because `0 & -1 == 0`.",
+      "Alternatively, repeatedly divide `n` by `2` while `n % 2 == 0` and check whether `n == 1`."
+    ],
+    "starterCode": "def is_power_of_two(n: int) -> bool:\n    pass\n",
+    "solutionCode": "def is_power_of_two(n: int) -> bool:\n    return n > 0 and (n & (n - 1)) == 0\n",
+    "solutionExplanation": "Subtracting `1` from a power of two flips its single set bit to `0` and all lower bits to `1`, so `n & (n - 1)` is `0` iff `n` is positive and has exactly one `1`-bit. Runs in `O(1)` time and space with exact integer arithmetic.",
+    "entryFn": "is_power_of_two",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "sixteen",
+        "isHidden": false,
+        "argsJson": "[16]",
+        "expected": true
+      },
+      {
+        "id": "t2",
+        "name": "one is 2^0",
+        "isHidden": true,
+        "argsJson": "[1]",
+        "expected": true
+      },
+      {
+        "id": "t3",
+        "name": "zero and negative",
+        "isHidden": true,
+        "argsJson": "[-8]",
+        "expected": false
+      }
+    ]
+  },
+  {
+    "id": "py-cm-12",
+    "title": "Distinct Ways to Climb Stairs",
+    "difficulty": "Easy",
+    "pattern": "Dynamic Programming & Recursion",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "A staircase has `n` steps. Each move advances either `1` step or `2` steps.\n\n- Count how many distinct ordered sequences of `1`-step and `2`-step moves reach exactly step `n`.\n- Return `0` if `n <= 0`, `1` for `n == 1`, and `2` for `n == 2`.\n- Target `O(N)` time and `O(1)` extra space.\n\nReturn an `int`.",
+    "sampleInput": [
+      {
+        "name": "n",
+        "columns": [
+          "steps"
+        ],
+        "rows": [
+          [
+            5
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "result",
+      "columns": [
+        "ways"
+      ],
+      "rows": [
+        [
+          8
+        ]
+      ]
+    },
+    "hint": "Ways to reach step `i` equals ways to reach `i - 1` plus ways to reach `i - 2`.",
+    "hints": [
+      "Naive recursion recomputes subproblems exponentially; carry just the previous two counts in a loop.",
+      "Double-check the base cases: `n=1 -> 1`, `n=2 -> 2`, `n=3 -> 3`, `n=4 -> 5`, `n=5 -> 8`."
+    ],
+    "starterCode": "def climb_stairs(n: int) -> int:\n    pass\n",
+    "solutionCode": "def climb_stairs(n: int) -> int:\n    if n <= 0:\n        return 0\n    if n <= 2:\n        return n\n    prev2, prev1 = 1, 2\n    for _ in range(3, n + 1):\n        prev2, prev1 = prev1, prev2 + prev1\n    return prev1\n",
+    "solutionExplanation": "This recurrence follows the Fibonacci sequence shifted by one index. Keeping only the last two states computes the exact count in `O(N)` time and `O(1)` auxiliary space.",
+    "entryFn": "climb_stairs",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "five steps",
+        "isHidden": false,
+        "argsJson": "[5]",
+        "expected": 8
+      },
+      {
+        "id": "t2",
+        "name": "ten steps",
+        "isHidden": true,
+        "argsJson": "[10]",
+        "expected": 89
+      },
+      {
+        "id": "t3",
+        "name": "zero steps",
+        "isHidden": true,
+        "argsJson": "[0]",
+        "expected": 0
+      }
+    ]
+  },
+  {
+    "id": "py-cm-13",
+    "title": "Find Peak Element Index",
+    "difficulty": "Medium",
+    "pattern": "Binary Search & Sorting",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given a non-empty list of integers `nums` where adjacent elements are never equal, locate the 0-based index of a peak element.\n\n- An element at index `i` is a peak if it is strictly greater than its immediate neighbors.\n- Treat out-of-bounds positions (`-1` and `len(nums)`) as negative infinity, so endpoints can be peaks.\n- Target `O(log N)` time complexity.\n\nReturn an `int` index.",
+    "sampleInput": [
+      {
+        "name": "nums",
+        "columns": [
+          "idx",
+          "val"
+        ],
+        "rows": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            2
+          ],
+          [
+            2,
+            3
+          ],
+          [
+            3,
+            1
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "peak",
+      "columns": [
+        "index"
+      ],
+      "rows": [
+        [
+          2
+        ]
+      ]
+    },
+    "hint": "Compare `nums[mid]` with `nums[mid + 1]`: a peak is guaranteed on the uphill side.",
+    "hints": [
+      "If `nums[mid] < nums[mid + 1]`, move `lo = mid + 1`; otherwise keep `hi = mid`.",
+      "Using `while lo < hi:` guarantees `mid + 1` is always a valid index."
+    ],
+    "starterCode": "def find_peak_element(nums: list[int]) -> int:\n    pass\n",
+    "solutionCode": "def find_peak_element(nums: list[int]) -> int:\n    lo, hi = 0, len(nums) - 1\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if nums[mid] < nums[mid + 1]:\n            lo = mid + 1\n        else:\n            hi = mid\n    return lo\n",
+    "solutionExplanation": "Because out-of-bounds neighbors act as negative infinity and adjacent values differ, stepping toward the rising neighbor always traps a peak inside `[lo, hi]`, finishing in `O(log N)` time.",
+    "entryFn": "find_peak_element",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "interior peak",
+        "isHidden": false,
+        "argsJson": "[[1, 2, 3, 1]]",
+        "expected": 2
+      },
+      {
+        "id": "t2",
+        "name": "left edge peak",
+        "isHidden": true,
+        "argsJson": "[[5, 3, 2, 1]]",
+        "expected": 0
+      },
+      {
+        "id": "t3",
+        "name": "right edge peak",
+        "isHidden": true,
+        "argsJson": "[[1, 2, 4, 6, 8]]",
+        "expected": 4
+      }
+    ]
+  },
+  {
+    "id": "py-cm-14",
+    "title": "First and Last Occurrence Bounds",
+    "difficulty": "Medium",
+    "pattern": "Binary Search & Sorting",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given a non-decreasing sorted list of integers `nums` and an integer `target`, find the inclusive index span of all occurrences of `target`.\n\n- Return `[first_idx, last_idx]` as 0-based indices.\n- If `target` does not appear (or `nums` is empty), return `[-1, -1]`.\n- Target `O(log N)` time complexity.\n\nReturn a two-element `list[int]`.",
+    "sampleInput": [
+      {
+        "name": "nums & target",
+        "columns": [
+          "nums",
+          "target"
+        ],
+        "rows": [
+          [
+            "[5, 7, 7, 8, 8, 10]",
+            8
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "bounds",
+      "columns": [
+        "first_idx",
+        "last_idx"
+      ],
+      "rows": [
+        [
+          3,
+          4
+        ]
+      ]
+    },
+    "hint": "Run two binary searches: one for the leftmost position `>= target`, and one for the leftmost position `> target`.",
+    "hints": [
+      "`bisect_left(nums, target)` gives the candidate start; verify it is in bounds and equals `target`.",
+      "`bisect_right(nums, target) - 1` gives the exact ending index once presence is confirmed."
+    ],
+    "starterCode": "def search_range(nums: list[int], target: int) -> list[int]:\n    pass\n",
+    "solutionCode": "def search_range(nums: list[int], target: int) -> list[int]:\n    def lower_bound(val: int) -> int:\n        lo, hi = 0, len(nums)\n        while lo < hi:\n            mid = (lo + hi) // 2\n            if nums[mid] < val:\n                lo = mid + 1\n            else:\n                hi = mid\n        return lo\n\n    left = lower_bound(target)\n    if left == len(nums) or nums[left] != target:\n        return [-1, -1]\n    right = lower_bound(target + 1) - 1\n    return [left, right]\n",
+    "solutionExplanation": "Reusing one `lower_bound` helper for `target` and `target + 1` locates both boundaries in `O(log N)` time and `O(1)` space without special-casing duplicate runs.",
+    "entryFn": "search_range",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "two occurrences",
+        "isHidden": false,
+        "argsJson": "[[5, 7, 7, 8, 8, 10], 8]",
+        "expected": [
+          3,
+          4
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "missing target",
+        "isHidden": true,
+        "argsJson": "[[5, 7, 7, 8, 8, 10], 6]",
+        "expected": [
+          -1,
+          -1
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "all identical values",
+        "isHidden": true,
+        "argsJson": "[[2, 2, 2, 2], 2]",
+        "expected": [
+          0,
+          3
+        ]
+      }
+    ]
+  },
+  {
+    "id": "py-cm-15",
+    "title": "Minimum in Rotated Sorted Array",
+    "difficulty": "Medium",
+    "pattern": "Binary Search & Sorting",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given a non-empty list of distinct integers `nums` that was sorted ascending and then rotated between `0` and `len(nums) - 1` times, find its minimum value.\n\n- Handle arrays that are not rotated at all (already strictly ascending).\n- Handle single-element arrays cleanly.\n- Target `O(log N)` time complexity.\n\nReturn an `int`.",
+    "sampleInput": [
+      {
+        "name": "nums",
+        "columns": [
+          "idx",
+          "val"
+        ],
+        "rows": [
+          [
+            0,
+            3
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            2,
+            5
+          ],
+          [
+            3,
+            1
+          ],
+          [
+            4,
+            2
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "minimum",
+      "columns": [
+        "min_val"
+      ],
+      "rows": [
+        [
+          1
+        ]
+      ]
+    },
+    "hint": "Compare `nums[mid]` with `nums[hi]` to tell which half holds the rotation drop-off.",
+    "hints": [
+      "If `nums[mid] > nums[hi]`, the minimum lies strictly to the right (`lo = mid + 1`).",
+      "Otherwise the minimum is at `mid` or to its left (`hi = mid`)."
+    ],
+    "starterCode": "def find_min_rotated(nums: list[int]) -> int:\n    pass\n",
+    "solutionCode": "def find_min_rotated(nums: list[int]) -> int:\n    lo, hi = 0, len(nums) - 1\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if nums[mid] > nums[hi]:\n            lo = mid + 1\n        else:\n            hi = mid\n    return nums[lo]\n",
+    "solutionExplanation": "Comparing against the right endpoint `nums[hi]` works uniformly for both rotated and already-sorted arrays, halving the search interval each step for `O(log N)` time.",
+    "entryFn": "find_min_rotated",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "rotated mid",
+        "isHidden": false,
+        "argsJson": "[[3, 4, 5, 1, 2]]",
+        "expected": 1
+      },
+      {
+        "id": "t2",
+        "name": "rotated with zero",
+        "isHidden": true,
+        "argsJson": "[[4, 5, 6, 7, 0, 1, 2]]",
+        "expected": 0
+      },
+      {
+        "id": "t3",
+        "name": "unrotated array",
+        "isHidden": true,
+        "argsJson": "[[11, 13, 15, 17]]",
+        "expected": 11
+      }
+    ]
+  },
+  {
+    "id": "py-cm-16",
+    "title": "Minimum Batch Processing Rate (Koko Eating Bananas)",
+    "difficulty": "Medium",
+    "pattern": "Binary Search & Sorting",
+    "style": "scenario",
+    "runtime": "python",
+    "prompt": "A batch worker must clear every backlog queue listed in `batches` within `hours` total hours.\n\n- Each hour the worker picks one non-empty queue and processes up to `rate` items; leftover hourly capacity cannot spill into another queue.\n- You are guaranteed `hours >= len(batches)` and every queue size is a positive integer.\n- Return the smallest positive integer `rate` that completes all queues in at most `hours` hours.\n\nReturn an `int`.",
+    "sampleInput": [
+      {
+        "name": "batches & hours",
+        "columns": [
+          "batches",
+          "hours"
+        ],
+        "rows": [
+          [
+            "[3, 6, 7, 11]",
+            8
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "result",
+      "columns": [
+        "min_rate"
+      ],
+      "rows": [
+        [
+          4
+        ]
+      ]
+    },
+    "hint": "Feasibility is monotonic in `rate`: search over `[1, max(batches)]` using integer ceiling division.",
+    "hints": [
+      "Hours needed for a queue of size `b` at speed `rate` is `(b + rate - 1) // rate`.",
+      "If total hours `<= hours`, `rate` is feasible so lower the upper bound `hi = mid`; else raise `lo = mid + 1`."
+    ],
+    "starterCode": "def min_batch_rate(batches: list[int], hours: int) -> int:\n    pass\n",
+    "solutionCode": "def min_batch_rate(batches: list[int], hours: int) -> int:\n    lo, hi = 1, max(batches)\n    while lo < hi:\n        mid = (lo + hi) // 2\n        needed = sum((b + mid - 1) // mid for b in batches)\n        if needed <= hours:\n            hi = mid\n        else:\n            lo = mid + 1\n    return lo\n",
+    "solutionExplanation": "Binary searching the answer space `[1, max(batches)]` finds the minimum feasible rate in `O(N log M)` time, using exact integer ceiling division `(b + mid - 1) // mid` to avoid floating-point errors.",
+    "entryFn": "min_batch_rate",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "four queues eight hours",
+        "isHidden": false,
+        "argsJson": "[[3, 6, 7, 11], 8]",
+        "expected": 4
+      },
+      {
+        "id": "t2",
+        "name": "exact queue count hours",
+        "isHidden": true,
+        "argsJson": "[[30, 11, 23, 4, 20], 5]",
+        "expected": 30
+      },
+      {
+        "id": "t3",
+        "name": "one spare hour",
+        "isHidden": true,
+        "argsJson": "[[30, 11, 23, 4, 20], 6]",
+        "expected": 23
+      }
+    ]
+  },
+  {
+    "id": "py-cm-17",
+    "title": "K Closest Elements in Sorted Array",
+    "difficulty": "Medium",
+    "pattern": "Binary Search & Sorting",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given an ascending sorted integer list `arr`, an integer `k`, and a target integer `x`, return the `k` elements closest to `x`.\n\n- Distance is `abs(a - x)`; when two values tie on distance, prefer the smaller integer (`a < b`).\n- Return the selected `k` integers sorted in ascending order.\n- Assume `0 <= k <= len(arr)`.\n\nReturn a `list[int]`.",
+    "sampleInput": [
+      {
+        "name": "params",
+        "columns": [
+          "arr",
+          "k",
+          "x"
+        ],
+        "rows": [
+          [
+            "[1, 2, 3, 4, 5]",
+            4,
+            3
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "closest",
+      "columns": [
+        "val"
+      ],
+      "rows": [
+        [
+          1
+        ],
+        [
+          2
+        ],
+        [
+          3
+        ],
+        [
+          4
+        ]
+      ]
+    },
+    "hint": "Because `arr` is sorted, the `k` closest elements always form a contiguous subarray of length `k`.",
+    "hints": [
+      "Binary search the window start `lo` inside `[0, len(arr) - k]`.",
+      "Compare `x - arr[mid]` against `arr[mid + k] - x`: if `x - arr[mid] > arr[mid + k] - x`, shift right (`lo = mid + 1`)."
+    ],
+    "starterCode": "def find_k_closest(arr: list[int], k: int, x: int) -> list[int]:\n    pass\n",
+    "solutionCode": "def find_k_closest(arr: list[int], k: int, x: int) -> list[int]:\n    lo, hi = 0, len(arr) - k\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if x - arr[mid] > arr[mid + k] - x:\n            lo = mid + 1\n        else:\n            hi = mid\n    return arr[lo : lo + k]\n",
+    "solutionExplanation": "Binary searching the starting index of the optimal `k`-element window exploits strict `<`/`>` asymmetry so equal distances automatically retain the smaller left element. Runs in `O(log(N - k) + k)` time.",
+    "entryFn": "find_k_closest",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "tie breaks toward smaller",
+        "isHidden": false,
+        "argsJson": "[[1, 2, 3, 4, 5], 4, 3]",
+        "expected": [
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "target below range",
+        "isHidden": true,
+        "argsJson": "[[1, 2, 3, 4, 5], 4, -1]",
+        "expected": [
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "odd spacing tie",
+        "isHidden": true,
+        "argsJson": "[[1, 3, 5, 7, 9], 3, 6]",
+        "expected": [
+          3,
+          5,
+          7
+        ]
+      }
+    ]
+  },
+  {
+    "id": "py-cm-18",
+    "title": "Sort Characters by Frequency",
+    "difficulty": "Medium",
+    "pattern": "Binary Search & Sorting",
+    "style": "leetcode",
+    "runtime": "python",
+    "prompt": "Given a string `s`, reorder its characters so that more frequent characters appear first.\n\n- Keep all occurrences of each character grouped together consecutively.\n- Break frequency ties deterministically by ascending character code point (e.g., `'A'` before `'a'`, `'a'` before `'b'`).\n- Return `\"\"` for an empty string.\n\nReturn a `str`.",
+    "sampleInput": [
+      {
+        "name": "input",
+        "columns": [
+          "s"
+        ],
+        "rows": [
+          [
+            "tree"
+          ]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "sorted_chars",
+      "columns": [
+        "result"
+      ],
+      "rows": [
+        [
+          "eert"
+        ]
+      ]
+    },
+    "hint": "Count frequencies with `Counter(s)` and sort `(char, count)` items using key `(-count, char)`.",
+    "hints": [
+      "Negating the frequency sorts highest counts first while leaving `char` ascending for deterministic ties.",
+      "Rebuild the final string with `''.join(ch * cnt for ch, cnt in ordered)`."
+    ],
+    "starterCode": "def sort_chars_by_freq(s: str) -> str:\n    pass\n",
+    "solutionCode": "from collections import Counter\n\ndef sort_chars_by_freq(s: str) -> str:\n    counts = Counter(s)\n    ordered = sorted(counts.items(), key=lambda item: (-item[1], item[0]))\n    return \"\".join(ch * cnt for ch, cnt in ordered)\n",
+    "solutionExplanation": "Sorting unique `(char, count)` pairs by `(-count, char)` runs in `O(N + K log K)` time where `K` is the distinct character count, and produces a completely deterministic output.",
+    "entryFn": "sort_chars_by_freq",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-06
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "tree example",
+        "isHidden": false,
+        "argsJson": "[\"tree\"]",
+        "expected": "eert"
+      },
+      {
+        "id": "t2",
+        "name": "tied counts",
+        "isHidden": true,
+        "argsJson": "[\"cccaaa\"]",
+        "expected": "aaaccc"
+      },
+      {
+        "id": "t3",
+        "name": "mixed case tie break",
+        "isHidden": true,
+        "argsJson": "[\"Aabb\"]",
+        "expected": "bbAa"
+      }
+    ]
+  }
+]

@@ -1,0 +1,176 @@
+{
+  "slug": "genai-llm",
+  "order": 18,
+  "title": "Generative AI, LLMs & RAG",
+  "shortTitle": "GenAI & RAG",
+  "category": "ML, AI & Agentic Systems",
+  "engineType": "python",
+  "engineLabel": "GenAI & RAG Lab",
+  "accentColor": "#0D9488",
+  "summary": "Master LLM internals, prompting, embeddings, vector search, chunking, RAG, fine-tuning, evals, caching, and safety guardrails.",
+  "tags": [
+    "GenAI",
+    "LLMs",
+    "RAG",
+    "Embeddings",
+    "Vector Search",
+    "Fine-Tuning",
+    "Evals",
+    "Guardrails"
+  ],
+  "modules": [
+    {
+      "id": "mod-1",
+      "order": 1,
+      "title": "How LLMs Work",
+      "lessons": [
+        {
+          "slug": "tokenization-embeddings-context",
+          "title": "Tokenization, Embeddings & Context Windows",
+          "file": "1.1-tokenization-embeddings-context.md"
+        },
+        {
+          "slug": "attention-kv-cache-sampling",
+          "title": "Self-Attention, KV Cache & Decoding Controls",
+          "file": "1.2-attention-kv-cache-sampling.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-2",
+      "order": 2,
+      "title": "Prompt Engineering & Structured Outputs",
+      "lessons": [
+        {
+          "slug": "roles-few-shot-cot-patterns",
+          "title": "Message Roles, Few-Shot & Reasoning Patterns",
+          "file": "2.1-roles-few-shot-cot-patterns.md"
+        },
+        {
+          "slug": "structured-outputs-validation-retries",
+          "title": "Structured Outputs, Schema Validation & Retries",
+          "file": "2.2-structured-outputs-validation-retries.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-3",
+      "order": 3,
+      "title": "Embeddings & Vector Search Internals",
+      "lessons": [
+        {
+          "slug": "dense-embeddings-similarity-metrics",
+          "title": "Dense Embeddings & Similarity Metrics",
+          "file": "3.1-dense-embeddings-similarity-metrics.md"
+        },
+        {
+          "slug": "ann-hnsw-ivfpq-vector-dbs",
+          "title": "ANN Indexing, HNSW, IVF-PQ & Vector Databases",
+          "file": "3.2-ann-hnsw-ivfpq-vector-dbs.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-4",
+      "order": 4,
+      "title": "Document Ingestion & Chunking Pipelines",
+      "lessons": [
+        {
+          "slug": "parsing-metadata-incremental-sync",
+          "title": "Document Parsing, Metadata & Incremental Sync",
+          "file": "4.1-parsing-metadata-incremental-sync.md"
+        },
+        {
+          "slug": "fixed-recursive-semantic-chunking",
+          "title": "Fixed, Recursive & Semantic Chunking Strategies",
+          "file": "4.2-fixed-recursive-semantic-chunking.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-5",
+      "order": 5,
+      "title": "Retrieval-Augmented Generation (RAG)",
+      "lessons": [
+        {
+          "slug": "hybrid-search-bm25-rrf-reranking",
+          "title": "Hybrid Search, BM25, RRF & Reranking",
+          "file": "5.1-hybrid-search-bm25-rrf-reranking.md"
+        },
+        {
+          "slug": "query-rewriting-hyde-citations",
+          "title": "Query Rewriting, HyDE & Grounded Citations",
+          "file": "5.2-query-rewriting-hyde-citations.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-6",
+      "order": 6,
+      "title": "Prompting vs RAG vs Fine-Tuning",
+      "lessons": [
+        {
+          "slug": "prompt-vs-rag-vs-finetune-framework",
+          "title": "Decision Framework: Prompting vs. RAG vs. Fine-Tuning",
+          "file": "6.1-prompt-vs-rag-vs-finetune-framework.md"
+        },
+        {
+          "slug": "sft-lora-qlora-dpo",
+          "title": "Supervised Fine-Tuning, LoRA, QLoRA & DPO",
+          "file": "6.2-sft-lora-qlora-dpo.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-7",
+      "order": 7,
+      "title": "Evaluation & Quality Engineering",
+      "lessons": [
+        {
+          "slug": "golden-datasets-recall-mrr-judge",
+          "title": "Golden Datasets, Recall@K, MRR & LLM-as-a-Judge",
+          "file": "7.1-golden-datasets-recall-mrr-judge.md"
+        },
+        {
+          "slug": "faithfulness-regression-feedback",
+          "title": "Faithfulness Metrics, Regression CI & Feedback Loops",
+          "file": "7.2-faithfulness-regression-feedback.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-8",
+      "order": 8,
+      "title": "Latency, Cost, Caching & Guardrails",
+      "lessons": [
+        {
+          "slug": "streaming-prompt-semantic-cache-routing",
+          "title": "Streaming, Prompt Caching, Semantic Cache & Routing",
+          "file": "8.1-streaming-prompt-semantic-cache-routing.md"
+        },
+        {
+          "slug": "prompt-injection-pii-safety-guardrails",
+          "title": "Prompt Injection Defense, PII Redaction & Guardrails",
+          "file": "8.2-prompt-injection-pii-safety-guardrails.md"
+        }
+      ]
+    },
+    {
+      "id": "mod-9",
+      "order": 9,
+      "title": "GenAI & RAG Patterns Reference",
+      "lessons": [
+        {
+          "slug": "llm-params-pricing-token-formulas",
+          "title": "LLM Parameters, Pricing & Token Budget Formulas",
+          "file": "9.1-llm-params-pricing-token-formulas.md"
+        },
+        {
+          "slug": "production-rag-architecture-checklist",
+          "title": "Production RAG Architecture & Launch Checklist",
+          "file": "9.2-production-rag-architecture-checklist.md"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,639 @@
+[
+  {
+    "id": "agent-ch-1",
+    "title": "Tool Argument Schema Validator & Guard",
+    "difficulty": "Easy",
+    "pattern": "Tool Calling & Schemas",
+    "style": "scenario",
+    "runtime": "python",
+    "entryFn": "validate_tool_calls",
+    "prompt": "Validate a batch of model-generated tool calls against a strict tool schema catalog before dispatching them to downstream services.\n\n- `catalog` maps each `tool_name` to a spec dict with `required` (list of field names) and `properties` (dict mapping field name to rules supporting `type` in `[\"string\", \"integer\", \"boolean\"]`, optional `enum`, `min_length`, `min`, and `max`).\n- `calls` is a list of dicts, each with `call_id`, `tool`, and `args` (dict).\n- For each call, check: tool exists in `catalog`, all `required` fields are present, no unknown extra keys exist in `args`, and every present field matches its declared type and constraints (treat Python `bool` strictly as `boolean`, never as `integer`).\n- Return a list of dicts preserving input order, each with `call_id`, `valid` (`True` or `False`), and `error_count` (integer number of violations found).",
+    "sampleInput": [
+      {
+        "name": "calls",
+        "columns": ["call_id", "tool", "args"],
+        "rows": [
+          ["c1", "create_ticket", "{\"title\": \"Replace ORD-4092\", \"severity\": \"sev2\"}"],
+          ["c2", "create_ticket", "{\"title\": \"Hi\", \"severity\": \"P1\", \"extra\": 1}"],
+          ["c3", "issue_refund", "{\"order_id\": \"ORD-1\", \"amount_cents\": true}"]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "validation_results",
+      "columns": ["call_id", "valid", "error_count"],
+      "rows": [
+        ["c1", true, 0],
+        ["c2", false, 3],
+        ["c3", false, 1]
+      ]
+    },
+    "hint": "Check `isinstance(val, bool)` before `isinstance(val, int)` because `bool` subclasses `int` in Python.",
+    "hints": [
+      "Iterate `required` for missing keys, `args` for unexpected keys not in `properties`, and then validate each known key's type and constraint rules.",
+      "If the tool name is missing from `catalog`, record `valid=False` and `error_count=1` without checking field rules."
+    ],
+    "starterCode": "def validate_tool_calls(catalog: dict, calls: list[dict]) -> list[dict]:\n    # Validate each tool call against catalog rules\n    pass\n",
+    "solutionCode": "def validate_tool_calls(catalog: dict, calls: list[dict]) -> list[dict]:\n    results = []\n    for call in calls:\n        call_id = call[\"call_id\"]\n        tool = call[\"tool\"]\n        args = call.get(\"args\", {})\n        if tool not in catalog:\n            results.append({\"call_id\": call_id, \"valid\": False, \"error_count\": 1})\n            continue\n\n        spec = catalog[tool]\n        props = spec.get(\"properties\", {})\n        errors = 0\n\n        for req in spec.get(\"required\", []):\n            if req not in args:\n                errors += 1\n\n        for key in args:\n            if key not in props:\n                errors += 1\n\n        for key, val in args.items():\n            if key not in props:\n                continue\n            rule = props[key]\n            expected = rule[\"type\"]\n            if expected == \"string\":\n                if not isinstance(val, str):\n                    errors += 1\n                else:\n                    if \"min_length\" in rule and len(val) < rule[\"min_length\"]:\n                        errors += 1\n                    if \"enum\" in rule and val not in rule[\"enum\"]:\n                        errors += 1\n            elif expected == \"integer\":\n                if isinstance(val, bool) or not isinstance(val, int):\n                    errors += 1\n                else:\n                    if \"min\" in rule and val < rule[\"min\"]:\n                        errors += 1\n                    if \"max\" in rule and val > rule[\"max\"]:\n                        errors += 1\n            elif expected == \"boolean\":\n                if not isinstance(val, bool):\n                    errors += 1\n\n        results.append({\"call_id\": call_id, \"valid\": errors == 0, \"error_count\": errors})\n    return results\n",
+    "solutionExplanation": "Strict runtime validation guards every downstream API from malformed LLM outputs, hallucinated keys, invalid enum labels, and Python's bool-as-int subclass quirk.",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-6
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Valid call, multi-violation call, and bool-for-int trap",
+        "isHidden": false,
+        "argsJson": "[{\"create_ticket\": {\"required\": [\"title\", \"severity\"], \"properties\": {\"title\": {\"type\": \"string\", \"min_length\": 5}, \"severity\": {\"type\": \"string\", \"enum\": [\"sev1\", \"sev2\", \"sev3\"]}}}, \"issue_refund\": {\"required\": [\"order_id\", \"amount_cents\"], \"properties\": {\"order_id\": {\"type\": \"string\", \"min_length\": 4}, \"amount_cents\": {\"type\": \"integer\", \"min\": 1, \"max\": 50000}}}}, [{\"call_id\": \"c1\", \"tool\": \"create_ticket\", \"args\": {\"title\": \"Replace ORD-4092\", \"severity\": \"sev2\"}}, {\"call_id\": \"c2\", \"tool\": \"create_ticket\", \"args\": {\"title\": \"Hi\", \"severity\": \"P1\", \"extra\": 1}}, {\"call_id\": \"c3\", \"tool\": \"issue_refund\", \"args\": {\"order_id\": \"ORD-1\", \"amount_cents\": true}}]]",
+        "expected": [
+          {"call_id": "c1", "valid": true, "error_count": 0},
+          {"call_id": "c2", "valid": false, "error_count": 3},
+          {"call_id": "c3", "valid": false, "error_count": 1}
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "Unknown tool and missing required fields",
+        "isHidden": true,
+        "argsJson": "[{\"ping\": {\"required\": [\"host\"], \"properties\": {\"host\": {\"type\": \"string\", \"min_length\": 3}, \"verbose\": {\"type\": \"boolean\"}}}}, [{\"call_id\": \"c1\", \"tool\": \"drop_db\", \"args\": {}}, {\"call_id\": \"c2\", \"tool\": \"ping\", \"args\": {\"verbose\": \"yes\"}}, {\"call_id\": \"c3\", \"tool\": \"ping\", \"args\": {\"host\": \"api\", \"verbose\": false}}]]",
+        "expected": [
+          {"call_id": "c1", "valid": false, "error_count": 1},
+          {"call_id": "c2", "valid": false, "error_count": 2},
+          {"call_id": "c3", "valid": true, "error_count": 0}
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "Integer min/max boundary enforcement",
+        "isHidden": true,
+        "argsJson": "[{\"refund\": {\"required\": [\"cents\"], \"properties\": {\"cents\": {\"type\": \"integer\", \"min\": 100, \"max\": 1000}}}}, [{\"call_id\": \"c1\", \"tool\": \"refund\", \"args\": {\"cents\": 99}}, {\"call_id\": \"c2\", \"tool\": \"refund\", \"args\": {\"cents\": 100}}, {\"call_id\": \"c3\", \"tool\": \"refund\", \"args\": {\"cents\": 1000}}, {\"call_id\": \"c4\", \"tool\": \"refund\", \"args\": {\"cents\": 1001}}]]",
+        "expected": [
+          {"call_id": "c1", "valid": false, "error_count": 1},
+          {"call_id": "c2", "valid": true, "error_count": 0},
+          {"call_id": "c3", "valid": true, "error_count": 0},
+          {"call_id": "c4", "valid": false, "error_count": 1}
+        ]
+      }
+    ]
+  },
+  {
+    "id": "agent-ch-2",
+    "title": "Human-in-the-Loop Risk-Tier Approval Router",
+    "difficulty": "Easy",
+    "pattern": "Guardrails & Evals",
+    "style": "scenario",
+    "runtime": "python",
+    "entryFn": "route_approvals",
+    "prompt": "Route proposed agent actions to `AUTO_APPROVE`, `REQUIRE_APPROVAL`, or `BLOCK` using deterministic risk-tier and spending-ceiling policies.\n\n- `policy` is a dict containing `max_auto_cents` (integer), `max_total_cents` (integer), `blocked_tools` (list of tool names), and `tool_tiers` (dict mapping tool name to `\"low\"`, `\"medium\"`, or `\"high\"`).\n- `actions` is a list of dicts, each with `action_id`, `tool`, `amount_cents` (integer, may be `0`), and `user_confirmed` (boolean).\n- Apply rules in strict priority order:\n  1. If `tool` is in `blocked_tools` or not listed in `tool_tiers` -> `BLOCK` (`reason`: `\"blocked_tool\"`).\n  2. If `amount_cents > max_total_cents` -> `BLOCK` (`reason`: `\"exceeds_hard_limit\"`).\n  3. If tier is `\"low\"` and `amount_cents <= max_auto_cents` -> `AUTO_APPROVE` (`reason`: `\"low_risk\"`).\n  4. If `user_confirmed` is `True` -> `AUTO_APPROVE` (`reason`: `\"human_confirmed\"`).\n  5. Otherwise -> `REQUIRE_APPROVAL` (`reason`: `\"approval_needed\"`).\n- Return a list of dicts preserving input order with keys `action_id`, `decision`, and `reason`.",
+    "sampleInput": [
+      {
+        "name": "actions",
+        "columns": ["action_id", "tool", "amount_cents", "user_confirmed"],
+        "rows": [
+          ["a1", "search_docs", 0, false],
+          ["a2", "issue_refund", 12000, false],
+          ["a3", "issue_refund", 12000, true],
+          ["a4", "delete_tenant", 0, true]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "approval_decisions",
+      "columns": ["action_id", "decision", "reason"],
+      "rows": [
+        ["a1", "AUTO_APPROVE", "low_risk"],
+        ["a2", "REQUIRE_APPROVAL", "approval_needed"],
+        ["a3", "AUTO_APPROVE", "human_confirmed"],
+        ["a4", "BLOCK", "blocked_tool"]
+      ]
+    },
+    "hint": "Evaluate hard deny rules (`blocked_tools`, unknown tool, `max_total_cents`) strictly before checking `user_confirmed`.",
+    "hints": [
+      "A `user_confirmed=True` flag should never override a blocked tool or a hard spending cap.",
+      "Use `blocked = set(policy.get(\"blocked_tools\", []))` for fast membership checks."
+    ],
+    "starterCode": "def route_approvals(policy: dict, actions: list[dict]) -> list[dict]:\n    # Evaluate policy rules in strict priority order\n    pass\n",
+    "solutionCode": "def route_approvals(policy: dict, actions: list[dict]) -> list[dict]:\n    blocked = set(policy.get(\"blocked_tools\", []))\n    tiers = policy.get(\"tool_tiers\", {})\n    max_auto = policy[\"max_auto_cents\"]\n    max_total = policy[\"max_total_cents\"]\n    out = []\n\n    for act in actions:\n        aid = act[\"action_id\"]\n        tool = act[\"tool\"]\n        amount = act.get(\"amount_cents\", 0)\n        confirmed = bool(act.get(\"user_confirmed\", False))\n\n        if tool in blocked or tool not in tiers:\n            decision, reason = \"BLOCK\", \"blocked_tool\"\n        elif amount > max_total:\n            decision, reason = \"BLOCK\", \"exceeds_hard_limit\"\n        elif tiers[tool] == \"low\" and amount <= max_auto:\n            decision, reason = \"AUTO_APPROVE\", \"low_risk\"\n        elif confirmed:\n            decision, reason = \"AUTO_APPROVE\", \"human_confirmed\"\n        else:\n            decision, reason = \"REQUIRE_APPROVAL\", \"approval_needed\"\n\n        out.append({\"action_id\": aid, \"decision\": decision, \"reason\": reason})\n    return out\n",
+    "solutionExplanation": "Deterministic policy routing places hard blocks and spending ceilings outside the LLM prompt so neither hallucinations nor user confirmation bypass non-negotiable guardrails.",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-6
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Low risk, HITL escalation, confirmed high risk, and blocked tool",
+        "isHidden": false,
+        "argsJson": "[{\"max_auto_cents\": 5000, \"max_total_cents\": 50000, \"blocked_tools\": [\"delete_tenant\"], \"tool_tiers\": {\"search_docs\": \"low\", \"issue_refund\": \"high\", \"create_ticket\": \"medium\"}}, [{\"action_id\": \"a1\", \"tool\": \"search_docs\", \"amount_cents\": 0, \"user_confirmed\": false}, {\"action_id\": \"a2\", \"tool\": \"issue_refund\", \"amount_cents\": 12000, \"user_confirmed\": false}, {\"action_id\": \"a3\", \"tool\": \"issue_refund\", \"amount_cents\": 12000, \"user_confirmed\": true}, {\"action_id\": \"a4\", \"tool\": \"delete_tenant\", \"amount_cents\": 0, \"user_confirmed\": true}]]",
+        "expected": [
+          {"action_id": "a1", "decision": "AUTO_APPROVE", "reason": "low_risk"},
+          {"action_id": "a2", "decision": "REQUIRE_APPROVAL", "reason": "approval_needed"},
+          {"action_id": "a3", "decision": "AUTO_APPROVE", "reason": "human_confirmed"},
+          {"action_id": "a4", "decision": "BLOCK", "reason": "blocked_tool"}
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "Hard spending ceiling overrides human confirmation",
+        "isHidden": true,
+        "argsJson": "[{\"max_auto_cents\": 1000, \"max_total_cents\": 10000, \"blocked_tools\": [], \"tool_tiers\": {\"issue_refund\": \"low\"}}, [{\"action_id\": \"a1\", \"tool\": \"issue_refund\", \"amount_cents\": 1000, \"user_confirmed\": false}, {\"action_id\": \"a2\", \"tool\": \"issue_refund\", \"amount_cents\": 1001, \"user_confirmed\": false}, {\"action_id\": \"a3\", \"tool\": \"issue_refund\", \"amount_cents\": 10001, \"user_confirmed\": true}, {\"action_id\": \"a4\", \"tool\": \"unknown_api\", \"amount_cents\": 0, \"user_confirmed\": true}]]",
+        "expected": [
+          {"action_id": "a1", "decision": "AUTO_APPROVE", "reason": "low_risk"},
+          {"action_id": "a2", "decision": "REQUIRE_APPROVAL", "reason": "approval_needed"},
+          {"action_id": "a3", "decision": "BLOCK", "reason": "exceeds_hard_limit"},
+          {"action_id": "a4", "decision": "BLOCK", "reason": "blocked_tool"}
+        ]
+      },
+      {
+        "id": "t3",
+        "name": "Medium tier always needs approval when unconfirmed",
+        "isHidden": true,
+        "argsJson": "[{\"max_auto_cents\": 5000, \"max_total_cents\": 20000, \"blocked_tools\": [], \"tool_tiers\": {\"create_ticket\": \"medium\"}}, [{\"action_id\": \"a1\", \"tool\": \"create_ticket\", \"amount_cents\": 0, \"user_confirmed\": false}, {\"action_id\": \"a2\", \"tool\": \"create_ticket\", \"amount_cents\": 0, \"user_confirmed\": true}]]",
+        "expected": [
+          {"action_id": "a1", "decision": "REQUIRE_APPROVAL", "reason": "approval_needed"},
+          {"action_id": "a2", "decision": "AUTO_APPROVE", "reason": "human_confirmed"}
+        ]
+      }
+    ]
+  },
+  {
+    "id": "agent-ch-3",
+    "title": "Bounded ReAct Loop & Budget Stopper",
+    "difficulty": "Medium",
+    "pattern": "Agent Loops & State",
+    "style": "scenario",
+    "runtime": "python",
+    "entryFn": "simulate_bounded_agent",
+    "prompt": "Simulate a bounded agent execution loop and determine the exact termination reason, step count, cumulative tokens, and final answer.\n\n- `events` is a list of planned step dicts with `kind` (`\"tool_call\"` or `\"final\"`), `tokens` (integer), plus `tool` & `args` (dict) for tool calls or `content` (string) for final responses.\n- Enforce hard limits in order before executing each event:\n  1. If executing this event would make `steps_used > max_steps`, stop immediately with `stop_reason = \"max_steps_reached\"` (do not count this event's step or tokens).\n  2. If `total_tokens + event[\"tokens\"] > max_tokens`, stop immediately with `stop_reason = \"budget_exhausted\"` (do not count this event's step or tokens).\n- Otherwise charge the step and tokens. For a `tool_call`, compute a canonical fingerprint from `(tool, json.dumps(args, sort_keys=True))`: if that exact fingerprint was already executed earlier in the run, stop with `stop_reason = \"repeated_action_cycle\"` (keeping this event's step and tokens counted).\n- For a `final` event, stop with `stop_reason = \"completed\"` and set `answer = event[\"content\"]`.\n- If all events run without hitting a final answer or guard, return `stop_reason = \"exhausted_events\"` and `answer = None`.\n- Return a dict with keys `stop_reason`, `steps_used`, `total_tokens`, and `answer`.",
+    "sampleInput": [
+      {
+        "name": "events",
+        "columns": ["kind", "tool", "args", "tokens"],
+        "rows": [
+          ["tool_call", "get_order", "{\"id\": \"ORD-1\"}", 100],
+          ["tool_call", "get_order", "{\"id\": \"ORD-1\"}", 100],
+          ["final", null, null, 80]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "loop_result",
+      "columns": ["stop_reason", "steps_used", "total_tokens", "answer"],
+      "rows": [
+        ["repeated_action_cycle", 2, 200, null]
+      ]
+    },
+    "hint": "Check `max_steps` and `max_tokens` before mutating counters; check the duplicate-call fingerprint after accepting the step.",
+    "hints": [
+      "Canonicalize `args` dicts with `json.dumps(args, sort_keys=True)` so key insertion order does not hide identical tool calls.",
+      "Store seen `(tool, canonical_args)` tuples in a Python `set`."
+    ],
+    "starterCode": "import json\n\ndef simulate_bounded_agent(events: list[dict], max_steps: int, max_tokens: int) -> dict:\n    # Execute events under step, token, and cycle guards\n    pass\n",
+    "solutionCode": "import json\n\ndef simulate_bounded_agent(events: list[dict], max_steps: int, max_tokens: int) -> dict:\n    total_tokens = 0\n    steps_used = 0\n    seen_calls = set()\n\n    for event in events:\n        if steps_used + 1 > max_steps:\n            return {\n                \"stop_reason\": \"max_steps_reached\",\n                \"steps_used\": steps_used,\n                \"total_tokens\": total_tokens,\n                \"answer\": None,\n            }\n        ev_tokens = event[\"tokens\"]\n        if total_tokens + ev_tokens > max_tokens:\n            return {\n                \"stop_reason\": \"budget_exhausted\",\n                \"steps_used\": steps_used,\n                \"total_tokens\": total_tokens,\n                \"answer\": None,\n            }\n\n        steps_used += 1\n        total_tokens += ev_tokens\n\n        if event[\"kind\"] == \"tool_call\":\n            fp = (event[\"tool\"], json.dumps(event.get(\"args\", {}), sort_keys=True))\n            if fp in seen_calls:\n                return {\n                    \"stop_reason\": \"repeated_action_cycle\",\n                    \"steps_used\": steps_used,\n                    \"total_tokens\": total_tokens,\n                    \"answer\": None,\n                }\n            seen_calls.add(fp)\n        elif event[\"kind\"] == \"final\":\n            return {\n                \"stop_reason\": \"completed\",\n                \"steps_used\": steps_used,\n                \"total_tokens\": total_tokens,\n                \"answer\": event.get(\"content\"),\n            }\n\n    return {\n        \"stop_reason\": \"exhausted_events\",\n        \"steps_used\": steps_used,\n        \"total_tokens\": total_tokens,\n        \"answer\": None,\n    }\n",
+    "solutionExplanation": "Enforcing independent pre-flight step and token checks alongside canonical duplicate-call detection prevents runaway spending and infinite agent loops.",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-6
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Detects repeated tool call cycle with identical arguments",
+        "isHidden": false,
+        "argsJson": "[[{\"kind\": \"tool_call\", \"tool\": \"get_order\", \"args\": {\"id\": \"ORD-1\"}, \"tokens\": 100}, {\"kind\": \"tool_call\", \"tool\": \"get_order\", \"args\": {\"id\": \"ORD-1\"}, \"tokens\": 100}, {\"kind\": \"final\", \"content\": \"done\", \"tokens\": 80}], 5, 500]",
+        "expected": {
+          "stop_reason": "repeated_action_cycle",
+          "steps_used": 2,
+          "total_tokens": 200,
+          "answer": null
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Stops before overshooting max_tokens budget",
+        "isHidden": true,
+        "argsJson": "[[{\"kind\": \"tool_call\", \"tool\": \"search\", \"args\": {\"a\": 1, \"b\": 2}, \"tokens\": 120}, {\"kind\": \"tool_call\", \"tool\": \"lookup\", \"args\": {\"b\": 2, \"a\": 1}, \"tokens\": 150}, {\"kind\": \"final\", \"content\": \"ok\", \"tokens\": 50}], 5, 250]",
+        "expected": {
+          "stop_reason": "budget_exhausted",
+          "steps_used": 1,
+          "total_tokens": 120,
+          "answer": null
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Completes cleanly inside limits and detects key-reordered duplicate",
+        "isHidden": true,
+        "argsJson": "[[{\"kind\": \"tool_call\", \"tool\": \"search\", \"args\": {\"q\": \"x\", \"k\": 3}, \"tokens\": 50}, {\"kind\": \"final\", \"content\": \"Found answer\", \"tokens\": 40}], 2, 100]",
+        "expected": {
+          "stop_reason": "completed",
+          "steps_used": 2,
+          "total_tokens": 90,
+          "answer": "Found answer"
+        }
+      },
+      {
+        "id": "t4",
+        "name": "Stops at max_steps before running third event",
+        "isHidden": true,
+        "argsJson": "[[{\"kind\": \"tool_call\", \"tool\": \"a\", \"args\": {}, \"tokens\": 20}, {\"kind\": \"tool_call\", \"tool\": \"b\", \"args\": {}, \"tokens\": 20}, {\"kind\": \"final\", \"content\": \"late\", \"tokens\": 20}], 2, 500]",
+        "expected": {
+          "stop_reason": "max_steps_reached",
+          "steps_used": 2,
+          "total_tokens": 40,
+          "answer": null
+        }
+      }
+    ]
+  },
+  {
+    "id": "agent-ch-4",
+    "title": "Token-Budget Context Window Compactor",
+    "difficulty": "Medium",
+    "pattern": "Memory & Routing",
+    "style": "scenario",
+    "runtime": "python",
+    "entryFn": "compact_messages",
+    "prompt": "Compact an agent conversation history so it fits strictly inside `max_tokens` while preserving pinned system messages and the newest messages verbatim.\n\n- `messages` is a list of dicts with `id` (string), `role` (`\"system\"`, `\"user\"`, `\"assistant\"`, or `\"tool\"`), and `tokens` (positive integer).\n- Always keep every `role == \"system\"` message and mark it as kept.\n- Walk the remaining non-system messages from newest to oldest, greedily keeping each message that fits within the remaining token budget (`sum_kept + msg[\"tokens\"] <= max_tokens`). Stop accepting older non-system messages at the first message that does not fit so the retained tail remains contiguous.\n- Return a dict with:\n  - `kept_ids`: list of kept message IDs sorted in their original order.\n  - `dropped_ids`: list of dropped message IDs sorted in their original order.\n  - `total_tokens`: integer sum of tokens across all kept messages.",
+    "sampleInput": [
+      {
+        "name": "messages",
+        "columns": ["id", "role", "tokens"],
+        "rows": [
+          ["m1", "system", 30],
+          ["m2", "user", 40],
+          ["m3", "tool", 60],
+          ["m4", "assistant", 25],
+          ["m5", "user", 20]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "compacted_window",
+      "columns": ["kept_ids", "dropped_ids", "total_tokens"],
+      "rows": [
+        ["[\"m1\", \"m4\", \"m5\"]", "[\"m2\", \"m3\"]", 75]
+      ]
+    },
+    "hint": "Reserve token budget for all `system` messages first, then scan non-system messages in reverse order and `break` on the first overflow.",
+    "hints": [
+      "Track kept indices in a `set` so building `kept_ids` and `dropped_ids` in original chronological order takes a single pass.",
+      "Because non-system scanning stops at the first message that does not fit, older small messages cannot leapfrog over a newer dropped message."
+    ],
+    "starterCode": "def compact_messages(messages: list[dict], max_tokens: int) -> dict:\n    # Keep system messages plus contiguous newest tail within max_tokens\n    pass\n",
+    "solutionCode": "def compact_messages(messages: list[dict], max_tokens: int) -> dict:\n    kept_indices = set()\n    used = 0\n\n    for idx, msg in enumerate(messages):\n        if msg[\"role\"] == \"system\":\n            kept_indices.add(idx)\n            used += msg[\"tokens\"]\n\n    for idx in range(len(messages) - 1, -1, -1):\n        if idx in kept_indices:\n            continue\n        tok = messages[idx][\"tokens\"]\n        if used + tok <= max_tokens:\n            kept_indices.add(idx)\n            used += tok\n        else:\n            break\n\n    kept_ids = [m[\"id\"] for i, m in enumerate(messages) if i in kept_indices]\n    dropped_ids = [m[\"id\"] for i, m in enumerate(messages) if i not in kept_indices]\n    return {\n        \"kept_ids\": kept_ids,\n        \"dropped_ids\": dropped_ids,\n        \"total_tokens\": used,\n    }\n",
+    "solutionExplanation": "Pinning system instructions and retaining a contiguous newest suffix prevents losing active context while avoiding jarring gaps in conversation history.",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-6
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Pins system prompt and keeps contiguous newest tail",
+        "isHidden": false,
+        "argsJson": "[[{\"id\": \"m1\", \"role\": \"system\", \"tokens\": 30}, {\"id\": \"m2\", \"role\": \"user\", \"tokens\": 40}, {\"id\": \"m3\", \"role\": \"tool\", \"tokens\": 60}, {\"id\": \"m4\", \"role\": \"assistant\", \"tokens\": 25}, {\"id\": \"m5\", \"role\": \"user\", \"tokens\": 20}], 100]",
+        "expected": {
+          "kept_ids": ["m1", "m4", "m5"],
+          "dropped_ids": ["m2", "m3"],
+          "total_tokens": 75
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Multiple system messages stay pinned even with small budget",
+        "isHidden": true,
+        "argsJson": "[[{\"id\": \"s1\", \"role\": \"system\", \"tokens\": 20}, {\"id\": \"u1\", \"role\": \"user\", \"tokens\": 10}, {\"id\": \"s2\", \"role\": \"system\", \"tokens\": 15}, {\"id\": \"u2\", \"role\": \"user\", \"tokens\": 40}], 50]",
+        "expected": {
+          "kept_ids": ["s1", "s2"],
+          "dropped_ids": ["u1", "u2"],
+          "total_tokens": 35
+        }
+      },
+      {
+        "id": "t3",
+        "name": "All messages fit cleanly when budget is sufficient",
+        "isHidden": true,
+        "argsJson": "[[{\"id\": \"m1\", \"role\": \"system\", \"tokens\": 10}, {\"id\": \"m2\", \"role\": \"user\", \"tokens\": 20}, {\"id\": \"m3\", \"role\": \"assistant\", \"tokens\": 30}], 60]",
+        "expected": {
+          "kept_ids": ["m1", "m2", "m3"],
+          "dropped_ids": [],
+          "total_tokens": 60
+        }
+      }
+    ]
+  },
+  {
+    "id": "agent-ch-5",
+    "title": "MCP JSON-RPC Dispatcher with Scope Allowlist",
+    "difficulty": "Medium",
+    "pattern": "Tool Calling & Schemas",
+    "style": "scenario",
+    "runtime": "python",
+    "entryFn": "dispatch_mcp_requests",
+    "prompt": "Implement a JSON-RPC 2.0 dispatcher for an MCP-style tool server enforcing caller authorization scopes.\n\n- `tools` maps tool names to dicts with `scope` (required permission string) and `handler_tag` (string echoed on success).\n- `caller_scopes` is a list of permission strings granted to the requesting client.\n- `requests` is a list of JSON-RPC request dicts with `id`, `method`, and optional `params` (dict).\n- Support exactly two methods:\n  - `\"tools/list\"`: return `result = {\"tools\": sorted_names}` containing only tools whose required `scope` is in `caller_scopes`.\n  - `\"tools/call\"`: look up `params.get(\"name\")`. If missing from `tools`, return error code `-32602` (`\"Tool not found\"`). If required scope is missing from `caller_scopes`, return error code `-32001` (`\"Forbidden\"`). Otherwise return `result = {\"tool\": name, \"handler\": handler_tag, \"ok\": True}`.\n  - Any other method: return error code `-32601` (`\"Method not found\"`).\n- Return one response dict per request in input order, containing `jsonrpc: \"2.0\"`, `id`, and either `result` or `error` (`{\"code\": ..., \"message\": ...}`).",
+    "sampleInput": [
+      {
+        "name": "requests",
+        "columns": ["id", "method", "params"],
+        "rows": [
+          [1, "tools/list", "{}"],
+          [2, "tools/call", "{\"name\": \"get_order\"}"],
+          [3, "tools/call", "{\"name\": \"issue_refund\"}"],
+          [4, "prompts/unknown", "{}"]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "rpc_responses",
+      "columns": ["id", "outcome", "code"],
+      "rows": [
+        [1, "result", null],
+        [2, "result", null],
+        [3, "error", -32001],
+        [4, "error", -32601]
+      ]
+    },
+    "hint": "Convert `caller_scopes` to a `set` and ensure every returned response includes either `result` or `error`, never both.",
+    "hints": [
+      "Filter `tools/list` by `scope in allowed` so unauthorized clients cannot even discover privileged tools they lack permission to run.",
+      "Still enforce the scope check inside `tools/call` in case a client guesses a privileged tool name directly."
+    ],
+    "starterCode": "def dispatch_mcp_requests(tools: dict, caller_scopes: list[str], requests: list[dict]) -> list[dict]:\n    # Dispatch JSON-RPC 2.0 MCP requests with scope enforcement\n    pass\n",
+    "solutionCode": "def dispatch_mcp_requests(tools: dict, caller_scopes: list[str], requests: list[dict]) -> list[dict]:\n    allowed = set(caller_scopes)\n    responses = []\n\n    for req in requests:\n        rid = req.get(\"id\")\n        method = req.get(\"method\")\n        params = req.get(\"params\") or {}\n\n        if method == \"tools/list\":\n            visible = sorted(name for name, spec in tools.items() if spec[\"scope\"] in allowed)\n            responses.append({\"jsonrpc\": \"2.0\", \"id\": rid, \"result\": {\"tools\": visible}})\n        elif method == \"tools/call\":\n            name = params.get(\"name\")\n            if name not in tools:\n                responses.append({\"jsonrpc\": \"2.0\", \"id\": rid, \"error\": {\"code\": -32602, \"message\": \"Tool not found\"}})\n            elif tools[name][\"scope\"] not in allowed:\n                responses.append({\"jsonrpc\": \"2.0\", \"id\": rid, \"error\": {\"code\": -32001, \"message\": \"Forbidden\"}})\n            else:\n                responses.append({\n                    \"jsonrpc\": \"2.0\",\n                    \"id\": rid,\n                    \"result\": {\"tool\": name, \"handler\": tools[name][\"handler_tag\"], \"ok\": True},\n                })\n        else:\n            responses.append({\"jsonrpc\": \"2.0\", \"id\": rid, \"error\": {\"code\": -32601, \"message\": \"Method not found\"}})\n\n    return responses\n",
+    "solutionExplanation": "Filtering both discovery (`tools/list`) and execution (`tools/call`) by least-privilege scopes ensures unauthorized agents can neither enumerate nor invoke sensitive server tools.",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-6
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Filters tools/list and enforces scope on tools/call",
+        "isHidden": false,
+        "argsJson": "[{\"get_order\": {\"scope\": \"orders:read\", \"handler_tag\": \"orders_svc\"}, \"search_docs\": {\"scope\": \"docs:read\", \"handler_tag\": \"docs_svc\"}, \"issue_refund\": {\"scope\": \"billing:write\", \"handler_tag\": \"billing_svc\"}}, [\"orders:read\", \"docs:read\"], [{\"id\": 1, \"method\": \"tools/list\", \"params\": {}}, {\"id\": 2, \"method\": \"tools/call\", \"params\": {\"name\": \"get_order\"}}, {\"id\": 3, \"method\": \"tools/call\", \"params\": {\"name\": \"issue_refund\"}}, {\"id\": 4, \"method\": \"prompts/unknown\", \"params\": {}}]]",
+        "expected": [
+          {"jsonrpc": "2.0", "id": 1, "result": {"tools": ["get_order", "search_docs"]}},
+          {"jsonrpc": "2.0", "id": 2, "result": {"tool": "get_order", "handler": "orders_svc", "ok": true}},
+          {"jsonrpc": "2.0", "id": 3, "error": {"code": -32001, "message": "Forbidden"}},
+          {"jsonrpc": "2.0", "id": 4, "error": {"code": -32601, "message": "Method not found"}}
+        ]
+      },
+      {
+        "id": "t2",
+        "name": "Returns -32602 for missing tool and empty list when no scopes match",
+        "isHidden": true,
+        "argsJson": "[{\"admin_wipe\": {\"scope\": \"admin\", \"handler_tag\": \"ops\"}}, [], [{\"id\": \"a\", \"method\": \"tools/list\"}, {\"id\": \"b\", \"method\": \"tools/call\", \"params\": {\"name\": \"nonexistent\"}}]]",
+        "expected": [
+          {"jsonrpc": "2.0", "id": "a", "result": {"tools": []}},
+          {"jsonrpc": "2.0", "id": "b", "error": {"code": -32602, "message": "Tool not found"}}
+        ]
+      }
+    ]
+  },
+  {
+    "id": "agent-ch-6",
+    "title": "Idempotent Retry & Repeated-Action Cycle Detector",
+    "difficulty": "Medium",
+    "pattern": "Agent Loops & State",
+    "style": "scenario",
+    "runtime": "python",
+    "entryFn": "process_tool_ledger",
+    "prompt": "Process a sequence of agent tool invocations through an idempotency ledger and repeated-action cycle guard.\n\n- `attempts` is a list of dicts, each with `step` (int), `tool` (str), `args` (dict), and `idempotency_key` (str or `None`).\n- Process attempts in order:\n  - Compute a canonical fingerprint `(tool, json.dumps(args, sort_keys=True))`.\n  - If `idempotency_key` is not `None` and already seen in `completed_keys`: classify as `\"DEDUPED_CACHE\"` (do not increment execution count or cycle count).\n  - Otherwise, if the canonical fingerprint has already been seen in `completed_fingerprints`: classify as `\"CYCLE_BLOCKED\"` (do not execute or record the key).\n  - Otherwise, execute the call: classify as `\"EXECUTED\"`, record `idempotency_key` (if not `None`) in `completed_keys`, and record the fingerprint in `completed_fingerprints`.\n- Return a dict with `statuses` (list of `{\"step\": int, \"status\": str}` in input order), `executed_count` (int), `deduped_count` (int), and `blocked_count` (int).",
+    "sampleInput": [
+      {
+        "name": "attempts",
+        "columns": ["step", "tool", "args", "idempotency_key"],
+        "rows": [
+          [1, "create_ticket", "{\"title\": \"A\"}", "k1"],
+          [2, "create_ticket", "{\"title\": \"A\"}", "k1"],
+          [3, "create_ticket", "{\"title\": \"A\"}", "k2"],
+          [4, "search_docs", "{\"q\": \"sla\"}", null]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "ledger_summary",
+      "columns": ["executed_count", "deduped_count", "blocked_count"],
+      "rows": [
+        [2, 1, 1]
+      ]
+    },
+    "hint": "Check `idempotency_key` cache hits before checking whether the `(tool, canonical_args)` fingerprint already ran.",
+    "hints": [
+      "Re-trying a timed-out call with the same `idempotency_key` should return `DEDUPED_CACHE`, while calling the same tool+args with a brand-new key indicates a stuck agent loop (`CYCLE_BLOCKED`).",
+      "Only add `idempotency_key` to `completed_keys` when the value is not `None`."
+    ],
+    "starterCode": "import json\n\ndef process_tool_ledger(attempts: list[dict]) -> dict:\n    # Deduplicate keyed retries and block unkeyed duplicate cycles\n    pass\n",
+    "solutionCode": "import json\n\ndef process_tool_ledger(attempts: list[dict]) -> dict:\n    completed_keys = set()\n    completed_fps = set()\n    statuses = []\n    executed = deduped = blocked = 0\n\n    for att in attempts:\n        key = att.get(\"idempotency_key\")\n        fp = (att[\"tool\"], json.dumps(att.get(\"args\", {}), sort_keys=True))\n\n        if key is not None and key in completed_keys:\n            status = \"DEDUPED_CACHE\"\n            deduped += 1\n        elif fp in completed_fps:\n            status = \"CYCLE_BLOCKED\"\n            blocked += 1\n        else:\n            status = \"EXECUTED\"\n            executed += 1\n            if key is not None:\n                completed_keys.add(key)\n            completed_fps.add(fp)\n\n        statuses.append({\"step\": att[\"step\"], \"status\": status})\n\n    return {\n        \"statuses\": statuses,\n        \"executed_count\": executed,\n        \"deduped_count\": deduped,\n        \"blocked_count\": blocked,\n    }\n",
+    "solutionExplanation": "Separating intentional keyed retries (served from cache) from unkeyed repeated invocations (blocked as loops) keeps agents both crash-safe and loop-free.",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-6
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Distinguishes keyed retry cache hit from new-key cycle",
+        "isHidden": false,
+        "argsJson": "[[{\"step\": 1, \"tool\": \"create_ticket\", \"args\": {\"title\": \"A\"}, \"idempotency_key\": \"k1\"}, {\"step\": 2, \"tool\": \"create_ticket\", \"args\": {\"title\": \"A\"}, \"idempotency_key\": \"k1\"}, {\"step\": 3, \"tool\": \"create_ticket\", \"args\": {\"title\": \"A\"}, \"idempotency_key\": \"k2\"}, {\"step\": 4, \"tool\": \"search_docs\", \"args\": {\"q\": \"sla\"}, \"idempotency_key\": null}]]",
+        "expected": {
+          "statuses": [
+            {"step": 1, "status": "EXECUTED"},
+            {"step": 2, "status": "DEDUPED_CACHE"},
+            {"step": 3, "status": "CYCLE_BLOCKED"},
+            {"step": 4, "status": "EXECUTED"}
+          ],
+          "executed_count": 2,
+          "deduped_count": 1,
+          "blocked_count": 1
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Null keys never collide across different calls and detect arg-reordered cycles",
+        "isHidden": true,
+        "argsJson": "[[{\"step\": 1, \"tool\": \"lookup\", \"args\": {\"a\": 1, \"b\": 2}, \"idempotency_key\": null}, {\"step\": 2, \"tool\": \"lookup\", \"args\": {\"b\": 2, \"a\": 1}, \"idempotency_key\": null}, {\"step\": 3, \"tool\": \"lookup\", \"args\": {\"a\": 2, \"b\": 1}, \"idempotency_key\": null}]]",
+        "expected": {
+          "statuses": [
+            {"step": 1, "status": "EXECUTED"},
+            {"step": 2, "status": "CYCLE_BLOCKED"},
+            {"step": 3, "status": "EXECUTED"}
+          ],
+          "executed_count": 2,
+          "deduped_count": 0,
+          "blocked_count": 1
+        }
+      }
+    ]
+  },
+  {
+    "id": "agent-ch-7",
+    "title": "Parallel Tool-Call DAG Batch Scheduler",
+    "difficulty": "Hard",
+    "pattern": "Tool Calling & Schemas",
+    "style": "leetcode",
+    "runtime": "python",
+    "entryFn": "schedule_tool_waves",
+    "prompt": "Group a batch of dependent agent tool calls into the minimum number of parallel execution waves and calculate total critical-path latency.\n\n- `calls` is a list of dicts, each with `id` (string), `latency_ms` (positive integer), and `depends_on` (list of prerequisite call IDs).\n- In each wave, execute every unscheduled call whose dependencies have all completed in earlier waves; sort call IDs inside each wave alphabetically.\n- If a dependency ID does not exist in `calls`, or if dependencies form a cycle so not all calls can be scheduled, return `{\"ok\": False, \"error\": \"invalid_dag\", \"waves\": [], \"total_latency_ms\": 0}`.\n- Otherwise return `{\"ok\": True, \"error\": None, \"waves\": waves, \"total_latency_ms\": total}`, where `total_latency_ms` is the sum of the maximum `latency_ms` in each wave (synchronized barrier wave execution).",
+    "sampleInput": [
+      {
+        "name": "calls",
+        "columns": ["id", "latency_ms", "depends_on"],
+        "rows": [
+          ["fetch_order", 140, "[]"],
+          ["search_policy", 210, "[]"],
+          ["calc_refund", 50, "[\"fetch_order\", \"search_policy\"]"],
+          ["create_ticket", 190, "[\"calc_refund\"]"]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "execution_plan",
+      "columns": ["ok", "waves", "total_latency_ms"],
+      "rows": [
+        [true, "[[\"fetch_order\", \"search_policy\"], [\"calc_refund\"], [\"create_ticket\"]]", 450]
+      ]
+    },
+    "hint": "Repeatedly select all remaining calls whose `depends_on` set is a subset of `completed`; if none are ready while calls remain, a cycle exists.",
+    "hints": [
+      "Validate that every referenced dependency ID exists in the call map before beginning wave scheduling.",
+      "With barrier synchronization per wave, wave latency equals `max(latency_by_id[cid] for cid in wave)`."
+    ],
+    "starterCode": "def schedule_tool_waves(calls: list[dict]) -> dict:\n    # Group calls into parallel waves and compute barrier latency\n    pass\n",
+    "solutionCode": "def schedule_tool_waves(calls: list[dict]) -> dict:\n    if not calls:\n        return {\"ok\": True, \"error\": None, \"waves\": [], \"total_latency_ms\": 0}\n\n    latency_by_id = {c[\"id\"]: c[\"latency_ms\"] for c in calls}\n    deps_by_id = {c[\"id\"]: set(c.get(\"depends_on\", [])) for c in calls}\n\n    for cid, deps in deps_by_id.items():\n        if not deps.issubset(latency_by_id.keys()):\n            return {\"ok\": False, \"error\": \"invalid_dag\", \"waves\": [], \"total_latency_ms\": 0}\n\n    pending = set(latency_by_id.keys())\n    completed = set()\n    waves = []\n    total_latency = 0\n\n    while pending:\n        ready = sorted(cid for cid in pending if deps_by_id[cid].issubset(completed))\n        if not ready:\n            return {\"ok\": False, \"error\": \"invalid_dag\", \"waves\": [], \"total_latency_ms\": 0}\n        waves.append(ready)\n        total_latency += max(latency_by_id[cid] for cid in ready)\n        completed.update(ready)\n        pending.difference_update(ready)\n\n    return {\"ok\": True, \"error\": None, \"waves\": waves, \"total_latency_ms\": total_latency}\n",
+    "solutionExplanation": "Wave-based scheduling maximizes parallel tool execution per LLM turn while catching missing dependencies and cycles before any external tool runs.",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-6
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Schedules diamond-like DAG into three parallel waves",
+        "isHidden": false,
+        "argsJson": "[[{\"id\": \"fetch_order\", \"latency_ms\": 140, \"depends_on\": []}, {\"id\": \"search_policy\", \"latency_ms\": 210, \"depends_on\": []}, {\"id\": \"calc_refund\", \"latency_ms\": 50, \"depends_on\": [\"fetch_order\", \"search_policy\"]}, {\"id\": \"create_ticket\", \"latency_ms\": 190, \"depends_on\": [\"calc_refund\"]}]]",
+        "expected": {
+          "ok": true,
+          "error": null,
+          "waves": [["fetch_order", "search_policy"], ["calc_refund"], ["create_ticket"]],
+          "total_latency_ms": 450
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Rejects dependency cycle cleanly",
+        "isHidden": true,
+        "argsJson": "[[{\"id\": \"a\", \"latency_ms\": 10, \"depends_on\": [\"b\"]}, {\"id\": \"b\", \"latency_ms\": 20, \"depends_on\": [\"a\"]}]]",
+        "expected": {
+          "ok": false,
+          "error": "invalid_dag",
+          "waves": [],
+          "total_latency_ms": 0
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Rejects unknown dependency ID and handles empty batch",
+        "isHidden": true,
+        "argsJson": "[[{\"id\": \"a\", \"latency_ms\": 10, \"depends_on\": [\"missing\"]}]]",
+        "expected": {
+          "ok": false,
+          "error": "invalid_dag",
+          "waves": [],
+          "total_latency_ms": 0
+        }
+      }
+    ]
+  },
+  {
+    "id": "agent-ch-8",
+    "title": "Agent Trajectory Accuracy & Latency Evaluator",
+    "difficulty": "Hard",
+    "pattern": "Guardrails & Evals",
+    "style": "scenario",
+    "runtime": "python",
+    "entryFn": "evaluate_trajectories",
+    "prompt": "Score a batch of agent execution traces against expected golden outcomes to produce an evaluation summary.\n\n- `runs` is a list of dicts, each with `run_id`, `tools_called` (list of tool names executed in order), `expected_tools` (list of required tool names), `final_answer` (string), `expected_substring` (string), `error_count` (int), and `latency_ms` (int).\n- Compute per-run metrics:\n  - `tool_recall`: fraction of unique `expected_tools` that appear in `tools_called` (`1.0` if `expected_tools` is empty), rounded to 4 decimals.\n  - `answer_match`: `True` if `expected_substring.lower()` appears inside `final_answer.lower()`, else `False`.\n  - `passed`: `True` if `tool_recall == 1.0`, `answer_match` is `True`, and `error_count == 0`.\n- Aggregate across all runs (if `runs` is empty, return zeros):\n  - `total_runs`: integer count of runs.\n  - `pass_rate`: `passed_count / total_runs` rounded to 4 decimals.\n  - `avg_tool_recall`: mean of per-run `tool_recall` rounded to 4 decimals.\n  - `p95_latency_ms`: nearest-rank 95th percentile of `latency_ms` (sort ascending, index `max(0, math.ceil(0.95 * n) - 1)`).\n  - `failed_run_ids`: sorted list of `run_id` values where `passed` is `False`.",
+    "sampleInput": [
+      {
+        "name": "runs",
+        "columns": ["run_id", "tools_called", "expected_tools", "error_count", "latency_ms"],
+        "rows": [
+          ["r1", "[\"get_order\", \"create_ticket\"]", "[\"get_order\", \"create_ticket\"]", 0, 1200],
+          ["r2", "[\"get_order\"]", "[\"get_order\", \"search_docs\"]", 0, 900],
+          ["r3", "[\"get_order\"]", "[\"get_order\"]", 1, 2500]
+        ]
+      }
+    ],
+    "expectedOutput": {
+      "name": "eval_report",
+      "columns": ["total_runs", "pass_rate", "avg_tool_recall", "p95_latency_ms", "failed_run_ids"],
+      "rows": [
+        [3, 0.3333, 0.8333, 2500, "[\"r2\", \"r3\"]"]
+      ]
+    },
+    "hint": "Use sets for `tool_recall` so calling a required tool twice does not push recall above `1.0`, and use `math.ceil(0.95 * n) - 1` for nearest-rank p95.",
+    "hints": [
+      "Remember to check `expected_tools` empty case -> `1.0` to avoid division by zero.",
+      "Sort `failed_run_ids` alphabetically for deterministic grading."
+    ],
+    "starterCode": "import math\n\ndef evaluate_trajectories(runs: list[dict]) -> dict:\n    # Compute per-run pass checks and aggregate evaluation metrics\n    pass\n",
+    "solutionCode": "import math\n\ndef evaluate_trajectories(runs: list[dict]) -> dict:\n    n = len(runs)\n    if n == 0:\n        return {\n            \"total_runs\": 0,\n            \"pass_rate\": 0.0,\n            \"avg_tool_recall\": 0.0,\n            \"p95_latency_ms\": 0,\n            \"failed_run_ids\": [],\n        }\n\n    recalls = []\n    latencies = []\n    passed_count = 0\n    failed_ids = []\n\n    for r in runs:\n        expected_set = set(r.get(\"expected_tools\", []))\n        called_set = set(r.get(\"tools_called\", []))\n        if not expected_set:\n            recall = 1.0\n        else:\n            recall = len(expected_set & called_set) / len(expected_set)\n        recalls.append(recall)\n\n        answer_ok = r[\"expected_substring\"].lower() in r[\"final_answer\"].lower()\n        is_pass = (recall == 1.0) and answer_ok and (r.get(\"error_count\", 0) == 0)\n        if is_pass:\n            passed_count += 1\n        else:\n            failed_ids.append(r[\"run_id\"])\n\n        latencies.append(r[\"latency_ms\"])\n\n    latencies.sort()\n    p95_idx = max(0, math.ceil(0.95 * n) - 1)\n    return {\n        \"total_runs\": n,\n        \"pass_rate\": round(passed_count / n, 4),\n        \"avg_tool_recall\": round(sum(recalls) / n, 4),\n        \"p95_latency_ms\": latencies[p95_idx],\n        \"failed_run_ids\": sorted(failed_ids),\n    }\n",
+    "solutionExplanation": "Trajectory evaluation pairs tool-selection accuracy, final-answer correctness, zero-error execution, and p95 latency into one regression gate before shipping prompt or model updates.",
+    "comparison": {
+      "orderMatters": true,
+      "caseSensitiveColumns": false,
+      "floatTolerance": 1e-4
+    },
+    "tests": [
+      {
+        "id": "t1",
+        "name": "Mixed pass, missed tool, and error run",
+        "isHidden": false,
+        "argsJson": "[[{\"run_id\": \"r1\", \"tools_called\": [\"get_order\", \"create_ticket\"], \"expected_tools\": [\"get_order\", \"create_ticket\"], \"final_answer\": \"Opened TKT-88\", \"expected_substring\": \"tkt-88\", \"error_count\": 0, \"latency_ms\": 1200}, {\"run_id\": \"r2\", \"tools_called\": [\"get_order\"], \"expected_tools\": [\"get_order\", \"search_docs\"], \"final_answer\": \"Opened TKT-99\", \"expected_substring\": \"tkt-99\", \"error_count\": 0, \"latency_ms\": 900}, {\"run_id\": \"r3\", \"tools_called\": [\"get_order\"], \"expected_tools\": [\"get_order\"], \"final_answer\": \"Checked order\", \"expected_substring\": \"order\", \"error_count\": 1, \"latency_ms\": 2500}]]",
+        "expected": {
+          "total_runs": 3,
+          "pass_rate": 0.3333,
+          "avg_tool_recall": 0.8333,
+          "p95_latency_ms": 2500,
+          "failed_run_ids": ["r2", "r3"]
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Handles empty expected_tools and answer mismatch",
+        "isHidden": true,
+        "argsJson": "[[{\"run_id\": \"r10\", \"tools_called\": [], \"expected_tools\": [], \"final_answer\": \"Hello world\", \"expected_substring\": \"world\", \"error_count\": 0, \"latency_ms\": 400}, {\"run_id\": \"r02\", \"tools_called\": [\"search\"], \"expected_tools\": [\"search\"], \"final_answer\": \"Sorry unknown\", \"expected_substring\": \"POL-14\", \"error_count\": 0, \"latency_ms\": 800}]]",
+        "expected": {
+          "total_runs": 2,
+          "pass_rate": 0.5,
+          "avg_tool_recall": 1.0,
+          "p95_latency_ms": 800,
+          "failed_run_ids": ["r02"]
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Empty run list returns zeroed report",
+        "isHidden": true,
+        "argsJson": "[[]]",
+        "expected": {
+          "total_runs": 0,
+          "pass_rate": 0.0,
+          "avg_tool_recall": 0.0,
+          "p95_latency_ms": 0,
+          "failed_run_ids": []
+        }
+      }
+    ]
+  }
+]

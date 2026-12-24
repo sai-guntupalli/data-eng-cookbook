@@ -1,7 +1,7 @@
 # Project Progress & Architecture Log
 
 **Last Updated:** 2026-12-23  
-**Current Phase:** V4 Wave 1 Complete — iOS Mobile Fix (`0c6d295`), `linux` & `git` Tracks, Refocused `docker-cicd` (`17` Tracks, `362` Lessons, `296` Labs, `184` Q&As, `884` Runnable Examples)
+**Current Phase:** V4 Complete — 20 Ordered Tracks, 414 A–Z Lessons, 377 Coding Labs (incl. `codementor` Python & SQL Classics), 220 Q&As, 969 Runnable Examples, 30 Interactive Concept Visualizers & Animated Visual Problem Guides
 
 ## Milestone Checklist
 
@@ -25,13 +25,14 @@
 - [x] Phase O (Global Content Readability Rollout): Refactored dense prose paragraphs across all 15 tracks (335 lessons, zero loss of technical depth, frontmatter, code blocks, tables, or Wrong/Right pairs), cleaned pre-existing stray draft text in `content/courses/delta-lake/modules/05-log-actions-and-replay-flow.md`, and enabled the global `<= 75`-word plain prose paragraph guard across all 15 courses in `scripts/validate-content.ts`
 - [x] Phase P (V3.1 Polish, Mobile/Data-Presentation Redesign & 15-Track Technical Audit Fixes): Redesigned 2-row collision-free mobile header (`AppHeader.tsx`), mobile Curriculum slide-over drawer + stacked header + single-row action bar (`CoreConceptsTab.tsx`), Home Hub track cards with clickable sub-topic module links, `Learn`/`Lab`/`Q&A` footers, balanced 5-chip quick jumps, zero-orphan grids & featured System Design capstone card (`HomeHubPage.tsx`), ranked Command Palette (`CommandPalette.tsx`), inline Markdown + `"Review related lesson"` links (`DrillsTab.tsx`), `h2`+`h3` rAF scroll-spy & `*args`/`**kwargs` TOC fix (`MarkdownLessonRenderer.tsx`), outer-only `.wb-search-field` focus rings, and upgraded Snowflake transpiler (`LISTAGG ... WITHIN GROUP`, `MD5_HEX`, `REGEXP_SUBSTR`); fixed all P0/P1 technical accuracy, pricing, LaTeX, outdated API (Airflow 3.0, Databricks Lakeflow, dbt 1.9+ YAML snapshots/Fusion/MetricFlow, AWS S3 Tables/`SYS_QUERY_HISTORY`, Terraform `terraform_data`, Kafka KIP-848/Tiered Storage, Iceberg Manifest-List time travel `lh-ch-4`), and leaked-draft issues across all 15 tracks; reordered premature Module 3 reference chapters to the end of tracks, tightened all 15 `course.json` summaries & bloated titles, rebuilt search index (`796` entries), and verified all 8 gates (`15` courses, `335` lessons, `282` challenges, `164` drills, **827 runnable examples**, `43` unit tests, `7` pyshim tests, `6/6` E2E tests, desktop + mobile screenshots)
 - [x] Phase Q (V4 Wave 0 & Wave 1 — Mobile Fix, Linux & Git Tracks): Switched `AppHeader` to `fixed top-0` + exact flow spacer (`h-[89px] md:h-[57px]`), removed `overflow-x: clip` from `html`/`body`, added `ScrollToTop`, and tightened `375px` mobile lesson action bar (`0c6d295`); split `Cloud, IaC & DevOps` into `Developer Systems & DevOps` (`linux`, `git`, `docker-cicd`) and `Cloud & Infrastructure` (`aws`, `terraform`); refocused `docker-cicd` → `Docker, Containers & CI/CD` (removed 3 duplicate Git lessons, updated 2 drills); authored **Track 12: Linux & Shell Scripting** (`8` modules / `16` lessons, `8` Python labs, `10` Q&As) and **Track 13: Git & Version Control** (`7` modules / `14` lessons, `6` Python labs, `10` Q&As) — all 8 verification gates passing (`17` courses, `362` lessons, `296` challenges, `184` drills, `884` runnable examples)
+- [x] Phase R (V4 Wave 2, Wave 3 & Interactive HTML/CSS Visualizers): Added Stage 7 `ML, AI & Agentic Systems` (`machine-learning`: 18 lessons / 10 labs / 12 Q&As; `genai-llm`: 18 lessons / 10 labs / 12 Q&As; `ai-agents`: 16 lessons / 8 labs / 12 Q&As), moved `system-design` to `order: 20`; onboarded **38 non-duplicate Python challenges** from `sai-guntupalli/codementor` (`09-codementor-python-pack.json` + `10-codementor-dsa-pack.json`, `Python` now **108** labs) and **15 non-duplicate SQL50/DataLemur classics** (`09-interview-classics-pack.json`, `SQL` now **85** labs; note `codementor` skipped SQL seeds); built animated HTML/CSS **Visual Guide** (`ProblemWalkthrough.tsx`, Play/Pause, progress bar, cell/pointer-caret/bar animations, 10 bespoke flagship traces + automatic 4-step guide across all 377 problems); built **30 multi-step Core Concept Visualizers** (`content/visuals/concept-visuals.json` + `ConceptVisualizer.tsx`, including 7 dedicated Spark Internals/Shuffle/AQE/Skew visualizers) and upgraded `DiagramBlock.tsx` to render clean HTML flow cards with an ASCII toggle; fixed guardrail false-positive in `genai-llm/9.1` (`* 1_000_000` → `* 1e6`) — **20 tracks, 414 lessons, 377 challenges, 220 drills, 969 runnable examples, 1,031 search entries**
 
-## V2 Ordered Course Inventory
+## V4 Ordered Course Inventory
 
 | Order | Category | Slug | Title | Modules / Lessons | Labs | Interview Q&As | Status |
 |---:|---|---|---|---:|---:|---:|---|
-| 01 | Foundations | `sql` | SQL | 10 / 32 | 70 | 15 | Verified |
-| 02 | Foundations | `python` | Python | 14 / 53 | 70 | 15 | Verified |
+| 01 | Foundations | `sql` | SQL | 10 / 32 | 85 | 15 | Verified |
+| 02 | Foundations | `python` | Python | 14 / 53 | 108 | 15 | Verified |
 | 03 | Foundations | `data-modeling` | Data Modeling | 8 / 20 | 12 | 12 | Verified |
 | 04 | Processing & Streaming | `pyspark` | PySpark & Apache Spark | 11 / 30 | 65 | 12 | Verified |
 | 05 | Processing & Streaming | `kafka` | Apache Kafka & Streaming | 9 / 18 | 5 | 10 | Verified |
@@ -41,11 +42,16 @@
 | 09 | Warehouses & Lakehouse | `databricks` | Databricks | 9 / 20 | 6 | 10 | Verified |
 | 10 | Orchestration & Transform | `dbt` | dbt | 8 / 17 | 6 | 10 | Verified |
 | 11 | Orchestration & Transform | `airflow` | Apache Airflow | 9 / 18 | 6 | 10 | Verified |
-| 12 | Cloud, IaC & DevOps | `aws` | AWS for Data Engineering | 9 / 20 | 6 | 10 | Verified |
-| 13 | Cloud, IaC & DevOps | `terraform` | Terraform & IaC | 8 / 17 | 5 | 10 | Verified |
-| 14 | Cloud, IaC & DevOps | `docker-cicd` | Docker, Git & CI/CD | 7 / 14 | 4 | 8 | Verified |
-| 15 | Architecture & System Design | `system-design` | Data Engineering System Design | 8 / 17 | 5 | 10 | Verified |
-| **Total** | **6 Categories** | **15 Tracks** | **A–Z Curriculum** | **136 / 335** | **282** | **164** | **All Passing** |
+| 12 | Developer Systems & DevOps | `linux` | Linux & Shell Scripting | 8 / 16 | 8 | 10 | Verified |
+| 13 | Developer Systems & DevOps | `git` | Git & Version Control | 7 / 14 | 6 | 10 | Verified |
+| 14 | Developer Systems & DevOps | `docker-cicd` | Docker, Containers & CI/CD | 6 / 11 | 4 | 8 | Verified |
+| 15 | Cloud & Infrastructure | `aws` | AWS for Data Engineering | 9 / 20 | 6 | 10 | Verified |
+| 16 | Cloud & Infrastructure | `terraform` | Terraform & IaC | 8 / 17 | 5 | 10 | Verified |
+| 17 | ML, AI & Agentic Systems | `machine-learning` | Machine Learning & MLOps | 9 / 18 | 10 | 12 | Verified |
+| 18 | ML, AI & Agentic Systems | `genai-llm` | Generative AI, LLMs & RAG | 9 / 18 | 10 | 12 | Verified |
+| 19 | ML, AI & Agentic Systems | `ai-agents` | AI Agents & Agentic Systems | 8 / 16 | 8 | 12 | Verified |
+| 20 | Architecture & System Design | `system-design` | Data Engineering System Design | 8 / 17 | 5 | 10 | Verified |
+| **Total** | **8 Categories** | **20 Tracks** | **A–Z Curriculum** | **176 / 414** | **377** | **220** | **All Passing** |
 
 ## Key Architectural Decisions (ADRs)
 

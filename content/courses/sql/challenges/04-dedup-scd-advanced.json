@@ -173,7 +173,108 @@
       "Compare event_ts - LAG(event_ts) directly against INTERVAL 30 MINUTES (never EXTRACT(MINUTE ...), which ignores days/hours!).",
       "Assign is_new = 1 when LAG is NULL or gap > INTERVAL 30 MINUTES, then take cumulative SUM(is_new) and aggregate per (user_id, session_num)."
     ],
-    "solutionExplanation": "Full INTERVAL comparison treats an exact 30-minute gap as the same session while splitting >30-minute gaps (even multi-day gaps). Cumulative SUM(is_new) assigns sequential 1-indexed session numbers per user."
+    "solutionExplanation": "Full INTERVAL comparison treats an exact 30-minute gap as the same session while splitting >30-minute gaps (even multi-day gaps). Cumulative SUM(is_new) assigns sequential 1-indexed session numbers per user.",
+    "walkthrough": {
+      "mentalModel": "Compare each event to the user's previous event via LAG(). Flag gaps strictly greater than 30 minutes, then take a cumulative SUM to generate session_num.",
+      "timeComplexity": "O(N log N)",
+      "spaceComplexity": "O(N)",
+      "steps": [
+        {
+          "title": "Measure Elapsed Minutes Between Events",
+          "summary": "Notice event 2 is at 10:30 (+30 min exact) while event 3 is at 11:01 (+31 min). Only > 30 starts a new session!",
+          "visualType": "table",
+          "tableRows": {
+            "columns": [
+              "user_id",
+              "event_ts",
+              "gap_min",
+              "new_session"
+            ],
+            "rows": [
+              {
+                "cells": [
+                  1,
+                  "10:00:00",
+                  "NULL",
+                  1
+                ],
+                "badge": "Session 1",
+                "state": "active"
+              },
+              {
+                "cells": [
+                  1,
+                  "10:30:00",
+                  30,
+                  0
+                ],
+                "badge": "Same session",
+                "state": "matched"
+              },
+              {
+                "cells": [
+                  1,
+                  "11:01:00",
+                  31,
+                  1
+                ],
+                "badge": "Session 2",
+                "state": "active"
+              },
+              {
+                "cells": [
+                  2,
+                  "Jan 1 09:00",
+                  "NULL",
+                  1
+                ],
+                "badge": "Session 1",
+                "state": "active"
+              },
+              {
+                "cells": [
+                  2,
+                  "Jan 2 09:05",
+                  1445,
+                  1
+                ],
+                "badge": "Session 2",
+                "state": "active"
+              }
+            ]
+          },
+          "takeaway": "Check the exact boundary: 30 minutes stays in the same session; 30m 01s (or 31m) opens a new session."
+        },
+        {
+          "title": "Cumulative SUM & Aggregate",
+          "summary": "Running SUM(new_session) partitioned by user_id yields session_num (1, 2, ...). Then aggregate MIN/MAX event_ts and COUNT(*).",
+          "visualType": "pipeline",
+          "flowNodes": [
+            {
+              "label": "LAG(event_ts)",
+              "detail": "Look back 1 row per user_id",
+              "tone": "primary"
+            },
+            {
+              "label": "Flag > 30 min",
+              "detail": "1 if first row or gap > 30m",
+              "tone": "warning"
+            },
+            {
+              "label": "SUM() OVER",
+              "detail": "Creates monotonic session_num",
+              "tone": "default"
+            },
+            {
+              "label": "GROUP BY",
+              "detail": "session_start, end, event_count",
+              "tone": "success"
+            }
+          ],
+          "takeaway": "Add event_id as a tie-breaker inside ORDER BY (event_ts, event_id) for deterministic ordering on simultaneous clicks."
+        }
+      ]
+    }
   },
   {
     "id": "sql-ch-25",

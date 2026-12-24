@@ -19,6 +19,62 @@
     "tab": "learn"
   },
   {
+    "id": "course:ai-agents",
+    "kind": "course",
+    "courseSlug": "ai-agents",
+    "courseTitle": "AI Agents",
+    "title": "AI Agents & Agentic Systems",
+    "subtitle": "ML, AI & Agentic Systems — Agentic Systems Lab",
+    "tags": [
+      "AI Agents",
+      "Tool Calling",
+      "MCP",
+      "ReAct",
+      "Multi-Agent",
+      "Memory",
+      "Sandboxing",
+      "Evals"
+    ],
+    "tab": "learn"
+  },
+  {
+    "id": "course:genai-llm",
+    "kind": "course",
+    "courseSlug": "genai-llm",
+    "courseTitle": "GenAI & RAG",
+    "title": "Generative AI, LLMs & RAG",
+    "subtitle": "ML, AI & Agentic Systems — GenAI & RAG Lab",
+    "tags": [
+      "GenAI",
+      "LLMs",
+      "RAG",
+      "Embeddings",
+      "Vector Search",
+      "Fine-Tuning",
+      "Evals",
+      "Guardrails"
+    ],
+    "tab": "learn"
+  },
+  {
+    "id": "course:machine-learning",
+    "kind": "course",
+    "courseSlug": "machine-learning",
+    "courseTitle": "ML & MLOps",
+    "title": "Machine Learning & MLOps",
+    "subtitle": "ML, AI & Agentic Systems — ML & MLOps Lab",
+    "tags": [
+      "Machine Learning",
+      "MLOps",
+      "Feature Engineering",
+      "Evaluation",
+      "Drift",
+      "XGBoost",
+      "Serving"
+    ],
+    "tab": "learn"
+  },
+  {
     "id": "course:terraform",
     "kind": "course",
     "courseSlug": "terraform",
@@ -1982,6 +2038,246 @@
     ],
     "tab": "lab",
     "itemId": "sql-ch-70"
+  },
+  {
+    "id": "challenge:sql:sql-ch-71",
+    "kind": "challenge",
+    "courseSlug": "sql",
+    "courseTitle": "SQL",
+    "title": "Rising Temperature Compared to Previous Day",
+    "subtitle": "Easy, Joins",
+    "tags": [
+      "Joins",
+      "leetcode",
+      "Easy",
+      "sql"
+    ],
+    "tab": "lab",
+    "itemId": "sql-ch-71"
+  },
+  {
+    "id": "challenge:sql:sql-ch-72",
+    "kind": "challenge",
+    "courseSlug": "sql",
+    "courseTitle": "SQL",
+    "title": "Managers with at Least 5 Direct Reports",
+    "subtitle": "Easy, Aggregations",
+    "tags": [
+      "Aggregations",
+      "leetcode",
+      "Easy",
+      "sql"
+    ],
+    "tab": "lab",
+    "itemId": "sql-ch-72"
+  },
+  {
+    "id": "challenge:sql:sql-ch-73",
+    "kind": "challenge",
+    "courseSlug": "sql",
+    "courseTitle": "SQL",
+    "title": "User Confirmation Rate",
+    "subtitle": "Easy, Aggregations",
+    "tags": [
+      "Aggregations",
+      "scenario",
+      "Easy",
+      "sql"
+    ],
+    "tab": "lab",
+    "itemId": "sql-ch-73"
+  },
+  {
+    "id": "challenge:sql:sql-ch-74",
+    "kind": "challenge",
+    "courseSlug": "sql",
+    "courseTitle": "SQL",
+    "title": "Immediate First Food Delivery Rate",
+    "subtitle": "Medium, Analytics & Cohorts",
+    "tags": [
+      "Analytics & Cohorts",
+      "leetcode",
+      "Medium",
+      "sql"
+    ],
+    "tab": "lab",
+    "itemId": "sql-ch-74"
+  },
+  {
+    "id": "challenge:sql:sql-ch-75",
+    "kind": "challenge",
+    "courseSlug": "sql",
+    "courseTitle": "SQL",
+    "title": "Game Play Next-Day Return Fraction",
+    "subtitle": "Medium, Analytics & Cohorts",
+    "tags": [
+      "Analytics & Cohorts",
+      "leetcode",
+      "Medium",
+      "sql"
+    ],
+    "tab": "lab",
+    "itemId": "sql-ch-75"
+  },
+  {
+    "id": "challenge:sql:sql-ch-76",
+    "kind": "challenge",
+    "courseSlug": "sql",
+    "courseTitle": "SQL",
+    "title": "Exchange Adjacent Seat Pairs",
+    "subtitle": "Medium, Data Transformation",
+    "tags": [
+      "Data Transformation",
+      "leetcode",
+      "Medium",
+      "sql"
+    ],
+    "tab": "lab",
+    "itemId": "sql-ch-76"
+  },
+  {
+    "id": "challenge:sql:sql-ch-77",
+    "kind": "challenge",
+    "courseSlug": "sql",
+    "courseTitle": "SQL",
+    "title": "Most Active Movie Reviewer & Top-Rated February Movie",
+    "subtitle": "Medium, Window Functions",
+    "tags": [
+      "Window Functions",
+      "leetcode",
+      "Medium",
+      "sql"
+    ],
+    "tab": "lab",
+    "itemId": "sql-ch-77"
+  },
+  {
+    "id": "challenge:sql:sql-ch-78",
+    "kind": "challenge",
+    "courseSlug": "sql",
+    "courseTitle": "SQL",
+    "title": "7-Day Restaurant Revenue Moving Average",
+    "subtitle": "Medium, Window Functions",
+    "tags": [
+      "Window Functions",
+      "leetcode",
+      "Medium",
+      "sql"
+    ],
+    "tab": "lab",
+    "itemId": "sql-ch-78"
+  },
+  {
+    "id": "challenge:sql:sql-ch-79",
+    "kind": "challenge",
+    "courseSlug": "sql",
+    "courseTitle": "SQL",
+    "title": "Person with the Most Mutual Friends",
+    "subtitle": "Medium, Joins",
+    "tags": [
+      "Joins",
+      "leetcode",
+      "Medium",
+      "sql"
+    ],
+    "tab": "lab",
+    "itemId": "sql-ch-79"
+  },
+  {
+    "id": "challenge:sql:sql-ch-80",
+    "kind": "challenge",
+    "courseSlug": "sql",
+    "courseTitle": "SQL",
+    "title": "Unique-Location Shared-Value Insurance Investments",
+    "subtitle": "Medium, Aggregations",
+    "tags": [
+      "Aggregations",
+      "scenario",
+      "Medium",
+      "sql"
+    ],
+    "tab": "lab",
+    "itemId": "sql-ch-80"
+  },
+  {
+    "id": "challenge:sql:sql-ch-81",
+    "kind": "challenge",
+    "courseSlug": "sql",
+    "courseTitle": "SQL",
+    "title": "Product Price at a Specific Target Date",
+    "subtitle": "Medium, Data Transformation",
+    "tags": [
+      "Data Transformation",
+      "leetcode",
+      "Medium",
+      "sql"
+    ],
+    "tab": "lab",
+    "itemId": "sql-ch-81"
+  },
+  {
+    "id": "challenge:sql:sql-ch-82",
+    "kind": "challenge",
+    "courseSlug": "sql",
+    "courseTitle": "SQL",
+    "title": "Last Passenger to Fit Within Bus Weight Limit",
+    "subtitle": "Medium, Window Functions",
+    "tags": [
+      "Window Functions",
+      "leetcode",
+      "Medium",
+      "sql"
+    ],
+    "tab": "lab",
+    "itemId": "sql-ch-82"
+  },
+  {
+    "id": "challenge:sql:sql-ch-83",
+    "kind": "challenge",
+    "courseSlug": "sql",
+    "courseTitle": "SQL",
+    "title": "Salary Bracket Account Counts (Zero-Fill)",
+    "subtitle": "Easy, Data Transformation",
+    "tags": [
+      "Data Transformation",
+      "leetcode",
+      "Easy",
+      "sql"
+    ],
+    "tab": "lab",
+    "itemId": "sql-ch-83"
+  },
+  {
+    "id": "challenge:sql:sql-ch-84",
+    "kind": "challenge",
+    "courseSlug": "sql",
+    "courseTitle": "SQL",
+    "title": "Non-Banned Trips Daily Cancellation Rate",
+    "subtitle": "Hard, Analytics & Cohorts",
+    "tags": [
+      "Analytics & Cohorts",
+      "scenario",
+      "Hard",
+      "sql"
+    ],
+    "tab": "lab",
+    "itemId": "sql-ch-84"
+  },
+  {
+    "id": "challenge:sql:sql-ch-85",
+    "kind": "challenge",
+    "courseSlug": "sql",
+    "courseTitle": "SQL",
+    "title": "Consecutive High-Traffic Stadium Days (3+ Days, >= 100 People)",
+    "subtitle": "Hard, Gaps & Sessions",
+    "tags": [
+      "Gaps & Sessions",
+      "leetcode",
+      "Hard",
+      "sql"
+    ],
+    "tab": "lab",
+    "itemId": "sql-ch-85"
   },
   {
     "id": "drill:sql:sql-drill-1",
@@ -4190,6 +4486,614 @@
     ],
     "tab": "lab",
     "itemId": "py-easy-stream-batch-chunks"
+  },
+  {
+    "id": "challenge:python:py-cm-1",
+    "kind": "challenge",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "FizzBuzz Sequence Generator",
+    "subtitle": "Easy, Strings & ETL Parsing",
+    "tags": [
+      "Strings & ETL Parsing",
+      "leetcode",
+      "Easy",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "py-cm-1"
+  },
+  {
+    "id": "challenge:python:py-cm-2",
+    "kind": "challenge",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Set Intersection & Difference Summary",
+    "subtitle": "Easy, Hash Maps & Sets",
+    "tags": [
+      "Hash Maps & Sets",
+      "leetcode",
+      "Easy",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "py-cm-2"
+  },
+  {
+    "id": "challenge:python:py-cm-3",
+    "kind": "challenge",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Symmetric Difference Between Two Key Sets",
+    "subtitle": "Easy, Hash Maps & Sets",
+    "tags": [
+      "Hash Maps & Sets",
+      "leetcode",
+      "Easy",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "py-cm-3"
+  },
+  {
+    "id": "challenge:python:py-cm-4",
+    "kind": "challenge",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "All Unique Characters Check",
+    "subtitle": "Easy, Strings & ETL Parsing",
+    "tags": [
+      "Strings & ETL Parsing",
+      "leetcode",
+      "Easy",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "py-cm-4"
+  },
+  {
+    "id": "challenge:python:py-cm-5",
+    "kind": "challenge",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Common Elements Across Multiple Lists",
+    "subtitle": "Easy, Hash Maps & Sets",
+    "tags": [
+      "Hash Maps & Sets",
+      "leetcode",
+      "Easy",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "py-cm-5"
+  },
+  {
+    "id": "challenge:python:py-cm-6",
+    "kind": "challenge",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Case-Insensitive Anagram Check",
+    "subtitle": "Easy, Strings & ETL Parsing",
+    "tags": [
+      "Strings & ETL Parsing",
+      "leetcode",
+      "Easy",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "py-cm-6"
+  },
+  {
+    "id": "challenge:python:py-cm-7",
+    "kind": "challenge",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Missing Alphabet Letters Finder",
+    "subtitle": "Easy, Strings & ETL Parsing",
+    "tags": [
+      "Strings & ETL Parsing",
+      "leetcode",
+      "Easy",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "py-cm-7"
+  },
+  {
+    "id": "challenge:python:py-cm-8",
+    "kind": "challenge",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Disjoint Lists Overlap Audit",
+    "subtitle": "Easy, Hash Maps & Sets",
+    "tags": [
+      "Hash Maps & Sets",
+      "leetcode",
+      "Easy",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "py-cm-8"
+  },
+  {
+    "id": "challenge:python:py-cm-9",
+    "kind": "challenge",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Search Insert Position in Sorted List",
+    "subtitle": "Easy, Binary Search & Sorting",
+    "tags": [
+      "Binary Search & Sorting",
+      "leetcode",
+      "Easy",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "py-cm-9"
+  },
+  {
+    "id": "challenge:python:py-cm-10",
+    "kind": "challenge",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Count Negative Values in Sorted Matrix",
+    "subtitle": "Easy, Binary Search & Sorting",
+    "tags": [
+      "Binary Search & Sorting",
+      "leetcode",
+      "Easy",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "py-cm-10"
+  },
+  {
+    "id": "challenge:python:py-cm-11",
+    "kind": "challenge",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Power of Two Validator",
+    "subtitle": "Easy, Dynamic Programming & Recursion",
+    "tags": [
+      "Dynamic Programming & Recursion",
+      "leetcode",
+      "Easy",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "py-cm-11"
+  },
+  {
+    "id": "challenge:python:py-cm-12",
+    "kind": "challenge",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Distinct Ways to Climb Stairs",
+    "subtitle": "Easy, Dynamic Programming & Recursion",
+    "tags": [
+      "Dynamic Programming & Recursion",
+      "leetcode",
+      "Easy",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "py-cm-12"
+  },
+  {
+    "id": "challenge:python:py-cm-13",
+    "kind": "challenge",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Find Peak Element Index",
+    "subtitle": "Medium, Binary Search & Sorting",
+    "tags": [
+      "Binary Search & Sorting",
+      "leetcode",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "py-cm-13"
+  },
+  {
+    "id": "challenge:python:py-cm-14",
+    "kind": "challenge",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "First and Last Occurrence Bounds",
+    "subtitle": "Medium, Binary Search & Sorting",
+    "tags": [
+      "Binary Search & Sorting",
+      "leetcode",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "py-cm-14"
+  },
+  {
+    "id": "challenge:python:py-cm-15",
+    "kind": "challenge",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Minimum in Rotated Sorted Array",
+    "subtitle": "Medium, Binary Search & Sorting",
+    "tags": [
+      "Binary Search & Sorting",
+      "leetcode",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "py-cm-15"
+  },
+  {
+    "id": "challenge:python:py-cm-16",
+    "kind": "challenge",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Minimum Batch Processing Rate (Koko Eating Bananas)",
+    "subtitle": "Medium, Binary Search & Sorting",
+    "tags": [
+      "Binary Search & Sorting",
+      "scenario",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "py-cm-16"
+  },
+  {
+    "id": "challenge:python:py-cm-17",
+    "kind": "challenge",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "K Closest Elements in Sorted Array",
+    "subtitle": "Medium, Binary Search & Sorting",
+    "tags": [
+      "Binary Search & Sorting",
+      "leetcode",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "py-cm-17"
+  },
+  {
+    "id": "challenge:python:py-cm-18",
+    "kind": "challenge",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Sort Characters by Frequency",
+    "subtitle": "Medium, Binary Search & Sorting",
+    "tags": [
+      "Binary Search & Sorting",
+      "leetcode",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "py-cm-18"
+  },
+  {
+    "id": "challenge:python:py-cm-19",
+    "kind": "challenge",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Largest Concatenated Number Formation",
+    "subtitle": "Medium, Binary Search & Sorting",
+    "tags": [
+      "Binary Search & Sorting",
+      "leetcode",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "py-cm-19"
+  },
+  {
+    "id": "challenge:python:py-cm-20",
+    "kind": "challenge",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Unique Zero-Sum Triplets (3Sum)",
+    "subtitle": "Medium, Sliding Window & Two Pointers",
+    "tags": [
+      "Sliding Window & Two Pointers",
+      "leetcode",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "py-cm-20"
+  },
+  {
+    "id": "challenge:python:py-cm-21",
+    "kind": "challenge",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Container With Most Water",
+    "subtitle": "Medium, Sliding Window & Two Pointers",
+    "tags": [
+      "Sliding Window & Two Pointers",
+      "leetcode",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "py-cm-21"
+  },
+  {
+    "id": "challenge:python:py-cm-22",
+    "kind": "challenge",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Maximum Contiguous Subarray Sum",
+    "subtitle": "Medium, Dynamic Programming & Recursion",
+    "tags": [
+      "Dynamic Programming & Recursion",
+      "leetcode",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "py-cm-22"
+  },
+  {
+    "id": "challenge:python:py-cm-23",
+    "kind": "challenge",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Maximum Product Subarray",
+    "subtitle": "Medium, Dynamic Programming & Recursion",
+    "tags": [
+      "Dynamic Programming & Recursion",
+      "leetcode",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "py-cm-23"
+  },
+  {
+    "id": "challenge:python:py-cm-24",
+    "kind": "challenge",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Minimum Jumps to Reach End",
+    "subtitle": "Medium, Dynamic Programming & Recursion",
+    "tags": [
+      "Dynamic Programming & Recursion",
+      "leetcode",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "py-cm-24"
+  },
+  {
+    "id": "challenge:python:py-cm-25",
+    "kind": "challenge",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Circular Gas Station Starting Index",
+    "subtitle": "Medium, Sliding Window & Two Pointers",
+    "tags": [
+      "Sliding Window & Two Pointers",
+      "leetcode",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "py-cm-25"
+  },
+  {
+    "id": "challenge:python:py-cm-26",
+    "kind": "challenge",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Rotate Square Matrix 90 Degrees Clockwise",
+    "subtitle": "Medium, Strings & ETL Parsing",
+    "tags": [
+      "Strings & ETL Parsing",
+      "leetcode",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "py-cm-26"
+  },
+  {
+    "id": "challenge:python:py-cm-27",
+    "kind": "challenge",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Set Matrix Zeroes In-Place",
+    "subtitle": "Medium, Hash Maps & Sets",
+    "tags": [
+      "Hash Maps & Sets",
+      "leetcode",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "py-cm-27"
+  },
+  {
+    "id": "challenge:python:py-cm-28",
+    "kind": "challenge",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Task Scheduler Minimum Intervals with Cooldown",
+    "subtitle": "Medium, Heaps & Queues",
+    "tags": [
+      "Heaps & Queues",
+      "scenario",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "py-cm-28"
+  },
+  {
+    "id": "challenge:python:py-cm-29",
+    "kind": "challenge",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "5-Minute Rolling Event Hit Counter",
+    "subtitle": "Medium, Heaps & Queues",
+    "tags": [
+      "Heaps & Queues",
+      "scenario",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "py-cm-29"
+  },
+  {
+    "id": "challenge:python:py-cm-30",
+    "kind": "challenge",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Count Connected Islands in Grid",
+    "subtitle": "Medium, Graphs & Trees",
+    "tags": [
+      "Graphs & Trees",
+      "leetcode",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "py-cm-30"
+  },
+  {
+    "id": "challenge:python:py-cm-31",
+    "kind": "challenge",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Number of Connected Components in Graph",
+    "subtitle": "Medium, Graphs & Trees",
+    "tags": [
+      "Graphs & Trees",
+      "scenario",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "py-cm-31"
+  },
+  {
+    "id": "challenge:python:py-cm-32",
+    "kind": "challenge",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Directed Graph Reachability Check",
+    "subtitle": "Medium, Graphs & Trees",
+    "tags": [
+      "Graphs & Trees",
+      "scenario",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "py-cm-32"
+  },
+  {
+    "id": "challenge:python:py-cm-33",
+    "kind": "challenge",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Phone Keypad Letter Combinations",
+    "subtitle": "Medium, Dynamic Programming & Recursion",
+    "tags": [
+      "Dynamic Programming & Recursion",
+      "leetcode",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "py-cm-33"
+  },
+  {
+    "id": "challenge:python:py-cm-34",
+    "kind": "challenge",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Combination Sum Reaching Target",
+    "subtitle": "Medium, Dynamic Programming & Recursion",
+    "tags": [
+      "Dynamic Programming & Recursion",
+      "leetcode",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "py-cm-34"
+  },
+  {
+    "id": "challenge:python:py-cm-35",
+    "kind": "challenge",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Generate All Balanced Parentheses",
+    "subtitle": "Medium, Dynamic Programming & Recursion",
+    "tags": [
+      "Dynamic Programming & Recursion",
+      "leetcode",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "py-cm-35"
+  },
+  {
+    "id": "challenge:python:py-cm-36",
+    "kind": "challenge",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Dictionary Word Break Segmentation",
+    "subtitle": "Medium, Dynamic Programming & Recursion",
+    "tags": [
+      "Dynamic Programming & Recursion",
+      "leetcode",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "py-cm-36"
+  },
+  {
+    "id": "challenge:python:py-cm-37",
+    "kind": "challenge",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Trapping Rain Water Elevation Volume",
+    "subtitle": "Hard, Sliding Window & Two Pointers",
+    "tags": [
+      "Sliding Window & Two Pointers",
+      "leetcode",
+      "Hard",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "py-cm-37"
+  },
+  {
+    "id": "challenge:python:py-cm-38",
+    "kind": "challenge",
+    "courseSlug": "python",
+    "courseTitle": "Python",
+    "title": "Minimum Edit Distance Between Strings",
+    "subtitle": "Hard, Dynamic Programming & Recursion",
+    "tags": [
+      "Dynamic Programming & Recursion",
+      "leetcode",
+      "Hard",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "py-cm-38"
   },
   {
     "id": "drill:python:py-drill-1",
@@ -13257,6 +14161,1834 @@
     ],
     "tab": "drills",
     "itemId": "tf-drill-10"
+  },
+  {
+    "id": "lesson:machine-learning:ml-supervised-unsupervised-framing",
+    "kind": "lesson",
+    "courseSlug": "machine-learning",
+    "courseTitle": "ML & MLOps",
+    "title": "Supervised, Unsupervised & Problem Framing",
+    "subtitle": "ML Problem Framing & Learning Paradigms — Lesson 1",
+    "tags": [
+      "Machine Learning",
+      "Problem Framing",
+      "Supervised",
+      "Unsupervised",
+      "Baselines"
+    ],
+    "tab": "learn",
+    "itemId": "ml-supervised-unsupervised-framing"
+  },
+  {
+    "id": "lesson:machine-learning:ml-bias-variance-overfitting-regularization",
+    "kind": "lesson",
+    "courseSlug": "machine-learning",
+    "courseTitle": "ML & MLOps",
+    "title": "Bias-Variance, Overfitting & Regularization",
+    "subtitle": "ML Problem Framing & Learning Paradigms — Lesson 2",
+    "tags": [
+      "Bias-Variance",
+      "Overfitting",
+      "Regularization",
+      "L1 Lasso",
+      "L2 Ridge"
+    ],
+    "tab": "learn",
+    "itemId": "ml-bias-variance-overfitting-regularization"
+  },
+  {
+    "id": "lesson:machine-learning:ml-splits-kfold-timeseries-cv",
+    "kind": "lesson",
+    "courseSlug": "machine-learning",
+    "courseTitle": "ML & MLOps",
+    "title": "Train/Val/Test Splits, K-Fold & Time-Series CV",
+    "subtitle": "Data Splitting, Leakage & Validation — Lesson 1",
+    "tags": [
+      "Validation",
+      "Cross-Validation",
+      "Time Series",
+      "GroupKFold",
+      "Stratification"
+    ],
+    "tab": "learn",
+    "itemId": "ml-splits-kfold-timeseries-cv"
+  },
+  {
+    "id": "lesson:machine-learning:ml-data-leakage-target-encoding-pit",
+    "kind": "lesson",
+    "courseSlug": "machine-learning",
+    "courseTitle": "ML & MLOps",
+    "title": "Data Leakage, Target Encoding & Point-in-Time Joins",
+    "subtitle": "Data Splitting, Leakage & Validation — Lesson 2",
+    "tags": [
+      "Data Leakage",
+      "Target Encoding",
+      "Point-in-Time",
+      "ASOF Join",
+      "Feature Engineering"
+    ],
+    "tab": "learn",
+    "itemId": "ml-data-leakage-target-encoding-pit"
+  },
+  {
+    "id": "lesson:machine-learning:ml-scaling-imputation-encodings-pipelines",
+    "kind": "lesson",
+    "courseSlug": "machine-learning",
+    "courseTitle": "ML & MLOps",
+    "title": "Scaling, Imputation, Encodings & Pipelines",
+    "subtitle": "Feature Engineering & Preprocessing — Lesson 1",
+    "tags": [
+      "Preprocessing",
+      "Scaling",
+      "Imputation",
+      "Encoding",
+      "Pipelines"
+    ],
+    "tab": "learn",
+    "itemId": "ml-scaling-imputation-encodings-pipelines"
+  },
+  {
+    "id": "lesson:machine-learning:ml-imbalanced-data-outliers-selection",
+    "kind": "lesson",
+    "courseSlug": "machine-learning",
+    "courseTitle": "ML & MLOps",
+    "title": "Imbalanced Data, Outliers & Feature Selection",
+    "subtitle": "Feature Engineering & Preprocessing — Lesson 2",
+    "tags": [
+      "Imbalanced Data",
+      "SMOTE",
+      "Outliers",
+      "Feature Selection",
+      "Multicollinearity"
+    ],
+    "tab": "learn",
+    "itemId": "ml-imbalanced-data-outliers-selection"
+  },
+  {
+    "id": "lesson:machine-learning:ml-linear-logistic-gradient-descent",
+    "kind": "lesson",
+    "courseSlug": "machine-learning",
+    "courseTitle": "ML & MLOps",
+    "title": "Linear, Logistic Regression & Gradient Descent",
+    "subtitle": "Classical & Tree-Based Models — Lesson 1",
+    "tags": [
+      "Linear Regression",
+      "Logistic Regression",
+      "Gradient Descent",
+      "Loss Functions",
+      "Optimization"
+    ],
+    "tab": "learn",
+    "itemId": "ml-linear-logistic-gradient-descent"
+  },
+  {
+    "id": "lesson:machine-learning:ml-trees-random-forest-gbdt",
+    "kind": "lesson",
+    "courseSlug": "machine-learning",
+    "courseTitle": "ML & MLOps",
+    "title": "Decision Trees, Random Forests & GBDTs",
+    "subtitle": "Classical & Tree-Based Models — Lesson 2",
+    "tags": [
+      "Decision Trees",
+      "Random Forest",
+      "GBDT",
+      "XGBoost",
+      "LightGBM"
+    ],
+    "tab": "learn",
+    "itemId": "ml-trees-random-forest-gbdt"
+  },
+  {
+    "id": "lesson:machine-learning:ml-clustering-kmeans-dbscan-pca",
+    "kind": "lesson",
+    "courseSlug": "machine-learning",
+    "courseTitle": "ML & MLOps",
+    "title": "Clustering, K-Means, DBSCAN & PCA",
+    "subtitle": "Unsupervised Learning & Embeddings — Lesson 1",
+    "tags": [
+      "Clustering",
+      "K-Means",
+      "DBSCAN",
+      "PCA",
+      "Dimensionality Reduction"
+    ],
+    "tab": "learn",
+    "itemId": "ml-clustering-kmeans-dbscan-pca"
+  },
+  {
+    "id": "lesson:machine-learning:ml-anomaly-detection-recommendations",
+    "kind": "lesson",
+    "courseSlug": "machine-learning",
+    "courseTitle": "ML & MLOps",
+    "title": "Anomaly Detection & Recommendation Systems",
+    "subtitle": "Unsupervised Learning & Embeddings — Lesson 2",
+    "tags": [
+      "Anomaly Detection",
+      "Isolation Forest",
+      "Recommendations",
+      "Collaborative Filtering",
+      "Embeddings"
+    ],
+    "tab": "learn",
+    "itemId": "ml-anomaly-detection-recommendations"
+  },
+  {
+    "id": "lesson:machine-learning:ml-classification-metrics-calibration",
+    "kind": "lesson",
+    "courseSlug": "machine-learning",
+    "courseTitle": "ML & MLOps",
+    "title": "Classification Metrics, PR-AUC, ROC-AUC & Calibration",
+    "subtitle": "Model Evaluation & Experimentation — Lesson 1",
+    "tags": [
+      "classification",
+      "pr-auc",
+      "roc-auc",
+      "calibration",
+      "evaluation"
+    ],
+    "tab": "learn",
+    "itemId": "ml-classification-metrics-calibration"
+  },
+  {
+    "id": "lesson:machine-learning:ml-regression-ranking-ab-testing",
+    "kind": "lesson",
+    "courseSlug": "machine-learning",
+    "courseTitle": "ML & MLOps",
+    "title": "Regression & Ranking Metrics and Online A/B Testing",
+    "subtitle": "Model Evaluation & Experimentation — Lesson 2",
+    "tags": [
+      "regression",
+      "ranking",
+      "ndcg",
+      "ab-testing",
+      "experimentation"
+    ],
+    "tab": "learn",
+    "itemId": "ml-regression-ranking-ab-testing"
+  },
+  {
+    "id": "lesson:machine-learning:ml-feature-stores-training-serving-skew",
+    "kind": "lesson",
+    "courseSlug": "machine-learning",
+    "courseTitle": "ML & MLOps",
+    "title": "Offline vs Online Feature Stores & Training-Serving Skew",
+    "subtitle": "Feature Stores & Training Pipelines — Lesson 1",
+    "tags": [
+      "feature-store",
+      "feast",
+      "point-in-time",
+      "skew",
+      "mlops"
+    ],
+    "tab": "learn",
+    "itemId": "ml-feature-stores-training-serving-skew"
+  },
+  {
+    "id": "lesson:machine-learning:ml-experiment-tracking-model-registry",
+    "kind": "lesson",
+    "courseSlug": "machine-learning",
+    "courseTitle": "ML & MLOps",
+    "title": "Experiment Tracking, Model Registries & Reproducible Training",
+    "subtitle": "Feature Stores & Training Pipelines — Lesson 2",
+    "tags": [
+      "mlflow",
+      "experiment-tracking",
+      "model-registry",
+      "reproducibility",
+      "mlops"
+    ],
+    "tab": "learn",
+    "itemId": "ml-experiment-tracking-model-registry"
+  },
+  {
+    "id": "lesson:machine-learning:ml-batch-streaming-realtime-serving",
+    "kind": "lesson",
+    "courseSlug": "machine-learning",
+    "courseTitle": "ML & MLOps",
+    "title": "Batch, Streaming & Real-Time Model Serving Architectures",
+    "subtitle": "Serving, Monitoring & Production MLOps — Lesson 1",
+    "tags": [
+      "model-serving",
+      "batch-inference",
+      "streaming",
+      "realtime",
+      "latency"
+    ],
+    "tab": "learn",
+    "itemId": "ml-batch-streaming-realtime-serving"
+  },
+  {
+    "id": "lesson:machine-learning:ml-drift-shadow-retraining-loops",
+    "kind": "lesson",
+    "courseSlug": "machine-learning",
+    "courseTitle": "ML & MLOps",
+    "title": "Data Drift, Concept Drift, Shadow Deploys & Retraining Loops",
+    "subtitle": "Serving, Monitoring & Production MLOps — Lesson 2",
+    "tags": [
+      "drift",
+      "psi",
+      "shadow-deploy",
+      "retraining",
+      "monitoring"
+    ],
+    "tab": "learn",
+    "itemId": "ml-drift-shadow-retraining-loops"
+  },
+  {
+    "id": "lesson:machine-learning:ml-ml-metrics-losses-model-matrix",
+    "kind": "lesson",
+    "courseSlug": "machine-learning",
+    "courseTitle": "ML & MLOps",
+    "title": "30+ Essential ML Metrics, Losses & Model Selection Matrix",
+    "subtitle": "ML Algorithms, Metrics & MLOps Reference — Lesson 1",
+    "tags": [
+      "cheatsheet",
+      "metrics",
+      "loss-functions",
+      "model-selection",
+      "reference"
+    ],
+    "tab": "learn",
+    "itemId": "ml-ml-metrics-losses-model-matrix"
+  },
+  {
+    "id": "lesson:machine-learning:ml-production-mlops-checklist",
+    "kind": "lesson",
+    "courseSlug": "machine-learning",
+    "courseTitle": "ML & MLOps",
+    "title": "Production MLOps & Feature Pipeline Checklist",
+    "subtitle": "ML Algorithms, Metrics & MLOps Reference — Lesson 2",
+    "tags": [
+      "mlops",
+      "checklist",
+      "production-readiness",
+      "feature-pipeline",
+      "governance"
+    ],
+    "tab": "learn",
+    "itemId": "ml-production-mlops-checklist"
+  },
+  {
+    "id": "challenge:machine-learning:ml-ch-1",
+    "kind": "challenge",
+    "courseSlug": "machine-learning",
+    "courseTitle": "ML & MLOps",
+    "title": "Confusion Matrix, Precision, Recall & F1 Calculator",
+    "subtitle": "Easy, Evaluation & Metrics",
+    "tags": [
+      "Evaluation & Metrics",
+      "scenario",
+      "Easy",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "ml-ch-1"
+  },
+  {
+    "id": "challenge:machine-learning:ml-ch-2",
+    "kind": "challenge",
+    "courseSlug": "machine-learning",
+    "courseTitle": "ML & MLOps",
+    "title": "Leakage-Free Standard Scaler Fit & Transform",
+    "subtitle": "Easy, Feature Engineering & Splitting",
+    "tags": [
+      "Feature Engineering & Splitting",
+      "scenario",
+      "Easy",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "ml-ch-2"
+  },
+  {
+    "id": "challenge:machine-learning:ml-ch-3",
+    "kind": "challenge",
+    "courseSlug": "machine-learning",
+    "courseTitle": "ML & MLOps",
+    "title": "Time-Series Expanding-Window Split Generator",
+    "subtitle": "Medium, Feature Engineering & Splitting",
+    "tags": [
+      "Feature Engineering & Splitting",
+      "scenario",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "ml-ch-3"
+  },
+  {
+    "id": "challenge:machine-learning:ml-ch-4",
+    "kind": "challenge",
+    "courseSlug": "machine-learning",
+    "courseTitle": "ML & MLOps",
+    "title": "ROC-AUC Score via Rank Statistic",
+    "subtitle": "Medium, Evaluation & Metrics",
+    "tags": [
+      "Evaluation & Metrics",
+      "leetcode",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "ml-ch-4"
+  },
+  {
+    "id": "challenge:machine-learning:ml-ch-5",
+    "kind": "challenge",
+    "courseSlug": "machine-learning",
+    "courseTitle": "ML & MLOps",
+    "title": "NDCG@K Ranking Metric Evaluator",
+    "subtitle": "Medium, Evaluation & Metrics",
+    "tags": [
+      "Evaluation & Metrics",
+      "leetcode",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "ml-ch-5"
+  },
+  {
+    "id": "challenge:machine-learning:ml-ch-6",
+    "kind": "challenge",
+    "courseSlug": "machine-learning",
+    "courseTitle": "ML & MLOps",
+    "title": "Gini Impurity Best Numeric Split Finder",
+    "subtitle": "Medium, Core Algorithms",
+    "tags": [
+      "Core Algorithms",
+      "leetcode",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "ml-ch-6"
+  },
+  {
+    "id": "challenge:machine-learning:ml-ch-7",
+    "kind": "challenge",
+    "courseSlug": "machine-learning",
+    "courseTitle": "ML & MLOps",
+    "title": "K-Means One-Step Assignment & Centroid Update",
+    "subtitle": "Medium, Core Algorithms",
+    "tags": [
+      "Core Algorithms",
+      "leetcode",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "ml-ch-7"
+  },
+  {
+    "id": "challenge:machine-learning:ml-ch-8",
+    "kind": "challenge",
+    "courseSlug": "machine-learning",
+    "courseTitle": "ML & MLOps",
+    "title": "Population Stability Index (PSI) Drift Detector",
+    "subtitle": "Medium, Drift & MLOps",
+    "tags": [
+      "Drift & MLOps",
+      "scenario",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "ml-ch-8"
+  },
+  {
+    "id": "challenge:machine-learning:ml-ch-9",
+    "kind": "challenge",
+    "courseSlug": "machine-learning",
+    "courseTitle": "ML & MLOps",
+    "title": "Point-in-Time As-Of Feature Joiner",
+    "subtitle": "Hard, Feature Engineering & Splitting",
+    "tags": [
+      "Feature Engineering & Splitting",
+      "scenario",
+      "Hard",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "ml-ch-9"
+  },
+  {
+    "id": "challenge:machine-learning:ml-ch-10",
+    "kind": "challenge",
+    "courseSlug": "machine-learning",
+    "courseTitle": "ML & MLOps",
+    "title": "Cost-Optimal Binary Classification Threshold Finder",
+    "subtitle": "Hard, Evaluation & Metrics",
+    "tags": [
+      "Evaluation & Metrics",
+      "scenario",
+      "Hard",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "ml-ch-10"
+  },
+  {
+    "id": "drill:machine-learning:ml-drill-1",
+    "kind": "drill",
+    "courseSlug": "machine-learning",
+    "courseTitle": "ML & MLOps",
+    "title": "A product team asks you to 'build an AI model to reduce customer churn.' Before writing any training code, what questions and baseline checks do you run first?",
+    "subtitle": "Foundations, ML Problem Framing & Baselines",
+    "tags": [
+      "ML Problem Framing & Baselines",
+      "Foundations"
+    ],
+    "tab": "drills",
+    "itemId": "ml-drill-1"
+  },
+  {
+    "id": "drill:machine-learning:ml-drill-2",
+    "kind": "drill",
+    "courseSlug": "machine-learning",
+    "courseTitle": "ML & MLOps",
+    "title": "Your gradient boosted tree achieves 0.96 ROC-AUC on training data and 0.71 ROC-AUC on validation data. A teammate suggests adding more polynomial interaction features. How do you diagnose this, and how do L1 and L2 regularization differ?",
+    "subtitle": "Foundations, Bias-Variance Tradeoff & Regularization",
+    "tags": [
+      "Bias-Variance Tradeoff & Regularization",
+      "Foundations"
+    ],
+    "tab": "drills",
+    "itemId": "ml-drill-2"
+  },
+  {
+    "id": "drill:machine-learning:ml-drill-3",
+    "kind": "drill",
+    "courseSlug": "machine-learning",
+    "courseTitle": "ML & MLOps",
+    "title": "Why does random 80/20 splitting fail on transaction fraud logs and multi-visit medical datasets, and which splitting strategy replaces it for each case?",
+    "subtitle": "Foundations, Train/Val/Test Hygiene & Validation Strategy",
+    "tags": [
+      "Train/Val/Test Hygiene & Validation Strategy",
+      "Foundations"
+    ],
+    "tab": "drills",
+    "itemId": "ml-drill-3"
+  },
+  {
+    "id": "drill:machine-learning:ml-drill-4",
+    "kind": "drill",
+    "courseSlug": "machine-learning",
+    "courseTitle": "ML & MLOps",
+    "title": "Which model families require feature scaling and which do not? Why does `StandardScaler().fit_transform(X)` before `train_test_split` leak information?",
+    "subtitle": "Foundations, Scaling, Imputation & Encodings",
+    "tags": [
+      "Scaling, Imputation & Encodings",
+      "Foundations"
+    ],
+    "tab": "drills",
+    "itemId": "ml-drill-4"
+  },
+  {
+    "id": "drill:machine-learning:ml-drill-5",
+    "kind": "drill",
+    "courseSlug": "machine-learning",
+    "courseTitle": "ML & MLOps",
+    "title": "Your offline churn model hits 0.99 AUC, yet fails miserably when deployed in production. Walk through the top five root causes of data leakage you would audit immediately.",
+    "subtitle": "Intermediate, Data Leakage & Point-in-Time Joins",
+    "tags": [
+      "Data Leakage & Point-in-Time Joins",
+      "Intermediate"
+    ],
+    "tab": "drills",
+    "itemId": "ml-drill-5"
+  },
+  {
+    "id": "drill:machine-learning:ml-drill-6",
+    "kind": "drill",
+    "courseSlug": "machine-learning",
+    "courseTitle": "ML & MLOps",
+    "title": "A fraud model trains on data with 0.2% positive rate. Why are accuracy and ROC-AUC misleading here, and how do SMOTE or `class_weight='balanced'` affect predicted probabilities?",
+    "subtitle": "Intermediate, Class Imbalance & Calibration",
+    "tags": [
+      "Class Imbalance & Calibration",
+      "Intermediate"
+    ],
+    "tab": "drills",
+    "itemId": "ml-drill-6"
+  },
+  {
+    "id": "drill:machine-learning:ml-drill-7",
+    "kind": "drill",
+    "courseSlug": "machine-learning",
+    "courseTitle": "ML & MLOps",
+    "title": "Compare Random Forests and Gradient Boosted Decision Trees (XGBoost/LightGBM) in terms of bias-variance reduction, training parallelism, sensitivity to label noise, and missing-value handling.",
+    "subtitle": "Intermediate, Random Forests vs. Gradient Boosted Trees",
+    "tags": [
+      "Random Forests vs. Gradient Boosted Trees",
+      "Intermediate"
+    ],
+    "tab": "drills",
+    "itemId": "ml-drill-7"
+  },
+  {
+    "id": "drill:machine-learning:ml-drill-8",
+    "kind": "drill",
+    "courseSlug": "machine-learning",
+    "courseTitle": "ML & MLOps",
+    "title": "You want to cluster store locations and user embeddings. When does K-Means fail completely where DBSCAN succeeds, and what preprocessing must happen before PCA?",
+    "subtitle": "Intermediate, Clustering Algorithms & Dimensionality Reduction",
+    "tags": [
+      "Clustering Algorithms & Dimensionality Reduction",
+      "Intermediate"
+    ],
+    "tab": "drills",
+    "itemId": "ml-drill-8"
+  },
+  {
+    "id": "drill:machine-learning:ml-drill-9",
+    "kind": "drill",
+    "courseSlug": "machine-learning",
+    "courseTitle": "ML & MLOps",
+    "title": "Your credit-risk model outputs probabilities with 0.88 ROC-AUC, yet your lending team reports expected losses are 2x higher than predicted. How do you test calibration, fix it, and pick the optimal decision threshold?",
+    "subtitle": "Deep Dive, Thresholding, Calibration & Cost Optimization",
+    "tags": [
+      "Thresholding, Calibration & Cost Optimization",
+      "Deep Dive"
+    ],
+    "tab": "drills",
+    "itemId": "ml-drill-9"
+  },
+  {
+    "id": "drill:machine-learning:ml-drill-10",
+    "kind": "drill",
+    "courseSlug": "machine-learning",
+    "courseTitle": "ML & MLOps",
+    "title": "A real-time fraud model performs 12% worse in production than in offline backtests, with no obvious data drift in raw source tables. Design a feature-store architecture that eliminates training-serving skew.",
+    "subtitle": "Deep Dive, Feature Stores & Training-Serving Skew",
+    "tags": [
+      "Feature Stores & Training-Serving Skew",
+      "Deep Dive"
+    ],
+    "tab": "drills",
+    "itemId": "ml-drill-10"
+  },
+  {
+    "id": "drill:machine-learning:ml-drill-11",
+    "kind": "drill",
+    "courseSlug": "machine-learning",
+    "courseTitle": "ML & MLOps",
+    "title": "Labels for your loan-default model take 90 days to arrive. How do you detect degradation within 24 hours, roll out a replacement model safely, and decide when to retrain automatically vs. manually?",
+    "subtitle": "Deep Dive, Drift Detection, Shadow Deploys & Retraining",
+    "tags": [
+      "Drift Detection, Shadow Deploys & Retraining",
+      "Deep Dive"
+    ],
+    "tab": "drills",
+    "itemId": "ml-drill-11"
+  },
+  {
+    "id": "drill:machine-learning:ml-drill-12",
+    "kind": "drill",
+    "courseSlug": "machine-learning",
+    "courseTitle": "ML & MLOps",
+    "title": "Your new recommendation ranker raised offline NDCG@10 by +4.2%, yet the online A/B test shows neutral revenue after 3 days. List the statistical, engineering, and product checks you run before killing the launch.",
+    "subtitle": "Deep Dive, Online A/B Testing & Experimentation",
+    "tags": [
+      "Online A/B Testing & Experimentation",
+      "Deep Dive"
+    ],
+    "tab": "drills",
+    "itemId": "ml-drill-12"
+  },
+  {
+    "id": "lesson:genai-llm:genai-tokenization-embeddings-context",
+    "kind": "lesson",
+    "courseSlug": "genai-llm",
+    "courseTitle": "GenAI & RAG",
+    "title": "Tokenization, Embeddings & Context Windows",
+    "subtitle": "How LLMs Work — Lesson 1",
+    "tags": [
+      "tokenization",
+      "bpe",
+      "embeddings",
+      "context-window",
+      "llm-internals"
+    ],
+    "tab": "learn",
+    "itemId": "genai-tokenization-embeddings-context"
+  },
+  {
+    "id": "lesson:genai-llm:genai-attention-kv-cache-sampling",
+    "kind": "lesson",
+    "courseSlug": "genai-llm",
+    "courseTitle": "GenAI & RAG",
+    "title": "Self-Attention, KV Cache & Decoding Controls",
+    "subtitle": "How LLMs Work — Lesson 2",
+    "tags": [
+      "attention",
+      "kv-cache",
+      "decoding",
+      "temperature",
+      "top-p"
+    ],
+    "tab": "learn",
+    "itemId": "genai-attention-kv-cache-sampling"
+  },
+  {
+    "id": "lesson:genai-llm:genai-roles-few-shot-cot-patterns",
+    "kind": "lesson",
+    "courseSlug": "genai-llm",
+    "courseTitle": "GenAI & RAG",
+    "title": "Message Roles, Few-Shot & Reasoning Patterns",
+    "subtitle": "Prompt Engineering & Structured Outputs — Lesson 1",
+    "tags": [
+      "prompt-engineering",
+      "few-shot",
+      "chain-of-thought",
+      "delimiters",
+      "system-prompt"
+    ],
+    "tab": "learn",
+    "itemId": "genai-roles-few-shot-cot-patterns"
+  },
+  {
+    "id": "lesson:genai-llm:genai-structured-outputs-validation-retries",
+    "kind": "lesson",
+    "courseSlug": "genai-llm",
+    "courseTitle": "GenAI & RAG",
+    "title": "Structured Outputs, Schema Validation & Retries",
+    "subtitle": "Prompt Engineering & Structured Outputs — Lesson 2",
+    "tags": [
+      "structured-outputs",
+      "json-schema",
+      "constrained-decoding",
+      "retries",
+      "pydantic"
+    ],
+    "tab": "learn",
+    "itemId": "genai-structured-outputs-validation-retries"
+  },
+  {
+    "id": "lesson:genai-llm:genai-dense-embeddings-similarity-metrics",
+    "kind": "lesson",
+    "courseSlug": "genai-llm",
+    "courseTitle": "GenAI & RAG",
+    "title": "Dense Embeddings & Similarity Metrics",
+    "subtitle": "Embeddings & Vector Search Internals — Lesson 1",
+    "tags": [
+      "embeddings",
+      "cosine-similarity",
+      "dot-product",
+      "l2-distance",
+      "bi-encoder"
+    ],
+    "tab": "learn",
+    "itemId": "genai-dense-embeddings-similarity-metrics"
+  },
+  {
+    "id": "lesson:genai-llm:genai-ann-hnsw-ivfpq-vector-dbs",
+    "kind": "lesson",
+    "courseSlug": "genai-llm",
+    "courseTitle": "GenAI & RAG",
+    "title": "ANN Indexing, HNSW, IVF-PQ & Vector Databases",
+    "subtitle": "Embeddings & Vector Search Internals — Lesson 2",
+    "tags": [
+      "hnsw",
+      "ivf",
+      "product-quantization",
+      "vector-db",
+      "metadata-filtering"
+    ],
+    "tab": "learn",
+    "itemId": "genai-ann-hnsw-ivfpq-vector-dbs"
+  },
+  {
+    "id": "lesson:genai-llm:genai-parsing-metadata-incremental-sync",
+    "kind": "lesson",
+    "courseSlug": "genai-llm",
+    "courseTitle": "GenAI & RAG",
+    "title": "Document Parsing, Metadata & Incremental Sync",
+    "subtitle": "Document Ingestion & Chunking Pipelines — Lesson 1",
+    "tags": [
+      "ingestion",
+      "parsing",
+      "metadata",
+      "incremental-sync",
+      "rag-pipelines"
+    ],
+    "tab": "learn",
+    "itemId": "genai-parsing-metadata-incremental-sync"
+  },
+  {
+    "id": "lesson:genai-llm:genai-fixed-recursive-semantic-chunking",
+    "kind": "lesson",
+    "courseSlug": "genai-llm",
+    "courseTitle": "GenAI & RAG",
+    "title": "Fixed, Recursive & Semantic Chunking Strategies",
+    "subtitle": "Document Ingestion & Chunking Pipelines — Lesson 2",
+    "tags": [
+      "chunking",
+      "sliding-window",
+      "recursive-split",
+      "contextual-retrieval",
+      "rag"
+    ],
+    "tab": "learn",
+    "itemId": "genai-fixed-recursive-semantic-chunking"
+  },
+  {
+    "id": "lesson:genai-llm:genai-hybrid-search-bm25-rrf-reranking",
+    "kind": "lesson",
+    "courseSlug": "genai-llm",
+    "courseTitle": "GenAI & RAG",
+    "title": "Hybrid Search, BM25, RRF & Reranking",
+    "subtitle": "Retrieval-Augmented Generation (RAG) — Lesson 1",
+    "tags": [
+      "hybrid-search",
+      "bm25",
+      "rrf",
+      "reranking",
+      "cross-encoder"
+    ],
+    "tab": "learn",
+    "itemId": "genai-hybrid-search-bm25-rrf-reranking"
+  },
+  {
+    "id": "lesson:genai-llm:genai-query-rewriting-hyde-citations",
+    "kind": "lesson",
+    "courseSlug": "genai-llm",
+    "courseTitle": "GenAI & RAG",
+    "title": "Query Rewriting, HyDE & Grounded Citations",
+    "subtitle": "Retrieval-Augmented Generation (RAG) — Lesson 2",
+    "tags": [
+      "query-rewriting",
+      "hyde",
+      "citations",
+      "grounding",
+      "abstention"
+    ],
+    "tab": "learn",
+    "itemId": "genai-query-rewriting-hyde-citations"
+  },
+  {
+    "id": "lesson:genai-llm:genai-prompt-vs-rag-vs-finetune-framework",
+    "kind": "lesson",
+    "courseSlug": "genai-llm",
+    "courseTitle": "GenAI & RAG",
+    "title": "When to Prompt vs RAG vs Fine-Tune Framework",
+    "subtitle": "Prompting vs RAG vs Fine-Tuning — Lesson 1",
+    "tags": [
+      "Architecture",
+      "Prompting",
+      "RAG",
+      "Fine-Tuning",
+      "Decision Framework"
+    ],
+    "tab": "learn",
+    "itemId": "genai-prompt-vs-rag-vs-finetune-framework"
+  },
+  {
+    "id": "lesson:genai-llm:genai-sft-lora-qlora-dpo",
+    "kind": "lesson",
+    "courseSlug": "genai-llm",
+    "courseTitle": "GenAI & RAG",
+    "title": "Supervised Fine-Tuning, LoRA/QLoRA & DPO Alignment",
+    "subtitle": "Prompting vs RAG vs Fine-Tuning — Lesson 2",
+    "tags": [
+      "Fine-Tuning",
+      "SFT",
+      "LoRA",
+      "QLoRA",
+      "DPO"
+    ],
+    "tab": "learn",
+    "itemId": "genai-sft-lora-qlora-dpo"
+  },
+  {
+    "id": "lesson:genai-llm:genai-golden-datasets-recall-mrr-judge",
+    "kind": "lesson",
+    "courseSlug": "genai-llm",
+    "courseTitle": "GenAI & RAG",
+    "title": "Golden Datasets, Recall@K, MRR & LLM-as-a-Judge",
+    "subtitle": "Evaluation & Quality Engineering — Lesson 1",
+    "tags": [
+      "Evaluation",
+      "Golden Datasets",
+      "Recall@K",
+      "MRR",
+      "LLM-as-a-Judge"
+    ],
+    "tab": "learn",
+    "itemId": "genai-golden-datasets-recall-mrr-judge"
+  },
+  {
+    "id": "lesson:genai-llm:genai-faithfulness-regression-feedback",
+    "kind": "lesson",
+    "courseSlug": "genai-llm",
+    "courseTitle": "GenAI & RAG",
+    "title": "Faithfulness, Regression Suites & Feedback Loops",
+    "subtitle": "Evaluation & Quality Engineering — Lesson 2",
+    "tags": [
+      "Faithfulness",
+      "Groundedness",
+      "Regression Testing",
+      "CI/CD",
+      "Feedback Loops"
+    ],
+    "tab": "learn",
+    "itemId": "genai-faithfulness-regression-feedback"
+  },
+  {
+    "id": "lesson:genai-llm:genai-streaming-prompt-semantic-cache-routing",
+    "kind": "lesson",
+    "courseSlug": "genai-llm",
+    "courseTitle": "GenAI & RAG",
+    "title": "Streaming, Prompt Caching, Semantic Caching & Model Routing",
+    "subtitle": "Latency, Cost, Caching & Guardrails — Lesson 1",
+    "tags": [
+      "Streaming",
+      "Prompt Caching",
+      "Semantic Caching",
+      "Model Routing",
+      "Latency"
+    ],
+    "tab": "learn",
+    "itemId": "genai-streaming-prompt-semantic-cache-routing"
+  },
+  {
+    "id": "lesson:genai-llm:genai-prompt-injection-pii-safety-guardrails",
+    "kind": "lesson",
+    "courseSlug": "genai-llm",
+    "courseTitle": "GenAI & RAG",
+    "title": "Prompt Injection Defense, PII Redaction & Safety Guardrails",
+    "subtitle": "Latency, Cost, Caching & Guardrails — Lesson 2",
+    "tags": [
+      "Security",
+      "Prompt Injection",
+      "PII Redaction",
+      "Guardrails",
+      "RBAC"
+    ],
+    "tab": "learn",
+    "itemId": "genai-prompt-injection-pii-safety-guardrails"
+  },
+  {
+    "id": "lesson:genai-llm:genai-llm-params-pricing-token-formulas",
+    "kind": "lesson",
+    "courseSlug": "genai-llm",
+    "courseTitle": "GenAI & RAG",
+    "title": "30+ LLM Parameters, Pricing Math & Token Budget Formulas",
+    "subtitle": "GenAI & RAG Patterns Reference — Lesson 1",
+    "tags": [
+      "Reference",
+      "LLM Parameters",
+      "Pricing Math",
+      "Token Budgets",
+      "Formulas"
+    ],
+    "tab": "learn",
+    "itemId": "genai-llm-params-pricing-token-formulas"
+  },
+  {
+    "id": "lesson:genai-llm:genai-production-rag-architecture-checklist",
+    "kind": "lesson",
+    "courseSlug": "genai-llm",
+    "courseTitle": "GenAI & RAG",
+    "title": "Production RAG Architecture & Evaluation Checklist",
+    "subtitle": "GenAI & RAG Patterns Reference — Lesson 2",
+    "tags": [
+      "Architecture",
+      "Production RAG",
+      "Checklist",
+      "Observability",
+      "Runbook"
+    ],
+    "tab": "learn",
+    "itemId": "genai-production-rag-architecture-checklist"
+  },
+  {
+    "id": "challenge:genai-llm:genai-ch-1",
+    "kind": "challenge",
+    "courseSlug": "genai-llm",
+    "courseTitle": "GenAI & RAG",
+    "title": "Sliding-Window Overlap Text Chunker",
+    "subtitle": "Easy, Tokenization & Chunking",
+    "tags": [
+      "Tokenization & Chunking",
+      "leetcode",
+      "Easy",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "genai-ch-1"
+  },
+  {
+    "id": "challenge:genai-llm:genai-ch-2",
+    "kind": "challenge",
+    "courseSlug": "genai-llm",
+    "courseTitle": "GenAI & RAG",
+    "title": "LLM Token Cost & Prompt-Cache Savings Calculator",
+    "subtitle": "Easy, LLM Evals & Cost",
+    "tags": [
+      "LLM Evals & Cost",
+      "scenario",
+      "Easy",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "genai-ch-2"
+  },
+  {
+    "id": "challenge:genai-llm:genai-ch-3",
+    "kind": "challenge",
+    "courseSlug": "genai-llm",
+    "courseTitle": "GenAI & RAG",
+    "title": "Recursive Separator Chunker with Budget Limit",
+    "subtitle": "Medium, Tokenization & Chunking",
+    "tags": [
+      "Tokenization & Chunking",
+      "leetcode",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "genai-ch-3"
+  },
+  {
+    "id": "challenge:genai-llm:genai-ch-4",
+    "kind": "challenge",
+    "courseSlug": "genai-llm",
+    "courseTitle": "GenAI & RAG",
+    "title": "Cosine Similarity Top-K Retriever with Metadata Filter",
+    "subtitle": "Medium, Retrieval & Ranking",
+    "tags": [
+      "Retrieval & Ranking",
+      "scenario",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "genai-ch-4"
+  },
+  {
+    "id": "challenge:genai-llm:genai-ch-5",
+    "kind": "challenge",
+    "courseSlug": "genai-llm",
+    "courseTitle": "GenAI & RAG",
+    "title": "BM25 Lexical Relevance Scorer",
+    "subtitle": "Medium, Retrieval & Ranking",
+    "tags": [
+      "Retrieval & Ranking",
+      "leetcode",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "genai-ch-5"
+  },
+  {
+    "id": "challenge:genai-llm:genai-ch-6",
+    "kind": "challenge",
+    "courseSlug": "genai-llm",
+    "courseTitle": "GenAI & RAG",
+    "title": "Reciprocal Rank Fusion (RRF) Hybrid Ranker",
+    "subtitle": "Medium, Retrieval & Ranking",
+    "tags": [
+      "Retrieval & Ranking",
+      "leetcode",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "genai-ch-6"
+  },
+  {
+    "id": "challenge:genai-llm:genai-ch-7",
+    "kind": "challenge",
+    "courseSlug": "genai-llm",
+    "courseTitle": "GenAI & RAG",
+    "title": "Retrieval Recall@K & MRR@K Evaluator",
+    "subtitle": "Medium, LLM Evals & Cost",
+    "tags": [
+      "LLM Evals & Cost",
+      "scenario",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "genai-ch-7"
+  },
+  {
+    "id": "challenge:genai-llm:genai-ch-8",
+    "kind": "challenge",
+    "courseSlug": "genai-llm",
+    "courseTitle": "GenAI & RAG",
+    "title": "Structured JSON Response Schema Validator",
+    "subtitle": "Medium, Prompting & Guardrails",
+    "tags": [
+      "Prompting & Guardrails",
+      "scenario",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "genai-ch-8"
+  },
+  {
+    "id": "challenge:genai-llm:genai-ch-9",
+    "kind": "challenge",
+    "courseSlug": "genai-llm",
+    "courseTitle": "GenAI & RAG",
+    "title": "PII Redactor & Prompt-Injection Risk Scanner",
+    "subtitle": "Hard, Prompting & Guardrails",
+    "tags": [
+      "Prompting & Guardrails",
+      "scenario",
+      "Hard",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "genai-ch-9"
+  },
+  {
+    "id": "challenge:genai-llm:genai-ch-10",
+    "kind": "challenge",
+    "courseSlug": "genai-llm",
+    "courseTitle": "GenAI & RAG",
+    "title": "Cosine-Threshold Semantic Cache Matcher",
+    "subtitle": "Hard, LLM Evals & Cost",
+    "tags": [
+      "LLM Evals & Cost",
+      "scenario",
+      "Hard",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "genai-ch-10"
+  },
+  {
+    "id": "drill:genai-llm:genai-drill-1",
+    "kind": "drill",
+    "courseSlug": "genai-llm",
+    "courseTitle": "GenAI & RAG",
+    "title": "Why do JSON payloads and UUIDs burn 2x to 4x more tokens per word than English prose, and how should you size a 16K context window for a production RAG endpoint?",
+    "subtitle": "Foundations, Tokenization & Context Accounting",
+    "tags": [
+      "Tokenization & Context Accounting",
+      "Foundations"
+    ],
+    "tab": "drills",
+    "itemId": "genai-drill-1"
+  },
+  {
+    "id": "drill:genai-llm:genai-drill-2",
+    "kind": "drill",
+    "courseSlug": "genai-llm",
+    "courseTitle": "GenAI & RAG",
+    "title": "Explain the difference between the prefill and decode phases of LLM inference, why KV caching matters, and how you estimate KV cache VRAM for concurrent long-context sessions.",
+    "subtitle": "Foundations, KV Cache & Prefill vs. Decode",
+    "tags": [
+      "KV Cache & Prefill vs. Decode",
+      "Foundations"
+    ],
+    "tab": "drills",
+    "itemId": "genai-drill-2"
+  },
+  {
+    "id": "drill:genai-llm:genai-drill-3",
+    "kind": "drill",
+    "courseSlug": "genai-llm",
+    "courseTitle": "GenAI & RAG",
+    "title": "What is the difference between prompt-only JSON, JSON mode, and strict schema constrained decoding? Does strict decoding prevent hallucinations?",
+    "subtitle": "Foundations, Structured Outputs & Retry Safety",
+    "tags": [
+      "Structured Outputs & Retry Safety",
+      "Foundations"
+    ],
+    "tab": "drills",
+    "itemId": "genai-drill-3"
+  },
+  {
+    "id": "drill:genai-llm:genai-drill-4",
+    "kind": "drill",
+    "courseSlug": "genai-llm",
+    "courseTitle": "GenAI & RAG",
+    "title": "When do cosine similarity, dot product, and Euclidean (L2) distance produce identical rankings? What happens if you upgrade your embedding model without re-indexing stored vectors?",
+    "subtitle": "Foundations, Embeddings & Similarity Metrics",
+    "tags": [
+      "Embeddings & Similarity Metrics",
+      "Foundations"
+    ],
+    "tab": "drills",
+    "itemId": "genai-drill-4"
+  },
+  {
+    "id": "drill:genai-llm:genai-drill-5",
+    "kind": "drill",
+    "courseSlug": "genai-llm",
+    "courseTitle": "GenAI & RAG",
+    "title": "Your multi-tenant RAG app uses HNSW with `tenant_id` filtering, and small tenants suddenly receive 0 or 1 results even though they have 500 indexed documents. Diagnose the bug and propose two production fixes.",
+    "subtitle": "Intermediate, HNSW Filtering & Multi-Tenancy",
+    "tags": [
+      "HNSW Filtering & Multi-Tenancy",
+      "Intermediate"
+    ],
+    "tab": "drills",
+    "itemId": "genai-drill-5"
+  },
+  {
+    "id": "drill:genai-llm:genai-drill-6",
+    "kind": "drill",
+    "courseSlug": "genai-llm",
+    "courseTitle": "GenAI & RAG",
+    "title": "Users complain that your RAG chatbot still quotes a deprecated SLA policy even though the wiki page was shortened last week and deleted yesterday. Walk through the ingestion bugs likely responsible and how to fix them.",
+    "subtitle": "Intermediate, Incremental Ingestion & Orphan Chunks",
+    "tags": [
+      "Incremental Ingestion & Orphan Chunks",
+      "Intermediate"
+    ],
+    "tab": "drills",
+    "itemId": "genai-drill-6"
+  },
+  {
+    "id": "drill:genai-llm:genai-drill-7",
+    "kind": "drill",
+    "courseSlug": "genai-llm",
+    "courseTitle": "GenAI & RAG",
+    "title": "Why does combining BM25 with dense embeddings via Reciprocal Rank Fusion (RRF) consistently beat naive weighted score averaging? Where does a cross-encoder reranker fit?",
+    "subtitle": "Intermediate, Hybrid Search, BM25 & RRF",
+    "tags": [
+      "Hybrid Search, BM25 & RRF",
+      "Intermediate"
+    ],
+    "tab": "drills",
+    "itemId": "genai-drill-7"
+  },
+  {
+    "id": "drill:genai-llm:genai-drill-8",
+    "kind": "drill",
+    "courseSlug": "genai-llm",
+    "courseTitle": "GenAI & RAG",
+    "title": "Compare fixed-window chunking, recursive separator chunking, and parent-child (small-to-big) retrieval. What zero-LLM-cost change typically delivers the biggest retrieval lift?",
+    "subtitle": "Intermediate, Chunking & Contextual Retrieval",
+    "tags": [
+      "Chunking & Contextual Retrieval",
+      "Intermediate"
+    ],
+    "tab": "drills",
+    "itemId": "genai-drill-8"
+  },
+  {
+    "id": "drill:genai-llm:genai-drill-9",
+    "kind": "drill",
+    "courseSlug": "genai-llm",
+    "courseTitle": "GenAI & RAG",
+    "title": "Your leadership wants to fine-tune a 70B model on 200,000 internal wiki docs so engineers can ask questions about live incident runbooks and security policies. How do you push back and design the right architecture?",
+    "subtitle": "Deep Dive, Prompting vs. RAG vs. Fine-Tuning",
+    "tags": [
+      "Prompting vs. RAG vs. Fine-Tuning",
+      "Deep Dive"
+    ],
+    "tab": "drills",
+    "itemId": "genai-drill-9"
+  },
+  {
+    "id": "drill:genai-llm:genai-drill-10",
+    "kind": "drill",
+    "courseSlug": "genai-llm",
+    "courseTitle": "GenAI & RAG",
+    "title": "Your RAG assistant's answer quality dropped 15% after last week's release. How do you isolate whether retrieval or generation regressed, and what automated metrics belong in CI?",
+    "subtitle": "Deep Dive, Evaluation & Debugging RAG Failures",
+    "tags": [
+      "Evaluation & Debugging RAG Failures",
+      "Deep Dive"
+    ],
+    "tab": "drills",
+    "itemId": "genai-drill-10"
+  },
+  {
+    "id": "drill:genai-llm:genai-drill-11",
+    "kind": "drill",
+    "courseSlug": "genai-llm",
+    "courseTitle": "GenAI & RAG",
+    "title": "An internal RAG assistant reads tickets submitted by external customers and can also trigger a `refund_order` tool. Describe realistic indirect prompt-injection attacks and design a defense-in-depth architecture.",
+    "subtitle": "Deep Dive, Prompt Injection & Gateway Security",
+    "tags": [
+      "Prompt Injection & Gateway Security",
+      "Deep Dive"
+    ],
+    "tab": "drills",
+    "itemId": "genai-drill-11"
+  },
+  {
+    "id": "drill:genai-llm:genai-drill-12",
+    "kind": "drill",
+    "courseSlug": "genai-llm",
+    "courseTitle": "GenAI & RAG",
+    "title": "Your enterprise RAG service hits $45K/month in LLM API spend with 3.5s P95 TTFT. Present a concrete optimization plan covering prompt caching, semantic caching, streaming, and tiered model routing without sacrificing accuracy.",
+    "subtitle": "Deep Dive, Cost, Caching & Model Routing",
+    "tags": [
+      "Cost, Caching & Model Routing",
+      "Deep Dive"
+    ],
+    "tab": "drills",
+    "itemId": "genai-drill-12"
+  },
+  {
+    "id": "lesson:ai-agents:agent-augmented-llms-workflows-vs-agents",
+    "kind": "lesson",
+    "courseSlug": "ai-agents",
+    "courseTitle": "AI Agents",
+    "title": "Augmented LLMs, Deterministic Workflows & Autonomous Agents",
+    "subtitle": "Workflows vs Autonomous Agents — Lesson 1",
+    "tags": [
+      "AI Agents",
+      "Agentic Workflows",
+      "System Architecture",
+      "Control Flow"
+    ],
+    "tab": "learn",
+    "itemId": "agent-augmented-llms-workflows-vs-agents"
+  },
+  {
+    "id": "lesson:ai-agents:agent-core-agent-loop-termination",
+    "kind": "lesson",
+    "courseSlug": "ai-agents",
+    "courseTitle": "AI Agents",
+    "title": "The Core Agent Loop & Bounded Termination",
+    "subtitle": "Workflows vs Autonomous Agents — Lesson 2",
+    "tags": [
+      "Agent Loop",
+      "Termination",
+      "Budgets",
+      "Reliability"
+    ],
+    "tab": "learn",
+    "itemId": "agent-core-agent-loop-termination"
+  },
+  {
+    "id": "lesson:ai-agents:agent-tool-descriptions-schemas-idempotency",
+    "kind": "lesson",
+    "courseSlug": "ai-agents",
+    "courseTitle": "AI Agents",
+    "title": "Tool Descriptions, Strict Schemas & Idempotency",
+    "subtitle": "Tool Calling & Function Schemas — Lesson 1",
+    "tags": [
+      "Tool Calling",
+      "JSON Schema",
+      "Idempotency",
+      "API Contracts"
+    ],
+    "tab": "learn",
+    "itemId": "agent-tool-descriptions-schemas-idempotency"
+  },
+  {
+    "id": "lesson:ai-agents:agent-parallel-tools-error-recovery",
+    "kind": "lesson",
+    "courseSlug": "ai-agents",
+    "courseTitle": "AI Agents",
+    "title": "Parallel Tool Execution & Error Recovery",
+    "subtitle": "Tool Calling & Function Schemas — Lesson 2",
+    "tags": [
+      "Parallel Tools",
+      "Error Handling",
+      "Retries",
+      "DAG Scheduling"
+    ],
+    "tab": "learn",
+    "itemId": "agent-parallel-tools-error-recovery"
+  },
+  {
+    "id": "lesson:ai-agents:agent-react-plan-execute-reflection",
+    "kind": "lesson",
+    "courseSlug": "ai-agents",
+    "courseTitle": "AI Agents",
+    "title": "ReAct, Plan-and-Execute & Reflection Loops",
+    "subtitle": "Planning, Reasoning & State Machines — Lesson 1",
+    "tags": [
+      "ReAct",
+      "Planning",
+      "Reflection",
+      "Reasoning Patterns"
+    ],
+    "tab": "learn",
+    "itemId": "agent-react-plan-execute-reflection"
+  },
+  {
+    "id": "lesson:ai-agents:agent-checkpointing-durable-execution",
+    "kind": "lesson",
+    "courseSlug": "ai-agents",
+    "courseTitle": "AI Agents",
+    "title": "Checkpointing, Replay & Durable Execution",
+    "subtitle": "Planning, Reasoning & State Machines — Lesson 2",
+    "tags": [
+      "State Machines",
+      "Checkpointing",
+      "Durable Execution",
+      "Replay"
+    ],
+    "tab": "learn",
+    "itemId": "agent-checkpointing-durable-execution"
+  },
+  {
+    "id": "lesson:ai-agents:agent-context-hygiene-compaction-pruning",
+    "kind": "lesson",
+    "courseSlug": "ai-agents",
+    "courseTitle": "AI Agents",
+    "title": "Context Hygiene, Compaction & Observation Pruning",
+    "subtitle": "Context Engineering & Agent Memory — Lesson 1",
+    "tags": [
+      "Context Engineering",
+      "Compaction",
+      "Token Budgets",
+      "Observation Pruning"
+    ],
+    "tab": "learn",
+    "itemId": "agent-context-hygiene-compaction-pruning"
+  },
+  {
+    "id": "lesson:ai-agents:agent-short-term-episodic-semantic-memory",
+    "kind": "lesson",
+    "courseSlug": "ai-agents",
+    "courseTitle": "AI Agents",
+    "title": "Short-Term, Episodic & Semantic Agent Memory",
+    "subtitle": "Context Engineering & Agent Memory — Lesson 2",
+    "tags": [
+      "Agent Memory",
+      "Episodic Memory",
+      "Semantic Memory",
+      "Retrieval"
+    ],
+    "tab": "learn",
+    "itemId": "agent-short-term-episodic-semantic-memory"
+  },
+  {
+    "id": "lesson:ai-agents:agent-mcp-architecture-tools-resources",
+    "kind": "lesson",
+    "courseSlug": "ai-agents",
+    "courseTitle": "AI Agents",
+    "title": "MCP Architecture: Hosts, Clients, Servers & Primitives",
+    "subtitle": "Model Context Protocol (MCP) & Integrations — Lesson 1",
+    "tags": [
+      "mcp",
+      "json-rpc",
+      "tool-use",
+      "resources",
+      "protocol"
+    ],
+    "tab": "learn",
+    "itemId": "agent-mcp-architecture-tools-resources"
+  },
+  {
+    "id": "lesson:ai-agents:agent-secure-mcp-servers-auth-connectors",
+    "kind": "lesson",
+    "courseSlug": "ai-agents",
+    "courseTitle": "AI Agents",
+    "title": "Designing Secure MCP Servers, Auth & Data Connectors",
+    "subtitle": "Model Context Protocol (MCP) & Integrations — Lesson 2",
+    "tags": [
+      "mcp",
+      "security",
+      "oauth",
+      "data-connectors",
+      "authorization"
+    ],
+    "tab": "learn",
+    "itemId": "agent-secure-mcp-servers-auth-connectors"
+  },
+  {
+    "id": "lesson:ai-agents:agent-router-supervisor-handoff-optimizer",
+    "kind": "lesson",
+    "courseSlug": "ai-agents",
+    "courseTitle": "AI Agents",
+    "title": "Router, Supervisor, Handoff & Evaluator-Optimizer Patterns",
+    "subtitle": "Multi-Agent Orchestration Patterns — Lesson 1",
+    "tags": [
+      "multi-agent",
+      "routing",
+      "supervisor",
+      "handoffs",
+      "orchestration"
+    ],
+    "tab": "learn",
+    "itemId": "agent-router-supervisor-handoff-optimizer"
+  },
+  {
+    "id": "lesson:ai-agents:agent-context-isolation-budgets-loops",
+    "kind": "lesson",
+    "courseSlug": "ai-agents",
+    "courseTitle": "AI Agents",
+    "title": "Context Isolation, Subagent Budgets & Loop Prevention",
+    "subtitle": "Multi-Agent Orchestration Patterns — Lesson 2",
+    "tags": [
+      "multi-agent",
+      "context-engineering",
+      "budgets",
+      "circuit-breakers",
+      "reliability"
+    ],
+    "tab": "learn",
+    "itemId": "agent-context-isolation-budgets-loops"
+  },
+  {
+    "id": "lesson:ai-agents:agent-hitl-least-privilege-sandboxing",
+    "kind": "lesson",
+    "courseSlug": "ai-agents",
+    "courseTitle": "AI Agents",
+    "title": "Human-in-the-Loop, Least Privilege & Sandboxing",
+    "subtitle": "Safety, Sandboxing & Agent Evals — Lesson 1",
+    "tags": [
+      "safety",
+      "hitl",
+      "least-privilege",
+      "sandboxing",
+      "governance"
+    ],
+    "tab": "learn",
+    "itemId": "agent-hitl-least-privilege-sandboxing"
+  },
+  {
+    "id": "lesson:ai-agents:agent-trajectory-tracing-evals-benchmarks",
+    "kind": "lesson",
+    "courseSlug": "ai-agents",
+    "courseTitle": "AI Agents",
+    "title": "Trajectory Tracing, Tool Accuracy & Agent Benchmarks",
+    "subtitle": "Safety, Sandboxing & Agent Evals — Lesson 2",
+    "tags": [
+      "observability",
+      "evaluation",
+      "tracing",
+      "benchmarks",
+      "opentelemetry"
+    ],
+    "tab": "learn",
+    "itemId": "agent-trajectory-tracing-evals-benchmarks"
+  },
+  {
+    "id": "lesson:ai-agents:agent-patterns-failure-modes-reference",
+    "kind": "lesson",
+    "courseSlug": "ai-agents",
+    "courseTitle": "AI Agents",
+    "title": "30+ Agent Design Patterns, Failure Modes & Mitigations",
+    "subtitle": "Agentic Engineering Reference — Lesson 1",
+    "tags": [
+      "reference",
+      "patterns",
+      "failure-modes",
+      "mitigations",
+      "architecture"
+    ],
+    "tab": "learn",
+    "itemId": "agent-patterns-failure-modes-reference"
+  },
+  {
+    "id": "lesson:ai-agents:agent-production-agent-readiness-checklist",
+    "kind": "lesson",
+    "courseSlug": "ai-agents",
+    "courseTitle": "AI Agents",
+    "title": "Production Agent Readiness & Security Audit Checklist",
+    "subtitle": "Agentic Engineering Reference — Lesson 2",
+    "tags": [
+      "production",
+      "checklist",
+      "security-audit",
+      "sre",
+      "release-gates"
+    ],
+    "tab": "learn",
+    "itemId": "agent-production-agent-readiness-checklist"
+  },
+  {
+    "id": "challenge:ai-agents:agent-ch-1",
+    "kind": "challenge",
+    "courseSlug": "ai-agents",
+    "courseTitle": "AI Agents",
+    "title": "Tool Argument Schema Validator & Guard",
+    "subtitle": "Easy, Tool Calling & Schemas",
+    "tags": [
+      "Tool Calling & Schemas",
+      "scenario",
+      "Easy",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "agent-ch-1"
+  },
+  {
+    "id": "challenge:ai-agents:agent-ch-2",
+    "kind": "challenge",
+    "courseSlug": "ai-agents",
+    "courseTitle": "AI Agents",
+    "title": "Human-in-the-Loop Risk-Tier Approval Router",
+    "subtitle": "Easy, Guardrails & Evals",
+    "tags": [
+      "Guardrails & Evals",
+      "scenario",
+      "Easy",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "agent-ch-2"
+  },
+  {
+    "id": "challenge:ai-agents:agent-ch-3",
+    "kind": "challenge",
+    "courseSlug": "ai-agents",
+    "courseTitle": "AI Agents",
+    "title": "Bounded ReAct Loop & Budget Stopper",
+    "subtitle": "Medium, Agent Loops & State",
+    "tags": [
+      "Agent Loops & State",
+      "scenario",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "agent-ch-3"
+  },
+  {
+    "id": "challenge:ai-agents:agent-ch-4",
+    "kind": "challenge",
+    "courseSlug": "ai-agents",
+    "courseTitle": "AI Agents",
+    "title": "Token-Budget Context Window Compactor",
+    "subtitle": "Medium, Memory & Routing",
+    "tags": [
+      "Memory & Routing",
+      "scenario",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "agent-ch-4"
+  },
+  {
+    "id": "challenge:ai-agents:agent-ch-5",
+    "kind": "challenge",
+    "courseSlug": "ai-agents",
+    "courseTitle": "AI Agents",
+    "title": "MCP JSON-RPC Dispatcher with Scope Allowlist",
+    "subtitle": "Medium, Tool Calling & Schemas",
+    "tags": [
+      "Tool Calling & Schemas",
+      "scenario",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "agent-ch-5"
+  },
+  {
+    "id": "challenge:ai-agents:agent-ch-6",
+    "kind": "challenge",
+    "courseSlug": "ai-agents",
+    "courseTitle": "AI Agents",
+    "title": "Idempotent Retry & Repeated-Action Cycle Detector",
+    "subtitle": "Medium, Agent Loops & State",
+    "tags": [
+      "Agent Loops & State",
+      "scenario",
+      "Medium",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "agent-ch-6"
+  },
+  {
+    "id": "challenge:ai-agents:agent-ch-7",
+    "kind": "challenge",
+    "courseSlug": "ai-agents",
+    "courseTitle": "AI Agents",
+    "title": "Parallel Tool-Call DAG Batch Scheduler",
+    "subtitle": "Hard, Tool Calling & Schemas",
+    "tags": [
+      "Tool Calling & Schemas",
+      "leetcode",
+      "Hard",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "agent-ch-7"
+  },
+  {
+    "id": "challenge:ai-agents:agent-ch-8",
+    "kind": "challenge",
+    "courseSlug": "ai-agents",
+    "courseTitle": "AI Agents",
+    "title": "Agent Trajectory Accuracy & Latency Evaluator",
+    "subtitle": "Hard, Guardrails & Evals",
+    "tags": [
+      "Guardrails & Evals",
+      "scenario",
+      "Hard",
+      "python"
+    ],
+    "tab": "lab",
+    "itemId": "agent-ch-8"
+  },
+  {
+    "id": "drill:ai-agents:agent-drill-1",
+    "kind": "drill",
+    "courseSlug": "ai-agents",
+    "courseTitle": "AI Agents",
+    "title": "A stakeholder asks to replace a five-step invoice-extraction and Slack-notification job with an autonomous multi-agent team. How do you decide whether to build a deterministic workflow or an autonomous agent?",
+    "subtitle": "Foundations, Workflows vs. Autonomous Agents",
+    "tags": [
+      "Workflows vs. Autonomous Agents",
+      "Foundations"
+    ],
+    "tab": "drills",
+    "itemId": "agent-drill-1"
+  },
+  {
+    "id": "drill:ai-agents:agent-drill-2",
+    "kind": "drill",
+    "courseSlug": "ai-agents",
+    "courseTitle": "AI Agents",
+    "title": "Your support agent occasionally spins for 40 turns and blows through its daily API budget. Which independent termination guards belong in the orchestrator loop, and how should it exit cleanly?",
+    "subtitle": "Foundations, Core Agent Loop & Termination",
+    "tags": [
+      "Core Agent Loop & Termination",
+      "Foundations"
+    ],
+    "tab": "drills",
+    "itemId": "agent-drill-2"
+  },
+  {
+    "id": "drill:ai-agents:agent-drill-3",
+    "kind": "drill",
+    "courseSlug": "ai-agents",
+    "courseTitle": "AI Agents",
+    "title": "Why are vague tool schemas dangerous for agent reliability, and how do you protect mutating tools like `issue_refund` or `create_ticket` from double execution during network retries?",
+    "subtitle": "Foundations, Tool Schemas & Idempotency",
+    "tags": [
+      "Tool Schemas & Idempotency",
+      "Foundations"
+    ],
+    "tab": "drills",
+    "itemId": "agent-drill-3"
+  },
+  {
+    "id": "drill:ai-agents:agent-drill-4",
+    "kind": "drill",
+    "courseSlug": "ai-agents",
+    "courseTitle": "AI Agents",
+    "title": "Even with a 200k-token context window, your agent gets slower, pricier, and less accurate after ten tool calls. Explain why this happens and three techniques to fix it.",
+    "subtitle": "Foundations, Context Hygiene & Token Budgets",
+    "tags": [
+      "Context Hygiene & Token Budgets",
+      "Foundations"
+    ],
+    "tab": "drills",
+    "itemId": "agent-drill-4"
+  },
+  {
+    "id": "drill:ai-agents:agent-drill-5",
+    "kind": "drill",
+    "courseSlug": "ai-agents",
+    "courseTitle": "AI Agents",
+    "title": "An agent emits four tool calls in one turn; two are independent reads, one depends on both reads, and one read times out. How should the orchestrator schedule them and handle the failure?",
+    "subtitle": "Intermediate, Parallel Tool Execution & Error Recovery",
+    "tags": [
+      "Parallel Tool Execution & Error Recovery",
+      "Intermediate"
+    ],
+    "tab": "drills",
+    "itemId": "agent-drill-5"
+  },
+  {
+    "id": "drill:ai-agents:agent-drill-6",
+    "kind": "drill",
+    "courseSlug": "ai-agents",
+    "courseTitle": "AI Agents",
+    "title": "Compare ReAct, Plan-and-Execute, and Reflection loops. When does Reflection fail in practice, and how do you make it reliable?",
+    "subtitle": "Intermediate, ReAct vs. Plan-and-Execute vs. Reflection",
+    "tags": [
+      "ReAct vs. Plan-and-Execute vs. Reflection",
+      "Intermediate"
+    ],
+    "tab": "drills",
+    "itemId": "agent-drill-6"
+  },
+  {
+    "id": "drill:ai-agents:agent-drill-7",
+    "kind": "drill",
+    "courseSlug": "ai-agents",
+    "courseTitle": "AI Agents",
+    "title": "A workflow agent investigates a billing dispute for 20 seconds, then waits up to 48 hours for a manager's refund approval. How do you design execution so container deploys never lose progress or double-charge customers?",
+    "subtitle": "Intermediate, Checkpointing & Durable Execution",
+    "tags": [
+      "Checkpointing & Durable Execution",
+      "Intermediate"
+    ],
+    "tab": "drills",
+    "itemId": "agent-drill-7"
+  },
+  {
+    "id": "drill:ai-agents:agent-drill-8",
+    "kind": "drill",
+    "courseSlug": "ai-agents",
+    "courseTitle": "AI Agents",
+    "title": "Design memory for a multi-tenant enterprise assistant. How do you stop stale preferences from contradicting each other, and how do you block cross-tenant data leaks and memory poisoning?",
+    "subtitle": "Intermediate, Multi-Tier Memory & Isolation",
+    "tags": [
+      "Multi-Tier Memory & Isolation",
+      "Intermediate"
+    ],
+    "tab": "drills",
+    "itemId": "agent-drill-8"
+  },
+  {
+    "id": "drill:ai-agents:agent-drill-9",
+    "kind": "drill",
+    "courseSlug": "ai-agents",
+    "courseTitle": "AI Agents",
+    "title": "How does the Model Context Protocol (MCP) separate Hosts, Clients, and Servers, and what security controls must an internal MCP server enforce before exposing production tools to agents?",
+    "subtitle": "Deep Dive, MCP Architecture & Security Boundaries",
+    "tags": [
+      "MCP Architecture & Security Boundaries",
+      "Deep Dive"
+    ],
+    "tab": "drills",
+    "itemId": "agent-drill-9"
+  },
+  {
+    "id": "drill:ai-agents:agent-drill-10",
+    "kind": "drill",
+    "courseSlug": "ai-agents",
+    "courseTitle": "AI Agents",
+    "title": "When does splitting one strong agent into multiple specialized sub-agents actually improve reliability, and what new failure modes (context loss, ping-pong loops, budget blowups) must you prevent?",
+    "subtitle": "Deep Dive, Multi-Agent Orchestration & Failure Modes",
+    "tags": [
+      "Multi-Agent Orchestration & Failure Modes",
+      "Deep Dive"
+    ],
+    "tab": "drills",
+    "itemId": "agent-drill-10"
+  },
+  {
+    "id": "drill:ai-agents:agent-drill-11",
+    "kind": "drill",
+    "courseSlug": "ai-agents",
+    "courseTitle": "AI Agents",
+    "title": "An agent reads untrusted customer emails, searches internal wikis, and has a tool to issue refunds. Describe the defense-in-depth architecture to prevent indirect prompt injection from triggering unauthorized refunds.",
+    "subtitle": "Deep Dive, Prompt Injection, Sandboxing & Least Privilege",
+    "tags": [
+      "Prompt Injection, Sandboxing & Least Privilege",
+      "Deep Dive"
+    ],
+    "tab": "drills",
+    "itemId": "agent-drill-11"
+  },
+  {
+    "id": "drill:ai-agents:agent-drill-12",
+    "kind": "drill",
+    "courseSlug": "ai-agents",
+    "courseTitle": "AI Agents",
+    "title": "Why are final-answer string checks alone insufficient for evaluating AI agents, and how would you build a CI/CD eval pipeline combining deterministic trajectory assertions, regression traces, and latency/cost gates?",
+    "subtitle": "Deep Dive, Trajectory Tracing & Agent Evaluation",
+    "tags": [
+      "Trajectory Tracing & Agent Evaluation",
+      "Deep Dive"
+    ],
+    "tab": "drills",
+    "itemId": "agent-drill-12"
   },
   {
     "id": "lesson:system-design:sd-01-clarifying-requirements",

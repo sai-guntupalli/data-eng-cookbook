@@ -18,7 +18,7 @@
       "Analytics"
     ],
     "lessonCount": 32,
-    "challengeCount": 70,
+    "challengeCount": 85,
     "drillCount": 15,
     "modules": [
       {
@@ -112,7 +112,7 @@
       "Testing"
     ],
     "lessonCount": 53,
-    "challengeCount": 70,
+    "challengeCount": 108,
     "drillCount": 15,
     "modules": [
       {
@@ -1398,8 +1398,267 @@
     ]
   },
   {
-    "slug": "system-design",
+    "slug": "machine-learning",
     "order": 17,
+    "title": "Machine Learning & MLOps",
+    "shortTitle": "ML & MLOps",
+    "category": "ML, AI & Agentic Systems",
+    "engineType": "python",
+    "engineLabel": "ML & MLOps Lab",
+    "accentColor": "#7C3AED",
+    "summary": "Master problem framing, leakage-free validation, feature engineering, core ML models, evaluation, drift, and production MLOps.",
+    "tags": [
+      "Machine Learning",
+      "MLOps",
+      "Feature Engineering",
+      "Evaluation",
+      "Drift",
+      "XGBoost",
+      "Serving"
+    ],
+    "lessonCount": 18,
+    "challengeCount": 10,
+    "drillCount": 12,
+    "modules": [
+      {
+        "id": "mod-1",
+        "order": 1,
+        "title": "ML Problem Framing & Learning Paradigms",
+        "firstLessonId": "ml-supervised-unsupervised-framing",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-2",
+        "order": 2,
+        "title": "Data Splitting, Leakage & Validation",
+        "firstLessonId": "ml-splits-kfold-timeseries-cv",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-3",
+        "order": 3,
+        "title": "Feature Engineering & Preprocessing",
+        "firstLessonId": "ml-scaling-imputation-encodings-pipelines",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-4",
+        "order": 4,
+        "title": "Classical & Tree-Based Models",
+        "firstLessonId": "ml-linear-logistic-gradient-descent",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-5",
+        "order": 5,
+        "title": "Unsupervised Learning & Embeddings",
+        "firstLessonId": "ml-clustering-kmeans-dbscan-pca",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-6",
+        "order": 6,
+        "title": "Model Evaluation & Experimentation",
+        "firstLessonId": "ml-classification-metrics-calibration",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-7",
+        "order": 7,
+        "title": "Feature Stores & Training Pipelines",
+        "firstLessonId": "ml-feature-stores-training-serving-skew",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-8",
+        "order": 8,
+        "title": "Serving, Monitoring & Production MLOps",
+        "firstLessonId": "ml-batch-streaming-realtime-serving",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-9",
+        "order": 9,
+        "title": "ML Algorithms, Metrics & MLOps Reference",
+        "firstLessonId": "ml-ml-metrics-losses-model-matrix",
+        "lessonCount": 2
+      }
+    ]
+  },
+  {
+    "slug": "genai-llm",
+    "order": 18,
+    "title": "Generative AI, LLMs & RAG",
+    "shortTitle": "GenAI & RAG",
+    "category": "ML, AI & Agentic Systems",
+    "engineType": "python",
+    "engineLabel": "GenAI & RAG Lab",
+    "accentColor": "#0D9488",
+    "summary": "Master LLM internals, prompting, embeddings, vector search, chunking, RAG, fine-tuning, evals, caching, and safety guardrails.",
+    "tags": [
+      "GenAI",
+      "LLMs",
+      "RAG",
+      "Embeddings",
+      "Vector Search",
+      "Fine-Tuning",
+      "Evals",
+      "Guardrails"
+    ],
+    "lessonCount": 18,
+    "challengeCount": 10,
+    "drillCount": 12,
+    "modules": [
+      {
+        "id": "mod-1",
+        "order": 1,
+        "title": "How LLMs Work",
+        "firstLessonId": "genai-tokenization-embeddings-context",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-2",
+        "order": 2,
+        "title": "Prompt Engineering & Structured Outputs",
+        "firstLessonId": "genai-roles-few-shot-cot-patterns",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-3",
+        "order": 3,
+        "title": "Embeddings & Vector Search Internals",
+        "firstLessonId": "genai-dense-embeddings-similarity-metrics",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-4",
+        "order": 4,
+        "title": "Document Ingestion & Chunking Pipelines",
+        "firstLessonId": "genai-parsing-metadata-incremental-sync",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-5",
+        "order": 5,
+        "title": "Retrieval-Augmented Generation (RAG)",
+        "firstLessonId": "genai-hybrid-search-bm25-rrf-reranking",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-6",
+        "order": 6,
+        "title": "Prompting vs RAG vs Fine-Tuning",
+        "firstLessonId": "genai-prompt-vs-rag-vs-finetune-framework",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-7",
+        "order": 7,
+        "title": "Evaluation & Quality Engineering",
+        "firstLessonId": "genai-golden-datasets-recall-mrr-judge",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-8",
+        "order": 8,
+        "title": "Latency, Cost, Caching & Guardrails",
+        "firstLessonId": "genai-streaming-prompt-semantic-cache-routing",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-9",
+        "order": 9,
+        "title": "GenAI & RAG Patterns Reference",
+        "firstLessonId": "genai-llm-params-pricing-token-formulas",
+        "lessonCount": 2
+      }
+    ]
+  },
+  {
+    "slug": "ai-agents",
+    "order": 19,
+    "title": "AI Agents & Agentic Systems",
+    "shortTitle": "AI Agents",
+    "category": "ML, AI & Agentic Systems",
+    "engineType": "python",
+    "engineLabel": "Agentic Systems Lab",
+    "accentColor": "#E11D48",
+    "summary": "Build reliable AI agents from tool schemas and ReAct loops to MCP, memory, multi-agent orchestration, sandboxing, and evals.",
+    "tags": [
+      "AI Agents",
+      "Tool Calling",
+      "MCP",
+      "ReAct",
+      "Multi-Agent",
+      "Memory",
+      "Sandboxing",
+      "Evals"
+    ],
+    "lessonCount": 16,
+    "challengeCount": 8,
+    "drillCount": 12,
+    "modules": [
+      {
+        "id": "mod-1",
+        "order": 1,
+        "title": "Workflows vs Autonomous Agents",
+        "firstLessonId": "agent-augmented-llms-workflows-vs-agents",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-2",
+        "order": 2,
+        "title": "Tool Calling & Function Schemas",
+        "firstLessonId": "agent-tool-descriptions-schemas-idempotency",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-3",
+        "order": 3,
+        "title": "Planning, Reasoning & State Machines",
+        "firstLessonId": "agent-react-plan-execute-reflection",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-4",
+        "order": 4,
+        "title": "Context Engineering & Agent Memory",
+        "firstLessonId": "agent-context-hygiene-compaction-pruning",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-5",
+        "order": 5,
+        "title": "Model Context Protocol (MCP) & Integrations",
+        "firstLessonId": "agent-mcp-architecture-tools-resources",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-6",
+        "order": 6,
+        "title": "Multi-Agent Orchestration Patterns",
+        "firstLessonId": "agent-router-supervisor-handoff-optimizer",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-7",
+        "order": 7,
+        "title": "Safety, Sandboxing & Agent Evals",
+        "firstLessonId": "agent-hitl-least-privilege-sandboxing",
+        "lessonCount": 2
+      },
+      {
+        "id": "mod-8",
+        "order": 8,
+        "title": "Agentic Engineering Reference",
+        "firstLessonId": "agent-patterns-failure-modes-reference",
+        "lessonCount": 2
+      }
+    ]
+  },
+  {
+    "slug": "system-design",
+    "order": 20,
     "title": "Data Engineering System Design",
     "shortTitle": "System Design",
     "category": "Architecture & System Design",

@@ -32,6 +32,10 @@ const CATEGORY_META = [
     summary: 'Cloud data platforms on AWS and declarative Infrastructure as Code with Terraform.',
   },
   {
+    name: 'ML, AI & Agentic Systems',
+    summary: 'Supervised ML, MLOps, LLM & RAG pipelines, and production AI agents.',
+  },
+  {
     name: 'Architecture & System Design',
     summary: 'End-to-end platform architecture, FinOps tradeoffs, and interview blueprints.',
   },

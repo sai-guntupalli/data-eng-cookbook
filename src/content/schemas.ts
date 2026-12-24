@@ -7,6 +7,7 @@ export const CourseCategorySchema = z.enum([
   'Orchestration & Transform',
   'Developer Systems & DevOps',
   'Cloud & Infrastructure',
+  'ML, AI & Agentic Systems',
   'Architecture & System Design',
 ]);
 export type CourseCategory = z.infer<typeof CourseCategorySchema>;
@@ -98,6 +99,59 @@ export const ChallengeTestSchema = z.object({
 });
 export type ChallengeTest = z.infer<typeof ChallengeTestSchema>;
 
+export const WalkthroughArrayCellSchema = z.object({
+  index: z.union([z.number(), z.string()]),
+  value: z.union([z.string(), z.number(), z.boolean(), z.null()]),
+  state: z.enum(['default', 'active', 'matched', 'window', 'muted']).default('default'),
+  pointer: z.string().min(1).optional(),
+});
+export type WalkthroughArrayCell = z.infer<typeof WalkthroughArrayCellSchema>;
+
+export const WalkthroughTableRowSchema = z.object({
+  cells: z.array(z.union([z.string(), z.number(), z.boolean(), z.null()])),
+  badge: z.string().min(1).optional(),
+  state: z.enum(['default', 'active', 'matched', 'dropped']).default('default'),
+});
+export type WalkthroughTableRow = z.infer<typeof WalkthroughTableRowSchema>;
+
+export const WalkthroughFlowNodeSchema = z.object({
+  label: z.string().min(1),
+  detail: z.string().optional(),
+  tone: z.enum(['default', 'primary', 'success', 'warning', 'danger']).default('default'),
+});
+export type WalkthroughFlowNode = z.infer<typeof WalkthroughFlowNodeSchema>;
+
+export const WalkthroughKVSchema = z.object({
+  key: z.string().min(1),
+  value: z.string(),
+});
+export type WalkthroughKV = z.infer<typeof WalkthroughKVSchema>;
+
+export const WalkthroughStepSchema = z.object({
+  title: z.string().min(1),
+  summary: z.string().min(1),
+  visualType: z.enum(['array', 'table', 'pipeline', 'bars', 'cards']).optional(),
+  arrayCells: z.array(WalkthroughArrayCellSchema).optional(),
+  tableRows: z
+    .object({
+      columns: z.array(z.string().min(1)).min(1),
+      rows: z.array(WalkthroughTableRowSchema),
+    })
+    .optional(),
+  flowNodes: z.array(WalkthroughFlowNodeSchema).optional(),
+  keyValueState: z.array(WalkthroughKVSchema).optional(),
+  takeaway: z.string().optional(),
+});
+export type WalkthroughStep = z.infer<typeof WalkthroughStepSchema>;
+
+export const ChallengeWalkthroughSchema = z.object({
+  mentalModel: z.string().min(1),
+  timeComplexity: z.string().optional(),
+  spaceComplexity: z.string().optional(),
+  steps: z.array(WalkthroughStepSchema).min(2),
+});
+export type ChallengeWalkthrough = z.infer<typeof ChallengeWalkthroughSchema>;
+
 export const ChallengeSchema = z.object({
   id: z.string().min(1),
   title: z.string().min(1),
@@ -114,6 +168,7 @@ export const ChallengeSchema = z.object({
   starterCode: z.string().min(1),
   solutionCode: z.string().min(1),
   solutionExplanation: z.string().min(10).optional(),
+  walkthrough: ChallengeWalkthroughSchema.optional(),
   entryFn: z.string().min(1).optional(),
   setupSql: z.string().optional(),
   setupPython: z.string().optional(),
@@ -157,3 +212,117 @@ export const SearchEntrySchema = z.object({
   itemId: z.string().optional(),
 });
 export type SearchEntry = z.infer<typeof SearchEntrySchema>;
+
+export const VisualToneSchema = z.enum(['default', 'primary', 'success', 'warning', 'danger']);
+export type VisualTone = z.infer<typeof VisualToneSchema>;
+
+export const ConceptVisualStepSchema = z.object({
+  layout: z.enum(['cluster', 'shuffle', 'pipeline', 'table', 'bars', 'lanes']),
+  title: z.string().min(1),
+  summary: z.string().min(1),
+  takeaway: z.string().optional(),
+  nodes: z
+    .array(
+      z.object({
+        label: z.string().min(1),
+        detail: z.string().optional(),
+        badge: z.string().optional(),
+        tone: VisualToneSchema.default('default'),
+      }),
+    )
+    .optional(),
+  cluster: z
+    .object({
+      coordinator: z.object({
+        label: z.string().min(1),
+        detail: z.string().optional(),
+        badges: z.array(z.string()).optional(),
+      }),
+      workers: z.array(
+        z.object({
+          label: z.string().min(1),
+          detail: z.string().optional(),
+          slots: z.array(
+            z.object({
+              label: z.string().min(1),
+              tone: VisualToneSchema.default('primary'),
+            }),
+          ),
+        }),
+      ),
+    })
+    .optional(),
+  shuffle: z
+    .object({
+      leftTitle: z.string().min(1),
+      rightTitle: z.string().min(1),
+      boundaryLabel: z.string().min(1),
+      leftGroups: z.array(
+        z.object({
+          label: z.string().min(1),
+          items: z.array(
+            z.object({
+              label: z.string().min(1),
+              keyGroup: z.enum(['a', 'b', 'c', 'd']),
+            }),
+          ),
+        }),
+      ),
+      rightGroups: z.array(
+        z.object({
+          label: z.string().min(1),
+          items: z.array(
+            z.object({
+              label: z.string().min(1),
+              keyGroup: z.enum(['a', 'b', 'c', 'd']),
+            }),
+          ),
+        }),
+      ),
+    })
+    .optional(),
+  table: z
+    .object({
+      columns: z.array(z.string().min(1)).min(1),
+      rows: z.array(WalkthroughTableRowSchema),
+    })
+    .optional(),
+  bars: z
+    .array(
+      z.object({
+        label: z.string().min(1),
+        value: z.number().nonnegative(),
+        displayValue: z.string().optional(),
+        tone: VisualToneSchema.default('primary'),
+        note: z.string().optional(),
+      }),
+    )
+    .optional(),
+  lanes: z
+    .array(
+      z.object({
+        label: z.string().min(1),
+        tone: VisualToneSchema.default('primary'),
+        events: z.array(
+          z.object({
+            label: z.string().min(1),
+            detail: z.string().optional(),
+            state: z.enum(['default', 'active', 'matched', 'warning', 'dropped']).default('default'),
+          }),
+        ),
+      }),
+    )
+    .optional(),
+  metrics: z.array(WalkthroughKVSchema).optional(),
+});
+export type ConceptVisualStep = z.infer<typeof ConceptVisualStepSchema>;
+
+export const ConceptVisualSchema = z.object({
+  lessonId: z.string().min(1),
+  title: z.string().min(1),
+  subtitle: z.string().min(1),
+  steps: z.array(ConceptVisualStepSchema).min(2),
+});
+export type ConceptVisual = z.infer<typeof ConceptVisualSchema>;
+
+export const ConceptVisualMapSchema = z.array(ConceptVisualSchema);
