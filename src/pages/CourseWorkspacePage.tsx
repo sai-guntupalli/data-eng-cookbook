@@ -100,7 +100,7 @@ export function CourseWorkspacePage() {
   const maxWidthClass = activeTab === 'lab' ? 'max-w-[1680px]' : 'max-w-[1440px]';
 
   return (
-    <div className="flex-1 flex flex-col">
+    <div className="flex-1 flex flex-col min-w-0">
       {/* Workspace Sub-Header with Google Material Underline Tabs */}
       <div
         className="border-b px-4 sm:px-6 pt-3"
@@ -211,7 +211,7 @@ export function CourseWorkspacePage() {
       </div>
 
       {/* Active Tab Content */}
-      <main className={`flex-1 ${maxWidthClass} w-full mx-auto px-4 sm:px-6 py-5 sm:py-6`}>
+      <main className={`flex-1 ${maxWidthClass} w-full min-w-0 mx-auto px-4 sm:px-6 py-5 sm:py-6`}>
         {activeTab === 'learn' && (
           <CoreConceptsTab
             course={course}

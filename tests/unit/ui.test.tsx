@@ -834,10 +834,23 @@ describe('UI components', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Visual Guide' }));
     const panel = screen.getByTestId('problem-walkthrough');
+    expect(panel).toHaveTextContent('Visual Story');
     expect(panel).toHaveTextContent('Interactive Trace');
-    expect(panel).toHaveTextContent('Step 1 of 2');
+    expect(screen.getByTestId('walkthrough-story-list')).toBeInTheDocument();
+    // Both chapters visible simultaneously in Story mode
     expect(panel).toHaveTextContent('{2: 0}');
     expect(panel).toHaveTextContent('i=0');
+    expect(panel).toHaveTextContent('[0, 1]');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Play story' }));
+    expect(screen.getByRole('button', { name: 'Pause story' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Pause story' }));
+    expect(screen.getByRole('button', { name: 'Play story' })).toBeInTheDocument();
+
+    // Switch to Step-by-step mode
+    fireEvent.click(screen.getByRole('button', { name: 'Step-by-step' }));
+    expect(panel).toHaveTextContent('Step 1 of 2');
+    expect(panel).toHaveTextContent('{2: 0}');
 
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
     expect(panel).toHaveTextContent('Step 2 of 2');
@@ -852,7 +865,7 @@ describe('UI components', () => {
     expect(screen.getByRole('button', { name: 'Auto-play walkthrough' })).toBeInTheDocument();
     unmount();
 
-    // Auto fallback for challenge without custom walkthrough
+    // Auto fallback for challenge without custom walkthrough defaults to 4-part Visual Story
     render(
       <MemoryRouter>
         <AppProvider>
@@ -866,8 +879,9 @@ describe('UI components', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Visual Guide' }));
     const autoPanel = screen.getByTestId('problem-walkthrough');
-    expect(autoPanel).toHaveTextContent('Step 1 of 4');
+    expect(autoPanel).toHaveTextContent('4-part visual story');
     expect(autoPanel).toHaveTextContent('Input → Output Blueprint');
+    expect(autoPanel).toHaveTextContent('Edge Cases Before Submitting');
     expect(autoPanel).not.toHaveTextContent('Interactive Trace');
   });
 
@@ -907,7 +921,17 @@ describe('UI components', () => {
 
     const viz = screen.getByTestId('concept-visualizer');
     expect(viz).toHaveTextContent('Shuffle Exchange');
+    // Story mode is default: both chapters visible simultaneously
+    expect(screen.getByTestId('concept-story-list')).toBeInTheDocument();
     expect(viz).toHaveTextContent('Network');
+    expect(viz).toHaveTextContent('Driver JVM');
+    fireEvent.click(screen.getByRole('button', { name: 'Play story' }));
+    expect(screen.getByRole('button', { name: 'Pause story' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Pause story' }));
+
+    // Toggle to Step-by-step mode
+    fireEvent.click(screen.getByRole('button', { name: 'Step-by-step' }));
+    expect(viz).toHaveTextContent('Step 1 of 2');
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
     expect(viz).toHaveTextContent('Driver JVM');
     expect(viz).toHaveTextContent('Step 2 of 2');

@@ -17,12 +17,16 @@ interface CodeEditorProps {
 
 const sizingTheme = EditorView.theme({
   '&': {
+    width: '100%',
+    maxWidth: '100%',
     height: '100%',
     minHeight: '200px',
     fontSize: '12.5px',
   },
   '.cm-scroller': {
     overflow: 'auto',
+    WebkitOverflowScrolling: 'touch',
+    touchAction: 'pan-x pan-y',
     fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
   },
   '.cm-content': {
@@ -105,7 +109,7 @@ export function CodeEditor({
   return (
     <div
       ref={hostRef}
-      className="w-full overflow-hidden"
+      className="w-full min-w-0 max-w-full overflow-hidden"
       style={{ height: `${height}px` }}
       data-testid="code-editor"
     />

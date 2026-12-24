@@ -190,4 +190,63 @@ test.describe('Data Engineering Cookbook V3 E2E', () => {
     await page.getByTestId('global-problem-table').locator('a').first().click();
     await expect(page).toHaveURL(/#\/course\/pyspark\/lab\//);
   });
+
+  test('keeps mobile Practice Lab editor uncropped and horizontally scrollable at 375px', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto('/#/course/python/lab/py-lc-two-sum');
+
+    const studio = page.getByTestId('lab-code-studio');
+    await expect(studio).toBeVisible();
+    await studio.scrollIntoViewIfNeeded();
+
+    const docOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    );
+    expect(docOverflow).toBe(true);
+
+    const studioBox = await studio.boundingBox();
+    expect(studioBox).not.toBeNull();
+    expect(studioBox!.x).toBeGreaterThanOrEqual(0);
+    expect(studioBox!.x + studioBox!.width).toBeLessThanOrEqual(375);
+
+    const checkBtn = studio.getByRole('button', { name: 'Check Tests' });
+    const checkBox = await checkBtn.boundingBox();
+    expect(checkBox).not.toBeNull();
+    expect(checkBox!.x + checkBox!.width).toBeLessThanOrEqual(375);
+
+    const scroller = studio.locator('.cm-scroller');
+    await expect(scroller).toBeVisible();
+    const scrollerBox = await scroller.boundingBox();
+    expect(scrollerBox).not.toBeNull();
+    expect(scrollerBox!.x + scrollerBox!.width).toBeLessThanOrEqual(375);
+
+    const scrollMetrics = await scroller.evaluate((el) => {
+      el.scrollLeft = 80;
+      return {
+        scrollWidth: el.scrollWidth,
+        clientWidth: el.clientWidth,
+        scrollLeft: el.scrollLeft,
+      };
+    });
+    expect(scrollMetrics.scrollWidth).toBeGreaterThan(scrollMetrics.clientWidth);
+    expect(scrollMetrics.scrollLeft).toBeGreaterThan(0);
+
+    // Visual Guide defaults to Story mode with all beats visible and zero horizontal overflow
+    await page.getByRole('button', { name: 'Visual Guide' }).click();
+    await expect(page.getByTestId('walkthrough-story-list')).toBeVisible();
+    const storyDocOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    );
+    expect(storyDocOverflow).toBe(true);
+
+    // ConceptVisualizer defaults to Story mode on mobile with zero horizontal overflow
+    await page.goto('/#/course/pyspark/learn/spark-jobs-stages-tasks-shuffle');
+    await expect(page.getByTestId('concept-story-list')).toBeVisible();
+    const conceptDocOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    );
+    expect(conceptDocOverflow).toBe(true);
+  });
 });

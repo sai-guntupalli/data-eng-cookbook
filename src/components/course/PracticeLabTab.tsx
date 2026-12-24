@@ -436,13 +436,13 @@ export function PracticeLabTab({
       <div
         ref={studioRowRef}
         style={studioVars}
-        className="flex flex-col lg:flex-row items-stretch gap-4 lg:gap-0"
+        className="flex flex-col lg:flex-row items-stretch gap-4 lg:gap-0 min-w-0"
       >
         {/* Left Problem Description */}
         {showProblemPanel && (
           <div
             data-testid="lab-problem-panel"
-            className="lab-problem-pane shrink-0 wb-panel p-5 space-y-4 self-start"
+            className="lab-problem-pane w-full min-w-0 shrink-0 wb-panel p-4 sm:p-5 space-y-4 lg:self-start"
           >
             <div className="space-y-2.5">
               <div className="flex items-start justify-between gap-2">
@@ -893,10 +893,10 @@ export function PracticeLabTab({
         {/* Right Code Studio */}
         <div
           data-testid="lab-code-studio"
-          className="flex-1 min-w-0 wb-panel overflow-hidden flex flex-col self-start"
+          className="w-full lg:w-auto flex-1 min-w-0 wb-panel overflow-hidden flex flex-col lg:self-start"
         >
           <div
-            className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 border-b text-xs"
+            className="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-3.5 py-2.5 border-b text-xs"
             style={{
               backgroundColor: 'var(--bg-subtle)',
               borderColor: 'var(--border-subtle)',
@@ -934,7 +934,7 @@ export function PracticeLabTab({
                 type="button"
                 onClick={() => updateLayout({ focusMode: !layout.focusMode })}
                 aria-label={layout.focusMode ? 'Exit focus mode' : 'Enter focus mode'}
-                className="h-7 px-2.5 rounded-md inline-flex items-center gap-1 text-xs font-medium border cursor-pointer"
+                className="h-7 px-2 sm:px-2.5 rounded-md inline-flex items-center gap-1 text-xs font-medium border cursor-pointer"
                 style={{
                   backgroundColor: layout.focusMode
                     ? 'var(--accent-primary-tint)'
@@ -946,7 +946,17 @@ export function PracticeLabTab({
                 }}
               >
                 {layout.focusMode ? <Minimize2 size={12} /> : <Maximize2 size={12} />}
-                <span>{layout.focusMode ? 'Exit focus' : 'Focus mode'}</span>
+                <span>
+                  {layout.focusMode ? (
+                    <>
+                      Exit<span className="hidden sm:inline"> focus</span>
+                    </>
+                  ) : (
+                    <>
+                      Focus<span className="hidden sm:inline"> mode</span>
+                    </>
+                  )}
+                </span>
               </button>
 
               {isCustomLayout && (
@@ -955,7 +965,7 @@ export function PracticeLabTab({
                   onClick={resetLayout}
                   aria-label="Reset studio layout"
                   title="Reset studio layout"
-                  className="wb-btn-secondary h-7 px-2.5 inline-flex items-center gap-1 text-xs font-medium cursor-pointer"
+                  className="wb-btn-secondary h-7 px-2 sm:px-2.5 inline-flex items-center gap-1 text-xs font-medium cursor-pointer"
                 >
                   <RotateCcw size={11} />
                   <span className="hidden md:inline">Reset layout</span>
@@ -965,7 +975,7 @@ export function PracticeLabTab({
               <button
                 type="button"
                 onClick={() => void handleCopy()}
-                className="wb-btn-secondary h-7 px-2.5 inline-flex items-center gap-1 text-xs font-medium cursor-pointer"
+                className="wb-btn-secondary h-7 px-2 sm:px-2.5 inline-flex items-center gap-1 text-xs font-medium cursor-pointer"
                 style={{
                   color: copied ? 'var(--accent-success)' : 'var(--text-secondary)',
                 }}
@@ -978,7 +988,7 @@ export function PracticeLabTab({
                 type="button"
                 disabled={running}
                 onClick={() => void handleRunPreview()}
-                className="wb-btn-secondary h-7 px-3 inline-flex items-center gap-1 text-xs font-medium cursor-pointer disabled:opacity-50"
+                className="wb-btn-secondary h-7 px-2.5 sm:px-3 inline-flex items-center gap-1 text-xs font-medium cursor-pointer disabled:opacity-50"
               >
                 <Play size={12} />
                 <span>Run</span>
@@ -988,7 +998,7 @@ export function PracticeLabTab({
                 type="button"
                 disabled={running}
                 onClick={() => void handleCheckTests()}
-                className="wb-btn-primary h-7 px-3 inline-flex items-center gap-1 text-xs font-medium cursor-pointer disabled:opacity-50"
+                className="wb-btn-primary h-7 px-2.5 sm:px-3 inline-flex items-center gap-1 text-xs font-medium cursor-pointer disabled:opacity-50"
               >
                 <Check size={12} />
                 <span>{running ? 'Checking...' : 'Check Tests'}</span>
@@ -999,7 +1009,7 @@ export function PracticeLabTab({
                   type="button"
                   onClick={handleStopExecution}
                   aria-label="Stop execution"
-                  className="h-7 px-2.5 rounded-md inline-flex items-center gap-1 text-xs font-medium cursor-pointer"
+                  className="h-7 px-2 sm:px-2.5 rounded-md inline-flex items-center gap-1 text-xs font-medium cursor-pointer"
                   style={{
                     backgroundColor: 'var(--accent-error-tint)',
                     color: 'var(--accent-error)',
@@ -1012,7 +1022,7 @@ export function PracticeLabTab({
             </div>
           </div>
 
-          <div className="border-b" style={{ borderColor: 'var(--border-subtle)' }}>
+          <div className="border-b w-full min-w-0" style={{ borderColor: 'var(--border-subtle)' }}>
             <CodeEditor
               value={code}
               onChange={setCode}
