@@ -283,7 +283,7 @@ export function DrillsTab({ courseSlug, drills, onJumpToLesson }: DrillsTabProps
                                   rating,
                                 })
                               }
-                              className="h-6 px-2 rounded-md border font-medium cursor-pointer transition-colors"
+                              className="h-6 px-2 rounded-md border font-medium cursor-pointer transition-colors whitespace-nowrap shrink-0"
                               style={{
                                 backgroundColor: selected
                                   ? 'var(--accent-primary-tint)'

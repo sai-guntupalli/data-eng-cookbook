@@ -778,7 +778,7 @@ export function PracticeLabTab({
               <button
                 type="button"
                 onClick={() => setShowWalkthrough((w) => !w)}
-                className="h-8 px-3 rounded-md inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer border transition-colors"
+                className="h-8 px-3 rounded-md inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer border transition-colors whitespace-nowrap shrink-0"
                 style={{
                   backgroundColor: showWalkthrough
                     ? 'var(--accent-primary-tint)'
@@ -789,7 +789,7 @@ export function PracticeLabTab({
                   color: showWalkthrough ? 'var(--accent-primary)' : 'var(--text-primary)',
                 }}
               >
-                <Compass size={13} />
+                <Compass size={13} className="shrink-0" />
                 <span>{showWalkthrough ? 'Hide Visual Guide' : 'Visual Guide'}</span>
               </button>
 
@@ -805,14 +805,14 @@ export function PracticeLabTab({
               <button
                 type="button"
                 onClick={() => setShowSolution((s) => !s)}
-                className="h-8 px-3 rounded-md inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer border"
+                className="h-8 px-3 rounded-md inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer border whitespace-nowrap shrink-0"
                 style={{
                   backgroundColor: 'var(--accent-primary-tint)',
                   borderColor: 'transparent',
                   color: 'var(--accent-primary)',
                 }}
               >
-                {showSolution ? <EyeOff size={13} /> : <Eye size={13} />}
+                {showSolution ? <EyeOff size={13} className="shrink-0" /> : <Eye size={13} className="shrink-0" />}
                 <span>{showSolution ? 'Hide Solution' : 'Show Solution'}</span>
               </button>
 
@@ -824,7 +824,7 @@ export function PracticeLabTab({
                   }
                   setShowNotes((n) => !n);
                 }}
-                className="h-8 px-3 rounded-md inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer border transition-colors"
+                className="h-8 px-3 rounded-md inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer border transition-colors whitespace-nowrap shrink-0"
                 style={{
                   backgroundColor: showNotes ? 'var(--accent-primary-tint)' : 'var(--bg-card)',
                   borderColor: showNotes ? 'var(--accent-primary)' : 'var(--border-strong)',
@@ -834,7 +834,7 @@ export function PracticeLabTab({
                       : 'var(--text-primary)',
                 }}
               >
-                <NotebookPen size={13} />
+                <NotebookPen size={13} className="shrink-0" />
                 <span>Notes</span>
               </button>
 
@@ -949,13 +949,13 @@ export function PracticeLabTab({
                     <button
                       type="button"
                       onClick={() => setCode(activeChallenge.solutionCode)}
-                      className="h-7 px-2.5 rounded-md inline-flex items-center gap-1 text-xs font-medium cursor-pointer"
+                      className="h-7 px-2.5 rounded-md inline-flex items-center gap-1 text-xs font-medium cursor-pointer whitespace-nowrap shrink-0"
                       style={{
                         backgroundColor: 'var(--accent-primary-tint)',
                         color: 'var(--accent-primary)',
                       }}
                     >
-                      <Check size={12} />
+                      <Check size={12} className="shrink-0" />
                       <span>Load into Editor</span>
                     </button>
                   </div>
@@ -1068,14 +1068,14 @@ export function PracticeLabTab({
                   type="button"
                   onClick={() => setShowSchema((s) => !s)}
                   aria-label="Toggle input schema"
-                  className="h-7 px-2 sm:px-2.5 rounded-md inline-flex items-center gap-1 text-xs font-medium border cursor-pointer"
+                  className="h-7 px-2 sm:px-2.5 rounded-md inline-flex items-center gap-1 text-xs font-medium border cursor-pointer whitespace-nowrap shrink-0"
                   style={{
                     backgroundColor: showSchema ? 'var(--accent-primary-tint)' : 'var(--bg-card)',
                     borderColor: showSchema ? 'var(--accent-primary)' : 'var(--border-strong)',
                     color: showSchema ? 'var(--accent-primary)' : 'var(--text-secondary)',
                   }}
                 >
-                  <Database size={12} />
+                  <Database size={12} className="shrink-0" />
                   <span className="hidden sm:inline">Schema</span>
                 </button>
               )}
@@ -1084,7 +1084,7 @@ export function PracticeLabTab({
                 type="button"
                 onClick={() => updateLayout({ focusMode: !layout.focusMode })}
                 aria-label={layout.focusMode ? 'Exit focus mode' : 'Enter focus mode'}
-                className="h-7 px-2 sm:px-2.5 rounded-md inline-flex items-center gap-1 text-xs font-medium border cursor-pointer"
+                className="h-7 px-2 sm:px-2.5 rounded-md inline-flex items-center gap-1 text-xs font-medium border cursor-pointer whitespace-nowrap shrink-0"
                 style={{
                   backgroundColor: layout.focusMode
                     ? 'var(--accent-primary-tint)'
@@ -1095,7 +1095,7 @@ export function PracticeLabTab({
                   color: layout.focusMode ? 'var(--accent-primary)' : 'var(--text-secondary)',
                 }}
               >
-                {layout.focusMode ? <Minimize2 size={12} /> : <Maximize2 size={12} />}
+                {layout.focusMode ? <Minimize2 size={12} className="shrink-0" /> : <Maximize2 size={12} className="shrink-0" />}
                 <span>
                   {layout.focusMode ? (
                     <>
@@ -1161,13 +1161,13 @@ export function PracticeLabTab({
                   type="button"
                   onClick={handleStopExecution}
                   aria-label="Stop execution"
-                  className="h-7 px-2 sm:px-2.5 rounded-md inline-flex items-center gap-1 text-xs font-medium cursor-pointer"
+                  className="h-7 px-2 sm:px-2.5 rounded-md inline-flex items-center gap-1 text-xs font-medium cursor-pointer whitespace-nowrap shrink-0"
                   style={{
                     backgroundColor: 'var(--accent-error-tint)',
                     color: 'var(--accent-error)',
                   }}
                 >
-                  <Square size={11} />
+                  <Square size={11} className="shrink-0" />
                   <span>Stop</span>
                 </button>
               )}
@@ -1402,7 +1402,7 @@ export function PracticeLabTab({
 
             {runOutcome?.error && !testOutcomes && (
               <pre
-                className="rounded-md p-3 text-xs font-mono overflow-x-auto whitespace-pre-wrap m-0"
+                className="rounded-md p-3 text-xs font-mono overflow-x-auto whitespace-pre-wrap break-words leading-relaxed m-0"
                 style={{
                   backgroundColor: 'var(--accent-error-tint)',
                   color: 'var(--accent-error)',
@@ -1413,12 +1413,12 @@ export function PracticeLabTab({
             )}
 
             {runOutcome?.stdout && (
-              <div className="space-y-1">
+              <div className="space-y-1 min-w-0">
                 <div className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
                   Console Output (stdout)
                 </div>
                 <pre
-                  className="rounded-md p-3 text-xs font-mono overflow-x-auto whitespace-pre-wrap m-0 border"
+                  className="rounded-md p-3 text-xs font-mono overflow-x-auto whitespace-pre overscroll-x-contain leading-relaxed m-0 border"
                   style={{
                     backgroundColor: 'var(--bg-code)',
                     borderColor: 'var(--border-subtle)',

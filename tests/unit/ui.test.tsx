@@ -1068,4 +1068,51 @@ describe('UI components', () => {
     expect(screen.getByText('Staff DE Round')).toBeInTheDocument();
     expect(screen.getByText('SQL & PySpark Rapid')).toBeInTheDocument();
   });
+
+  it('CodeBlock keeps runnable toolbar buttons single-line and preserves whitespace-pre on tabular stdout', async () => {
+    const spy = vi.spyOn(engineFactory, 'getExecutionAdapter').mockReturnValue({
+      mode: 'browser',
+      runSQL: vi.fn(),
+      runPython: vi.fn().mockResolvedValue({
+        ok: true,
+        stdout: '+----------+---------+\n| order_id | amount  |\n+----------+---------+\n| 101      | 120.0   |\n+----------+---------+',
+        durationMs: 42,
+      }),
+      dispose: vi.fn(),
+    });
+
+    try {
+      render(
+        <CodeBlock
+          code="narrow_df.show()"
+          language="python"
+          mode="runnable"
+          runtime="pyspark"
+          dataset="orders"
+          datasets={{
+            orders: {
+              description: 'Orders fixture',
+              setupPython: 'orders_df = spark.createDataFrame([])',
+            },
+          }}
+        />,
+      );
+
+      const viewSetupBtn = screen.getByRole('button', { name: 'View setup' });
+      const copyBtn = screen.getByRole('button', { name: 'Copy' });
+      const runBtn = screen.getByRole('button', { name: 'Run example' });
+
+      expect(viewSetupBtn).toHaveClass('whitespace-nowrap', 'shrink-0');
+      expect(copyBtn).toHaveClass('whitespace-nowrap', 'shrink-0');
+      expect(runBtn).toHaveClass('whitespace-nowrap', 'shrink-0');
+      expect(viewSetupBtn.parentElement).toHaveClass('flex-wrap');
+
+      fireEvent.click(runBtn);
+      const stdoutEl = await screen.findByTestId('codeblock-stdout');
+      expect(stdoutEl).toHaveClass('whitespace-pre');
+      expect(stdoutEl).not.toHaveClass('whitespace-pre-wrap');
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });

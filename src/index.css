@@ -106,6 +106,8 @@ input.wb-bare-input:focus-visible {
   color: var(--accent-on-primary);
   border: 1px solid transparent;
   border-radius: var(--radius-md);
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: background-color var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
 }
 
@@ -118,6 +120,8 @@ input.wb-bare-input:focus-visible {
   color: var(--text-primary);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
 }
 
@@ -130,6 +134,8 @@ input.wb-bare-input:focus-visible {
   color: var(--text-secondary);
   border: 1px solid transparent;
   border-radius: var(--radius-md);
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
 

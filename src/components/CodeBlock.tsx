@@ -34,7 +34,7 @@ export function CodeBlock({
     return (
       <pre
         data-testid="output-block"
-        className="rounded-lg border px-3.5 py-2.5 my-3 font-mono text-xs overflow-x-auto leading-relaxed"
+        className="rounded-lg border px-3.5 py-2.5 my-3 font-mono text-xs overflow-x-auto whitespace-pre overscroll-x-contain leading-relaxed"
         style={{
           backgroundColor: 'var(--bg-code)',
           borderColor: 'var(--border-subtle)',
@@ -110,7 +110,8 @@ export function CodeBlock({
 
   return (
     <div
-      className="rounded-lg overflow-hidden border my-4"
+      data-testid="code-block"
+      className="rounded-lg overflow-hidden border my-4 min-w-0 max-w-full"
       style={{
         backgroundColor: 'var(--bg-card)',
         borderColor: 'var(--border-subtle)',
@@ -124,7 +125,7 @@ export function CodeBlock({
         }}
       >
         <span
-          className="inline-flex items-center px-2 py-0.5 rounded-md font-medium"
+          className="inline-flex items-center px-2 py-0.5 rounded-md font-medium whitespace-nowrap"
           style={{
             backgroundColor:
               mode === 'runnable'
@@ -143,17 +144,17 @@ export function CodeBlock({
           {badgeText}
         </span>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           {mode === 'runnable' && dsEntry && setupCode && (
             <button
               type="button"
               onClick={() => setShowSetup((s) => !s)}
-              className="wb-btn-secondary h-7 px-2.5 inline-flex items-center gap-1 text-xs font-medium cursor-pointer"
+              className="wb-btn-secondary h-7 px-2 sm:px-2.5 inline-flex items-center gap-1 text-xs font-medium cursor-pointer whitespace-nowrap shrink-0"
               style={{
                 color: showSetup ? 'var(--accent-primary)' : 'var(--text-secondary)',
               }}
             >
-              <Database size={12} />
+              <Database size={12} className="shrink-0" />
               <span>{showSetup ? 'Hide setup' : 'View setup'}</span>
             </button>
           )}
@@ -161,12 +162,12 @@ export function CodeBlock({
           <button
             type="button"
             onClick={() => void handleCopy()}
-            className="wb-btn-secondary h-7 px-2.5 inline-flex items-center gap-1 text-xs font-medium cursor-pointer"
+            className="wb-btn-secondary h-7 px-2 sm:px-2.5 inline-flex items-center gap-1 text-xs font-medium cursor-pointer whitespace-nowrap shrink-0"
             style={{
               color: copied ? 'var(--accent-success)' : 'var(--text-secondary)',
             }}
           >
-            {copied ? <Check size={12} /> : <Copy size={12} />}
+            {copied ? <Check size={12} className="shrink-0" /> : <Copy size={12} className="shrink-0" />}
             <span>{copied ? 'Copied' : 'Copy'}</span>
           </button>
 
@@ -176,9 +177,9 @@ export function CodeBlock({
                 type="button"
                 disabled={running}
                 onClick={() => void handleRun()}
-                className="wb-btn-primary h-7 px-2.5 inline-flex items-center gap-1 text-xs font-medium cursor-pointer disabled:opacity-60"
+                className="wb-btn-primary h-7 px-2 sm:px-2.5 inline-flex items-center gap-1 text-xs font-medium cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0"
               >
-                <Play size={12} />
+                <Play size={12} className="shrink-0" />
                 <span>{running ? 'Running...' : 'Run example'}</span>
               </button>
               {running && (
@@ -186,13 +187,13 @@ export function CodeBlock({
                   type="button"
                   onClick={handleStop}
                   aria-label="Stop example execution"
-                  className="h-7 px-2.5 rounded-md inline-flex items-center gap-1 text-xs font-medium cursor-pointer"
+                  className="h-7 px-2 sm:px-2.5 rounded-md inline-flex items-center gap-1 text-xs font-medium cursor-pointer whitespace-nowrap shrink-0"
                   style={{
                     backgroundColor: 'var(--accent-error-tint)',
                     color: 'var(--accent-error)',
                   }}
                 >
-                  <Square size={11} />
+                  <Square size={11} className="shrink-0" />
                   <span>Stop</span>
                 </button>
               )}
@@ -217,17 +218,17 @@ export function CodeBlock({
             <button
               type="button"
               onClick={() => void handleCopySetup()}
-              className="wb-btn-secondary h-6 px-2 inline-flex items-center gap-1 text-xs font-medium cursor-pointer"
+              className="wb-btn-secondary h-6 px-2 inline-flex items-center gap-1 text-xs font-medium cursor-pointer whitespace-nowrap shrink-0"
               style={{
                 color: copiedSetup ? 'var(--accent-success)' : 'var(--text-secondary)',
               }}
             >
-              {copiedSetup ? <Check size={11} /> : <Copy size={11} />}
+              {copiedSetup ? <Check size={11} className="shrink-0" /> : <Copy size={11} className="shrink-0" />}
               <span>{copiedSetup ? 'Copied' : 'Copy setup'}</span>
             </button>
           </div>
           <pre
-            className="p-3 rounded-md font-mono text-xs overflow-x-auto m-0 leading-relaxed border"
+            className="p-3 rounded-md font-mono text-xs overflow-x-auto whitespace-pre overscroll-x-contain m-0 leading-relaxed border"
             style={{
               backgroundColor: 'var(--bg-code)',
               borderColor: 'var(--border-subtle)',
@@ -240,7 +241,7 @@ export function CodeBlock({
       )}
 
       <pre
-        className="p-4 text-[13px] font-mono overflow-x-auto m-0 leading-relaxed"
+        className="p-3 sm:p-4 text-xs sm:text-[13px] font-mono overflow-x-auto whitespace-pre overscroll-x-contain m-0 leading-relaxed"
         style={{
           backgroundColor: 'var(--bg-code)',
           color: 'var(--text-primary)',
@@ -251,7 +252,7 @@ export function CodeBlock({
 
       {result && (
         <div
-          className="border-t p-3.5 space-y-2 text-xs"
+          className="border-t p-3.5 space-y-2 text-xs min-w-0"
           style={{
             backgroundColor: 'var(--bg-card)',
             borderColor: 'var(--border-subtle)',
@@ -271,7 +272,7 @@ export function CodeBlock({
 
           {result.error && (
             <pre
-              className="p-2.5 rounded-md font-mono text-xs overflow-x-auto whitespace-pre-wrap m-0"
+              className="p-2.5 rounded-md font-mono text-xs overflow-x-auto whitespace-pre-wrap break-words m-0 leading-relaxed"
               style={{
                 backgroundColor: 'var(--accent-error-tint)',
                 color: 'var(--accent-error)',
@@ -283,7 +284,8 @@ export function CodeBlock({
 
           {result.stdout && (
             <pre
-              className="p-2.5 rounded-md font-mono text-xs overflow-x-auto whitespace-pre-wrap m-0"
+              data-testid="codeblock-stdout"
+              className="p-2.5 rounded-md font-mono text-xs overflow-x-auto whitespace-pre overscroll-x-contain m-0 leading-relaxed"
               style={{
                 backgroundColor: 'var(--bg-code)',
                 color: 'var(--text-primary)',

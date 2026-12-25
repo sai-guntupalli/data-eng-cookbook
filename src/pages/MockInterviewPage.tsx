@@ -382,7 +382,7 @@ export function MockInterviewPage() {
             <button
               type="button"
               onClick={() => void handleFinishSession()}
-              className="h-8 px-3 rounded-md border text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"
+              className="h-8 px-3 rounded-md border text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
               style={{
                 backgroundColor: 'var(--accent-success-tint)',
                 borderColor: 'var(--accent-success)',
@@ -546,7 +546,7 @@ export function MockInterviewPage() {
                     ),
                   )
                 }
-                className="h-7 px-3 rounded-md border font-medium cursor-pointer"
+                className="h-7 px-3 rounded-md border font-medium cursor-pointer whitespace-nowrap shrink-0"
                 style={{
                   backgroundColor:
                     activeItem.selfPassed === true ? 'var(--accent-success-tint)' : 'var(--bg-card)',
@@ -569,7 +569,7 @@ export function MockInterviewPage() {
                     ),
                   )
                 }
-                className="h-7 px-3 rounded-md border font-medium cursor-pointer"
+                className="h-7 px-3 rounded-md border font-medium cursor-pointer whitespace-nowrap shrink-0"
                 style={{
                   backgroundColor:
                     activeItem.selfPassed === false ? 'var(--accent-warning-tint)' : 'var(--bg-card)',

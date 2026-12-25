@@ -272,6 +272,31 @@ test.describe('Data Engineering Cookbook V3 E2E', () => {
       expect(overflow).toBe(true);
     }
 
+    // Runnable PySpark CodeBlock keeps toolbar buttons single-line and ASCII stdout non-wrapping at 375px
+    await page.goto('/#/course/pyspark/learn/spark-jobs-stages-tasks-shuffle');
+    const runnableBlock = page
+      .getByTestId('code-block')
+      .filter({ hasText: 'Runnable PYSPARK' })
+      .first();
+    await expect(runnableBlock).toBeVisible();
+    await runnableBlock.scrollIntoViewIfNeeded();
+    for (const label of ['View setup', 'Copy', 'Run example']) {
+      const btn = runnableBlock.getByRole('button', { name: label });
+      await expect(btn).toBeVisible();
+      const box = await btn.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.height).toBeLessThanOrEqual(32);
+    }
+    await runnableBlock.getByRole('button', { name: 'Run example' }).click();
+    const stdoutEl = runnableBlock.getByTestId('codeblock-stdout');
+    await expect(stdoutEl).toBeVisible({ timeout: 25000 });
+    const whiteSpace = await stdoutEl.evaluate((el) => getComputedStyle(el).whiteSpace);
+    expect(whiteSpace).toBe('pre');
+    const codeblockOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    );
+    expect(codeblockOverflow).toBe(true);
+
     // Mobile Mock Interview, Problems, Saved, and Home pages fit cleanly at 375px
     for (const route of ['/#/mock', '/#/problems', '/#/saved', '/#/']) {
       await page.goto(route);
