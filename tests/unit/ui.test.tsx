@@ -5,6 +5,7 @@ import { DataTable } from '../../src/components/DataTable';
 import { CodeBlock } from '../../src/components/CodeBlock';
 import { ConceptVisualizer } from '../../src/components/ConceptVisualizer';
 import { SparkSaltingMotion } from '../../src/components/motion/SparkSaltingMotion';
+import { getMotionExplainer, MOTION_EXPLAINER_IDS } from '../../src/components/motion';
 import { TestDiffView } from '../../src/components/course/TestDiffView';
 import { DiagramBlock } from '../../src/components/DiagramBlock';
 import { ChallengeBrowser } from '../../src/components/course/ChallengeBrowser';
@@ -992,6 +993,24 @@ describe('UI components', () => {
     expect(screen.queryByTestId('diagram-flow-cards')).toBeNull();
     const asciiPre = screen.getByTestId('diagram-block').querySelector('pre');
     expect(asciiPre).toHaveClass('whitespace-pre');
+  });
+
+  it('DiagramBlock upgrades Unicode single-line arrows and getMotionExplainer serves all 9 flagship lessons', () => {
+    const { unmount } = render(
+      <DiagramBlock title="Lint Chain" content="Python (.py) ─▶ ruff check ─▶ ruff format ─▶ mypy" />,
+    );
+    expect(screen.getByTestId('diagram-flow-cards')).toHaveTextContent('ruff check');
+    unmount();
+
+    expect(MOTION_EXPLAINER_IDS).toHaveLength(9);
+    for (const id of MOTION_EXPLAINER_IDS) {
+      const entry = getMotionExplainer(id);
+      expect(entry).not.toBeNull();
+      expect(entry!.afterHeading).toBeTruthy();
+      const { unmount: u } = render(<>{entry!.node}</>);
+      expect(screen.getByTestId('motion-explainer-player')).toBeInTheDocument();
+      u();
+    }
   });
 
   it('SparkSaltingMotion plays through scenes, TestDiffView renders mismatches, and MockInterviewPage renders presets', () => {

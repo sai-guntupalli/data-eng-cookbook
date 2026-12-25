@@ -3,6 +3,7 @@
     "lessonId": "spark-driver-executors-partitions",
     "title": "Spark Cluster Execution Model",
     "subtitle": "See how the Driver plans work, requests Executor JVMs, and dispatches one task per CPU core per partition.",
+    "anchorHeading": "The Cluster Topology",
     "steps": [
       {
         "layout": "cluster",
@@ -182,6 +183,7 @@
     "lessonId": "spark-jobs-stages-tasks-shuffle",
     "title": "Spark Jobs, Stages & Shuffle Exchange",
     "subtitle": "Visualize the difference between fast Narrow pipelines and expensive Wide shuffles that write to disk and cross the network.",
+    "anchorHeading": "Anatomy of a Shuffle",
     "steps": [
       {
         "layout": "pipeline",
@@ -390,6 +392,7 @@
     "lessonId": "spark-transformations-actions-dag",
     "title": "Lazy Evaluation & DAG Lineage",
     "subtitle": "Transformations only record a recipe in the Driver. Nothing computes until an Action triggers Catalyst optimization.",
+    "anchorHeading": "DAG Lineage",
     "steps": [
       {
         "layout": "pipeline",
@@ -449,6 +452,7 @@
     "lessonId": "spark-broadcast-shuffle-sort-merge-joins",
     "title": "Broadcast Hash Join vs. Sort-Merge Join",
     "subtitle": "Compare zero-shuffle Broadcast Hash Join (small dim table) against two-sided Shuffle Sort-Merge Join (two huge tables).",
+    "anchorHeading": "The Three Physical Equi-Join Strategies",
     "steps": [
       {
         "layout": "cluster",
@@ -610,6 +614,7 @@
     "lessonId": "spark-catalyst-optimizer-and-codegen",
     "title": "Catalyst Optimizer Compilation Pipeline",
     "subtitle": "Watch your DataFrame or SQL query transform from raw syntax into fused JVM bytecode.",
+    "anchorHeading": "The Four Plan Compilation Phases",
     "steps": [
       {
         "layout": "pipeline",
@@ -695,6 +700,7 @@
     "lessonId": "spark-adaptive-query-execution",
     "title": "Adaptive Query Execution (AQE)",
     "subtitle": "Unlike static Catalyst plans, AQE inspects REAL shuffle byte counts between stages and re-optimizes mid-flight.",
+    "anchorHeading": "The AQE Stage-Boundary Re-Optimization Loop",
     "steps": [
       {
         "layout": "pipeline",
@@ -748,6 +754,7 @@
     "lessonId": "spark-data-skew-bucketing-and-dpp",
     "title": "Diagnosing & Fixing Data Skew",
     "subtitle": "When 1 hot key gets 80% of all rows, 99 executors sit idle waiting on a single straggler task at 99%.",
+    "anchorHeading": "Key Salting",
     "steps": [
       {
         "layout": "bars",
@@ -859,6 +866,7 @@
     "lessonId": "sql-26-logical-execution-order",
     "title": "SQL Logical Execution Order",
     "subtitle": "SQL executes in a completely different order than you write it — explaining why WHERE can't read SELECT aliases.",
+    "anchorHeading": "The 8-Step Logical Evaluation Pipeline",
     "steps": [
       {
         "layout": "pipeline",
@@ -922,6 +930,7 @@
     "lessonId": "sql-22-window-frames",
     "title": "Window Frames: ROWS vs. RANGE",
     "subtitle": "Understand how tie handling differs sharply between physical ROWS frames and logical value-based RANGE frames.",
+    "anchorHeading": "Comparing ROWS vs. RANGE vs. GROUPS",
     "steps": [
       {
         "layout": "table",
@@ -998,6 +1007,7 @@
     "lessonId": "py-iter-generators-yield",
     "title": "Eager List vs. Lazy Generator (yield)",
     "subtitle": "See why streaming 10 GB logs with a generator keeps RAM flat at a few KB while a list crashes with OOM.",
+    "anchorHeading": "Yielding Streams Without Building Intermediate Lists",
     "steps": [
       {
         "layout": "bars",
@@ -1053,6 +1063,7 @@
     "lessonId": "py-conc-threading-gil",
     "title": "I/O-Bound vs. CPU-Bound & the GIL",
     "subtitle": "Pick threading/asyncio for waiting on APIs & S3, and multiprocessing for crunching CPU-heavy Python work.",
+    "anchorHeading": "Choosing Thread vs. Process vs. Async",
     "steps": [
       {
         "layout": "lanes",
@@ -1128,6 +1139,7 @@
     "lessonId": "dm-scd-types-0-1-2-3",
     "title": "SCD Type 2 Validity Window Flow",
     "subtitle": "Track historical attribute changes without overwriting past facts by closing the old row and inserting a new surrogate key.",
+    "anchorHeading": "Why SCD Type 2 Requires Half-Open Intervals",
     "steps": [
       {
         "layout": "table",
@@ -1207,6 +1219,7 @@
     "lessonId": "kafka-consumer-groups-assignment-parallelism",
     "title": "Kafka Partitions & Consumer Group Parallelism",
     "subtitle": "Each partition in a topic is read by AT MOST one consumer per group — capping parallelism at the partition count.",
+    "anchorHeading": "Parallelism Ceiling",
     "steps": [
       {
         "layout": "cluster",
@@ -1313,6 +1326,7 @@
     "lessonId": "dl-transaction-log-and-checkpoints",
     "title": "Delta Lake _delta_log ACID Replay",
     "subtitle": "How JSON commit files + Parquet checkpoints turn eventually consistent S3 buckets into ACID tables.",
+    "anchorHeading": "Log Replay and Snapshot Isolation",
     "steps": [
       {
         "layout": "pipeline",
@@ -1402,6 +1416,7 @@
     "lessonId": "ice-04-manifest-lists-and-manifests",
     "title": "Iceberg Two-Level Metadata Pruning",
     "subtitle": "How Iceberg skips 99% of data files during query planning without listing a single cloud storage directory.",
+    "anchorHeading": "Layer 1: Manifest List",
     "steps": [
       {
         "layout": "pipeline",
@@ -1467,6 +1482,7 @@
     "lessonId": "sf-01-architecture-three-layers",
     "title": "Snowflake Three-Layer Architecture",
     "subtitle": "Storage, compute, and cloud services scale completely independently — zero resource contention between teams.",
+    "anchorHeading": "The Three Architectural Layers",
     "steps": [
       {
         "layout": "cluster",
@@ -1561,6 +1577,7 @@
     "lessonId": "sf-18-micro-partitions-zone-maps",
     "title": "Micro-Partition Pruning via Zone Maps",
     "subtitle": "Every micro-partition stores min/max bounds for each column — enabling automatic pruning without manual indexes.",
+    "anchorHeading": "Zone Map Metadata",
     "steps": [
       {
         "layout": "table",
@@ -1635,6 +1652,7 @@
     "lessonId": "dbx-control-vs-compute-plane",
     "title": "Databricks Control vs. Compute Plane",
     "subtitle": "Workspace UI, notebooks, and job scheduling live in Databricks' Control Plane; your data and clusters run inside Compute.",
+    "anchorHeading": "The Two-Plane",
     "steps": [
       {
         "layout": "cluster",
@@ -1716,6 +1734,7 @@
     "lessonId": "dbt-incremental-strategies",
     "title": "dbt Incremental Materialization Strategies",
     "subtitle": "Compare merge, delete+insert, and insert_overwrite to cut warehouse bills without losing idempotency.",
+    "anchorHeading": "Row-Level Strategies: append and merge",
     "steps": [
       {
         "layout": "table",
@@ -1792,6 +1811,7 @@
     "lessonId": "af-scheduler-webserver-triggerer-workers-db",
     "title": "Airflow Distributed Runtime Architecture",
     "subtitle": "How the Scheduler, Metadata DB, Workers, and Async Triggerer coordinate DAG runs without blocking slots.",
+    "anchorHeading": "Control Plane vs. Execution Plane",
     "steps": [
       {
         "layout": "cluster",
@@ -1883,6 +1903,7 @@
     "lessonId": "linux-streams-redirection-pipes-xargs",
     "title": "Linux Standard Streams & Pipe Flow",
     "subtitle": "How file descriptors 0 (stdin), 1 (stdout), and 2 (stderr) connect independent CLI tools into streaming pipelines.",
+    "anchorHeading": "Pipes, Subshells, and pipefail",
     "steps": [
       {
         "layout": "pipeline",
@@ -1984,6 +2005,7 @@
     "lessonId": "git-branches-fast-forward-3way-merge",
     "title": "Fast-Forward vs. Three-Way Merge",
     "subtitle": "Branches are just 41-byte movable pointers to commits in Git's immutable DAG.",
+    "anchorHeading": "Three-Way Merges",
     "steps": [
       {
         "layout": "lanes",
@@ -2057,6 +2079,7 @@
     "lessonId": "devops-containers-vs-vms-images-layers-caching",
     "title": "Container Layer Caching & Build Order",
     "subtitle": "The first modified Dockerfile layer invalidates every layer below it — ordering layers cuts CI build time by 80%.",
+    "anchorHeading": "Top-Down Layer Caching",
     "steps": [
       {
         "layout": "bars",
@@ -2109,6 +2132,7 @@
     "lessonId": "aws-s3-partitioning-small-files-storage-classes",
     "title": "S3 Partitioning & Small-Files Tax",
     "subtitle": "Too many tiny Parquet files crush LIST/GET latency and cost — right-sizing unlocks huge speedups.",
+    "anchorHeading": "The Small-Files Problem",
     "steps": [
       {
         "layout": "bars",
@@ -2159,6 +2183,7 @@
     "lessonId": "tf-remote-state-s3-locking-secrets",
     "title": "Terraform Remote State & Locking Flow",
     "subtitle": "How S3 backend storage + lockfiles stop two engineers from corrupting production infrastructure concurrently.",
+    "anchorHeading": "S3 Remote State & Distributed Lock Lifecycle",
     "steps": [
       {
         "layout": "pipeline",
@@ -2236,6 +2261,7 @@
     "lessonId": "ml-feature-stores-training-serving-skew",
     "title": "Offline vs. Online Feature Store Sync",
     "subtitle": "Eliminate training-serving skew by defining every feature once and serving point-in-time historical + low-latency online views.",
+    "anchorHeading": "Dual-Store Architecture",
     "steps": [
       {
         "layout": "cluster",
@@ -2312,6 +2338,7 @@
     "lessonId": "genai-hybrid-search-bm25-rrf-reranking",
     "title": "Hybrid RAG Retrieval & Reranking",
     "subtitle": "Combine exact keyword search (BM25) with semantic vectors via Reciprocal Rank Fusion (RRF), then cross-encode the top hits.",
+    "anchorHeading": "Reciprocal Rank Fusion",
     "steps": [
       {
         "layout": "shuffle",
@@ -2417,6 +2444,7 @@
     "lessonId": "agent-core-agent-loop-termination",
     "title": "The Bounded Agent Loop (ReAct)",
     "subtitle": "How autonomous agents observe, reason, invoke typed tools, and enforce hard step/cost budgets to stop runaway loops.",
+    "anchorHeading": "Anatomy of the Single-Agent Loop",
     "steps": [
       {
         "layout": "pipeline",
@@ -2504,6 +2532,7 @@
     "lessonId": "agent-mcp-architecture-tools-resources",
     "title": "Model Context Protocol (MCP) Architecture",
     "subtitle": "One standardized protocol connecting AI hosts to any database, repo, or internal tool server with scoped permissions.",
+    "anchorHeading": "Hosts, Clients, Servers",
     "steps": [
       {
         "layout": "cluster",
@@ -2580,6 +2609,7 @@
     "lessonId": "sd-07-kappa-lambda-medallion",
     "title": "Medallion vs. Lambda vs. Kappa Architecture",
     "subtitle": "Compare dual-pipeline Lambda, single-log Kappa, and Lakehouse Medallion layers side by side.",
+    "anchorHeading": "Unified Lakehouse Medallion Architecture",
     "steps": [
       {
         "layout": "lanes",

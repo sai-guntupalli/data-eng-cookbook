@@ -242,7 +242,7 @@ test.describe('Data Engineering Cookbook V3 E2E', () => {
     expect(storyDocOverflow).toBe(true);
 
     // ConceptVisualizer defaults to Story mode on mobile with zero horizontal overflow
-    await page.goto('/#/course/pyspark/learn/spark-jobs-stages-tasks-shuffle');
+    await page.goto('/#/course/pyspark/learn/spark-catalyst-optimizer-and-codegen');
     await expect(page.getByTestId('concept-story-list')).toBeVisible();
     const conceptDocOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -257,12 +257,28 @@ test.describe('Data Engineering Cookbook V3 E2E', () => {
     );
     expect(motionDocOverflow).toBe(true);
 
-    // Mobile Mock Interview page loads cleanly with zero horizontal overflow
-    await page.goto('/#/mock');
-    await expect(page.getByText('Senior DE Round')).toBeVisible();
-    const mockDocOverflow = await page.evaluate(
-      () => document.documentElement.scrollWidth <= window.innerWidth,
-    );
-    expect(mockDocOverflow).toBe(true);
+    // Rollout Motion Explainers (Spark Shuffle, SQL Order, Iceberg Pruning) fit cleanly at 375px
+    for (const route of [
+      '/#/course/pyspark/learn/spark-jobs-stages-tasks-shuffle',
+      '/#/course/sql/learn/sql-26-logical-execution-order',
+      '/#/course/apache-iceberg/learn/ice-04-manifest-lists-and-manifests',
+      '/#/course/genai-llm/learn/genai-hybrid-search-bm25-rrf-reranking',
+    ]) {
+      await page.goto(route);
+      await expect(page.getByTestId('motion-explainer-player')).toBeVisible();
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      );
+      expect(overflow).toBe(true);
+    }
+
+    // Mobile Mock Interview, Problems, Saved, and Home pages fit cleanly at 375px
+    for (const route of ['/#/mock', '/#/problems', '/#/saved', '/#/']) {
+      await page.goto(route);
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      );
+      expect(overflow).toBe(true);
+    }
   });
 });

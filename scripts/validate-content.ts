@@ -214,6 +214,7 @@ export function validateAllContent(
   const seenChallengeIds = new Set<string>();
   const seenDrillIds = new Set<string>();
   const allLessonIds = new Set<string>();
+  const lessonH2sById = new Map<string, string[]>();
 
   let lessonCount = 0;
   let challengeCount = 0;
@@ -306,6 +307,10 @@ export function validateAllContent(
         }
         seenLessonIds.add(parsed.frontmatter.id);
         allLessonIds.add(parsed.frontmatter.id);
+        const h2List = Array.from(rawLesson.matchAll(/^##\s+(.+)$/gm)).map((m) =>
+          (m[1] ?? '').replace(/[`*]/g, '').trim(),
+        );
+        lessonH2sById.set(parsed.frontmatter.id, h2List);
         if (parsed.frontmatter.moduleId !== mod.id) {
           throw new Error(
             `Lesson "${lref.file}" moduleId "${parsed.frontmatter.moduleId}" != "${mod.id}"`,
@@ -395,6 +400,15 @@ export function validateAllContent(
           throw new Error(
             `Concept visual references unknown lessonId "${v.lessonId}" in concept-visuals.json`,
           );
+        }
+        if (v.anchorHeading) {
+          const headings = lessonH2sById.get(v.lessonId) ?? [];
+          const needle = v.anchorHeading.toLowerCase();
+          if (!headings.some((h) => h.toLowerCase().includes(needle))) {
+            throw new Error(
+              `Concept visual "${v.lessonId}" anchorHeading "${v.anchorHeading}" does not match any ## heading (${headings.join(' | ')})`,
+            );
+          }
         }
       }
     }

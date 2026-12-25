@@ -321,6 +321,7 @@ export const ConceptVisualSchema = z.object({
   lessonId: z.string().min(1),
   title: z.string().min(1),
   subtitle: z.string().min(1),
+  anchorHeading: z.string().min(1).optional(),
   steps: z.array(ConceptVisualStepSchema).min(2),
 });
 export type ConceptVisual = z.infer<typeof ConceptVisualSchema>;

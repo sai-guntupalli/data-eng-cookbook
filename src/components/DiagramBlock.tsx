@@ -11,7 +11,8 @@ interface ParsedFlowStep {
   detail?: string;
 }
 
-const BOX_DRAWING_RE = /[┌┐└┘├┤┬┴┼─│═║╔╗╚╝╠╣╦╩╬▼▲►◄]/;
+const BOX_DRAWING_RE = /[┌┐└┘├┤┬┴┼│═║╔╗╚╝╠╣╦╩╬▼▲►◄]/;
+const HARD_LINE_RE = /─(?![─]*▶)/;
 
 function parseSimpleFlowChain(content: string): ParsedFlowStep[] | null {
   const trimmed = content.trim();
@@ -23,9 +24,13 @@ function parseSimpleFlowChain(content: string): ParsedFlowStep[] | null {
     .filter(Boolean);
 
   if (lines.length === 0 || lines.length > 3) return null;
+  if (HARD_LINE_RE.test(trimmed)) return null;
 
   const singleLine = lines.join(' ');
-  const parts = singleLine.split(/\s*(?:-->|->|→)\s*/).map((p) => p.trim()).filter(Boolean);
+  const parts = singleLine
+    .split(/\s*(?:-->|->|→|─+▶|==>|⇒)\s*/)
+    .map((p) => p.trim())
+    .filter(Boolean);
   if (parts.length < 2 || parts.length > 6) return null;
   if (parts.some((p) => p.length > 64)) return null;
 

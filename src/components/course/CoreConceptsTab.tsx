@@ -685,6 +685,8 @@ export function CoreConceptsTab({
                             visual={conceptVisualsByLessonId[current.parsed.frontmatter.id]!}
                           />
                         ),
+                        afterHeading:
+                          conceptVisualsByLessonId[current.parsed.frontmatter.id]!.anchorHeading,
                       }
                     : null))
                 : null
