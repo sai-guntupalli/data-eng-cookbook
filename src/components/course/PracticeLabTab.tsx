@@ -626,7 +626,7 @@ export function PracticeLabTab({
                         Input
                       </div>
                       <pre
-                        className="p-2.5 rounded-md border font-mono text-xs overflow-x-auto m-0 leading-relaxed"
+                        className="p-2.5 rounded-md border font-mono text-xs overflow-x-auto whitespace-pre overscroll-x-contain m-0 leading-relaxed"
                         style={{
                           backgroundColor: 'var(--bg-card)',
                           borderColor: 'var(--border-subtle)',
@@ -644,7 +644,7 @@ export function PracticeLabTab({
                         Output
                       </div>
                       <pre
-                        className="p-2.5 rounded-md border font-mono text-xs overflow-x-auto m-0 leading-relaxed"
+                        className="p-2.5 rounded-md border font-mono text-xs overflow-x-auto whitespace-pre overscroll-x-contain m-0 leading-relaxed"
                         style={{
                           backgroundColor: 'var(--bg-card)',
                           borderColor: 'var(--border-subtle)',
@@ -705,7 +705,7 @@ export function PracticeLabTab({
                           Parameters
                         </div>
                         <pre
-                          className="p-2.5 rounded-md border font-mono text-xs overflow-x-auto m-0 leading-relaxed"
+                          className="p-2.5 rounded-md border font-mono text-xs overflow-x-auto whitespace-pre overscroll-x-contain m-0 leading-relaxed"
                           style={{
                             backgroundColor: 'var(--bg-card)',
                             borderColor: 'var(--border-subtle)',
@@ -968,7 +968,7 @@ export function PracticeLabTab({
                 )}
 
                 <pre
-                  className="p-3 rounded-md font-mono text-xs overflow-x-auto m-0 leading-relaxed border"
+                  className="p-3 rounded-md font-mono text-xs overflow-x-auto whitespace-pre overscroll-x-contain m-0 leading-relaxed border"
                   style={{
                     backgroundColor: 'var(--bg-card)',
                     borderColor: 'var(--border-subtle)',
@@ -1366,7 +1366,7 @@ export function PracticeLabTab({
                             rating,
                           })
                         }
-                        className="h-6 px-2 rounded-md border font-medium cursor-pointer"
+                        className="h-6 px-2 rounded-md border font-medium cursor-pointer whitespace-nowrap shrink-0"
                         style={{
                           backgroundColor: selected ? 'var(--accent-primary)' : 'var(--bg-card)',
                           borderColor: selected ? 'var(--accent-primary)' : 'var(--border-strong)',
@@ -1387,7 +1387,7 @@ export function PracticeLabTab({
               return (
                 <div className="space-y-2">
                   <div
-                    className="rounded-md p-3 text-xs font-mono"
+                    className="rounded-md p-3 text-xs font-mono break-words"
                     style={{
                       backgroundColor: 'var(--accent-error-tint)',
                       color: 'var(--accent-error)',
@@ -1463,7 +1463,7 @@ export function PracticeLabTab({
                   </div>
                 ) : (
                   <pre
-                    className="rounded-md p-3 text-xs font-mono overflow-x-auto m-0 border"
+                    className="rounded-md p-3 text-xs font-mono overflow-x-auto whitespace-pre overscroll-x-contain m-0 border"
                     style={{
                       backgroundColor: 'var(--bg-code)',
                       borderColor: 'var(--border-subtle)',

@@ -238,7 +238,7 @@ export function ChallengeBrowser({
               type="button"
               onClick={() => handleSelectCategory('All')}
               title="Clear category focus"
-              className="h-7 px-2.5 rounded-md inline-flex items-center gap-1 text-xs font-medium cursor-pointer border"
+              className="h-7 px-2.5 rounded-md inline-flex items-center gap-1 text-xs font-medium cursor-pointer border whitespace-nowrap shrink-0"
               style={{
                 backgroundColor: 'var(--accent-primary-tint)',
                 borderColor: 'var(--accent-primary)',
@@ -248,7 +248,7 @@ export function ChallengeBrowser({
               <span>
                 {category} ({navigationPool.length})
               </span>
-              <X size={11} />
+              <X size={11} className="shrink-0" />
             </button>
           )}
 
@@ -290,7 +290,7 @@ export function ChallengeBrowser({
             <button
               type="button"
               onClick={() => onSelect(nextUnsolved.id)}
-              className="h-8 px-3 rounded-md inline-flex items-center gap-1 text-xs font-medium cursor-pointer border"
+              className="h-8 px-3 rounded-md inline-flex items-center gap-1 text-xs font-medium cursor-pointer border whitespace-nowrap shrink-0"
               style={{
                 backgroundColor: 'var(--accent-primary-tint)',
                 borderColor: 'transparent',
@@ -298,7 +298,7 @@ export function ChallengeBrowser({
               }}
             >
               <span>Next unsolved</span>
-              <ArrowRight size={12} />
+              <ArrowRight size={12} className="shrink-0" />
             </button>
           )}
         </div>
@@ -320,7 +320,7 @@ export function ChallengeBrowser({
             className="wb-modal w-full max-w-6xl h-[88vh] flex flex-col overflow-hidden"
           >
             <div
-              className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 border-b"
+              className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3 sm:py-4 border-b"
               style={{ borderColor: 'var(--border-subtle)' }}
             >
               <div className="flex flex-wrap items-center gap-3">
@@ -362,7 +362,7 @@ export function ChallengeBrowser({
             </div>
 
             <div
-              className="px-6 py-4 border-b space-y-3"
+              className="px-4 sm:px-6 py-3 sm:py-4 border-b space-y-3"
               style={{
                 backgroundColor: 'var(--bg-canvas)',
                 borderColor: 'var(--border-subtle)',
@@ -376,7 +376,7 @@ export function ChallengeBrowser({
                 <button
                   type="button"
                   onClick={() => handleSelectCategory('All')}
-                  className="h-7 px-2.5 rounded-md text-xs font-medium border cursor-pointer transition-colors"
+                  className="h-7 px-2.5 rounded-md text-xs font-medium border cursor-pointer transition-colors whitespace-nowrap shrink-0"
                   style={{
                     backgroundColor:
                       category === 'All' ? 'var(--accent-primary-tint)' : 'var(--bg-card)',
@@ -394,7 +394,7 @@ export function ChallengeBrowser({
                       key={cat}
                       type="button"
                       onClick={() => handleSelectCategory(cat)}
-                      className="h-7 px-2.5 rounded-md text-xs font-medium border cursor-pointer transition-colors"
+                      className="h-7 px-2.5 rounded-md text-xs font-medium border cursor-pointer transition-colors whitespace-nowrap shrink-0"
                       style={{
                         backgroundColor: active ? 'var(--accent-primary-tint)' : 'var(--bg-card)',
                         borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
@@ -409,7 +409,7 @@ export function ChallengeBrowser({
 
               <div className="flex flex-wrap items-center gap-2">
                 <div
-                  className="wb-search-field flex-1 min-w-[220px] h-8 flex items-center gap-2 px-3 rounded-md border text-xs"
+                  className="wb-search-field flex-1 min-w-[180px] h-8 flex items-center gap-2 px-3 rounded-md border text-xs"
                   style={{
                     backgroundColor: 'var(--bg-card)',
                     borderColor: 'var(--border-strong)',
@@ -447,7 +447,7 @@ export function ChallengeBrowser({
                         key={opt.value}
                         type="button"
                         onClick={() => setDifficulty(opt.value)}
-                        className="h-8 px-2.5 rounded-md text-xs font-medium border cursor-pointer transition-colors"
+                        className="h-8 px-2.5 rounded-md text-xs font-medium border cursor-pointer transition-colors whitespace-nowrap shrink-0"
                         style={{
                           backgroundColor: active ? 'var(--accent-primary-tint)' : 'var(--bg-card)',
                           borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
@@ -461,7 +461,7 @@ export function ChallengeBrowser({
                 </div>
 
                 <div
-                  className="flex items-center gap-1"
+                  className="flex flex-wrap items-center gap-1"
                   role="group"
                   aria-label="Filter by solved status"
                 >
@@ -472,7 +472,7 @@ export function ChallengeBrowser({
                         key={st}
                         type="button"
                         onClick={() => setStatus(st)}
-                        className="h-8 px-2.5 rounded-md text-xs font-medium border cursor-pointer transition-colors"
+                        className="h-8 px-2.5 rounded-md text-xs font-medium border cursor-pointer transition-colors whitespace-nowrap shrink-0"
                         style={{
                           backgroundColor: active ? 'var(--accent-primary-tint)' : 'var(--bg-card)',
                           borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
